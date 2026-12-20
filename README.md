@@ -13,9 +13,14 @@ How it works and what is and isn't tested: [BOT.md](BOT.md).
 - `research/` race notes, matchup notes, strategy ideas, pro build study
 - `docs/` the GitHub Pages site: annotated screenshots and the tricks we give the bot
 
-## Play against the bot (Windows or Mac)
+## Play against the bot
 
-You need StarCraft II, Python and the ladder maps. The bot and the human play on the **same
+**Windows, easiest:** download `Bulwark.exe` from the [Download / Play page](https://aptyll.github.io/sc2bot/download.html)
+(or the [latest release](https://github.com/Aptyll/sc2bot/releases/latest)), put ladder maps in your
+StarCraft II `Maps` folder (step 3 below) and double-click it. GitHub Actions builds the .exe from
+`play.py` on every bot change (`.github/workflows/release.yml`).
+
+**From source (Windows, Mac, Linux):** you need StarCraft II, Python and the ladder maps. The bot and the human play on the **same
 computer**: the launcher opens StarCraft II twice, one window for you and one for the bot.
 
 1. **StarCraft II** installed through Battle.net (the free Starter Edition is enough).
@@ -31,9 +36,11 @@ computer**: the launcher opens StarCraft II twice, one window for you and one fo
 
    ```
    pip install -r requirements.txt
-   python run.py --list-maps
-   python run.py --human --map "NameFromTheList"
+   python play.py
    ```
+
+   `play.py` asks for the map and your race. The command-line version is
+   `python run.py --list-maps` then `python run.py --human --map "NameFromTheList"`.
 
    You play Random by default. To pick a race: `--race zerg`, `--race terran` or `--race protoss`.
    The replay is saved in `replays/`.
