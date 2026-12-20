@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>sc2bot: strategy notebook</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <h1>sc2bot <span>strategy notebook</span></h1>
+      <p class="lede">Annotated screenshots of the strategies and tricks we give our StarCraft II bot,
+        built to beat a Masters Random player.</p>
+      <nav>
+        <a href="#tricks">Bot tricks</a>
+        <a href="#strategies">Strategies</a>
+        <a href="#races">Races</a>
+        <a href="#gallery">Gallery</a>
+      </nav>
+      <div class="filters" role="group" aria-label="Filter by race">
+        <button data-race="all" class="on">All races</button>
+        <button data-race="terran">Terran</button>
+        <button data-race="protoss">Protoss</button>
+        <button data-race="zerg">Zerg</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section id="tricks">
+      <h2>Bot tricks</h2>
+      <p class="sub">Things a bot does better than a human: faster mining, perfect macro, micro, APM.</p>
+      <div class="cards" data-section="tricks"></div>
+    </section>
+
+    <section id="strategies">
+      <h2>Strategies</h2>
+      <p class="sub">Game plans we are trying, and how a Masters player might beat them.</p>
+      <div class="cards" data-section="strategies"></div>
+    </section>
+
+    <section id="races">
+      <h2>Races</h2>
+      <p class="sub">Notes per race and on playing against Random.</p>
+      <div class="cards" data-section="races"></div>
+    </section>
+
+    <section id="gallery">
+      <h2>Gallery</h2>
+      <p class="sub">Screenshots from games against the bot.</p>
+      <div class="cards" data-section="gallery"></div>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <p>Source and research notes: <a href="https://github.com/Aptyll/sc2bot">github.com/Aptyll/sc2bot</a>.
+      Add a screenshot by editing <code>docs/data/annotations.js</code>.</p>
+  </footer>
+
+  <div id="coord" hidden></div>
+  <script src="data/annotations.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>
