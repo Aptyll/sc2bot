@@ -18,6 +18,10 @@ from pathlib import Path
 
 RACE_CHOICES = [("Random", "random"), ("Protoss", "protoss"), ("Terran", "terran"), ("Zerg", "zerg")]
 MAPS_HELP = "https://github.com/Blizzard/s2client-proto#map-packs"
+# Blizzard's official ladder map pack for bots (password-protected zip, the password means you accept the AI EULA).
+MAP_PACK_URL = "https://blzdistsc2-a.akamaihd.net/MapPacks/Ladder2019Season3.zip"
+MAP_PACK_PASSWORD = b"iagreetotheeula"
+DIFFICULTIES = ["Medium", "Hard", "Harder", "VeryHard", "CheatVision", "CheatMoney", "CheatInsane"]
 
 
 def pause(msg: str = "Press Enter to close this window.") -> None:
@@ -59,6 +63,35 @@ def find_maps(maps_dir: Path) -> list[Path]:
     return sorted(maps_dir.rglob("*.SC2Map"), key=lambda p: p.stem.lower())
 
 
+def download_maps(maps_dir: Path) -> list[Path]:
+    """Download and unpack Blizzard's ladder map pack into maps_dir. Returns the maps found afterwards."""
+    import tempfile
+    import urllib.request
+    import zipfile
+
+    print(f"\nNo maps yet. Downloading Blizzard's ladder map pack (about 23 MB) from\n  {MAP_PACK_URL}")
+    tmp = Path(tempfile.gettempdir()) / "bulwark-maps.zip"
+
+    shown = [-1]
+
+    def progress(blocks: int, block_size: int, total: int) -> None:
+        if total > 0:
+            pct = min(100, blocks * block_size * 100 // total)
+            if pct // 10 != shown[0] // 10:
+                shown[0] = pct
+                print(f"  {pct:3d}%", end="", flush=True)
+
+    urllib.request.urlretrieve(MAP_PACK_URL, tmp, progress)
+    print("\n  Unpacking (this takes a few seconds)...")
+    maps_dir.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(tmp) as z:
+        z.extractall(maps_dir, pwd=MAP_PACK_PASSWORD)
+    tmp.unlink(missing_ok=True)
+    found = find_maps(maps_dir)
+    print(f"  Installed {len(found)} maps in {maps_dir}")
+    return found
+
+
 def ask(prompt: str, options: list[str], default: int = 1) -> int:
     for i, opt in enumerate(options, 1):
         print(f"  {i}. {opt}")
@@ -87,45 +120,70 @@ def main() -> int:
 
     maps = find_maps(paths.MAPS)
     if not maps:
-        paths.MAPS.mkdir(parents=True, exist_ok=True)
-        print(f"\nNo maps found in {paths.MAPS}")
-        print(f"Download a ladder map pack ({MAPS_HELP}), zip password: iagreetotheeula,")
-        print("and put the .SC2Map files in that folder. Then run this again.")
-        if sys.platform == "win32":
-            os.startfile(paths.MAPS)  # open the folder for them
+        try:
+            maps = download_maps(paths.MAPS)
+        except PermissionError:
+            # Can't write into the StarCraft II folder: keep the maps in Documents instead.
+            maps = download_maps(Path.home() / "Documents" / "Bulwark" / "Maps")
+        except Exception as e:  # no internet, blocked download...
+            print(f"\nCould not download the maps automatically: {e}")
+            print(f"Download a ladder map pack yourself ({MAPS_HELP}), zip password: iagreetotheeula,")
+            print(f"and put the .SC2Map files in {paths.MAPS}. Then run this again.")
+            if sys.platform == "win32":
+                paths.MAPS.mkdir(parents=True, exist_ok=True)
+                os.startfile(paths.MAPS)
+            pause()
+            return 1
+    if not maps:
+        print("No maps found even after downloading. Please tell Noah.")
         pause()
         return 1
 
+    print("\nWhat do you want to do?")
+    watch = ask("Choice", ["Play against the bot", "Watch the bot play the built-in AI"]) == 1
+
     print("\nWhich map?")
     map_path = maps[ask("Map", [m.stem for m in maps])]
-    print("\nWhich race do you want to play?")
-    race_key = RACE_CHOICES[ask("Race", [r[0] for r in RACE_CHOICES])][1]
+    if watch:
+        print("\nWhich race should the built-in AI play?")
+        race_key = RACE_CHOICES[ask("Race", [r[0] for r in RACE_CHOICES])][1]
+        print("\nHow strong? (VeryHard is the in-game 'Elite'; the Cheat levels get extra vision or money)")
+        difficulty = DIFFICULTIES[ask("Difficulty", DIFFICULTIES, default=4)]
+    else:
+        print("\nWhich race do you want to play?")
+        race_key = RACE_CHOICES[ask("Race", [r[0] for r in RACE_CHOICES])][1]
 
     logging.basicConfig(level=logging.WARNING, format="%(message)s")
     from sc2 import maps as sc2maps
-    from sc2.data import Race
+    from sc2.data import Difficulty, Race
     from sc2.main import run_game
-    from sc2.player import Bot, Human
+    from sc2.player import Bot, Computer, Human
 
     from bot.main import BulwarkBot
 
     races = {"random": Race.Random, "protoss": Race.Protoss, "terran": Race.Terran, "zerg": Race.Zerg}
     replays = Path.home() / "Documents" / "Bulwark replays"
     replays.mkdir(parents=True, exist_ok=True)
-    replay = replays / f"{time.strftime('%Y%m%d-%H%M%S')}-{map_path.stem}.SC2Replay"
+    tag = f"vs-{difficulty}-{race_key}" if watch else "human"
+    replay = replays / f"{time.strftime('%Y%m%d-%H%M%S')}-{map_path.stem}-{tag}.SC2Replay"
+    bot = Bot(Race.Protoss, BulwarkBot(), name=BulwarkBot.NAME)
 
-    print("\nStarting. Two StarCraft II windows will open:")
-    print("  - the one named 'Challenger' is yours,")
-    print("  - the other one is the bot. Leave it alone (minimize it if you like).")
-    print("The game runs at normal speed. Good luck!\n")
-    result = run_game(
-        sc2maps.Map(map_path),
-        [Human(races[race_key], name="Challenger"), Bot(Race.Protoss, BulwarkBot(), name=BulwarkBot.NAME)],
-        realtime=True,
-        save_replay_as=str(replay),
-    )
+    if watch:
+        print(f"\nStarting: Bulwark vs the {difficulty} AI ({race_key}). One StarCraft II window opens and shows")
+        print("the bot's view. You can move the camera around; don't click units, the bot is playing them.\n")
+        players = [bot, Computer(races[race_key], getattr(Difficulty, difficulty))]
+    else:
+        print("\nStarting. Two StarCraft II windows will open:")
+        print("  - the one named 'Challenger' is yours,")
+        print("  - the other one is the bot. Leave it alone (minimize it if you like).")
+        print("The game runs at normal speed. Good luck!\n")
+        players = [Human(races[race_key], name="Challenger"), bot]
+    result = run_game(sc2maps.Map(map_path), players, realtime=True, save_replay_as=str(replay))
     bot_result = result[1] if isinstance(result, list) else result
-    verdict = {"Defeat": "You won! Send Noah the replay.", "Victory": "The bot won this one.", "Tie": "A tie."}
+    if watch:
+        verdict = {"Victory": "Bulwark won.", "Defeat": "The built-in AI won.", "Tie": "A tie."}
+    else:
+        verdict = {"Defeat": "You won! Send Noah the replay.", "Victory": "The bot won this one.", "Tie": "A tie."}
     print("\n" + verdict.get(getattr(bot_result, "name", ""), f"Result: {result}"))
     print(f"Replay saved to: {replay}")
     pause()

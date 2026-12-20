@@ -50,6 +50,7 @@ class Macro:
         self._warpgate_started = False
         self._last_structure_order = -99.0
         self._observers_wanted = 1
+        self.saving_for: U | None = None
 
     # ------------------------------------------------------------- helpers --
     @property
@@ -240,6 +241,7 @@ class Macro:
 
     async def build_structures(self) -> bool:
         bot = self.bot
+        self.saving_for = None
         resp = bot.scouting.read.response
         t = bot.time
 
@@ -254,23 +256,37 @@ class Macro:
         if self.want_nexus():
             if bot.can_afford(U.NEXUS):
                 return await self.expand()
-            return True  # save for it
+            self.saving_for = U.NEXUS
+            return True
         if bot.structures(U.GATEWAY).ready and self.count(U.CYBERNETICSCORE) < 1:
             return await self.build_near_pylon(U.CYBERNETICSCORE)
         if await self.assimilators():
             return True
         core_ready = bool(bot.structures(U.CYBERNETICSCORE).ready)
-        if core_ready and self.count(U.GATEWAY) < self.gateway_target():
-            return await self.build_near_pylon(U.GATEWAY)
+        if not core_ready:
+            return False
         danger = resp.hold_expansion or resp.extra_cannons_natural > 0
-        if self.count(U.FORGE) < 1 and (t > 270 or (danger and t > 150) or resp.need_detection):
-            return await self.build_near_pylon(U.FORGE)
-        if core_ready and self.count(U.TWILIGHTCOUNCIL) < 1 and t > (180 if self.enemy_race() != Race.Zerg else 260):
-            return await self.build_near_pylon(U.TWILIGHTCOUNCIL)
-        if core_ready and self.count(U.ROBOTICSFACILITY) < 1 and (t > 330 or resp.need_detection):
-            return await self.build_near_pylon(U.ROBOTICSFACILITY)
-        if self.count(U.FORGE) < 2 and self.bases >= 3 and t > 420:
-            return await self.build_near_pylon(U.FORGE)
+        gates = self.gateway_target()
+        # (structure, how many we want now), highest priority first. The first unmet entry gets the
+        # money: if we can't afford it yet we save for it instead of spending on something lower.
+        wants: list[tuple[U, int]] = [(U.GATEWAY, min(gates, 3))]
+        if t > 270 or (danger and t > 150) or resp.need_detection:
+            wants.append((U.FORGE, 1))
+        if t > (180 if self.enemy_race() != Race.Zerg else 260):
+            wants.append((U.TWILIGHTCOUNCIL, 1))
+        if t > 330 or resp.need_detection:
+            wants.append((U.ROBOTICSFACILITY, 1))
+        wants.append((U.GATEWAY, gates))
+        if self.bases >= 3 and t > 420:
+            wants.append((U.FORGE, 2))
+        for type_id, n in wants:
+            if self.count(type_id) >= n:
+                continue
+            if not bot.can_afford(type_id):
+                if type_id != U.GATEWAY:
+                    self.saving_for = type_id  # army production leaves this much money alone
+                return False
+            return await self.build_near_pylon(type_id)
         return False
 
     async def pylons(self) -> bool:
