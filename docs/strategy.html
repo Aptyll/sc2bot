@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>sc2bot: strategy</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <header id="site-nav"></header>
+  <header class="top">
+    <div class="wrap">
+      <h1>Strategy <span>how we designed the bot</span></h1>
+      <p class="lede">Our thought process, in order: the problem, the choices we made, why we made them,
+        and what could still go wrong. This page changes as the bot does.</p>
+    </div>
+  </header>
+
+  <main class="wrap page">
+    <div class="toc">
+      <b>On this page</b>
+      <ol>
+        <li><a href="#problem">The problem</a></li>
+        <li><a href="#principle">Our guiding principle</a></li>
+        <li><a href="#race">Why Protoss</a></li>
+        <li><a href="#style">Why a defensive war of attrition</a></li>
+        <li><a href="#army">The army</a></li>
+        <li><a href="#random">Handling a Random opponent</a></li>
+        <li><a href="#plan">The game plan, minute by minute</a></li>
+        <li><a href="#edges">Bot edges</a></li>
+        <li><a href="#risks">Risks and open questions</a></li>
+        <li><a href="#log">Decision log</a></li>
+      </ol>
+    </div>
+
+    <h2 id="problem">1. The problem</h2>
+    <p>The opponent is a Masters player who queues Random. That gives us two problems at once:</p>
+    <ul>
+      <li><b>Skill.</b> Masters players know the standard builds, scout well, and hold most cheese
+        once they see it. A plan that only works if they don't scout it is a weak plan.</li>
+      <li><b>Uncertainty.</b> With Random, the bot doesn't know the enemy race at the start. Every
+        opening has to be safe against all three races until our scout finds out.</li>
+    </ul>
+
+    <h2 id="principle">2. Our guiding principle</h2>
+    <div class="callout">
+      Bots win on <b>execution</b>: never missing a probe, a chrono, a warp-in or a shot.
+      Bots lose on <b>judgement</b>: reading strange situations and adapting mid-game.
+      So we pick a plan where execution does most of the work, and judgement is kept to a few
+      simple, testable rules.
+    </div>
+    <p>Every choice below follows from that.</p>
+
+    <h3>What we ruled out, and why</h3>
+    <ul>
+      <li><b>Cheese as the main plan.</b> Proxy gates or cannon rushes can steal a game, but a Masters
+        player who scouts it ends up far ahead. Fine as a surprise, not as the plan.</li>
+      <li><b>Complex late-game armies.</b> Storms, disruptor shots and carrier fleets need a lot of
+        positioning judgement. We start simpler and add tech only when testing shows we need it.</li>
+    </ul>
+
+    <h2 id="race">3. Why Protoss</h2>
+    <p>We first leaned Terran (bio micro is a classic bot showcase), but chose <b>Protoss</b> because it
+      fits a defensive plan best:</p>
+    <ul>
+      <li><b>Forgiving defense.</b> Shield batteries and photon cannons turn a few units into a strong
+        hold. On patch 5.0.17 a battery built near a Nexus starts with 100 energy instead of 50.</li>
+      <li><b>Simple macro to automate.</b> Chrono Boost is one ability on a cooldown, compared with Zerg's
+        injects, creep and drone timing.</li>
+      <li><b>Warp-ins.</b> Reinforcements appear wherever a pylon or warp prism is, the moment a
+        warpgate is ready. A bot never wastes that cooldown.</li>
+      <li><b>Stalker micro.</b> Kiting and pulling back hurt stalkers is exactly the kind of fast,
+        repetitive micro a bot does better than a person.</li>
+    </ul>
+
+    <h2 id="style">4. Why a defensive war of attrition</h2>
+    <p>The bot's edge is small every second but never stops. Speed mining, perfect probe production,
+      never-idle gateways and chrono on cooldown each give a few percent. Over a long game those few
+      percent add up to a much bigger army and bank. A short game doesn't give that edge time to grow.</p>
+    <p>So the plan is:</p>
+    <ol>
+      <li><b>Survive the early game</b> with stalkers, a shield battery at the natural and good scouting.</li>
+      <li><b>Out-macro:</b> take bases on time, saturate perfectly, never float money.</li>
+      <li><b>Trade efficiently:</b> fight under our cannons and batteries, retreat hurt units, and
+        never take a fight we are losing (bots that fight to the death throw games).</li>
+      <li><b>Let the human make the mistakes</b> that a long, tiring game invites.</li>
+    </ol>
+    <div class="callout warn">
+      Honest caveat: "defensive" can't mean passive. If we never attack, the human gets a free economy too.
+      That is why the plan includes one upgrade-timed push (see the <a href="#plan">game plan</a>), used to
+      trade and buy time, not to win outright.
+    </div>
+
+    <h2 id="army">5. The army</h2>
+    <p>We start with tier-1 gateway units plus static defense. Fewer unit types means fewer things to get
+      wrong, and these units reward perfect production and micro.</p>
+    <div class="unit-grid">
+      <div class="unit"><h4>Stalker</h4><p>Backbone of the army. Ranged, fast, blinks. Kites, focus fires,
+        pulls back when shields are low.</p></div>
+      <div class="unit"><h4>Zealot</h4><p>Cheap mineral tank in front of the stalkers. With Charge and +1
+        weapons it kills unupgraded zerglings in two hits.</p></div>
+      <div class="unit"><h4>Sentry</h4><p>Guardian Shield against ranged armies, and hallucinated
+        Phoenixes for free scouting.</p></div>
+      <div class="unit"><h4>Shield Battery</h4><p>Cheap defense that makes every fight at home lopsided.
+        One at each Nexus.</p></div>
+      <div class="unit"><h4>Photon Cannon</h4><p>Insurance in mineral lines against run-bys, drops and
+        cloaked units.</p></div>
+      <div class="unit"><h4>Warp Prism</h4><p>Mobile warp-in point for the push, and a way to move probes
+        quickly (see <a href="#edges">bot edges</a>).</p></div>
+    </div>
+
+    <h2 id="random">6. Handling a Random opponent</h2>
+    <ul>
+      <li><b>Shared opener.</b> Pylon at 14, probe scout at 15, gateway at 16, gas at 16. This is
+        herO's start in almost every game, and it is safe against all three races.</li>
+      <li><b>Find the race early.</b> The first enemy unit or building we see tells us. Usually the probe
+        scout does it by about 1:15; often the opponent's own scout reveals it even sooner.</li>
+      <li><b>Branch.</b> Once we know, the bot switches to the matching build (PvT, PvZ or PvP).
+        Against Protoss we skip the early Nexus and play a safer two-gate opening.</li>
+      <li><b>Still unknown at 1:20?</b> Keep the Nexus and add a shield battery at the natural.</li>
+    </ul>
+
+    <h2 id="plan">7. The game plan, minute by minute</h2>
+    <p>The skeleton comes from studying herO, one of the best Protoss players in the world, across 12
+      recent pro games. herO is far more aggressive than our bot, so we copy his <b>economy and upgrade
+      timings</b> and read his mid-game push as a trade, not a kill attempt. Times are approximate
+      game-clock times for PvT; PvZ and PvP differ a little.</p>
+    <ol class="timeline">
+      <li><time>0:00</time><div><b>Shared opener</b>Pylon, probe scout, gateway, gas. Speed mining from the first second.</div></li>
+      <li><time>1:20</time><div><b>Race known, build branches</b>Natural Nexus (vs Terran and Zerg) or a second gateway (vs Protoss).</div></li>
+      <li><time>2:15</time><div><b>Hold</b>First stalkers, warpgate, shield battery at the natural, sentry for a hallucinated Phoenix scout.</div></li>
+      <li><time>3:00</time><div><b>One tech piece</b>Twilight Council for Blink (vs Terran and Protoss).</div></li>
+      <li><time>4:00</time><div><b>Third Nexus</b>Taken on schedule, protected by a battery and a cannon.</div></li>
+      <li><time>5:00</time><div><b>Upgrades and production</b>Forge, +1 weapons, Charge; gateways grow from 3 to 8-10.</div></li>
+      <li><time>6:15</time><div><b>Warp Prism</b>Ready to carry reinforcements to the front.</div></li>
+      <li><time>7:00</time><div><b>Upgrade-spike push</b>+1 chargelots, blink stalkers, sentries. Trade, retreat if behind. Fourth Nexus goes down behind it.</div></li>
+      <li><time>8:30</time><div><b>Back to attrition</b>Second Forge, +2 weapons, cannons and batteries at every base, probes to about 70-75.</div></li>
+    </ol>
+    <p class="muted">Full reasoning, ranges and sources: <a href="https://github.com/Aptyll/sc2bot/blob/main/research/pro-study/hero.md">research/pro-study/hero.md</a>.
+      Draft build orders: <a href="https://github.com/Aptyll/sc2bot/blob/main/research/pro-study/hero-builds.yml">hero-builds.yml</a>.</p>
+
+    <h3>The push rule</h3>
+    <p>The bot doesn't push on a timer alone. It pushes when its army value plus its upgrade lead beats
+      what it has seen of the enemy army by a set margin, and pulls back the moment a fight turns.
+      That keeps the one attack inside the defensive style.</p>
+
+    <h2 id="edges">8. Bot edges</h2>
+    <p>These are the things we deliberately give the bot because no human can keep them up all game.
+      Screenshots of each go in the <a href="notebook.html">Notebook</a>.</p>
+    <table>
+      <thead><tr><th>Edge</th><th>What it is</th><th>Why it matters</th></tr></thead>
+      <tbody>
+        <tr><td><b>Speed mining</b></td><td>Probes move to a point beside the mineral patch, then gather, skipping the slow-down at the end of each trip. Same trick on the way back.</td><td>Community bots report a few percent more income per worker. We still need to measure our own gain.</td></tr>
+        <tr><td><b>Worker APM</b></td><td>Perfect opening split, instant transfers to new bases, no idle probes.</td><td>Income stays near its maximum all game.</td></tr>
+        <tr><td><b>Warp prism probe trick</b></td><td>Load probes into a warp prism and drop them out at the destination, so they arrive faster than walking.</td><td>Faster base transfers and faster saturation. Not tested yet.</td></tr>
+        <tr><td><b>Hallucinated Phoenix scouting</b></td><td>A sentry spends energy on a hallucinated Phoenix and flies it over the enemy base.</td><td>Cheap, safe scouting of tech and army without losing real units.</td></tr>
+        <tr><td><b>Perfect chrono and warp-ins</b></td><td>Chrono always spent; every warpgate used the moment it is ready.</td><td>A bigger army at every timing than a human on the same build.</td></tr>
+        <tr><td><b>Stalker micro</b></td><td>Kiting, focus fire, blinking hurt stalkers to the back.</td><td>Wins even trades and keeps units alive for the long game.</td></tr>
+      </tbody>
+    </table>
+
+    <h2 id="risks">9. Risks and open questions</h2>
+    <ul>
+      <li><b>Cheese.</b> A Masters player can try a proxy or all-in on any race. The opener and scouting
+        have to hold all three. This gets tested first.</li>
+      <li><b>Tier-1 units fall off late.</b> Stalkers, zealots and sentries struggle against late-game
+        armies like brood lords, mass siege tanks or carriers. If games go long, we will need to add tech
+        (immortals, colossus or archons) based on what testing shows.</li>
+      <li><b>Patch uncertainty.</b> Patch 5.0.16 moved Warpgate research to the Gateway, and we haven't
+        confirmed whether 5.0.17 moved it back. The bot checks which building offers it at runtime.</li>
+      <li><b>Judgement in odd situations.</b> Base trades, unusual builds, and knowing when to resign.</li>
+      <li><b>How the friend connects.</b> Playing the bot on the same PC works; joining from their own
+        PC over the internet is not confirmed yet.</li>
+    </ul>
+
+    <h2 id="log">10. Decision log</h2>
+    <table>
+      <thead><tr><th>Date</th><th>Decision</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td>2026-12-20</td><td>python-sc2 with Ares-SC2 on top</td><td>Most-used Python framework; Ares adds a build runner and micro tools. Python bots rank near the top of AI Arena.</td></tr>
+        <tr><td>2026-12-20</td><td>Play Protoss</td><td>Forgiving static defense, simple macro, warp-ins, stalker micro.</td></tr>
+        <tr><td>2026-12-20</td><td>Defensive war of attrition</td><td>The bot's macro edge grows over time; Masters players hold most cheese.</td></tr>
+        <tr><td>2026-12-20</td><td>Tier-1 army plus cannons and batteries</td><td>Fewer unit types, rewards execution over judgement.</td></tr>
+        <tr><td>2026-12-20</td><td>herO's economy and upgrade skeleton</td><td>Proven timings at the top level; one upgrade-spike push to trade, then back to defense.</td></tr>
+      </tbody>
+    </table>
+  </main>
+
+  <footer class="wrap"><p>sc2bot · not affiliated with Blizzard Entertainment.</p></footer>
+  <script src="assets/nav.js"></script>
+</body>
+</html>
