@@ -1,6 +1,6 @@
 # Open questions
 
-- [ ] Which race should the bot play? (Default proposal: Terran. See races/ for the case for each.)
+- [x] Which race should the bot play? **Protoss** (Noah, 2026-12-20): defensive macro, see ../BOT.md.
 - [ ] Which race is the friend weakest at? Any replays we can study?
 - [ ] How will the friend play the bot: on Noah's machine, or can we host a game they join remotely?
 - [ ] Do we cap APM for fairness, or go all-out?

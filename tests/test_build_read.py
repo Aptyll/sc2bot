@@ -1,0 +1,86 @@
+from collections import Counter
+
+from sc2.ids.unit_typeid import UnitTypeId as U
+
+from bot.build_read import EnemySnapshot, Signal, read_build
+
+
+def snap(**kw):
+    base = dict(race="Terran", time=200.0, bases=2, seen_main=True)
+    base.update(kw)
+    return EnemySnapshot(**base)
+
+
+def test_standard_game_reads_standard():
+    s = snap(structures=Counter({U.COMMANDCENTER: 1, U.ORBITALCOMMAND: 1, U.BARRACKS: 1, U.FACTORY: 1}))
+    r = read_build(s)
+    assert r.summary() == "standard"
+    assert not r.response.hold_expansion
+
+
+def test_proxy_when_main_is_empty():
+    s = snap(time=150, bases=1, structures=Counter({U.COMMANDCENTER: 1, U.SUPPLYDEPOT: 1}))
+    r = read_build(s)
+    assert r.has(Signal.PROXY)
+    assert r.response.hold_expansion
+    assert r.response.extra_batteries_natural >= 1
+
+
+def test_proxy_structure_near_us():
+    s = snap(structures=Counter({U.BARRACKS: 2}), structures_near_us=Counter({U.BARRACKS: 2}))
+    assert read_build(s).has(Signal.PROXY)
+
+
+def test_early_pool_shifts_to_zealots():
+    s = snap(race="Zerg", time=100, bases=1, first_seen={U.SPAWNINGPOOL: 60},
+             structures=Counter({U.HATCHERY: 1, U.SPAWNINGPOOL: 1}))
+    r = read_build(s)
+    assert r.has(Signal.EARLY_POOL)
+    assert r.response.mix["zealot"] > r.response.mix["stalker"]
+
+
+def test_cloak_needs_detection():
+    s = snap(race="Protoss", structures=Counter({U.NEXUS: 2, U.DARKSHRINE: 1}))
+    r = read_build(s)
+    assert r.has(Signal.CLOAK)
+    assert r.response.need_detection
+    assert r.response.extra_cannons_per_base >= 1
+
+
+def test_air_shifts_to_stalkers():
+    s = snap(race="Protoss", structures=Counter({U.NEXUS: 2, U.STARGATE: 1}), units=Counter({U.ORACLE: 1}))
+    r = read_build(s)
+    assert r.has(Signal.AIR)
+    assert r.response.mix["stalker"] >= 0.7
+
+
+def test_greedy_lets_us_expand_earlier():
+    s = snap(race="Zerg", time=200, bases=3, structures=Counter({U.HATCHERY: 3}))
+    r = read_build(s)
+    assert r.has(Signal.GREEDY)
+    assert r.response.expand_earlier
+
+
+def test_mix_always_sums_to_one():
+    s = snap(race="Zerg", time=100, bases=1, first_seen={U.SPAWNINGPOOL: 60},
+             structures=Counter({U.BANELINGNEST: 1, U.SPIRE: 1}), units=Counter({U.ZERGLING: 10}))
+    mix = read_build(s).response.mix
+    assert abs(sum(mix.values()) - 1) < 1e-9
+
+
+def test_worker_rush_pulls_workers():
+    r = read_build(snap(time=60, workers_near_us=8))
+    assert r.has(Signal.WORKER_RUSH)
+    assert r.response.pull_workers
+
+
+def test_one_base_needs_a_look_at_their_natural():
+    s = snap(time=200, bases=1, structures=Counter({U.COMMANDCENTER: 1, U.BARRACKS: 1}))
+    assert not read_build(s).has(Signal.ONE_BASE)
+    s.natural_seen_at = 190
+    assert read_build(s).has(Signal.ONE_BASE)
+
+
+def test_far_structures_late_are_not_a_proxy():
+    s = snap(time=600, structures=Counter({U.COMMANDCENTER: 3}), structures_near_us=Counter({U.COMMANDCENTER: 1, U.BARRACKS: 1}))
+    assert not read_build(s).has(Signal.PROXY)

@@ -1,0 +1,277 @@
+"""Scouting: remember everything seen, scout with a probe, then with hallucinated phoenixes.
+
+The memory feeds bot/build_read.py, which turns sightings into a read of the
+opponent's plan (proxy, all-in, air, cloak, greed...). Defense, macro and army
+code look at `self.read.response` to adapt.
+
+Hallucinated phoenixes: a sentry spends energy to create a fake phoenix that
+gives vision but deals no damage and takes double damage. It is a cheap,
+fast flier, so the bot sends one through the enemy natural, main and likely
+third every so often to see production, tech and base count.
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+from collections import Counter
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from sc2.ids.ability_id import AbilityId
+from sc2.ids.unit_typeid import UnitTypeId as U
+from sc2.position import Point2
+
+from bot import config
+from bot.build_read import TOWNHALLS, WORKERS, BuildRead, EnemySnapshot, read_build
+
+if TYPE_CHECKING:
+    from bot.main import BulwarkBot
+
+log = logging.getLogger(__name__)
+
+RACE_NAMES = {1: "Terran", 2: "Zerg", 3: "Protoss"}
+
+
+@dataclass
+class Sighting:
+    type_id: U
+    position: Point2
+    last_seen: float
+    value: float
+
+
+class Scouting:
+    def __init__(self, bot: BulwarkBot) -> None:
+        self.bot = bot
+        self.units: dict[int, Sighting] = {}
+        self.structures: dict[int, Sighting] = {}
+        self.first_seen: dict[U, float] = {}
+        self.read = BuildRead()
+        self.enemy_main: Point2 | None = None
+        self.seen_main = False
+        self.natural_seen_at = -1.0
+
+        self.scout_tag: int | None = None
+        self.scout_sent = False
+        self.scout_route: list[Point2] = []
+        self.phoenix_routes: dict[int, list[Point2]] = {}
+        self.last_hallucination = -math.inf
+        self._last_summary = "standard"
+
+    # ------------------------------------------------------------------ setup --
+    def on_start(self) -> None:
+        starts = self.bot.enemy_start_locations
+        if len(starts) == 1:
+            self.enemy_main = starts[0]
+
+    @property
+    def enemy_main_guess(self) -> Point2:
+        if self.enemy_main is not None:
+            return self.enemy_main
+        return self.bot.enemy_start_locations[0]
+
+    def enemy_natural(self) -> Point2 | None:
+        main = self.enemy_main_guess
+        options = [p for p in self.bot.expansion_locations_list if p.distance_to(main) > 5]
+        return min(options, key=lambda p: p.distance_to(main)) if options else None
+
+    # ----------------------------------------------------------------- memory --
+    def on_unit_destroyed(self, tag: int) -> None:
+        self.units.pop(tag, None)
+        self.structures.pop(tag, None)
+        self.phoenix_routes.pop(tag, None)
+        if tag == self.scout_tag:
+            self._release_scout()
+
+    def update_memory(self) -> None:
+        bot = self.bot
+        now = bot.time
+        for u in bot.enemy_units:
+            if u.is_snapshot:
+                continue
+            self.first_seen.setdefault(u.type_id, now)
+            self.units[u.tag] = Sighting(u.type_id, u.position, now, self._value(u.type_id))
+        for s in bot.enemy_structures:
+            self.first_seen.setdefault(s.type_id, now)
+            self.structures[s.tag] = Sighting(s.type_id, s.position, now, self._value(s.type_id))
+            if self.enemy_main is None and s.type_id in TOWNHALLS:
+                for start in bot.enemy_start_locations:
+                    if s.distance_to(start) < 6:
+                        self.enemy_main = start
+        # A structure we expected to see, at a spot we can see now, is gone.
+        for tag, sight in list(self.structures.items()):
+            if bot.is_visible(sight.position) and not bot.enemy_structures.find_by_tag(tag):
+                del self.structures[tag]
+        # Forget units not seen for a while: they may be dead or far away.
+        cutoff = now - config.ENEMY_UNIT_MEMORY_SECONDS
+        for tag in [t for t, s in self.units.items() if s.last_seen < cutoff]:
+            del self.units[tag]
+        if self.enemy_main is not None and not self.seen_main and bot.is_visible(self.enemy_main):
+            self.seen_main = True
+        nat = self.enemy_natural() if self.enemy_main is not None else None
+        if nat is not None and bot.is_visible(nat):
+            self.natural_seen_at = now
+
+        snapshot = self.snapshot()
+        self.read = read_build(snapshot)
+        summary = self.read.summary()
+        if summary != self._last_summary:
+            log.info("[%s] build read: %s (%s)", bot.time_formatted, summary, "; ".join(self.read.reasons))
+            self._last_summary = summary
+
+    def _value(self, type_id: U) -> float:
+        try:
+            cost = self.bot.calculate_unit_value(type_id)
+            return cost.minerals + cost.vespene
+        except (KeyError, AttributeError):
+            return 0.0
+
+    def snapshot(self) -> EnemySnapshot:
+        bot = self.bot
+        race = "Unknown"
+        if bot.enemy_race is not None and bot.enemy_race.value in RACE_NAMES:
+            race = RACE_NAMES[bot.enemy_race.value]
+        structures = Counter(s.type_id for s in self.structures.values())
+        units = Counter(s.type_id for s in self.units.values())
+        home = [th.position for th in bot.townhalls] or [bot.start_location]
+        near_us = Counter(
+            s.type_id
+            for s in self.structures.values()
+            if min(s.position.distance_to(h) for h in home) < 30
+            and (self.enemy_main is None or s.position.distance_to(self.enemy_main) > 30)
+        )
+        workers_near = sum(
+            1 for s in self.units.values()
+            if s.type_id in WORKERS and s.last_seen > bot.time - 5
+            and min(s.position.distance_to(h) for h in home) < 20
+        )
+        return EnemySnapshot(
+            race=race,
+            time=bot.time,
+            structures=structures,
+            units=units,
+            first_seen=dict(self.first_seen),
+            bases=sum(1 for s in self.structures.values() if s.type_id in TOWNHALLS),
+            seen_main=self.seen_main,
+            natural_seen_at=self.natural_seen_at,
+            structures_near_us=near_us,
+            workers_near_us=workers_near,
+        )
+
+    def enemy_army_value(self) -> float:
+        """Rough value of enemy fighting units seen in the last minute."""
+        return sum(s.value for s in self.units.values() if s.type_id not in WORKERS)
+
+    # ------------------------------------------------------------ probe scout --
+    async def step(self) -> None:
+        self._probe_scout()
+        self._hallucination_scout()
+
+    def _probe_scout(self) -> None:
+        bot = self.bot
+        if not self.scout_sent:
+            has_gate = bot.structures(U.GATEWAY) or bot.already_pending(U.GATEWAY)
+            if bot.supply_used >= config.PROBE_SCOUT_SUPPLY and has_gate:
+                worker = bot.economy.pick_worker(bot.enemy_start_locations[0])
+                if worker is not None:
+                    self.scout_tag = worker.tag
+                    self.scout_sent = True
+                    bot.reserved_workers.add(worker.tag)
+                    self.scout_route = self._probe_route()
+            return
+        if self.scout_tag is None:
+            return
+        scout = bot.workers.find_by_tag(self.scout_tag)
+        if scout is None:
+            return
+        # Come home when hurt or after the opening is over.
+        if bot.time > 210 or (scout.shield == 0 and scout.health < 15):
+            self._release_scout()
+            return
+        # Drop other start locations once their main is found.
+        if self.enemy_main is not None:
+            self.scout_route = [p for p in self.scout_route if not self._is_other_start(p)]
+        while self.scout_route and scout.distance_to(self.scout_route[0]) < 3:
+            self.scout_route.pop(0)
+        if not self.scout_route:
+            self.scout_route = self._circle(self.enemy_main_guess, 7)
+        scout.move(self.scout_route[0])
+
+    def _is_other_start(self, p: Point2) -> bool:
+        return any(
+            p.distance_to(s) < 14 for s in self.bot.enemy_start_locations if s != self.enemy_main
+        )
+
+    def _probe_route(self) -> list[Point2]:
+        route: list[Point2] = []
+        starts = sorted(self.bot.enemy_start_locations, key=lambda s: s.distance_to(self.bot.start_location))
+        for s in starts:
+            route.extend(self._circle(s, 7))
+        nat = self.enemy_natural()
+        if nat is not None:
+            route.append(nat)
+        return route
+
+    @staticmethod
+    def _circle(center: Point2, radius: float, points: int = 6) -> list[Point2]:
+        return [
+            Point2((center.x + radius * math.cos(2 * math.pi * i / points), center.y + radius * math.sin(2 * math.pi * i / points)))
+            for i in range(points)
+        ]
+
+    def _release_scout(self) -> None:
+        if self.scout_tag is None:
+            return
+        scout = self.bot.workers.find_by_tag(self.scout_tag)
+        self.bot.reserved_workers.discard(self.scout_tag)
+        if scout is not None:
+            scout.move(self.bot.start_location)
+        self.scout_tag = None
+
+    # ------------------------------------------------- hallucinated phoenixes --
+    def _hallucination_scout(self) -> None:
+        bot = self.bot
+        # Give routes to new hallucinated phoenixes, keep old ones moving.
+        for ph in bot.units(U.PHOENIX):
+            if not ph.is_hallucination:
+                continue
+            route = self.phoenix_routes.get(ph.tag)
+            if route is None:
+                route = self._phoenix_route()
+                self.phoenix_routes[ph.tag] = route
+            while route and ph.distance_to(route[0]) < 4:
+                route.pop(0)
+            if not route:
+                route.extend(self._phoenix_route())
+            ph.move(route[0])
+
+        if bot.time < config.HALLUCINATION_FIRST_TIME:
+            return
+        if bot.time - self.last_hallucination < config.HALLUCINATION_INTERVAL:
+            return
+        sentries = bot.units(U.SENTRY).ready.filter(lambda s: not s.is_hallucination)
+        if not sentries:
+            return
+        in_fight = bot.army.in_combat
+        need = config.HALLUCINATION_ENERGY + (config.GUARDIAN_SHIELD_ENERGY if in_fight else 0)
+        caster = max(sentries, key=lambda s: s.energy)
+        if caster.energy >= need:
+            caster(AbilityId.HALLUCINATION_PHOENIX)
+            self.last_hallucination = bot.time
+            log.info("[%s] hallucinated phoenix scout", bot.time_formatted)
+
+    def _phoenix_route(self) -> list[Point2]:
+        """Natural, a lap of the main, then the bases they are most likely to take next."""
+        main = self.enemy_main_guess
+        route: list[Point2] = []
+        nat = self.enemy_natural()
+        if nat is not None:
+            route.append(nat)
+        route.extend(self._circle(main, 7, points=5))
+        others = sorted(
+            (p for p in self.bot.expansion_locations_list if p.distance_to(main) > 5 and p != nat),
+            key=lambda p: p.distance_to(main),
+        )
+        route.extend(others[:3])
+        return route
