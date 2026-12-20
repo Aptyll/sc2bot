@@ -93,8 +93,9 @@ class StaticDefense:
                         return
 
     def _front_direction(self, nexus: Unit) -> Point2:
-        """Point the cluster towards where attacks come from: the enemy main by ground, roughly."""
-        return self.bot.scouting.enemy_main_guess
+        """Point the cluster towards where attacks come from: the enemy's natural is the better guess than
+        their main, since armies leave from there."""
+        return self.bot.scouting.enemy_natural() or self.bot.scouting.enemy_main_guess
 
     async def _cluster(self, nexus: Unit, name: str, anchor: Point2, cannons: int, batteries: int) -> bool:
         """Make sure a pylon and the wanted buildings exist around `anchor`. Returns True if it ordered something."""
@@ -104,6 +105,9 @@ class StaticDefense:
             return False
         pylons = bot.structures(U.PYLON).closer_than(6, anchor)
         if not pylons:
+            # The probe needs time to walk there before the pylon shows up: don't order a second one.
+            if bot.time - self._last_order.get(key, -99) < 25:
+                return False
             if bot.can_afford(U.PYLON):
                 if await self._place(U.PYLON, anchor, max_distance=6):
                     self._last_order[key] = bot.time
@@ -142,8 +146,8 @@ class StaticDefense:
     # ------------------------------------------------------- battery overcharge --
     def _battery_overcharge(self) -> None:
         bot = self.bot
-        if not bot.army.in_combat:
-            return
+        if not bot.army.in_combat or not bot.has_ability(AbilityId.BATTERYOVERCHARGE_BATTERYOVERCHARGE):
+            return  # Battery Overcharge doesn't exist on older clients (e.g. the 4.10 Linux build)
         for battery in bot.structures(U.SHIELDBATTERY).ready:
             if not bot.enemy_units.closer_than(8, battery).exclude_type({U.PROBE, U.SCV, U.DRONE}):
                 continue

@@ -70,6 +70,12 @@ class Army:
         self._attack_start_supply = 0.0
         self._blink_ready: dict[int, float] = {}
         self.worker_defenders: set[int] = set()
+        self._attack_cooldown_until = 0.0
+        # Units on vision duty, kept out of the main army: tag -> role ("tower" or "poke")
+        self.detached: dict[int, str] = {}
+        self._tower_of: dict[int, int] = {}       # unit tag -> watchtower tag
+        self._next_poke = 5 * 60 + 30
+        self._poke_started = 0.0
 
     # ------------------------------------------------------------- queries --
     def units(self) -> Units:
@@ -121,8 +127,10 @@ class Army:
     # ---------------------------------------------------------------- step --
     async def step(self) -> None:
         bot = self.bot
-        army = self.units()
+        self.detached = {t: r for t, r in self.detached.items() if bot.units.find_by_tag(t) is not None}
         threats = self.threats()
+        self._vision_duty(threats)
+        army = self.units().tags_not_in(self.detached)
         fighters = self.enemy_fighters()
         self.in_combat = bool(threats) or (bool(fighters) and any(fighters.closer_than(10, u) for u in army))
         if self.in_combat:
@@ -137,6 +145,7 @@ class Army:
             if self._should_retreat(army):
                 log.info("[%s] attack called off, back to defense", bot.time_formatted)
                 self.mode = Mode.DEFEND
+                self._attack_cooldown_until = bot.time + 90
                 target = rally
         elif threats:
             home = bot.townhalls.center if bot.townhalls else bot.start_location
@@ -152,12 +161,17 @@ class Army:
 
     def _choose_mode(self, army: Units) -> None:
         bot = self.bot
-        if self.mode is Mode.ATTACK or bot.time < 6 * 60 + 30:
+        if self.mode is Mode.ATTACK or bot.time < 6 * 60 + 30 or bot.time < self._attack_cooldown_until:
             return
         our_value = self.value(army)
-        enemy_value = bot.scouting.enemy_army_value()
+        # What we saw recently can be a small part of their army: also use the biggest army we have ever seen.
+        enemy_value = max(bot.scouting.enemy_army_value(), bot.scouting.peak_enemy_army_value)
         maxed = bot.supply_used >= config.ATTACK_SUPPLY
-        far_ahead = enemy_value > 0 and our_value >= config.ATTACK_ARMY_RATIO * enemy_value and self.army_supply() >= 60
+        far_ahead = (
+            enemy_value > 0
+            and our_value >= config.ATTACK_ARMY_RATIO * enemy_value
+            and bot.supply_used >= 150
+        )
         if maxed or far_ahead:
             self.mode = Mode.ATTACK
             self._attack_start_supply = self.army_supply()
@@ -191,6 +205,82 @@ class Army:
         army = self.units()
         origin = army.center if army else bot.start_location
         return min(structures, key=lambda s: s.position.distance_to(origin)).position
+
+    # --------------------------------------------------------------- vision --
+    def _vision_duty(self, threats: Units) -> None:
+        """Use a few units proactively: hold the watchtowers and poke the enemy natural for information."""
+        bot = self.bot
+        if bot.time < 4 * 60 or threats.amount >= 4:
+            # Under real attack everyone fights.
+            if threats.amount >= 4:
+                self.detached.clear()
+                self._tower_of.clear()
+            return
+        units = self.units()
+        enemies = self.enemy_fighters()
+
+        # Watchtowers: the two closest to our front, one cheap unit each.
+        rally = self.rally_point()
+        towers = bot.watchtowers.sorted_by_distance_to(rally)[:2] if bot.watchtowers else []
+        held = set(self._tower_of.values())
+        for tower in towers:
+            if tower.tag in held:
+                continue
+            free = units.tags_not_in(self.detached).of_type({U.ZEALOT, U.STALKER})
+            if free.amount < 6:
+                break
+            pick = (free.of_type(U.ZEALOT) or free).closest_to(tower)
+            self.detached[pick.tag] = "tower"
+            self._tower_of[pick.tag] = tower.tag
+        for tag, tower_tag in list(self._tower_of.items()):
+            u = units.find_by_tag(tag)
+            tower = bot.watchtowers.find_by_tag(tower_tag) if bot.watchtowers else None
+            if u is None or tower is None:
+                self._tower_of.pop(tag, None)
+                self.detached.pop(tag, None)
+                continue
+            danger = enemies.closer_than(9, u)
+            if danger and self.value(danger) > self.value([u]) * 1.5:
+                # Outnumbered: give the tower up, rejoin the army, try again later.
+                self._tower_of.pop(tag)
+                self.detached.pop(tag, None)
+                u.move(rally)
+                continue
+            spot = tower.position.towards(rally, 1.5)
+            if u.distance_to(spot) > 1.5:
+                u.move(spot)
+
+        # Poke: two stalkers run to the front of the enemy natural, look, and come back.
+        pokers = [t for t, r in self.detached.items() if r == "poke"]
+        if pokers:
+            done = bot.time - self._poke_started > 40
+            for tag in pokers:
+                u = units.find_by_tag(tag)
+                if u is None:
+                    continue
+                near = enemies.closer_than(10, u)
+                hurt = u.shield < u.shield_max * 0.5
+                if done or hurt or near.amount >= 3:
+                    self.detached.pop(tag, None)
+                    u.move(rally)
+                    continue
+                enat = bot.scouting.enemy_natural() or bot.scouting.enemy_main_guess
+                look = enat.towards(rally, 12)
+                if near and u.weapon_cooldown > 0:
+                    u.move(u.position.towards(near.closest_to(u).position, -3))
+                elif near:
+                    u.attack(min(near, key=lambda e: e.health + e.shield))
+                else:
+                    u.move(look)
+            return
+        if self.mode is Mode.DEFEND and not self.in_combat and bot.time >= self._next_poke:
+            stalkers = units.tags_not_in(self.detached).of_type(U.STALKER)
+            if stalkers.amount >= 6:
+                for u in stalkers.sorted_by_distance_to(bot.scouting.enemy_main_guess)[:2]:
+                    self.detached[u.tag] = "poke"
+                self._poke_started = bot.time
+                self._next_poke = bot.time + 75
+                log.info("[%s] poking the enemy natural for information", bot.time_formatted)
 
     # ---------------------------------------------------------------- micro --
     def _micro(self, army: Units, target: Point2, rally: Point2) -> None:
@@ -260,7 +350,10 @@ class Army:
         obs = self.bot.units(U.OBSERVER)
         if not obs:
             return
-        spots = [army.center if army else target, self.rally_point()]
+        rally = self.rally_point()
+        enat = self.bot.scouting.enemy_natural() or self.bot.scouting.enemy_main_guess
+        # 1st over the army, 2nd halfway to the enemy natural (early warning), 3rd at home (cloak).
+        spots = [army.center if army else target, rally.towards(enat, rally.distance_to(enat) * 0.55), rally]
         for o, spot in zip(obs, spots):
             if o.distance_to(spot) > 3:
                 o.move(spot)
@@ -342,6 +435,9 @@ class Army:
         # Not enough gas: zealots keep the minerals working.
         if best in (U.STALKER, U.SENTRY) and bot.vespene < 50 and bot.minerals > 300:
             best = U.ZEALOT
+        # Gas piling up: spend it on stalkers instead of zealots.
+        if best == U.ZEALOT and core and bot.vespene > 400:
+            best = U.STALKER
         return best
 
     def _affordable(self, t: U) -> bool:

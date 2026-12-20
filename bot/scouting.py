@@ -51,6 +51,7 @@ class Scouting:
         self.enemy_main: Point2 | None = None
         self.seen_main = False
         self.natural_seen_at = -1.0
+        self.peak_enemy_army_value = 0.0
 
         self.scout_tag: int | None = None
         self.scout_sent = False
@@ -113,6 +114,7 @@ class Scouting:
         if nat is not None and bot.is_visible(nat):
             self.natural_seen_at = now
 
+        self.peak_enemy_army_value = max(self.peak_enemy_army_value, self.enemy_army_value())
         snapshot = self.snapshot()
         self.read = read_build(snapshot)
         summary = self.read.summary()

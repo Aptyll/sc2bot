@@ -8,6 +8,7 @@ only move out when maxed or far ahead.
 
 from __future__ import annotations
 
+import inspect
 import json
 import logging
 import os
@@ -42,6 +43,7 @@ class BulwarkBot(BotAI):
         self.army = Army(self)
         self.macro = Macro(self)
         self.timeline: list[dict] = []
+        self.errors: dict[str, int] = {}
         self._next_stats = 60.0
 
     async def on_start(self) -> None:
@@ -59,17 +61,34 @@ class BulwarkBot(BotAI):
         else:
             self.reserve_minerals = self.reserve_vespene = 0
 
-        await self.army.step()            # may pull workers for defense
-        await self.prism.step()           # may reserve workers for a transfer
-        await self.scouting.step()        # probe scout, hallucinated phoenixes
-        self.economy.step()               # every remaining probe mines (with speed mining)
-        await self.macro.step()           # probes, pylons, buildings, upgrades, chrono
-        await self.defense.step()         # cannons and batteries
-        await self.army.produce()         # spend the rest on gateway units
+        # Order matters. Each module is isolated: a bug in one logs an error instead of losing the game.
+        await self._run("army", self.army.step)            # may pull workers for defense
+        await self._run("prism", self.prism.step)          # may reserve workers for a transfer
+        await self._run("scouting", self.scouting.step)    # probe scout, hallucinated phoenixes
+        await self._run("economy", self.economy.step)      # every remaining probe mines (speed mining)
+        await self._run("macro", self.macro.step)          # probes, pylons, buildings, upgrades, chrono
+        await self._run("defense", self.defense.step)      # cannons and batteries
+        await self._run("production", self.army.produce)   # spend the rest on gateway units
         if self.time >= self._next_stats:
             self._next_stats += 60
             self.timeline.append(self.stats())
             log.info("[%s] stats %s", self.time_formatted, self.timeline[-1])
+
+    async def _run(self, name: str, fn) -> None:
+        try:
+            result = fn()
+            if inspect.isawaitable(result):
+                await result
+        except Exception:
+            self.errors[name] = self.errors.get(name, 0) + 1
+            if self.errors[name] <= 3 or self.errors[name] % 500 == 0:
+                log.exception("[%s] error in %s (count %d)", self.time_formatted, name, self.errors[name])
+            if os.environ.get("BULWARK_STRICT"):
+                raise
+
+    def has_ability(self, ability) -> bool:
+        """True if the connected game client knows this ability (older clients lack some)."""
+        return ability.value in self.game_data.abilities
 
     def stats(self) -> dict:
         sc = self.state.score
@@ -85,6 +104,9 @@ class BulwarkBot(BotAI):
             "killed": round(sc.killed_value_units + sc.killed_value_structures),
             "lost": round(sc.lost_minerals_army + sc.lost_vespene_army + sc.lost_minerals_economy + sc.lost_vespene_economy),
             "idle_prod": round(sc.idle_production_time),
+            "bank": [self.minerals, self.vespene],
+            "gates": self.structures({U.GATEWAY, U.WARPGATE}).amount,
+            "tech": sorted(t.name for t in {s.type_id for s in self.structures} if t in (U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY)),
             "read": self.scouting.read.summary(),
             "mode": self.army.mode.value,
         }
@@ -122,6 +144,7 @@ class BulwarkBot(BotAI):
                 "timeline": self.timeline,
                 "prism": self.prism.history,
                 "speed_mine_commands": self.economy.speed_mine_commands,
+                "errors": self.errors,
             }
             with open(out, "a") as f:
                 f.write(json.dumps(record) + "\n")

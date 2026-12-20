@@ -176,8 +176,10 @@ def _respond(r: BuildRead) -> None:
     if danger_early:
         resp.extra_batteries_natural += 1
         resp.extra_cannons_natural += 1
-        resp.hold_expansion = True
         resp.extra_gateways += 1
+    # Only a rush that can kill a fresh nexus delays the natural; a one-base read just adds defense.
+    if r.has(Signal.PROXY) or r.has(Signal.EARLY_POOL):
+        resp.hold_expansion = True
     if r.has(Signal.WORKER_RUSH):
         resp.pull_workers = True
         resp.hold_expansion = True
