@@ -57,6 +57,24 @@ def find_sc2():
     return Paths
 
 
+def fix_windows_dll_search(sc2_base: Path) -> None:
+    """Let StarCraft II find its own DLLs when we run as a PyInstaller .exe.
+
+    PyInstaller's bootloader calls SetDllDirectoryW(<its temp folder>). Child processes inherit
+    that, which drops SC2's working folder (Support64) from the DLL search, and SC2 then fails
+    with "D3DCompiler_42.dll was not found". Reset it and put Support64 on PATH.
+    """
+    if sys.platform != "win32":
+        return
+    if getattr(sys, "frozen", False):
+        import ctypes
+
+        ctypes.windll.kernel32.SetDllDirectoryW(None)
+    support = sc2_base / "Support64"
+    if support.exists():
+        os.environ["PATH"] = str(support) + os.pathsep + os.environ.get("PATH", "")
+
+
 def find_maps(maps_dir: Path) -> list[Path]:
     if not maps_dir.exists():
         return []
@@ -117,6 +135,7 @@ def main() -> int:
         pause()
         return 1
     print(f"StarCraft II found: {paths.BASE}")
+    fix_windows_dll_search(Path(paths.BASE))
 
     maps = find_maps(paths.MAPS)
     if not maps:
