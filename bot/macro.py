@@ -174,7 +174,11 @@ class Macro:
     def morph_warpgates(self) -> None:
         if not self.warpgate_done:
             return
-        for g in self.bot.structures(U.GATEWAY).ready.idle:
+        bot = self.bot
+        for g in bot.structures(U.GATEWAY).ready.idle:
+            # 5.0.16 made the transform cost 25/25; 5.0.17 made it free again. Guard in case of a rollback.
+            if bot.minerals < 25 or bot.vespene < 25:
+                return
             g(AbilityId.MORPH_WARPGATE)
 
     def train_robo(self) -> None:

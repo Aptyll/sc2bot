@@ -11,7 +11,7 @@ on Liquipedia / in a replay before trusting them, then remove the mark.
 # (or just in front of the nexus when carrying), then the real gather/return is
 # queued. This skips the slow decelerate/re-path that the default harvest order
 # does near the target. Values follow the approach used by Ares-SC2 / sharpy.
-MINERAL_MINING_OFFSET = 1.325     # how far in front of the patch centre to stop (UNVERIFIED)
+MINERAL_MINING_OFFSET = 1.325     # how far in front of the patch centre to stop (community value; measure)
 NEXUS_RETURN_OFFSET = 3.125       # nexus radius 2.75 + probe radius 0.375
 # Only intervene in this distance window. Further out the normal path is fine,
 # closer in the worker is already braking and a new order would cost time.
@@ -29,7 +29,7 @@ EXTRA_WORKERS_AHEAD = 4           # keep building a few probes for the next base
 #   "ferry":    range-load probes, fly straight (over cliffs), drop at the patches.
 #   "leapfrog": repeatedly drop and re-load from range on the way ("in and out").
 PRISM_TRANSFER_MODE = "ferry"
-PRISM_LOAD_RANGE = 6.0            # warp prism pickup range (UNVERIFIED, may be 5 on old clients)
+PRISM_LOAD_RANGE = 5.0            # warp prism pickup range (Liquipedia, checked 2026-12-20)
 PRISM_CAPACITY = 8                # probes take 1 cargo slot each
 # Only use the prism when it saves at least this much ground distance.
 PRISM_MIN_GROUND_DISTANCE = 40.0
@@ -38,7 +38,7 @@ PRISM_MIN_SAVING = 12.0
 # --------------------------------------------------------------- scouting ---
 
 PROBE_SCOUT_SUPPLY = 15           # send a probe scout after the first gateway is placed
-HALLUCINATION_ENERGY = 75         # UNVERIFIED for the current patch
+HALLUCINATION_ENERGY = 75         # Liquipedia, no research needed (checked 2026-12-20)
 GUARDIAN_SHIELD_ENERGY = 75
 HALLUCINATION_FIRST_TIME = 4 * 60 + 15
 HALLUCINATION_INTERVAL = 75.0     # seconds between phoenix scouts when energy allows
@@ -63,7 +63,7 @@ ATTACK_SUPPLY = 185               # push out only when (nearly) maxed...
 ATTACK_ARMY_RATIO = 2.0           # ...or with this big an army lead on known enemy units
 STALKER_BLINK_SHIELD_FRACTION = 0.1
 STALKER_BLINK_HP_FRACTION = 0.5
-BLINK_COOLDOWN = 7.0              # UNVERIFIED
+BLINK_COOLDOWN = 7.0              # Liquipedia (checked 2026-12-20)
 MAX_SENTRIES = 4
 
 # Default army mix (fractions of gateway army by count). Build reads shift it.

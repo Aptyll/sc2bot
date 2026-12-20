@@ -56,9 +56,10 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
   sandbox this was written in. Expect first-game bugs (placement, timing, orders that the game
   rejects). Next step: run it on a PC with StarCraft II vs the built-in AI, fix what breaks, then
   measure speed mining and prism transfers.
-- **Numbers to verify on the live patch** are marked `UNVERIFIED` in `bot/config.py` (mining
-  offsets, prism pickup range, hallucination energy, blink cooldown). Warpgate research moved to
-  the Gateway in 5.0.16; the bot asks the game which building offers it instead of assuming.
+- **Patch numbers** were checked on Liquipedia (2026-12-20): prism pickup range 5, hallucination
+  75 energy with no research, blink cooldown 7s, warpgate transform free again in 5.0.17. Where
+  Warpgate is researched (Core or Gateway) isn't stated anywhere for 5.0.17, so the bot asks the
+  game which building offers it. The speed-mining offsets are community values to be measured.
 
 ## Known gaps / next ideas
 

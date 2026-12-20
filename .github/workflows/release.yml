@@ -1,0 +1,63 @@
+name: windows-exe
+# Builds Bulwark.exe (the double-click launcher in play.py) on Windows and publishes it as the
+# latest GitHub Release, so the site's download button always points at the newest bot:
+#   https://github.com/Aptyll/sc2bot/releases/latest/download/Bulwark.exe
+on:
+  push:
+    branches: [main]
+    paths:
+      - "bot/**"
+      - "play.py"
+      - "requirements.txt"
+      - ".github/workflows/release.yml"
+  pull_request:
+    paths:
+      - "bot/**"
+      - "play.py"
+      - "requirements.txt"
+      - ".github/workflows/release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          pip install -r requirements.txt
+          pip install pyinstaller
+      - name: Build Bulwark.exe
+        run: >
+          pyinstaller --onefile --console --name Bulwark
+          --collect-all sc2 --collect-all s2clientprotocol
+          play.py
+      - name: Self-test the exe (imports everything, no game needed)
+        run: dist\Bulwark.exe --self-test
+      - name: Checksum
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash dist\Bulwark.exe -Algorithm SHA256).Hash
+          "SHA256 $hash" | Out-File -Encoding ascii dist\Bulwark.exe.sha256.txt
+          echo "SHA=$hash" >> $env:GITHUB_ENV
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bulwark-exe
+          path: dist/Bulwark.exe*
+      - name: Publish release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          tag="build-${{ github.run_number }}"
+          gh release create "$tag" dist/Bulwark.exe dist/Bulwark.exe.sha256.txt \
+            --target "${{ github.sha }}" --latest \
+            --title "Bulwark bot (build ${{ github.run_number }})" \
+            --notes "Windows launcher for playing against the Bulwark bot. See https://aptyll.github.io/sc2bot/download.html. Built from ${{ github.sha }}. SHA256: ${SHA}"
