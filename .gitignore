@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+*.SC2Replay
+replays/
+.DS_Store
+.vscode/
+.idea/
