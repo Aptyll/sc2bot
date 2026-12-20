@@ -1,0 +1,243 @@
+"""Worker management: patch assignment, gas, and speed mining.
+
+Every probe gets its own mineral patch (2 per patch, closest patches first) or
+gas (3 per assimilator). Each step, probes that are mining get their order
+checked, and speed mining replaces the end of each trip with a precise move
+plus a queued harvest order. That is where the bot's "worker APM" goes: a few
+hundred extra commands a minute that a human would never bother with.
+
+Probes in `bot.reserved_workers` (scouts, builders on long trips, prism
+transfers, worker defense) are left alone until released.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from typing import TYPE_CHECKING
+
+from sc2.ids.ability_id import AbilityId
+from sc2.position import Point2
+from sc2.unit import Unit
+
+from bot import config
+from bot.geometry import SpeedMineStep, mineral_gather_point, nexus_return_point, speed_mine_step
+
+if TYPE_CHECKING:
+    from bot.main import BulwarkBot
+
+GATHER = AbilityId.HARVEST_GATHER
+RETURN = AbilityId.HARVEST_RETURN
+HARVEST = {GATHER, RETURN}
+
+
+def order_id(unit: Unit, index: int = 0) -> AbilityId | None:
+    if len(unit.orders) <= index:
+        return None
+    return unit.orders[index].ability.id
+
+
+class Economy:
+    def __init__(self, bot: BulwarkBot) -> None:
+        self.bot = bot
+        self.patch_of: dict[int, int] = {}     # worker tag -> mineral field tag
+        self.gas_of: dict[int, int] = {}       # worker tag -> assimilator tag
+        self.speed_mining = True
+        self.gas_workers_wanted = config.WORKERS_PER_GAS
+        self.speed_mine_commands = 0           # for measuring "worker APM"
+
+        # per-step caches
+        self._base_of_patch: dict[int, Unit] = {}
+        self._minerals: dict[int, Unit] = {}
+        self._points: dict[int, tuple[Point2, Point2]] = {}
+
+    # -------------------------------------------------------------- queries --
+    def on_unit_destroyed(self, tag: int) -> None:
+        self.patch_of.pop(tag, None)
+        self.gas_of.pop(tag, None)
+
+    def base_patches(self) -> dict[int, list[Unit]]:
+        """Nexus tag -> its mineral fields."""
+        out: dict[int, list[Unit]] = defaultdict(list)
+        for tag, nexus in self._base_of_patch.items():
+            out[nexus.tag].append(self._minerals[tag])
+        return out
+
+    def workers_at_base(self, nexus_tag: int) -> list[int]:
+        return [w for w, p in self.patch_of.items() if p in self._base_of_patch and self._base_of_patch[p].tag == nexus_tag]
+
+    def mineral_slots_free(self) -> int:
+        counts = self._patch_counts()
+        return sum(max(0, config.WORKERS_PER_PATCH - counts.get(t, 0)) for t in self._base_of_patch)
+
+    def pick_worker(self, near: Point2) -> Unit | None:
+        """A mineral probe that is not carrying anything, closest to `near`.
+
+        Used for builders and scouts. Probes on gas or holding minerals are skipped.
+        """
+        candidates = self.bot.workers.filter(
+            lambda w: w.tag in self.patch_of
+            and w.tag not in self.bot.reserved_workers
+            and not w.is_carrying_resource
+            and order_id(w) in (GATHER, None)
+        )
+        if not candidates:
+            candidates = self.bot.workers.filter(lambda w: w.tag not in self.bot.reserved_workers)
+        return candidates.closest_to(near) if candidates else None
+
+    def ideal_worker_count(self) -> int:
+        bot = self.bot
+        ideal = sum(th.ideal_harvesters for th in bot.townhalls.ready)
+        ideal += sum(self.gas_workers_wanted for g in bot.gas_buildings if g.vespene_contents > 0)
+        pending_bases = bot.townhalls.not_ready.amount
+        ideal += pending_bases * 16 + config.EXTRA_WORKERS_AHEAD
+        return min(config.MAX_WORKERS, ideal)
+
+    # ----------------------------------------------------------------- step --
+    def step(self) -> None:
+        bot = self.bot
+        nexuses = bot.townhalls.ready
+        self._minerals = {m.tag: m for m in bot.mineral_field}
+        self._base_of_patch = {}
+        for m in bot.mineral_field:
+            if not nexuses:
+                break
+            n = nexuses.closest_to(m)
+            if n.distance_to(m) < 10:
+                self._base_of_patch[m.tag] = n
+        for tag, n in self._base_of_patch.items():
+            m = self._minerals[tag]
+            self._points[tag] = (mineral_gather_point(m.position, n.position), nexus_return_point(n.position, m.position))
+
+        # Drop assignments to patches that vanished or lost their nexus.
+        for w, p in list(self.patch_of.items()):
+            if p not in self._base_of_patch:
+                del self.patch_of[w]
+        gas = {g.tag: g for g in bot.gas_buildings.ready if g.vespene_contents > 0}
+        for w, g in list(self.gas_of.items()):
+            if g not in gas:
+                del self.gas_of[w]
+
+        self._balance_gas(gas)
+        self._rebalance_oversaturation()
+
+        for w in bot.workers:
+            if w.tag in bot.reserved_workers:
+                self.patch_of.pop(w.tag, None)
+                self.gas_of.pop(w.tag, None)
+                continue
+            first = order_id(w)
+            if first is None:
+                self._assign(w, gas)
+            elif first in HARVEST:
+                if w.tag not in self.patch_of and w.tag not in self.gas_of:
+                    self._assign(w, gas)
+            elif first == AbilityId.MOVE and order_id(w, 1) in HARVEST | {AbilityId.SMART}:
+                continue  # mid speed-mine move: let it finish
+            else:
+                continue  # building, attacking, moving for another module
+            if w.tag in self.gas_of:
+                self._work_gas(w, gas[self.gas_of[w.tag]])
+            elif w.tag in self.patch_of:
+                self._work_minerals(w, self.patch_of[w.tag])
+
+    # ---------------------------------------------------------- assignment --
+    def _patch_counts(self) -> dict[int, int]:
+        counts: dict[int, int] = defaultdict(int)
+        for p in self.patch_of.values():
+            counts[p] += 1
+        return counts
+
+    def _assign(self, w: Unit, gas: dict[int, Unit]) -> None:
+        # Gas first if any assimilator is short.
+        gas_counts: dict[int, int] = defaultdict(int)
+        for g in self.gas_of.values():
+            gas_counts[g] += 1
+        short = [g for t, g in gas.items() if gas_counts[t] < self.gas_workers_wanted]
+        if short:
+            g = min(short, key=lambda g: g.distance_to(w))
+            if g.distance_to(w) < 25 or not self._base_of_patch:
+                self.gas_of[w.tag] = g.tag
+                self.patch_of.pop(w.tag, None)
+                return
+        tag = self._best_patch(w.position)
+        if tag is not None:
+            self.patch_of[w.tag] = tag
+            self.gas_of.pop(w.tag, None)
+
+    def _best_patch(self, pos: Point2) -> int | None:
+        if not self._base_of_patch:
+            return None
+        counts = self._patch_counts()
+        for limit in (config.WORKERS_PER_PATCH, config.WORKERS_PER_PATCH + 1):
+            free = [t for t in self._base_of_patch if counts.get(t, 0) < limit]
+            if not free:
+                continue
+            # Closest base with room, then the patch closest to that nexus (shorter trips).
+            nexus = min({self._base_of_patch[t] for t in free}, key=lambda n: n.distance_to(pos))
+            at_base = [t for t in free if self._base_of_patch[t].tag == nexus.tag]
+            return min(at_base, key=lambda t: (counts.get(t, 0), self._minerals[t].distance_to(nexus)))
+        return None
+
+    def _balance_gas(self, gas: dict[int, Unit]) -> None:
+        # Too many on gas (e.g. we lowered gas_workers_wanted): send extras to minerals.
+        per: dict[int, list[int]] = defaultdict(list)
+        for w, g in self.gas_of.items():
+            per[g].append(w)
+        for g, workers in per.items():
+            for w in workers[self.gas_workers_wanted:]:
+                del self.gas_of[w]
+                unit = self.bot.workers.find_by_tag(w)
+                if unit is not None and not unit.is_carrying_vespene:
+                    unit.stop()
+
+    def _rebalance_oversaturation(self) -> None:
+        """Move a 3rd-per-patch worker to a base that still has a free 2-per-patch slot."""
+        counts = self._patch_counts()
+        has_room = any(counts.get(t, 0) < config.WORKERS_PER_PATCH for t in self._base_of_patch)
+        if not has_room:
+            return
+        for w, p in list(self.patch_of.items()):
+            if counts.get(p, 0) > config.WORKERS_PER_PATCH:
+                unit = self.bot.workers.find_by_tag(w)
+                if unit is None or unit.is_carrying_resource:
+                    continue
+                counts[p] -= 1
+                del self.patch_of[w]
+                new = self._best_patch(unit.position)
+                if new is not None:
+                    self.patch_of[w] = new
+                    counts[new] += 1
+
+    # --------------------------------------------------------------- orders --
+    def _work_minerals(self, w: Unit, patch_tag: int) -> None:
+        mineral = self._minerals[patch_tag]
+        first = order_id(w)
+        if w.is_carrying_minerals:
+            if first != RETURN:
+                w.return_resource()
+                return
+            if self.speed_mining:
+                _, ret = self._points[patch_tag]
+                if speed_mine_step(w.position, True, self._points[patch_tag][0], ret) is SpeedMineStep.MOVE_THEN_RETURN:
+                    w.move(ret)
+                    w.return_resource(queue=True)
+                    self.speed_mine_commands += 2
+            return
+        if first != GATHER or w.order_target != patch_tag:
+            w.gather(mineral)
+            return
+        if self.speed_mining:
+            gp, ret = self._points[patch_tag]
+            if speed_mine_step(w.position, False, gp, ret) is SpeedMineStep.MOVE_THEN_GATHER:
+                w.move(gp)
+                w.gather(mineral, queue=True)
+                self.speed_mine_commands += 2
+
+    def _work_gas(self, w: Unit, assimilator: Unit) -> None:
+        first = order_id(w)
+        if w.is_carrying_vespene:
+            if first != RETURN:
+                w.return_resource()
+            return
+        if first != GATHER or w.order_target != assimilator.tag:
+            w.gather(assimilator)

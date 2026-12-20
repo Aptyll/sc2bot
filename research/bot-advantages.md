@@ -9,7 +9,7 @@ Status key: idea / prototyped / in bot / measured
 
 | Trick | What it is | Expected gain | Status |
 | --- | --- | --- | --- |
-| **Speed mining** | Workers are ordered to move to a point right next to the mineral patch, then gather, then move back next to the townhall before returning cargo. This skips the slow acceleration/deceleration of normal pathing. | A few percent more income per worker (community bots report roughly 5-10%; we should measure it ourselves). | idea |
+| **Speed mining** | Workers are ordered to move to a point right next to the mineral patch, then gather, then move back next to the townhall before returning cargo. This skips the slow acceleration/deceleration of normal pathing. | A few percent more income per worker (community bots report roughly 5-10%; we should measure it ourselves). | in bot |
 | **Perfect opening split** | At 0:00 assign each worker to its own close patch so no worker waits. | Small, but free. | idea |
 | **Optimal saturation** | 2 workers per mineral patch is the efficient point; the 3rd worker gives less. 3 per gas. Transfer workers the moment a new base finishes. | Keeps income near the ceiling all game. | idea |
 | **Never idle production** | Townhalls build workers nonstop until the target count; production buildings never sit idle. | Large. Even Masters players slip here in fights. | idea |

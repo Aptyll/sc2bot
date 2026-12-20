@@ -1,0 +1,70 @@
+"""Tunable numbers in one place.
+
+Numbers marked UNVERIFIED come from memory or community bots and have not been
+checked against the current patch or measured in our own games yet. Check them
+on Liquipedia / in a replay before trusting them, then remove the mark.
+"""
+
+# ---------------------------------------------------------------- economy ---
+
+# Speed mining. A worker is told to MOVE to a point just in front of its patch
+# (or just in front of the nexus when carrying), then the real gather/return is
+# queued. This skips the slow decelerate/re-path that the default harvest order
+# does near the target. Values follow the approach used by Ares-SC2 / sharpy.
+MINERAL_MINING_OFFSET = 1.325     # how far in front of the patch centre to stop (UNVERIFIED)
+NEXUS_RETURN_OFFSET = 3.125       # nexus radius 2.75 + probe radius 0.375
+# Only intervene in this distance window. Further out the normal path is fine,
+# closer in the worker is already braking and a new order would cost time.
+GATHER_WINDOW = (0.75, 2.0)
+RETURN_WINDOW = (0.5, 4.0)
+
+WORKERS_PER_PATCH = 2             # 3rd worker on a patch gives much less
+WORKERS_PER_GAS = 3
+MAX_WORKERS = 80
+EXTRA_WORKERS_AHEAD = 4           # keep building a few probes for the next base
+
+# --------------------------------------------------------------- prism ------
+
+# Warp prism worker transfer. See bot/prism.py for the reasoning.
+#   "ferry":    range-load probes, fly straight (over cliffs), drop at the patches.
+#   "leapfrog": repeatedly drop and re-load from range on the way ("in and out").
+PRISM_TRANSFER_MODE = "ferry"
+PRISM_LOAD_RANGE = 6.0            # warp prism pickup range (UNVERIFIED, may be 5 on old clients)
+PRISM_CAPACITY = 8                # probes take 1 cargo slot each
+# Only use the prism when it saves at least this much ground distance.
+PRISM_MIN_GROUND_DISTANCE = 40.0
+PRISM_MIN_SAVING = 12.0
+
+# --------------------------------------------------------------- scouting ---
+
+PROBE_SCOUT_SUPPLY = 15           # send a probe scout after the first gateway is placed
+HALLUCINATION_ENERGY = 75         # UNVERIFIED for the current patch
+GUARDIAN_SHIELD_ENERGY = 75
+HALLUCINATION_FIRST_TIME = 4 * 60 + 15
+HALLUCINATION_INTERVAL = 75.0     # seconds between phoenix scouts when energy allows
+ENEMY_UNIT_MEMORY_SECONDS = 60.0  # forget an unseen enemy unit after this long
+
+# --------------------------------------------------------------- defense ----
+
+# Static defense per base, as (cannons, batteries). The natural gets more
+# because that is where early attacks land. Build reads add more on top.
+STATIC_DEFENSE_MAIN = (0, 0)
+STATIC_DEFENSE_NATURAL = (1, 2)
+STATIC_DEFENSE_OTHER = (1, 1)
+STATIC_DEFENSE_START_TIME = 2 * 60 + 10  # herO puts a battery at the natural ~2:15
+DEFENSE_CLUSTER_DISTANCE = 5.5    # from nexus centre towards the enemy
+
+# ---------------------------------------------------------------- army ------
+
+THREAT_RADIUS = 20.0              # enemy units this close to our buildings are a threat
+ENGAGE_RATIO_AWAY = 1.15          # fight away from home only when this much stronger
+RETREAT_RATIO = 0.8               # leave a fight away from home below this ratio
+ATTACK_SUPPLY = 185               # push out only when (nearly) maxed...
+ATTACK_ARMY_RATIO = 2.0           # ...or with this big an army lead on known enemy units
+STALKER_BLINK_SHIELD_FRACTION = 0.1
+STALKER_BLINK_HP_FRACTION = 0.5
+BLINK_COOLDOWN = 7.0              # UNVERIFIED
+MAX_SENTRIES = 4
+
+# Default army mix (fractions of gateway army by count). Build reads shift it.
+DEFAULT_MIX = {"stalker": 0.55, "zealot": 0.35, "sentry": 0.10}
