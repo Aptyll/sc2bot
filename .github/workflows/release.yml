@@ -10,6 +10,12 @@ on:
       - "play.py"
       - "requirements.txt"
       - ".github/workflows/release.yml"
+  pull_request:
+    paths:
+      - "bot/**"
+      - "play.py"
+      - "requirements.txt"
+      - ".github/workflows/release.yml"
   workflow_dispatch:
 
 permissions:
@@ -45,7 +51,7 @@ jobs:
           name: Bulwark-exe
           path: dist/Bulwark.exe*
       - name: Publish release
-        if: github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
