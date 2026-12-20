@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 import time
 from pathlib import Path
@@ -69,7 +70,7 @@ def main() -> int:
 
     Path("replays").mkdir(exist_ok=True)
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    replay = f"replays/{stamp}-{args.map}-{'human' if args.human else args.race}.SC2Replay"
+    replay = f"replays/{stamp}-{os.getpid()}-{args.map}-{'human' if args.human else args.race}.SC2Replay"
     bot = Bot(Race.Protoss, BulwarkBot(), name=BulwarkBot.NAME)
 
     if args.human:

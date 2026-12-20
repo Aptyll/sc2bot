@@ -52,6 +52,7 @@ class Scouting:
         self.seen_main = False
         self.natural_seen_at = -1.0
         self.peak_enemy_army_value = 0.0
+        self.location_seen: dict[Point2, float] = {}
 
         self.scout_tag: int | None = None
         self.scout_sent = False
@@ -115,6 +116,10 @@ class Scouting:
             self.natural_seen_at = now
 
         self.peak_enemy_army_value = max(self.peak_enemy_army_value, self.enemy_army_value())
+        if bot.state.game_loop % 22 == 0:  # about once a second is plenty
+            for p in bot.expansion_locations_list:
+                if bot.is_visible(p):
+                    self.location_seen[p] = now
         snapshot = self.snapshot()
         self.read = read_build(snapshot)
         summary = self.read.summary()
@@ -160,6 +165,11 @@ class Scouting:
             structures_near_us=near_us,
             workers_near_us=workers_near,
         )
+
+    def stalest_location(self, origin: Point2) -> Point2:
+        """Base location seen longest ago (never seen counts as oldest); ties go to the closest."""
+        locs = self.bot.expansion_locations_list
+        return min(locs, key=lambda p: (self.location_seen.get(p, -1.0), p.distance_to(origin)))
 
     def enemy_army_value(self) -> float:
         """Rough value of enemy fighting units seen in the last minute."""

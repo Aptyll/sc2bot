@@ -71,6 +71,7 @@ class Army:
         self._blink_ready: dict[int, float] = {}
         self.worker_defenders: set[int] = set()
         self._attack_cooldown_until = 0.0
+        self.peak_army_supply = 0.0
         # Units on vision duty, kept out of the main army: tag -> role ("tower" or "poke")
         self.detached: dict[int, str] = {}
         self._tower_of: dict[int, int] = {}       # unit tag -> watchtower tag
@@ -82,7 +83,9 @@ class Army:
         return self.bot.units(ARMY_TYPES).filter(lambda u: not u.is_hallucination)
 
     def army_supply(self) -> float:
-        return sum(self.bot.calculate_supply_cost(u.type_id) for u in self.units())
+        supply = sum(self.bot.calculate_supply_cost(u.type_id) for u in self.units())
+        self.peak_army_supply = max(self.peak_army_supply, supply)
+        return supply
 
     def value(self, units: Units | list[Unit]) -> float:
         total = 0.0
@@ -140,6 +143,11 @@ class Army:
         self._choose_mode(army)
 
         rally = self.rally_point()
+        if self.mode is Mode.ATTACK and threats and self.value(threats) > max(800.0, 0.25 * self.value(army)):
+            # Defensive identity: a real counter-attack on our bases beats any attack of ours.
+            log.info("[%s] bases under attack, army recalled", bot.time_formatted)
+            self.mode = Mode.DEFEND
+            self._attack_cooldown_until = bot.time + 60
         if self.mode is Mode.ATTACK:
             target = self._attack_target()
             if self._should_retreat(army):
@@ -165,8 +173,12 @@ class Army:
             return
         our_value = self.value(army)
         # What we saw recently can be a small part of their army: also use the biggest army we have ever seen.
-        enemy_value = max(bot.scouting.enemy_army_value(), bot.scouting.peak_enemy_army_value)
-        maxed = bot.supply_used >= config.ATTACK_SUPPLY
+        # Scouting rarely sees a whole army, so also assume a typical army for the game time
+        # (about 1,000 resources per minute after 3:00). Lost to an unseen Terran army without this.
+        expected = min(9000.0, max(0.0, (bot.time / 60 - 3) * 1000))
+        enemy_value = max(bot.scouting.enemy_army_value(), bot.scouting.peak_enemy_army_value, expected)
+        # Maxed out still needs at least an even trade on what we know of their army.
+        maxed = bot.supply_used >= config.ATTACK_SUPPLY and our_value >= 1.2 * enemy_value
         far_ahead = (
             enemy_value > 0
             and our_value >= config.ATTACK_ARMY_RATIO * enemy_value
@@ -200,11 +212,12 @@ class Army:
     def _attack_target(self) -> Point2:
         bot = self.bot
         structures = [s for s in bot.scouting.structures.values()]
-        if not structures:
-            return bot.scouting.enemy_main_guess
         army = self.units()
         origin = army.center if army else bot.start_location
-        return min(structures, key=lambda s: s.position.distance_to(origin)).position
+        if structures:
+            return min(structures, key=lambda s: s.position.distance_to(origin)).position
+        # Nothing known left: hunt. Go to the base location we have not looked at for the longest.
+        return bot.scouting.stalest_location(origin)
 
     # --------------------------------------------------------------- vision --
     def _vision_duty(self, threats: Units) -> None:

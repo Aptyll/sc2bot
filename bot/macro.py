@@ -104,11 +104,24 @@ class Macro:
         bot = self.bot
         read = bot.scouting.read
         danger = any(read.has(s) for s in (Signal.TIMING_ATTACK, Signal.ONE_BASE, Signal.EARLY_POOL, Signal.PROXY))
-        return danger and bot.time < 7 * 60 and bot.army.army_supply() < 24
+        if danger and bot.time < 7 * 60 and bot.army.army_supply() < 24:
+            return True
+        return self.rebuilding()
+
+    def rebuilding(self) -> bool:
+        """Our army was mostly wiped out: put everything into units until it is back.
+
+        Seen vs CheatInsane: after losing the army the bot kept buying probes, cannons and
+        nexuses with all its income and never rebuilt, then died.
+        """
+        army = self.bot.army
+        return self.bot.time > 6 * 60 and army.army_supply() < 0.35 * army.peak_army_supply
 
     def train_probes(self) -> None:
         bot = self.bot
         wanted = bot.economy.ideal_worker_count()
+        if self.rebuilding():
+            return
         if self.under_threat():
             wanted = min(wanted, 38)  # stop around 2-base saturation and build units
         have = bot.workers.amount + bot.already_pending(U.PROBE) + len(bot.prism_cargo_workers())
@@ -247,6 +260,8 @@ class Macro:
 
     def want_nexus(self) -> bool:
         bot = self.bot
+        if self.rebuilding():
+            return False
         resp = bot.scouting.read.response
         n = self.bases
         army = bot.army.army_supply()
