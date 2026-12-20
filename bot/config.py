@@ -20,7 +20,7 @@ RETURN_WINDOW = (0.5, 4.0)
 
 WORKERS_PER_PATCH = 2             # 3rd worker on a patch gives much less
 WORKERS_PER_GAS = 3
-MAX_WORKERS = 80
+MAX_WORKERS = 70                  # 80 left only ~108 army supply when maxed
 EXTRA_WORKERS_AHEAD = 4           # keep building a few probes for the next base
 
 # --------------------------------------------------------------- prism ------
@@ -68,3 +68,9 @@ MAX_SENTRIES = 4
 
 # Default army mix (fractions of gateway army by count). Build reads shift it.
 DEFAULT_MIX = {"stalker": 0.55, "zealot": 0.35, "sentry": 0.10}
+
+# Late game robotics units (immortals, colossi) on top of the gateway army.
+LATE_TECH = True
+LATE_TECH_TIME = 480              # 8:00
+MAX_COLOSSI = 6
+MAX_IMMORTALS = 4

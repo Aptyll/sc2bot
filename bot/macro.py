@@ -83,6 +83,7 @@ class Macro:
         self.morph_warpgates()
         await self.research_warpgate()
         self.train_robo()
+        self.robo_research()
         if self.bot.time - self._last_structure_order > 0.5:
             if await self.build_structures():
                 self._last_structure_order = self.bot.time
@@ -91,9 +92,11 @@ class Macro:
         """Move probes off gas when gas piles up and minerals are short, and back when it evens out."""
         bot = self.bot
         eco = bot.economy
-        if bot.vespene > 700 and bot.minerals < 400:
-            eco.gas_workers_wanted = 1 if bot.vespene > 1500 else 2
-        elif bot.vespene < 300:
+        # Gas sat at 600-1,000 through every CheatInsane mid-game while minerals were at zero:
+        # those probes are worth more on minerals. Step down early, step back up only once gas runs low.
+        if bot.minerals < 400 and bot.vespene > 450:
+            eco.gas_workers_wanted = 1 if bot.vespene > 900 else 2
+        elif bot.vespene < 200:
             eco.gas_workers_wanted = config.WORKERS_PER_GAS
 
     # --------------------------------------------------------------- probes --
@@ -105,6 +108,9 @@ class Macro:
         read = bot.scouting.read
         danger = any(read.has(s) for s in (Signal.TIMING_ATTACK, Signal.ONE_BASE, Signal.EARLY_POOL, Signal.PROXY))
         if danger and bot.time < 7 * 60 and bot.army.army_supply() < 24:
+            return True
+        # Reads can miss (a CheatInsane ling flood read as "greedy"): being out-armied at home counts too.
+        if bot.time - bot.army.outmatched_at < 45 and bot.time < 10 * 60:
             return True
         return self.rebuilding()
 
@@ -233,6 +239,37 @@ class Macro:
                 robo.train(U.OBSERVER)
             elif prisms < 1 and bot.time > 300 and bot.can_afford(U.WARPPRISM):
                 robo.train(U.WARPPRISM)
+            else:
+                unit = self.robo_unit_wanted()
+                if unit is not None and bot.can_spend(unit):
+                    robo.train(unit)
+
+    def robo_unit_wanted(self) -> U | None:
+        """Late game: a few immortals or colossi so a maxed army can trade with a maxed army.
+
+        Pure gateway armies capped at ~108 supply and lost every maxed trade vs CheatInsane.
+        Colossi vs Terran and Zerg (splash vs bio and lings/hydras), immortals vs Protoss and as
+        the fallback while the robotics bay is building.
+        """
+        bot = self.bot
+        if not config.LATE_TECH or bot.time < config.LATE_TECH_TIME or self.under_threat():
+            return None
+        colossi = bot.units(U.COLOSSUS).amount + bot.already_pending(U.COLOSSUS)
+        immortals = bot.units(U.IMMORTAL).amount + bot.already_pending(U.IMMORTAL)
+        if self.wants_colossus() and bot.structures(U.ROBOTICSBAY).ready and colossi < config.MAX_COLOSSI:
+            return U.COLOSSUS
+        if immortals < config.MAX_IMMORTALS:
+            return U.IMMORTAL
+        return None
+
+    def wants_colossus(self) -> bool:
+        return self.enemy_race() in (Race.Terran, Race.Zerg)
+
+    def robo_research(self) -> None:
+        bot = self.bot
+        for bay in bot.structures(U.ROBOTICSBAY).ready.idle:
+            if self.upgrade_state(Up.EXTENDEDTHERMALLANCE) == 0 and bot.can_afford(Up.EXTENDEDTHERMALLANCE):
+                bay.research(Up.EXTENDEDTHERMALLANCE)
 
     # ----------------------------------------------------------- structures --
     def gas_target(self) -> int:
@@ -321,14 +358,23 @@ class Macro:
         if t > 330 or resp.need_detection:
             wants.append((U.ROBOTICSFACILITY, 1))
         wants.append((U.GATEWAY, gates))
+        if config.LATE_TECH and t > config.LATE_TECH_TIME and self.bases >= 3:
+            if self.wants_colossus():
+                wants.append((U.ROBOTICSBAY, 1))
+            if t > config.LATE_TECH_TIME + 120:
+                wants.append((U.ROBOTICSFACILITY, 2))
         if self.bases >= 3 and t > 420:
             wants.append((U.FORGE, 2))
         for type_id, n in wants:
             if self.count(type_id) >= n:
                 continue
-            # Two gateways always; past that, idle gateways get the money before a new building.
-            if bot.army.production_starved() and not (type_id == U.GATEWAY and self.count(U.GATEWAY) < 2):
-                return False
+            # Idle gateways get the money before more gateways (past 2) or a 2nd forge. The first forge,
+            # twilight and robo still go through unless an all-in is coming: delaying them all cost
+            # blink, charge and upgrades until 10:00 in a CheatInsane game.
+            first_tech = type_id in (U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY, U.ROBOTICSBAY) and self.count(type_id) < 1
+            early_gate = type_id == U.GATEWAY and self.count(U.GATEWAY) < 2
+            if bot.army.production_starved() and not early_gate and not (first_tech and not self.under_threat()):
+                continue
             if not bot.can_afford(type_id):
                 # Army production and static defense leave this much money alone. Gateways save too:
                 # without that the 2nd and 3rd gate waited until 3:30+ in CheatInsane games.
