@@ -193,10 +193,13 @@ def main() -> int:
         players = [bot, Computer(races[race_key], getattr(Difficulty, difficulty))]
     else:
         print("\nStarting. Two StarCraft II windows will open:")
-        print("  - the one named 'Challenger' is yours,")
-        print("  - the other one is the bot. Leave it alone (minimize it if you like).")
+        print("  - the left one ('Challenger') is yours,")
+        print("  - the right one is the bot's. Leave it alone.")
         print("The game runs at normal speed. Good luck!\n")
         players = [Human(races[race_key], name="Challenger"), bot]
+        import window_layout
+
+        window_layout.start()  # side by side: yours on the left, the bot's on the right
     result = run_game(sc2maps.Map(map_path), players, realtime=True, save_replay_as=str(replay))
     bot_result = result[1] if isinstance(result, list) else result
     if watch:

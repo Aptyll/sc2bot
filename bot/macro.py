@@ -20,6 +20,7 @@ from sc2.ids.upgrade_id import UpgradeId as Up
 from sc2.position import Point2
 from sc2.unit import Unit
 
+from bot import config
 from bot.geometry import away_from_minerals
 
 if TYPE_CHECKING:
@@ -51,6 +52,7 @@ class Macro:
         self._last_structure_order = -99.0
         self._observers_wanted = 1
         self.saving_for: U | None = None
+        self._production_spots: list[Point2] | None = None
 
     # ------------------------------------------------------------- helpers --
     @property
@@ -74,6 +76,7 @@ class Macro:
 
     # ---------------------------------------------------------------- step --
     async def step(self) -> None:
+        self.balance_gas()
         self.train_probes()
         self.chrono()
         self.upgrades()
@@ -83,6 +86,15 @@ class Macro:
         if self.bot.time - self._last_structure_order > 0.5:
             if await self.build_structures():
                 self._last_structure_order = self.bot.time
+
+    def balance_gas(self) -> None:
+        """Move probes off gas when gas piles up and minerals are short, and back when it evens out."""
+        bot = self.bot
+        eco = bot.economy
+        if bot.vespene > 700 and bot.minerals < 400:
+            eco.gas_workers_wanted = 1 if bot.vespene > 1500 else 2
+        elif bot.vespene < 300:
+            eco.gas_workers_wanted = config.WORKERS_PER_GAS
 
     # --------------------------------------------------------------- probes --
     def train_probes(self) -> None:
@@ -210,12 +222,14 @@ class Macro:
         t = bot.time
         if t < 100:
             base = 1
-        elif t < 180:
+        elif t < 170:
             base = 2
-        elif t < 260:
+        elif t < 240:
             base = 3
+        elif t < 330:
+            base = 5
         else:
-            base = max(4, min(12, bot.workers.amount // 7))
+            base = max(6, min(14, bot.workers.amount // 6))
         return base + resp.extra_gateways
 
     def want_nexus(self) -> bool:
@@ -228,9 +242,8 @@ class Macro:
         if n == 1:
             if resp.hold_expansion:
                 return bot.time > 210 and army >= 8
-            if self.enemy_race() == Race.Protoss:  # PvP: second gate first, nexus later
-                return bot.time > 150 and self.count(U.GATEWAY) >= 2
-            return bot.supply_used >= 19
+            # Gateway -> nexus at 19-20 supply (~1:25) in every matchup: herO's standard.
+            return bot.supply_used >= 19 and self.count(U.GATEWAY) >= 1
         if n == 2:
             earliest = 200 if resp.expand_earlier else 225
             return bot.time > earliest and army >= 8 and not resp.hold_expansion
@@ -306,10 +319,53 @@ class Macro:
             return await self.build_pylon()
         return False
 
+    # ------------------------------------------------------------ placement --
+    def production_spots(self) -> list[Point2]:
+        """Pylon spots for a tidy production block in the main, computed once.
+
+        A grid (7 apart, room for a pylon plus gateways around it) on the main's high ground,
+        away from the mineral line, the geysers and the ramp, nearest the ramp side first.
+        """
+        if self._production_spots is not None:
+            return self._production_spots
+        bot = self.bot
+        start = bot.start_location
+        height = bot.get_terrain_height(start)
+        minerals = bot.mineral_field.closer_than(10, start)
+        mineral_center = minerals.center if minerals else start
+        geysers = bot.vespene_geyser.closer_than(10, start)
+        ramp = bot.main_base_ramp.top_center
+        anchor = start.towards(ramp, 9)
+        spots = []
+        for dx in range(-21, 22, 7):
+            for dy in range(-21, 22, 7):
+                p = Point2((start.x + dx, start.y + dy))
+                if not bot.in_map_bounds(p) or p.distance_to(start) < 7 or p.distance_to(start) > 22:
+                    continue
+                if abs(bot.get_terrain_height(p) - height) > 2 or not bot.in_placement_grid(p):
+                    continue
+                if p.distance_to(mineral_center) < p.distance_to(start) or p.distance_to(mineral_center) < 7:
+                    continue  # mineral side of the nexus
+                if any(p.distance_to(g) < 5 for g in geysers) or p.distance_to(ramp) < 6:
+                    continue
+                spots.append(p)
+        spots.sort(key=lambda p: p.distance_to(anchor))
+        self._production_spots = spots
+        return spots
+
     async def build_pylon(self) -> bool:
         bot = self.bot
         if not bot.can_afford(U.PYLON):
             return False
+        # Production pylons first: about one per two production buildings, in the main's grid.
+        pylons = bot.structures(U.PYLON)
+        production = bot.structures({U.GATEWAY, U.WARPGATE, U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY, U.CYBERNETICSCORE})
+        want_production_pylon = pylons.closer_than(22, bot.start_location).amount <= 1 + production.amount // 2
+        for spot in self.production_spots() if want_production_pylon else []:
+            if pylons.closer_than(3, spot):
+                continue
+            if await self.place(U.PYLON, spot, max_distance=3):
+                return True
         nexuses = bot.townhalls.ready or bot.townhalls
         if not nexuses:
             return False
@@ -354,11 +410,22 @@ class Macro:
             return False
         if bot.tech_requirement_progress(type_id) < 1:
             return False
-        # Production in the main, close to the main nexus but not in the mineral line.
+        # Around the production-grid pylon with the fewest buildings next to it, so blocks fill up neatly.
         pylons = bot.structures(U.PYLON).ready
-        main_pylons = pylons.closer_than(20, bot.start_location) or pylons
-        pylon = main_pylons.closest_to(bot.start_location) if type_id != U.GATEWAY else main_pylons.random
-        return await self.place(type_id, pylon.position.towards(bot.game_info.map_center, 3), max_distance=12)
+        grid = [p for p in pylons if any(p.distance_to(s) < 3 for s in self.production_spots())]
+        main_pylons = grid or list(pylons.closer_than(20, bot.start_location)) or list(pylons)
+        if not main_pylons:
+            return False
+        crowd = bot.structures.exclude_type({U.PYLON})
+        main_pylons.sort(key=lambda p: (crowd.closer_than(6, p).amount, p.distance_to(bot.start_location)))
+        for pylon in main_pylons[:3]:
+            pos = await bot.find_placement(type_id, pylon.position, max_distance=6, placement_step=1)
+            if pos is None or not bot.state.psionic_matrix.covers(pos):
+                continue
+            if pos.distance_to(bot.main_base_ramp.top_center) < 5:
+                continue  # keep the ramp open
+            return await self.place(type_id, pos, max_distance=1)
+        return False
 
     async def place(self, type_id: U, near: Point2, max_distance: int = 15) -> bool:
         bot = self.bot
