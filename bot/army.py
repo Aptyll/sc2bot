@@ -71,6 +71,7 @@ class Army:
         self._blink_ready: dict[int, float] = {}
         self.worker_defenders: set[int] = set()
         self._attack_cooldown_until = 0.0
+        self.waiting_production = 0
         self.peak_army_supply = 0.0
         # Units on vision duty, kept out of the main army: tag -> role ("tower" or "poke")
         self.detached: dict[int, str] = {}
@@ -184,7 +185,10 @@ class Army:
             and our_value >= config.ATTACK_ARMY_RATIO * enemy_value
             and bot.supply_used >= 150
         )
-        if maxed or far_ahead:
+        # Attrition: maxed with a bank that rebuilds most of the army is a trade we can always afford.
+        # CheatInsane games sat at 200 supply with 20,000+ minerals banked and never moved out.
+        remax = bot.supply_used >= 190 and bot.minerals >= 2500 and bot.vespene >= 500
+        if maxed or far_ahead or remax:
             self.mode = Mode.ATTACK
             self._attack_start_supply = self.army_supply()
             log.info("[%s] moving out (army supply %d, value %.0f vs %.0f)",
@@ -463,21 +467,22 @@ class Army:
         return best
 
     def _affordable(self, t: U) -> bool:
-        bot = self.bot
-        if not bot.can_afford(t):
-            return False
-        cost = bot.calculate_cost(t)
-        return bot.minerals - cost.minerals >= bot.reserve_minerals and bot.vespene - cost.vespene >= bot.reserve_vespene
+        return self.bot.can_spend(t)
 
     async def produce(self) -> None:
+        """Spend on gateway units. Also counts gateways left idle for lack of money
+        (`waiting_production`): new buildings and static defense wait while that is above zero."""
         bot = self.bot
+        self.waiting_production = 0
         if bot.supply_left < 2:
             return
         # Before warpgate: train from gateways.
-        for gate in bot.structures(U.GATEWAY).ready.idle:
+        idle_gates = bot.structures(U.GATEWAY).ready.idle
+        for i, gate in enumerate(idle_gates):
             t = self.desired_type()
             if t is None or not self._affordable(t):
-                return
+                self.waiting_production = idle_gates.amount - i
+                break
             gate.train(t)
         warpgates = bot.structures(U.WARPGATE).ready
         if not warpgates:
@@ -488,12 +493,22 @@ class Army:
         abilities = await bot.get_available_abilities(warpgates)
         for wg, ab in zip(warpgates, abilities):
             t = self.desired_type()
-            if t is None or WARP_ABILITY[t] not in ab or not self._affordable(t) or bot.supply_left < 2:
+            if t is None or WARP_ABILITY[t] not in ab or bot.supply_left < 2:
+                continue
+            if not self._affordable(t):
+                self.waiting_production += 1
                 continue
             pos = await bot.find_placement(WARP_ABILITY[t], pylon.position.random_on_distance(4), placement_step=1)
             if pos is None:
                 continue
             wg.warp_in(t, pos)
+
+    def production_starved(self) -> bool:
+        """Gateways are sitting idle for lack of money: units come before more buildings.
+
+        Seen vs CheatInsane: 5 gateways and 7 batteries at 4:00-5:00 with 2-8 army supply.
+        """
+        return self.waiting_production > 0 and self.bot.minerals < 400
 
     def _warp_pylon(self) -> Unit | None:
         """A ready pylon near the rally point, so new units join the army right away."""

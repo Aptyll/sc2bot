@@ -110,7 +110,7 @@ class StaticDefense:
             # The probe needs time to walk there before the pylon shows up: don't order a second one.
             if bot.time - self._last_order.get(key, -99) < 25:
                 return False
-            if bot.can_afford(U.PYLON):
+            if bot.can_spend(U.PYLON):
                 if await self._place(U.PYLON, anchor, max_distance=6):
                     self._last_order[key] = bot.time
                     return True
@@ -120,12 +120,15 @@ class StaticDefense:
             return False
         have_b = bot.structures(U.SHIELDBATTERY).closer_than(8, pylon).amount
         have_c = bot.structures(U.PHOTONCANNON).closer_than(8, pylon).amount
+        # One battery per cluster always; more of them wait while gateways sit idle for money.
+        if have_b >= 1 and bot.army.production_starved():
+            return False
         # Batteries first: they also heal the cannons and units.
-        if have_b < batteries and bot.structures(U.CYBERNETICSCORE).ready and bot.can_afford(U.SHIELDBATTERY):
+        if have_b < batteries and bot.structures(U.CYBERNETICSCORE).ready and bot.can_spend(U.SHIELDBATTERY):
             if await self._place(U.SHIELDBATTERY, pylon.position, max_distance=5):
                 self._last_order[key] = bot.time
                 return True
-        if have_c < cannons and bot.structures(U.FORGE).ready and bot.can_afford(U.PHOTONCANNON):
+        if have_c < cannons and bot.structures(U.FORGE).ready and bot.can_spend(U.PHOTONCANNON):
             if await self._place(U.PHOTONCANNON, pylon.position, max_distance=5):
                 self._last_order[key] = bot.time
                 return True

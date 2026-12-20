@@ -62,6 +62,7 @@ class EnemySnapshot:
     natural_seen_at: float = -1.0              # last time we had eyes on their natural
     structures_near_us: Counter = field(default_factory=Counter)
     workers_near_us: int = 0
+    remembered: set = field(default_factory=set)  # signals read earlier in the game that still apply
 
 
 @dataclass
@@ -164,6 +165,8 @@ def read_build(s: EnemySnapshot) -> BuildRead:
     if s.bases >= 3 and s.time < 270:
         add(Signal.GREEDY, f"{s.bases} bases at {s.time:.0f}s")
 
+    for sig in s.remembered:
+        add(sig, "read earlier")
     _respond(r)
     return r
 
