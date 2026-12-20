@@ -11,6 +11,9 @@ Working notes for the bot. Everything here is a draft: add, cross out, argue in 
 | [races/protoss.md](races/protoss.md) | Protoss notes and matchups |
 | [races/zerg.md](races/zerg.md) | Zerg notes and matchups |
 | [strategies/ideas.md](strategies/ideas.md) | Strategy ideas to try, ranked by how promising they look |
+| [pro-study/hero.md](pro-study/hero.md) | herO's upgrade paths and timing pushes, turned into bot build orders |
+| [pro-study/hero-builds.yml](pro-study/hero-builds.yml) | Draft Ares openings (Random opener, PvT, PvZ, PvP) from herO's builds |
+| [pro-study/hero-replays.md](pro-study/hero-replays.md) | Per-game data from 13 herO replays |
 | [open-questions.md](open-questions.md) | Things we still need to decide or test |
 
 ## Ground rules
