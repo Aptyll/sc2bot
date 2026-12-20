@@ -365,8 +365,17 @@ class Army:
         targets = Units([], bot)
         if early and bot.townhalls:
             th = bot.townhalls
+            # Probes only fight what they can beat: workers, a few lings, a zealot or two.
+            # Against roaches, marines, stalkers... pulled probes just die (lost a game to that).
             close = threats.filter(lambda e: th.closest_distance_to(e) < 10 and not e.is_flying)
-            if close and self.value(army.closer_than(15, close.center)) < self.value(close):
+            probe_fight = close.of_type(WORKERS | {U.ZERGLING, U.ZEALOT, U.ADEPT})
+            small = probe_fight.of_type({U.ZERGLING}).amount <= 8 and probe_fight.of_type({U.ZEALOT, U.ADEPT}).amount <= 2
+            if (
+                close
+                and probe_fight.amount == close.amount
+                and small
+                and self.value(army.closer_than(15, close.center)) < self.value(close)
+            ):
                 targets = close
             proxies = bot.enemy_structures.filter(
                 lambda s: s.type_id in PROXY_TARGETS and th.closest_distance_to(s) < 25

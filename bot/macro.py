@@ -97,9 +97,20 @@ class Macro:
             eco.gas_workers_wanted = config.WORKERS_PER_GAS
 
     # --------------------------------------------------------------- probes --
+    def under_threat(self) -> bool:
+        """An all-in or timing attack is read and our army is still small: army before economy."""
+        from bot.build_read import Signal
+
+        bot = self.bot
+        read = bot.scouting.read
+        danger = any(read.has(s) for s in (Signal.TIMING_ATTACK, Signal.ONE_BASE, Signal.EARLY_POOL, Signal.PROXY))
+        return danger and bot.time < 7 * 60 and bot.army.army_supply() < 24
+
     def train_probes(self) -> None:
         bot = self.bot
         wanted = bot.economy.ideal_worker_count()
+        if self.under_threat():
+            wanted = min(wanted, 38)  # stop around 2-base saturation and build units
         have = bot.workers.amount + bot.already_pending(U.PROBE) + len(bot.prism_cargo_workers())
         if have >= wanted:
             return
@@ -116,6 +127,8 @@ class Macro:
         if not casters:
             return
         targets: list[Unit] = []
+        if self.under_threat():
+            targets += [g for g in bot.structures({U.WARPGATE, U.GATEWAY}).ready if not g.is_idle or g.type_id == U.WARPGATE]
         if bot.time < 240:
             targets += [n for n in bot.townhalls.ready if not n.is_idle]
         for t in (U.CYBERNETICSCORE, U.GATEWAY, U.FORGE, U.TWILIGHTCOUNCIL):
@@ -282,7 +295,7 @@ class Macro:
         gates = self.gateway_target()
         # (structure, how many we want now), highest priority first. The first unmet entry gets the
         # money: if we can't afford it yet we save for it instead of spending on something lower.
-        wants: list[tuple[U, int]] = [(U.GATEWAY, min(gates, 3))]
+        wants: list[tuple[U, int]] = [(U.GATEWAY, gates if self.under_threat() else min(gates, 3))]
         if t > 270 or (danger and t > 150) or resp.need_detection:
             wants.append((U.FORGE, 1))
         if t > (180 if self.enemy_race() != Race.Zerg else 260):
