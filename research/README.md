@@ -1,0 +1,23 @@
+# Research
+
+Working notes for the bot. Everything here is a draft: add, cross out, argue in the margins.
+
+| File | What it covers |
+| --- | --- |
+| [framework.md](framework.md) | Which bot library to build on and how to test it |
+| [vs-random.md](vs-random.md) | The special problem of facing a Random player |
+| [bot-advantages.md](bot-advantages.md) | Things a bot can do that a human can't (faster mining, APM, micro) |
+| [races/terran.md](races/terran.md) | Terran notes and matchups |
+| [races/protoss.md](races/protoss.md) | Protoss notes and matchups |
+| [races/zerg.md](races/zerg.md) | Zerg notes and matchups |
+| [strategies/ideas.md](strategies/ideas.md) | Strategy ideas to try, ranked by how promising they look |
+| [open-questions.md](open-questions.md) | Things we still need to decide or test |
+
+## Ground rules
+
+- Balance changes every patch. Any number (build times, damage, supply) should be checked
+  against the current patch on Liquipedia before we rely on it. Mark numbers you have verified.
+- The opponent is a Masters player. Masters players hold most cheese if they scout it,
+  so plans that rely on them *not* scouting are weak. Plans that are good even when scouted are strong.
+- Bots win on execution (perfect macro, perfect micro, never forgetting anything) and lose on
+  judgement (reading unusual situations, adapting mid-game). Pick strategies that lean on the first.
