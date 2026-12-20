@@ -37,7 +37,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-ARMY_TYPES = {U.ZEALOT, U.STALKER, U.SENTRY}
+ARMY_TYPES = {U.ZEALOT, U.STALKER, U.SENTRY, U.IMMORTAL, U.COLOSSUS}
 WARP_ABILITY = {
     U.ZEALOT: AbilityId.WARPGATETRAIN_ZEALOT,
     U.STALKER: AbilityId.WARPGATETRAIN_STALKER,
@@ -72,6 +72,7 @@ class Army:
         self.worker_defenders: set[int] = set()
         self._attack_cooldown_until = 0.0
         self.waiting_production = 0
+        self.outmatched_at = -999.0  # last time an attack on our bases was bigger than our army
         self.peak_army_supply = 0.0
         # Units on vision duty, kept out of the main army: tag -> role ("tower" or "poke")
         self.detached: dict[int, str] = {}
@@ -133,6 +134,8 @@ class Army:
         bot = self.bot
         self.detached = {t: r for t, r in self.detached.items() if bot.units.find_by_tag(t) is not None}
         threats = self.threats()
+        if threats and self.value(threats) > 0.8 * self.value(self.units()):
+            self.outmatched_at = bot.time
         self._vision_duty(threats)
         army = self.units().tags_not_in(self.detached)
         fighters = self.enemy_fighters()
@@ -321,6 +324,23 @@ class Army:
                     u.attack(target)
             elif u.type_id == U.SENTRY:
                 self._sentry(u, army, near, target)
+            else:
+                self._robo_unit(u, near, target)
+
+    def _robo_unit(self, u: Unit, near: Units, target: Point2) -> None:
+        """Immortals and colossi: shoot what is in range, otherwise move with the army."""
+        ground = near.filter(lambda e: not e.is_flying)
+        in_range = ground.filter(lambda e: u.target_in_range(e))
+        if in_range and u.weapon_cooldown == 0:
+            if u.type_id == U.IMMORTAL:
+                # Armored targets first: that is what immortals are for.
+                armored = in_range.filter(lambda e: e.is_armored)
+                in_range = armored or in_range
+            u.attack(min(in_range, key=lambda e: e.health + e.shield))
+        elif ground:
+            u.attack(ground.closest_to(u))
+        else:
+            u.attack(target)
 
     def _stalker(self, u: Unit, near: Units, target: Point2, rally: Point2, blink: bool) -> None:
         bot = self.bot
