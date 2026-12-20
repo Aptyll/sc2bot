@@ -123,7 +123,8 @@ class Macro:
         if self.rebuilding():
             return
         if self.under_threat():
-            wanted = min(wanted, 38)  # stop around 2-base saturation and build units
+            # Stop around 2-base saturation and build units; tighter while the army is tiny.
+            wanted = min(wanted, 30 if bot.army.army_supply() < 10 else 38)
         have = bot.workers.amount + bot.already_pending(U.PROBE) + len(bot.prism_cargo_workers())
         if have >= wanted:
             return
@@ -238,6 +239,8 @@ class Macro:
         bot = self.bot
         if self.bases < 2 or bot.time < 150:
             return 1 if bot.supply_used < 20 else 2
+        if bot.time < 270:
+            return 3  # 4 gases this early floated 400+ gas while minerals sat near zero
         if self.bases == 2 or bot.time < 330:
             return 4
         return min(8, 2 * bot.townhalls.ready.amount)
@@ -323,9 +326,13 @@ class Macro:
         for type_id, n in wants:
             if self.count(type_id) >= n:
                 continue
+            # Two gateways always; past that, idle gateways get the money before a new building.
+            if bot.army.production_starved() and not (type_id == U.GATEWAY and self.count(U.GATEWAY) < 2):
+                return False
             if not bot.can_afford(type_id):
-                if type_id != U.GATEWAY:
-                    self.saving_for = type_id  # army production leaves this much money alone
+                # Army production and static defense leave this much money alone. Gateways save too:
+                # without that the 2nd and 3rd gate waited until 3:30+ in CheatInsane games.
+                self.saving_for = type_id
                 return False
             return await self.build_near_pylon(type_id)
         return False

@@ -86,6 +86,15 @@ class BulwarkBot(BotAI):
             if os.environ.get("BULWARK_STRICT"):
                 raise
 
+    def can_spend(self, type_id) -> bool:
+        """Affordable and still leaves the money macro is saving for (a nexus, gateway or tech)."""
+        if not self.can_afford(type_id):
+            return False
+        if self.macro.saving_for == type_id:
+            return True
+        cost = self.calculate_cost(type_id)
+        return self.minerals - cost.minerals >= self.reserve_minerals and self.vespene - cost.vespene >= self.reserve_vespene
+
     def has_ability(self, ability) -> bool:
         """True if the connected game client knows this ability (older clients lack some)."""
         return ability.value in self.game_data.abilities
@@ -106,6 +115,7 @@ class BulwarkBot(BotAI):
             "idle_prod": round(sc.idle_production_time),
             "bank": [self.minerals, self.vespene],
             "gates": self.structures({U.GATEWAY, U.WARPGATE}).amount,
+            "upgrades": sorted(u.name for u in self.state.upgrades),
             "tech": sorted(t.name for t in {s.type_id for s in self.structures} if t in (U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY)),
             "read": self.scouting.read.summary(),
             "mode": self.army.mode.value,

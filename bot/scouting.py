@@ -23,10 +23,14 @@ from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 
 from bot import config
-from bot.build_read import TOWNHALLS, WORKERS, BuildRead, EnemySnapshot, read_build
+from bot.build_read import TOWNHALLS, WORKERS, BuildRead, EnemySnapshot, Signal, read_build
 
 if TYPE_CHECKING:
     from bot.main import BulwarkBot
+
+# Signals that stay on once read. Rush reads (proxy, early pool, one base) are left out on purpose:
+# they hold the expansion, which must end once the rush is over.
+STICKY_SIGNALS = {Signal.TIMING_ATTACK, Signal.AIR, Signal.CLOAK, Signal.BANELINGS}
 
 log = logging.getLogger(__name__)
 
@@ -48,6 +52,7 @@ class Scouting:
         self.structures: dict[int, Sighting] = {}
         self.first_seen: dict[U, float] = {}
         self.read = BuildRead()
+        self._remembered: set = set()
         self.enemy_main: Point2 | None = None
         self.seen_main = False
         self.natural_seen_at = -1.0
@@ -121,7 +126,11 @@ class Scouting:
                 if bot.is_visible(p):
                     self.location_seen[p] = now
         snapshot = self.snapshot()
+        snapshot.remembered = set(self._remembered)
         self.read = read_build(snapshot)
+        # A read that depends on what we can see right now flapped on and off every few seconds.
+        # Once seen, keep it: a timing attack or air tech does not go away because we look away.
+        self._remembered |= self.read.signals & STICKY_SIGNALS
         summary = self.read.summary()
         if summary != self._last_summary:
             log.info("[%s] build read: %s (%s)", bot.time_formatted, summary, "; ".join(self.read.reasons))

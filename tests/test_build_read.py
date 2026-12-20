@@ -84,3 +84,14 @@ def test_one_base_needs_a_look_at_their_natural():
 def test_far_structures_late_are_not_a_proxy():
     s = snap(time=600, structures=Counter({U.COMMANDCENTER: 3}), structures_near_us=Counter({U.COMMANDCENTER: 1, U.BARRACKS: 1}))
     assert not read_build(s).has(Signal.PROXY)
+
+
+def test_remembered_signal_stays_on():
+    from bot.build_read import EnemySnapshot, Signal, read_build
+
+    snap = EnemySnapshot(race="Protoss", time=200)
+    assert not read_build(snap).has(Signal.TIMING_ATTACK)
+    snap.remembered = {Signal.TIMING_ATTACK}
+    read = read_build(snap)
+    assert read.has(Signal.TIMING_ATTACK)
+    assert read.response.extra_gateways >= 2
