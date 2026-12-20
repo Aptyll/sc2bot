@@ -75,6 +75,8 @@ class StaticDefense:
         self._battery_overcharge()
         if bot.time < config.STATIC_DEFENSE_START_TIME and not self._early_danger():
             return
+        if bot.macro.rebuilding():
+            return  # units first
         for nexus in bot.townhalls:
             if nexus.build_progress < 0.5:
                 continue
