@@ -349,7 +349,7 @@ class Army:
         if not bot.can_afford(t):
             return False
         cost = bot.calculate_cost(t)
-        return bot.minerals - cost.minerals >= bot.reserve_minerals
+        return bot.minerals - cost.minerals >= bot.reserve_minerals and bot.vespene - cost.vespene >= bot.reserve_vespene
 
     async def produce(self) -> None:
         bot = self.bot

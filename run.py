@@ -42,6 +42,7 @@ def main() -> int:
     ap.add_argument("--race", default="random", choices=RACES, help="race of the human or computer opponent")
     ap.add_argument("--difficulty", default="VeryHard", help="built-in AI difficulty, e.g. Hard, VeryHard, CheatInsane")
     ap.add_argument("--realtime", action="store_true", help="bot vs computer at normal game speed")
+    ap.add_argument("--time-limit", type=int, default=None, help="end bot vs computer games after this many game seconds")
     ap.add_argument("--debug", action="store_true", help="print the bot's decisions (build reads, expansions...)")
     args = ap.parse_args()
 
@@ -78,7 +79,10 @@ def main() -> int:
     else:
         difficulty = getattr(Difficulty, args.difficulty)
         players = [bot, Computer(RACES[args.race], difficulty)]
-        result = run_game(maps.get(args.map), players, realtime=args.realtime, save_replay_as=replay)
+        result = run_game(
+            maps.get(args.map), players, realtime=args.realtime, save_replay_as=replay,
+            game_time_limit=args.time_limit,
+        )
     print(f"Result: {result}. Replay: {replay}")
     return 0
 

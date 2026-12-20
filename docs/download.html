@@ -66,14 +66,16 @@
     <ol class="steps">
       <li><b>Have StarCraft II installed.</b> Through Battle.net, the free Starter Edition is enough.
         Start it once and close it, so the launcher can find it.</li>
-      <li><b>Add the ladder maps.</b> Bots can't use the maps Battle.net downloads, they need map files.
-        Get a map pack from <a href="https://github.com/Blizzard/s2client-proto#map-packs">Blizzard's list</a>
-        (zip password <code>iagreetotheeula</code>) and put the <code>.SC2Map</code> files in the
-        <code>Maps</code> folder of StarCraft II, for example <code>C:\Program Files (x86)\StarCraft II\Maps</code>.
-        If the folder doesn't exist, the launcher creates it and opens it for you.</li>
+      <li><b>Maps are automatic.</b> Bots can't use the maps Battle.net downloads, they need map files.
+        The first time you run it, the launcher downloads Blizzard's official ladder map pack (about 23 MB)
+        into the <code>Maps</code> folder of StarCraft II. If that fails, get a pack from
+        <a href="https://github.com/Blizzard/s2client-proto#map-packs">Blizzard's list</a>
+        (zip password <code>iagreetotheeula</code>) and put the <code>.SC2Map</code> files there yourself.</li>
       <li><b>Run Bulwark.exe.</b> Windows may warn "Windows protected your PC" because the file isn't
         signed by a paid certificate. Click <b>More info</b>, then <b>Run anyway</b>.</li>
-      <li><b>Pick a map and your race</b> in the black window by typing a number and pressing Enter.</li>
+      <li><b>Choose Play or Watch</b> in the black window by typing a number and pressing Enter.
+        Play is you vs the bot. Watch is the bot vs Blizzard's built-in AI (pick its race and strength),
+        a good way to see how the bot plays. Then pick a map and a race.</li>
       <li><b>Play in the window named "Challenger".</b> The second window is the bot's: leave it alone
         or minimize it, but don't close it.</li>
       <li><b>Send the replay.</b> It's saved in <code>Documents\Bulwark replays</code>.</li>
@@ -109,8 +111,8 @@ python play.py</code></pre>
     <ul>
       <li><b>"Could not find StarCraft II"</b>: start the game once through Battle.net and close it. If it's
         installed in an unusual folder, set an environment variable <code>SC2PATH</code> to that folder.</li>
-      <li><b>"No maps found"</b>: the <code>.SC2Map</code> files must be inside the <code>Maps</code> folder
-        (subfolders are fine).</li>
+      <li><b>"Could not download the maps"</b>: put a map pack's <code>.SC2Map</code> files inside the
+        <code>Maps</code> folder yourself (subfolders are fine).</li>
       <li><b>The window closes instantly</b>: run it from a Command Prompt to read the message, or use the Python route.</li>
       <li><b>Anything else</b>: screenshot the black window and send it over.</li>
     </ul>
