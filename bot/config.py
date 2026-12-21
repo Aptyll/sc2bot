@@ -74,3 +74,14 @@ LATE_TECH = True
 LATE_TECH_TIME = 480              # 8:00
 MAX_COLOSSI = 6
 MAX_IMMORTALS = 4
+
+# Opening raid (bot/harass.py). Env vars BULWARK_HARASS / BULWARK_NAT_BLOCK / BULWARK_NAT_CANNON override.
+HARASS_ENABLED = False            # decided by measurement, see research/early-game.md
+HARASS_PROBES = 2
+HARASS_END_TIME = 240             # 4:00
+HARASS_MIN_HP = 10                # probe has 20 hp + 20 shields: go home before it dies
+HARASS_REGEN_BELOW = 4            # shields at or below this: step out and let them come back
+NAT_BLOCK = False
+NAT_CANNON = False
+GAS_STEAL = False                 # take one of their geysers with a raid probe
+GAS_STEAL_LATEST = 100

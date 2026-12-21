@@ -56,6 +56,7 @@ class Scouting:
         self.enemy_main: Point2 | None = None
         self.seen_main = False
         self.natural_seen_at = -1.0
+        self.enemy_natural_at: float | None = None  # when we first saw a townhall on their natural
         self.peak_enemy_army_value = 0.0
         self.location_seen: dict[Point2, float] = {}
 
@@ -100,6 +101,9 @@ class Scouting:
             self.first_seen.setdefault(u.type_id, now)
             self.units[u.tag] = Sighting(u.type_id, u.position, now, self._value(u.type_id))
         for s in bot.enemy_structures:
+            if s.type_id not in self.first_seen:
+                # Build progress at first sight dates the start: early-game timing research.
+                log.info("[%s] first saw enemy %s (progress %.2f)", bot.time_formatted, s.type_id.name, s.build_progress)
             self.first_seen.setdefault(s.type_id, now)
             self.structures[s.tag] = Sighting(s.type_id, s.position, now, self._value(s.type_id))
             if self.enemy_main is None and s.type_id in TOWNHALLS:
@@ -119,6 +123,9 @@ class Scouting:
         nat = self.enemy_natural() if self.enemy_main is not None else None
         if nat is not None and bot.is_visible(nat):
             self.natural_seen_at = now
+        if nat is not None and self.enemy_natural_at is None:
+            if any(s.type_id in TOWNHALLS and s.position.distance_to(nat) < 3 for s in self.structures.values()):
+                self.enemy_natural_at = round(now)
 
         self.peak_enemy_army_value = max(self.peak_enemy_army_value, self.enemy_army_value())
         if bot.state.game_loop % 22 == 0:  # about once a second is plenty
@@ -191,6 +198,9 @@ class Scouting:
 
     def _probe_scout(self) -> None:
         bot = self.bot
+        if not self.scout_sent and bot.harass.enabled:
+            self.scout_sent = True  # the raid probes scout their main
+            return
         if not self.scout_sent:
             has_gate = bot.structures(U.GATEWAY) or bot.already_pending(U.GATEWAY)
             if bot.supply_used >= config.PROBE_SCOUT_SUPPLY and has_gate:

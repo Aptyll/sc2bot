@@ -19,8 +19,11 @@ from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.unit import Unit
 
 from bot.army import Army
+from bot.build_read import WORKERS
+from bot.compat import harden_game_data
 from bot.defense import StaticDefense
 from bot.economy import Economy
+from bot.harass import Harass
 from bot.macro import Macro
 from bot.prism import PrismLogistics
 from bot.scouting import Scouting
@@ -39,6 +42,10 @@ class BulwarkBot(BotAI):
         self.scouting = Scouting(self)
         self.economy = Economy(self)
         self.prism = PrismLogistics(self)
+        self.harass = Harass(self)
+        self.enemy_workers_killed = 0
+        self.probes_lost = 0
+        self._my_worker_tags: set[int] = set()
         self.defense = StaticDefense(self)
         self.army = Army(self)
         self.macro = Macro(self)
@@ -48,11 +55,13 @@ class BulwarkBot(BotAI):
 
     async def on_start(self) -> None:
         self.client.game_step = 2  # act every 2 game frames (~11 times per game second)
+        harden_game_data(self.game_data)
         self.scouting.on_start()
         self.defense.on_start()
         log.info("Bulwark starting on %s vs %s", self.game_info.map_name, self.enemy_race)
 
     async def on_step(self, iteration: int) -> None:
+        self._my_worker_tags = set(self.workers.tags)
         self.scouting.update_memory()
         saving = self.macro.saving_for
         if saving is not None:
@@ -65,6 +74,7 @@ class BulwarkBot(BotAI):
         await self._run("army", self.army.step)            # may pull workers for defense
         await self._run("prism", self.prism.step)          # may reserve workers for a transfer
         await self._run("scouting", self.scouting.step)    # probe scout, hallucinated phoenixes
+        await self._run("harass", self.harass.step)        # opening probe raid / natural block
         await self._run("economy", self.economy.step)      # every remaining probe mines (speed mining)
         await self._run("macro", self.macro.step)          # probes, pylons, buildings, upgrades, chrono
         await self._run("defense", self.defense.step)      # cannons and batteries
@@ -117,6 +127,12 @@ class BulwarkBot(BotAI):
             "gates": self.structures({U.GATEWAY, U.WARPGATE}).amount,
             "upgrades": sorted(u.name for u in self.state.upgrades),
             "tech": sorted(t.name for t in {s.type_id for s in self.structures} if t in (U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY)),
+            "army_value": round(self.army.value(self.army.units())),
+            "enemy_workers_killed": self.enemy_workers_killed,
+            "probes_lost": self.probes_lost,
+            "enemy_bases": self.scouting.snapshot().bases,
+            "enemy_types_seen": len(self.scouting.first_seen),
+            "enemy_nat_at": self.scouting.enemy_natural_at,
             "read": self.scouting.read.summary(),
             "mode": self.army.mode.value,
         }
@@ -128,6 +144,12 @@ class BulwarkBot(BotAI):
         return [t for t in prism.passengers_tags if t in self.prism.job.workers] if self.prism.job else []
 
     async def on_unit_destroyed(self, unit_tag: int) -> None:
+        seen = self.scouting.units.get(unit_tag)
+        if seen is not None and seen.type_id in WORKERS:
+            self.enemy_workers_killed += 1
+        if unit_tag in self._my_worker_tags:
+            self.probes_lost += 1
+        self.harass.on_unit_destroyed(unit_tag)
         self.reserved_workers.discard(unit_tag)
         self.army.worker_defenders.discard(unit_tag)
         self.economy.on_unit_destroyed(unit_tag)
