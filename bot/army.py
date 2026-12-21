@@ -127,7 +127,25 @@ class Army:
                 return building.first.position.towards(enemy, 4)
             return bot.main_base_ramp.top_center.towards(bot.start_location, 2)
         front = bases.closest_to(enemy)
+        wall = bot.wall
+        if (wall is not None and wall.battery is not None and bot.natural is not None
+                and front.distance_to(bot.natural) < 5):
+            # Natural is the front: wait just behind the wall, inside the battery's reach.
+            line_mid = Point2((sum(x for x, _ in wall.line) / len(wall.line) + 0.5,
+                               sum(y for _, y in wall.line) / len(wall.line) + 0.5))
+            battery = Point2(wall.battery)
+            return battery.towards(line_mid, min(3.0, battery.distance_to(line_mid)))
         return front.position.towards(enemy, 7)
+
+    def battery_point(self, near: Point2, max_distance: float = 25.0) -> Point2 | None:
+        """The ready shield battery with energy closest to a fight: where to fall back to."""
+        batteries = self.bot.structures(U.SHIELDBATTERY).ready.filter(lambda b: b.energy >= 20)
+        if not batteries:
+            return None
+        b = batteries.closest_to(near)
+        if b.distance_to(near) > max_distance:
+            return None
+        return b.position
 
     def defense_point(self) -> Point2:
         """Where the army waits when nothing is attacking, from what the scouts have seen.
@@ -198,7 +216,9 @@ class Army:
             target = threats.closest_to(home).position
             # A poke at a far base is not worth running into a bad fight away from the batteries.
             if not self._can_take_fight(army, target) and bot.structures.closest_distance_to(target) > 8:
-                target = rally
+                # Fall back into battery range and make them come to us; else to the rally point.
+                fallback = self.battery_point(target)
+                target = fallback.towards(target, 2) if fallback is not None else rally
         else:
             target = self._intel_target(army)
             if target is None:
@@ -580,6 +600,17 @@ class Army:
         else:
             u.attack(target)
 
+    def _to_battery(self, u: Unit, near: Units) -> bool:
+        """Defending: a unit with its shields gone steps back next to a battery that has energy."""
+        if self.mode is not Mode.DEFEND or u.shield > 0.15 * u.shield_max or u.weapon_cooldown == 0 and near.filter(
+                lambda e: u.target_in_range(e)):
+            return False
+        spot = self.battery_point(u.position, max_distance=10)
+        if spot is None or u.distance_to(spot) < 3.5:
+            return False
+        u.move(spot.towards(u.position, 2))
+        return True
+
     def _stalker(self, u: Unit, near: Units, target: Point2, rally: Point2, blink: bool) -> None:
         bot = self.bot
         if (
@@ -592,6 +623,8 @@ class Army:
             away = u.position.towards(near.closest_to(u).position, -8)
             u(AbilityId.EFFECT_BLINK_STALKER, away)
             self._blink_ready[u.tag] = bot.time + config.BLINK_COOLDOWN
+            return
+        if self._to_battery(u, near):
             return
         in_range = near.filter(lambda e: u.target_in_range(e))
         if u.weapon_cooldown == 0 and in_range:

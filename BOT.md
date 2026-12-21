@@ -12,6 +12,7 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
 | `bot/recon.py` | **Hallucinated phoenix rotation** (sentries cast as energy allows, staggered, so one scout is always up from ~7:00) and **two real phoenix guards** over our mineral lines and drop paths. |
 | `bot/build_read.py` | Turns sightings into a read of the opponent's plan (proxy, 12 pool, one base, timing attack, air, cloak, banelings, greed, worker rush) and a response. |
 | `bot/macro.py` | Probes to ~80, supply ahead of production, gas, expansions, gateways, forge/twilight/robo, upgrades, chrono boost. |
+| `bot/wall.py`, `bot/wall_planner.py` | **Natural wall from terrain, any map:** finds the natural's choke as a minimum cut of the ground grid, plans gateways/forge across it with a gap, a pylon behind them and a battery between wall and nexus. Tested on 15 maps (`tests/test_wall.py`, `tools/wall_preview.py`). |
 | `bot/defense.py` | Pylon + shield batteries + cannons at each base facing the enemy, extra cannons by the mineral lines vs air/cloak, Battery Overcharge in fights. |
 | `bot/army.py` | Gateway production by target mix, warp-ins at the front, defend/attack modes, stalker kiting/focus/blink, zealots, sentries (Guardian Shield), observers, probe pulls vs early rushes and proxies. |
 
@@ -25,6 +26,10 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
 - **Mid game (herO's skeleton, see `research/pro-study/hero.md`):** third nexus ~3:45-4:00,
   twilight (blink first; charge first vs Zerg), forge and +1 weapons ~4:30, gateways scale with
   probes to ~10, robo ~5:30 for an observer and the logistics prism, fourth ~7:00, second forge.
+- **Natural wall (herO style):** pylon behind the natural's choke when the nexus goes down (~1:50),
+  first battery there (~2:25), then gateways 2-3 and the forge fill the wall slots. The army waits
+  just behind the wall inside the battery's reach while the natural is the front.
+- **Upgrades:** first forge ~4:40 (weapons), second forge at 6:00 (armor) so both run together.
 - **Static defense:** natural 2 batteries + 1 cannon, other new bases 1 + 1. A read of danger adds
   batteries/cannons at the natural, holds the next expansion and adds gateways.
 - **Sentries:** 1 with the core, 2 by 4:30, 3 by ~5:45, so from ~7:00 a hallucinated phoenix is always scouting.
@@ -79,7 +84,9 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
 
 ## Known gaps / next ideas
 
-- No forcefields, no wall at the natural, no multi-prong defense split (one army blob).
+- No forcefields. The natural wall is partial (2-3 cells left open) on purpose: the army has to get out.
+- Shield batteries autocast (measured: battery energy spent is in the stats); when a fight at home is
+  not winnable the army falls back into battery range, and stalkers with no shields step back to one.
 - The prism is only used for logistics; warp-ins happen at the pylon nearest the front.
 - The build read only shifts the gateway mix and static defense; it does not switch to new tech.
 - No resign logic; the bot plays every game out.

@@ -12,6 +12,7 @@ import inspect
 import json
 import logging
 import os
+import time
 from collections import Counter
 
 from sc2.bot_ai import BotAI
@@ -28,6 +29,7 @@ from bot.macro import Macro
 from bot.prism import PrismLogistics
 from bot.recon import GUARD_TARGETS, Recon
 from bot.scouting import Scouting
+from bot.wall_planner import natural_wall_plan, our_natural
 
 log = logging.getLogger(__name__)
 
@@ -53,11 +55,23 @@ class BulwarkBot(BotAI):
         self.timeline: list[dict] = []
         self.errors: dict[str, int] = {}
         self._next_stats = 60.0
+        self.wall = None          # bot/wall.py WallPlan for our natural, computed at game start
+        self.natural = None
 
     async def on_start(self) -> None:
         self.client.game_step = 2  # act every 2 game frames (~11 times per game second)
         harden_game_data(self.game_data)
         self.scouting.on_start()
+        try:
+            t0 = time.perf_counter()
+            self.wall, self.natural = natural_wall_plan(self)
+            w = self.wall
+            log.info("natural wall: %s (%.0f ms)", "none" if w is None else
+                     f"choke {w.width} cells, {len(w.buildings)} buildings, gap {len(w.gap)}, pylon {w.pylon}, battery {w.battery}",
+                     (time.perf_counter() - t0) * 1000)
+        except Exception:
+            log.exception("wall planning failed; building without a wall")
+            self.wall, self.natural = None, our_natural(self)
         self.defense.on_start()
         log.info("Bulwark starting on %s vs %s", self.game_info.map_name, self.enemy_race)
 
@@ -141,6 +155,9 @@ class BulwarkBot(BotAI):
             "phoenixes": self.recon.guards().amount,
             "guard_kills": self.recon.guard_kills,
             "army_mix": {t.name.lower(): n for t, n in sorted(Counter(u.type_id for u in self.army.units()).items(), key=lambda kv: kv[0].name)},
+            "wall_built": self.macro.wall_built(),
+            "battery_energy_used": round(self.defense.battery_energy_used),
+            "forges": self.structures(U.FORGE).amount,
             "pickets": sum(1 for r in self.army.detached.values() if r == "picket"),
         }
 
