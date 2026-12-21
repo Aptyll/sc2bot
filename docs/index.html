@@ -3,29 +3,46 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>sc2bot</title>
+  <title>Bulwark, a StarCraft II bot</title>
+  <meta name="description" content="Bulwark is a defensive Protoss bot for StarCraft II. It plays on the AI Arena ladder, and you can play it on your own PC.">
   <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
   <header id="site-nav"></header>
   <header class="top">
     <div class="wrap">
-      <h1>sc2bot <span>a Protoss bot built to beat one Masters Random player</span></h1>
-      <p class="lede">We are building a StarCraft II bot with one goal: beat a friend who plays Random at
-        Masters level. It plays Protoss, holds the early game, and wins the long game by never missing
-        a beat on macro.</p>
+      <h1>Bulwark <span>a StarCraft II bot</span></h1>
+      <p class="lede">Bulwark plays Protoss on its own, from the first probe to the last building. It was built
+        to beat one friend, a Masters-level player who picks Random. It gets ahead by mining faster
+        than a person can, scouting all game, and fighting next to its own defenses.</p>
+      <div class="actions">
+        <a class="btn" href="download.html">Play against it</a>
+        <a class="btn ghost" href="project.html">How it was built</a>
+      </div>
     </div>
   </header>
   <main class="wrap page">
+    <figure class="clip">
+      <video src="media/speed-mining.mp4" poster="images/speed-mining.jpg" autoplay loop muted playsinline controls></video>
+      <figcaption>Bulwark mining in a real game. Every green marker is an order to one probe.
+        This is the first version. The current one earns 10.6% more minerals per probe than normal mining.</figcaption>
+    </figure>
+
+    <h2 id="ladder">On the bot ladder</h2>
+    <p>AI Arena is a community ladder where bots play each other around the clock.</p>
+    <div class="stats" data-ladder="stats"></div>
+    <p class="muted" data-ladder="note"></p>
+
     <div class="tiles">
-      <a class="tile" href="strategy.html"><b>Strategy</b><span>Our thought process: why Protoss, why a defensive war of attrition, and how the game plan unfolds minute by minute.</span></a>
-      <a class="tile" href="notebook.html"><b>Notebook</b><span>Annotated screenshots of the tricks we give the bot: speed mining, injects, micro, scouting.</span></a>
-      <a class="tile" href="download.html"><b>Download / Play</b><span>Get the bot and play against it.</span></a>
+      <a class="tile" href="project.html"><b>The project</b><span>What was built, the results, what we learned and what is still unproven.</span></a>
+      <a class="tile" href="strategy.html"><b>Strategy</b><span>Why Protoss, why defense, and the game plan minute by minute.</span></a>
+      <a class="tile" href="notebook.html"><b>Notebook</b><span>Annotated pictures of the tricks the bot uses.</span></a>
     </div>
-    <p class="muted">Source code and research notes live on
-      <a href="https://github.com/Aptyll/sc2bot">GitHub</a>.</p>
   </main>
-  <footer class="wrap"><p>sc2bot · not affiliated with Blizzard Entertainment.</p></footer>
+  <footer class="wrap"><p>Not affiliated with Blizzard Entertainment. Code on
+    <a href="https://github.com/Aptyll/sc2bot">GitHub</a>.</p></footer>
   <script src="assets/nav.js"></script>
+  <script src="data/ladder.js"></script>
+  <script src="assets/ladder.js"></script>
 </body>
 </html>

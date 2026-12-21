@@ -1,56 +1,61 @@
-# sc2bot
+# Bulwark, a StarCraft II bot
 
-A StarCraft II bot built to beat a Masters-level Random player.
+[![tests](https://github.com/Aptyll/sc2bot/actions/workflows/tests.yml/badge.svg)](https://github.com/Aptyll/sc2bot/actions/workflows/tests.yml)
 
-The bot is **Bulwark**, a defensive macro Protoss: speed mining, warp prism worker
-transfers, cannons and shield batteries at every base, a stalker/zealot/sentry army that
-fights at home, and hallucinated phoenix scouts that read the opponent's build.
-How it works and what is and isn't tested: [BOT.md](BOT.md).
+Bulwark plays Protoss on its own. It was built to beat a Masters-level friend who plays Random: it mines faster than a
+person can, scouts all game, defends next to cannons and shield batteries, and attacks when it is well ahead.
 
-- `bot/` the bot (python-sc2 / burnysc2)
-- `run.py` launcher: you vs the bot, or the bot vs the built-in AI
-- `tests/` unit tests for the logic that doesn't need the game
-- `research/` race notes, matchup notes, strategy ideas, pro build study
-- `docs/` the GitHub Pages site: annotated screenshots and the tricks we give the bot
+![Bulwark's probes mining, with green markers for each order](docs/images/speed-mining.jpg)
 
-## Play against the bot
+**[Website](https://aptyll.github.io/sc2bot/)** ·
+**[Play against it](https://aptyll.github.io/sc2bot/download.html)** ·
+**[Ladder page](https://aiarena.net/bots/1591/)** ·
+**[What was built and learned](https://aptyll.github.io/sc2bot/project.html)**
 
-**Windows, easiest:** download `Bulwark.exe` from the [Download / Play page](https://aptyll.github.io/sc2bot/download.html)
-(or the [latest release](https://github.com/Aptyll/sc2bot/releases/latest)), put ladder maps in your
-StarCraft II `Maps` folder (step 3 below) and double-click it. GitHub Actions builds the .exe from
-`play.py` on every bot change (`.github/workflows/release.yml`).
+## Results (2026-12-21)
 
-**From source (Windows, Mac, Linux):** you need StarCraft II, Python and the ladder maps. The bot and the human play on the **same
-computer**: the launcher opens StarCraft II twice, one window for you and one for the bot.
+| Opponent | Result |
+| --- | --- |
+| Other bots, [AI Arena](https://aiarena.net/bots/1591/) ranked | 15 wins, 0 losses. 1656 Elo, 89th of 258, division 7 of 12 |
+| Blizzard's Elite AI | 6 of 6 wins |
+| Blizzard's CheatInsane AI (cheats) | 6 of 6 wins |
+| A Masters human | not played yet |
 
-1. **StarCraft II** installed through Battle.net (the free Starter Edition is enough).
-   Start it once and close it, so the launcher can find it.
-2. **Python 3.10 or newer** from python.org. On Windows, tick "Add python.exe to PATH" in the installer.
-3. **Maps.** Download a ladder map pack (the Blizzard packs listed in
-   [s2client-proto](https://github.com/Blizzard/s2client-proto#map-packs), zip password `iagreetotheeula`,
-   or the current AI Arena ladder maps)
-   and unzip the `.SC2Map` files into the `Maps` folder inside your StarCraft II folder
-   (create it if missing; for example `C:\Program Files (x86)\StarCraft II\Maps`).
-4. **The bot.** Download this repository (green "Code" button, "Download ZIP"), unzip it,
-   open a terminal in that folder and run:
+These are small samples, and the newest changes came after them. [BOT.md](BOT.md) says what is tested and what isn't.
 
-   ```
-   pip install -r requirements.txt
-   python play.py
-   ```
+## Play against it
 
-   `play.py` asks for the map and your race. The command-line version is
-   `python run.py --list-maps` then `python run.py --human --map "NameFromTheList"`.
+**Windows:** download [Bulwark.exe](https://github.com/Aptyll/sc2bot/releases/latest/download/Bulwark.exe) and double-click it. You need
+StarCraft II (the free Starter Edition is enough). It fetches the maps itself.
 
-   You play Random by default. To pick a race: `--race zerg`, `--race terran` or `--race protoss`.
-   The replay is saved in `replays/`.
-
-Testing against the built-in AI: `python run.py --map "Name" --race zerg --difficulty CheatInsane --debug`.
-
-## Developing
+**Any system, from source** (Python 3.10 or newer):
 
 ```
-python -m venv .venv && . .venv/bin/activate     # Windows: .venv\Scripts\activate
-pip install -r requirements-dev.txt
-python -m pytest
+git clone https://github.com/Aptyll/sc2bot
+cd sc2bot
+pip install -r requirements.txt
+python play.py
 ```
+
+The bot and the human play on the same computer, in two windows. The [download page](https://aptyll.github.io/sc2bot/download.html)
+has step-by-step help and fixes for common problems.
+
+## Work on it
+
+Start with [CONTRIBUTING.md](CONTRIBUTING.md): setup, how to test a change, what happens on merge, and open tasks.
+
+| Where | What |
+| --- | --- |
+| `bot/` | The bot, on [python-sc2](https://github.com/BurnySc2/python-sc2). [BOT.md](BOT.md) explains each module |
+| `play.py`, `run.py` | Launchers: the friendly one the .exe uses, and the command-line one |
+| `ladder/` | Packaging and upload for AI Arena ([guide](ladder/README.md)) |
+| `tools/` | Batch games, scorecards, benchmarks, ladder record |
+| `tests/` | Unit tests that don't need the game |
+| `research/` | Race notes, a study of the pro player herO, experiment results |
+| `docs/` | The website ([guide](docs/README.md)) |
+
+## Credits
+
+Directed by [Aptyll](https://github.com/Aptyll), written with Claude. Speed mining follows the approach of
+[Ares-SC2](https://github.com/AresSC2/ares-sc2) and [sharpy-sc2](https://github.com/DrInfy/sharpy-sc2).
+Not affiliated with Blizzard Entertainment.

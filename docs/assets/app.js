@@ -81,20 +81,9 @@
   document.querySelectorAll(".cards").forEach((container) => {
     const items = data.filter((d) => d.section === container.dataset.section);
     if (!items.length) {
-      container.appendChild(el("p", { class: "empty" }, "Nothing here yet. Add an entry in data/annotations.js."));
+      container.closest("section").hidden = true;
       return;
     }
     items.forEach((item) => container.appendChild(render(item)));
-  });
-
-  document.querySelectorAll(".filters button").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".filters button").forEach((b) => b.classList.toggle("on", b === btn));
-      const race = btn.dataset.race;
-      document.querySelectorAll(".card").forEach((card) => {
-        const r = card.dataset.race;
-        card.hidden = !(race === "all" || r === race || r === "any");
-      });
-    });
   });
 })();

@@ -3,16 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>sc2bot: download and play</title>
+  <title>Bulwark: download and play</title>
   <link rel="stylesheet" href="assets/style.css">
   <style>
     .dl { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin: 22px 0 6px; }
-    .btn {
-      display: inline-block; padding: 14px 26px; border-radius: 10px; font-weight: 700; font-size: 1.1rem;
-      background: var(--accent); color: #04121f; text-decoration: none;
-    }
-    .btn:hover { filter: brightness(1.1); }
-    .btn.ghost { background: transparent; color: var(--accent); border: 1px solid var(--accent); font-size: 1rem; padding: 12px 20px; }
     .steps { counter-reset: s; list-style: none; padding: 0; }
     .steps li { counter-increment: s; position: relative; padding: 4px 0 14px 44px; }
     .steps li::before {
@@ -41,8 +35,8 @@
 
   <main class="wrap page">
     <div class="callout warn">
-      <b>Early version.</b> The bot is written but has not yet been battle-tested in many real games, so
-      expect rough edges. If something breaks, a screenshot of the black window helps us fix it.
+      <b>Tested mostly against other bots.</b> It has played full games against the built-in AI and on the bot
+      ladder, but very few against people. If something breaks, send a screenshot of the black window.
     </div>
 
     <h2 id="what">What is this file?</h2>
@@ -93,8 +87,8 @@
     <ul>
       <li>It sees only what its units see, same fog of war as you.</li>
       <li>It has no APM limit. Its worker control (speed mining) and stalker micro use far more actions than a human would.</li>
-      <li>It plays Protoss: speed mining, warp prism worker transfers, cannons and shield batteries at every base,
-        stalkers, zealots and sentries, and hallucinated phoenix scouts that read your build.
+      <li>It plays Protoss: a walled second base, cannons and shield batteries, mostly stalkers, zealots and
+        sentries, and hallucinated phoenixes that scout you all game.
         More on the <a href="strategy.html">Strategy</a> page.</li>
     </ul>
 
@@ -117,7 +111,8 @@ python play.py</code></pre>
       <li><b>Anything else</b>: screenshot the black window and send it over.</li>
     </ul>
   </main>
-  <footer class="wrap"><p>sc2bot · not affiliated with Blizzard Entertainment.</p></footer>
+  <footer class="wrap"><p>Not affiliated with Blizzard Entertainment. Code on
+    <a href="https://github.com/Aptyll/sc2bot">GitHub</a>.</p></footer>
   <script src="assets/nav.js"></script>
 </body>
 </html>
