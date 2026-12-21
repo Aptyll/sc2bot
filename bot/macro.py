@@ -343,6 +343,8 @@ class Macro:
             return await self.build_near_pylon(U.CYBERNETICSCORE)
         if await self.assimilators():
             return True
+        if bot.harass.wants_forge_early() and self.count(U.FORGE) < 1:
+            return await self.build_near_pylon(U.FORGE)
         core_ready = bool(bot.structures(U.CYBERNETICSCORE).ready)
         if not core_ready:
             return False

@@ -21,8 +21,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def play(map_name: str, race: str, difficulty: str, out: str, time_limit: int, log_dir: Path, idx: int) -> str:
-    env = dict(os.environ, BULWARK_STATS=out)
+def play(map_name: str, race: str, difficulty: str, out: str, time_limit: int, log_dir: Path, idx: int,
+         extra_env: dict | None = None) -> str:
+    env = dict(os.environ, BULWARK_STATS=out, **(extra_env or {}))
     log = log_dir / f"{idx:03d}-{map_name}-{race}.log"
     cmd = [sys.executable, "run.py", "--map", map_name, "--race", race, "--difficulty", difficulty,
            "--time-limit", str(time_limit), "--debug"]
@@ -57,13 +58,16 @@ def main() -> int:
     ap.add_argument("--time-limit", type=int, default=30 * 60)
     ap.add_argument("--out", default="replays/batch.jsonl")
     ap.add_argument("--summary-only", action="store_true")
+    ap.add_argument("--env", nargs="*", default=[], help="KEY=VALUE pairs for the bot, e.g. BULWARK_HARASS=1")
+    ap.add_argument("--log-dir", default="replays/logs")
     args = ap.parse_args()
     if not args.summary_only:
-        log_dir = ROOT / "replays" / "logs"
+        log_dir = ROOT / args.log_dir
+        extra_env = dict(kv.split("=", 1) for kv in args.env)
         log_dir.mkdir(parents=True, exist_ok=True)
         jobs = list(itertools.product(args.maps, args.races, range(args.games)))
         with ThreadPoolExecutor(args.parallel) as pool:
-            futures = [pool.submit(play, m, r, args.difficulty, str(ROOT / args.out), args.time_limit, log_dir, i)
+            futures = [pool.submit(play, m, r, args.difficulty, str(ROOT / args.out), args.time_limit, log_dir, i, extra_env)
                        for i, (m, r, _) in enumerate(jobs)]
             for fut in futures:
                 print(fut.result(), flush=True)
