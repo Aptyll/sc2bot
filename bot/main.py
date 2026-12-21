@@ -12,6 +12,7 @@ import inspect
 import json
 import logging
 import os
+from collections import Counter
 
 from sc2.bot_ai import BotAI
 from sc2.data import Result
@@ -23,9 +24,9 @@ from bot.build_read import WORKERS
 from bot.compat import harden_game_data
 from bot.defense import StaticDefense
 from bot.economy import Economy
-from bot.harass import Harass
 from bot.macro import Macro
 from bot.prism import PrismLogistics
+from bot.recon import GUARD_TARGETS, Recon
 from bot.scouting import Scouting
 
 log = logging.getLogger(__name__)
@@ -40,9 +41,9 @@ class BulwarkBot(BotAI):
         self.reserve_minerals = 0
         self.reserve_vespene = 0
         self.scouting = Scouting(self)
+        self.recon = Recon(self)
         self.economy = Economy(self)
         self.prism = PrismLogistics(self)
-        self.harass = Harass(self)
         self.enemy_workers_killed = 0
         self.probes_lost = 0
         self._my_worker_tags: set[int] = set()
@@ -73,8 +74,8 @@ class BulwarkBot(BotAI):
         # Order matters. Each module is isolated: a bug in one logs an error instead of losing the game.
         await self._run("army", self.army.step)            # may pull workers for defense
         await self._run("prism", self.prism.step)          # may reserve workers for a transfer
-        await self._run("scouting", self.scouting.step)    # probe scout, hallucinated phoenixes
-        await self._run("harass", self.harass.step)        # opening probe raid / natural block
+        await self._run("scouting", self.scouting.step)    # probe scout
+        await self._run("recon", self.recon.step)          # hallucinated phoenix rotation, phoenix guards
         await self._run("economy", self.economy.step)      # every remaining probe mines (speed mining)
         await self._run("macro", self.macro.step)          # probes, pylons, buildings, upgrades, chrono
         await self._run("defense", self.defense.step)      # cannons and batteries
@@ -135,6 +136,12 @@ class BulwarkBot(BotAI):
             "enemy_nat_at": self.scouting.enemy_natural_at,
             "read": self.scouting.read.summary(),
             "mode": self.army.mode.value,
+            "hallucinations": self.recon.casts,
+            "scout_coverage": None if self.recon.coverage() is None else round(self.recon.coverage(), 2),
+            "phoenixes": self.recon.guards().amount,
+            "guard_kills": self.recon.guard_kills,
+            "army_mix": {t.name.lower(): n for t, n in sorted(Counter(u.type_id for u in self.army.units()).items(), key=lambda kv: kv[0].name)},
+            "pickets": sum(1 for r in self.army.detached.values() if r == "picket"),
         }
 
     def prism_cargo_workers(self) -> list[int]:
@@ -147,13 +154,15 @@ class BulwarkBot(BotAI):
         seen = self.scouting.units.get(unit_tag)
         if seen is not None and seen.type_id in WORKERS:
             self.enemy_workers_killed += 1
+        if seen is not None and seen.type_id in GUARD_TARGETS and self.recon.guards():
+            self.recon.guard_kills += 1  # rough: an enemy flyer died while we had guards
         if unit_tag in self._my_worker_tags:
             self.probes_lost += 1
-        self.harass.on_unit_destroyed(unit_tag)
         self.reserved_workers.discard(unit_tag)
         self.army.worker_defenders.discard(unit_tag)
         self.economy.on_unit_destroyed(unit_tag)
         self.scouting.on_unit_destroyed(unit_tag)
+        self.recon.on_unit_destroyed(unit_tag)
         self.prism.on_unit_destroyed(unit_tag)
 
     async def on_building_construction_complete(self, unit: Unit) -> None:
@@ -177,6 +186,7 @@ class BulwarkBot(BotAI):
                 "prism": self.prism.history,
                 "speed_mine_commands": self.economy.speed_mine_commands,
                 "errors": self.errors,
+                "hallucination_lifetimes": [round(x, 1) for x in self.recon.lifetimes],
             }
             with open(out, "a") as f:
                 f.write(json.dumps(record) + "\n")

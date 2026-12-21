@@ -18,6 +18,7 @@ Micro:
 from __future__ import annotations
 
 import logging
+import math
 from enum import Enum
 from typing import TYPE_CHECKING
 
@@ -81,6 +82,10 @@ class Army:
         self._tower_of: dict[int, int] = {}       # unit tag -> watchtower tag
         self._next_poke = 5 * 60 + 30
         self._poke_started = 0.0
+        self._last_siege_log = -99.0
+        self._picket_spot: dict[int, Point2] = {}
+        self._picket_cooldown: dict[Point2, float] = {}
+        self._formation_at = -99.0
 
     # ------------------------------------------------------------- queries --
     def units(self) -> Units:
@@ -110,11 +115,35 @@ class Army:
     def rally_point(self) -> Point2:
         bot = self.bot
         enemy = bot.scouting.enemy_main_guess
+        # A nexus being built is the most exposed thing we own: stand on it until it finishes,
+        # so units sent to snipe it meet the army instead of a lone building.
+        building = bot.townhalls.not_ready
+        if building and bot.townhalls.ready.amount >= 2:
+            nexus = building.closest_to(enemy)
+            return nexus.position.towards(enemy, 5)
         bases = bot.townhalls.ready or bot.townhalls
         if bases.amount <= 1:
+            if building:
+                return building.first.position.towards(enemy, 4)
             return bot.main_base_ramp.top_center.towards(bot.start_location, 2)
         front = bases.closest_to(enemy)
         return front.position.towards(enemy, 7)
+
+    def defense_point(self) -> Point2:
+        """Where the army waits when nothing is attacking, from what the scouts have seen.
+
+        A push on its way (scouts saw their army closing in): the base it is heading for.
+        Otherwise the rally point (front base, or a nexus under construction).
+        """
+        bot = self.bot
+        heading = bot.scouting.incoming()
+        if heading is not None:
+            cluster = bot.scouting.enemy_army_cluster(max_age=20.0)
+            toward = cluster[0] if cluster else bot.scouting.enemy_main_guess
+            if heading.distance_to(toward) > 1:
+                return heading.towards(toward, 6)
+            return heading
+        return self.rally_point()
 
     def threats(self) -> Units:
         bot = self.bot
@@ -138,6 +167,7 @@ class Army:
         threats = self.threats()
         if threats and self.value(threats) > 0.8 * self.value(self.units()):
             self.outmatched_at = bot.time
+        self._pickets(threats)
         self._vision_duty(threats)
         self._hunters()
         army = self.units().tags_not_in(self.detached)
@@ -170,10 +200,33 @@ class Army:
             if not self._can_take_fight(army, target) and bot.structures.closest_distance_to(target) > 8:
                 target = rally
         else:
-            target = rally
+            target = self._intel_target(army)
+            if target is None:
+                rally = self.defense_point()
+                target = rally
 
         self._micro(army, target, rally)
         self._observers(army, target)
+
+    def _intel_target(self, army: Units) -> Point2 | None:
+        """Nothing is hitting our buildings yet, but the scouts or guards saw something worth moving for."""
+        bot = self.bot
+        recon = bot.recon
+        # A drop or air harass the phoenix guards spotted at one of our bases.
+        if recon.alert is not None and bot.time < recon.alert_until:
+            return recon.alert
+        # Tanks, lurkers, liberator zones... setting up on our bases: break the contain while it is small.
+        siege = bot.scouting.siege_threats()
+        if siege:
+            bases = bot.townhalls
+            spot = min(siege, key=lambda s: bases.closest_distance_to(s.position)).position
+            if self._can_take_fight(army, spot):
+                if bot.time - self._last_siege_log > 20:
+                    self._last_siege_log = bot.time
+                    log.info("[%s] intel: siege units near our base at (%.0f, %.0f), moving to break it",
+                             bot.time_formatted, spot.x, spot.y)
+                return spot
+        return None
 
     # ------------------------------------------------------------- closeout --
     def closing_out(self) -> bool:
@@ -371,17 +424,133 @@ class Army:
                 self._next_poke = bot.time + 75
                 log.info("[%s] poking the enemy natural for information", bot.time_formatted)
 
+    # -------------------------------------------------------------- pickets --
+    def picket_spots(self) -> list[Point2]:
+        """Places one stalker each should watch: our next expansion, the attack path, the base after next."""
+        bot = self.bot
+        enemy_main = bot.scouting.enemy_main_guess
+        rally = self.rally_point()
+        enat = bot.scouting.enemy_natural() or enemy_main
+        known = [s.position for s in bot.scouting.structures.values()]
+        free = [
+            loc for loc in bot.expansion_locations_list
+            if not bot.townhalls.closer_than(4, loc)
+            and not any(p.distance_to(loc) < 8 for p in known)
+            and loc.distance_to(bot.start_location) < loc.distance_to(enemy_main)
+        ]
+        free.sort(key=lambda loc: loc.distance_to(bot.start_location))
+        spots: list[Point2] = []
+        if free:
+            spots.append(free[0].towards(enemy_main, 3))
+        path = rally.towards(enat, rally.distance_to(enat) * 0.35)
+        spots.append(path)
+        if len(free) > 1:
+            spots.append(free[1].towards(enemy_main, 3))
+        return spots[: config.MAX_PICKETS]
+
+    def _release_pickets(self, to: Point2 | None = None) -> None:
+        for tag in [t for t, r in self.detached.items() if r == "picket"]:
+            self.detached.pop(tag, None)
+            self._picket_spot.pop(tag, None)
+            u = self.bot.units.find_by_tag(tag)
+            if u is not None and to is not None:
+                u.move(to)
+
+    def _pickets(self, threats: Units) -> None:
+        """Spread a few stalkers out as eyes. They leave their spot when outnumbered and rejoin the army."""
+        bot = self.bot
+        if bot.time < config.PICKETS_FROM or self.mode is Mode.ATTACK or threats.amount >= 4:
+            self._release_pickets()
+            return
+        if bot.scouting.incoming() is not None:
+            # A push is coming: everyone home.
+            if any(r == "picket" for r in self.detached.values()):
+                log.info("[%s] intel: enemy army closing in, pickets back to the army", bot.time_formatted)
+            self._release_pickets(self.defense_point())
+            return
+        units = self.units()
+        enemies = self.enemy_fighters()
+        spots = self.picket_spots()
+        held = {self._picket_spot[t] for t in self._picket_spot if t in self.detached}
+        for spot in spots:
+            if any(spot.distance_to(h) < 6 for h in held):
+                continue
+            if bot.time < self._picket_cooldown.get(_key(spot), 0):
+                continue
+            free = units.tags_not_in(self.detached).of_type(U.STALKER)
+            if units.tags_not_in(self.detached).amount - 1 < config.PICKET_MIN_ARMY or not free:
+                break
+            pick = free.closest_to(spot)
+            self.detached[pick.tag] = "picket"
+            self._picket_spot[pick.tag] = spot
+            held.add(spot)
+        for tag, spot in list(self._picket_spot.items()):
+            u = units.find_by_tag(tag)
+            if u is None or self.detached.get(tag) != "picket":
+                self._picket_spot.pop(tag, None)
+                continue
+            if not any(spot.distance_to(sp) < 6 for sp in spots):
+                self.detached.pop(tag, None)  # spot no longer wanted (base taken): rejoin
+                self._picket_spot.pop(tag, None)
+                continue
+            danger = enemies.closer_than(11, u)
+            if danger and self.value(danger) > config.PICKET_FLEE_RATIO * self.value([u]):
+                self._picket_cooldown[_key(spot)] = bot.time + 30
+                self.detached.pop(tag, None)
+                self._picket_spot.pop(tag, None)
+                u.move(self.defense_point())
+                continue
+            in_range = danger.filter(lambda e: u.target_in_range(e))
+            if in_range and u.weapon_cooldown == 0:
+                u.attack(min(in_range, key=lambda e: e.health + e.shield))
+            elif danger and u.weapon_cooldown > 0 and danger.closest_to(u).ground_range < u.ground_range:
+                u.move(u.position.towards(danger.closest_to(u).position, -2))
+            elif u.distance_to(spot) > 2 and not danger:
+                u.move(spot)
+
+    # ------------------------------------------------------------ formation --
+    def formation_slots(self, center: Point2, facing: Point2, counts: list[int]) -> list[list[Point2]]:
+        """Rows of slots across the line to the enemy. counts: units per group, front group first.
+
+        Each group fills rows of up to 8, spaced config.FORMATION_SPACING apart, so one tank shot,
+        baneling or storm hits two units instead of ten.
+        """
+        return formation_slots(center, facing, counts, config.FORMATION_SPACING)
+
+    def _formation(self, army: Units, center: Point2) -> None:
+        bot = self.bot
+        if bot.time - self._formation_at < 1.0:
+            return
+        self._formation_at = bot.time
+        enemy = bot.scouting.enemy_main_guess
+        front = army.of_type({U.ZEALOT, U.IMMORTAL})
+        mid = army.of_type(U.STALKER)
+        back = army.of_type({U.SENTRY, U.COLOSSUS})
+        groups = [g for g in (front, mid, back) if g]
+        slots = self.formation_slots(center, enemy, [g.amount for g in groups])
+        d = enemy - center
+        norm = math.hypot(d.x, d.y) or 1.0
+        perp = Point2((-d.y / norm, d.x / norm))
+        for group, group_slots in zip(groups, slots):
+            # Units and slots both ordered across the line, so nobody walks through the others.
+            us = sorted(group, key=lambda u: u.position.x * perp.x + u.position.y * perp.y)
+            ss = sorted(group_slots, key=lambda p: p.x * perp.x + p.y * perp.y)
+            for u, slot in zip(us, ss):
+                if not bot.in_pathing_grid(slot):
+                    slot = center
+                if u.distance_to(slot) > 1.2:
+                    u.move(slot)
+
     # ---------------------------------------------------------------- micro --
     def _micro(self, army: Units, target: Point2, rally: Point2) -> None:
         bot = self.bot
         enemies = self.enemy_fighters()
         blink = bot.already_pending_upgrade(Up.BLINKTECH) == 1
         idle_home = target == rally and not self.in_combat
+        if idle_home:
+            self._formation(army, rally)
+            return
         for u in army:
-            if idle_home:
-                if u.distance_to(rally) > 6 and not u.is_moving:
-                    u.move(rally.random_on_distance(3))
-                continue
             near = enemies.closer_than(12, u)
             if u.type_id == U.STALKER:
                 self._stalker(u, near, target, rally, blink)
@@ -532,7 +701,9 @@ class Army:
         total = army.amount + 1
         core = bool(bot.structures(U.CYBERNETICSCORE).ready)
         sentries = army.of_type(U.SENTRY).amount + bot.already_pending(U.SENTRY)
-        sentry_cap = min(config.MAX_SENTRIES, 1 + int(self.army_supply() // 30))
+        sentry_cap = min(config.MAX_SENTRIES, max(self.sentries_scheduled(), 1 + int(self.army_supply() // 30)))
+        zealots = army.of_type(U.ZEALOT).amount + bot.already_pending(U.ZEALOT)
+        early_zealot_cap = self.early_zealot_cap()
         best, best_gap = None, -1.0
         for key, frac in mix.items():
             t = MIX_KEYS[key]
@@ -540,20 +711,46 @@ class Army:
                 continue
             if t == U.SENTRY and sentries >= sentry_cap:
                 continue
+            if t == U.ZEALOT and early_zealot_cap is not None and zealots >= early_zealot_cap:
+                continue
             have = army.of_type(t).amount + bot.already_pending(t)
             gap = frac - have / total
             if gap > best_gap:
                 best, best_gap = t, gap
-        # First sentry early for the hallucination scout.
-        if core and sentries == 0 and bot.time > 150:
+        # Sentries on a schedule (1 with the core, 3 by ~6:00) so a hallucinated phoenix is always up by 7:00.
+        if core and sentries < self.sentries_scheduled():
             best = U.SENTRY
-        # Not enough gas: zealots keep the minerals working.
-        if best in (U.STALKER, U.SENTRY) and bot.vespene < 50 and bot.minerals > 300:
+        # Not enough gas: zealots keep the minerals working (only once the early cap allows them).
+        zealot_ok = early_zealot_cap is None or zealots < early_zealot_cap
+        if best in (U.STALKER, U.SENTRY) and bot.vespene < 50 and bot.minerals > 300 and zealot_ok:
             best = U.ZEALOT
         # Gas piling up: spend it on stalkers instead of zealots.
         if best == U.ZEALOT and core and bot.vespene > 400:
             best = U.STALKER
         return best
+
+    def sentries_scheduled(self) -> int:
+        """Sentries wanted by now: config.SENTRY_SCHEDULE is [(time, count), ...]."""
+        n = 0
+        for t, count in config.SENTRY_SCHEDULE:
+            if self.bot.time >= t:
+                n = count
+        return n
+
+    def early_zealot_cap(self) -> int | None:
+        """Max zealots early on, or None once zealots are allowed freely.
+
+        Before the core: none, unless a rush is read or we are out-armied at home (then zealots are the
+        only unit we can make). Until config.EARLY_ZEALOT_UNTIL: at most config.EARLY_ZEALOTS.
+        """
+        bot = self.bot
+        if bot.time >= config.EARLY_ZEALOT_UNTIL:
+            return None
+        if bot.macro.under_threat():
+            return None
+        if not bot.structures(U.CYBERNETICSCORE).ready:
+            return 0
+        return config.EARLY_ZEALOTS
 
     def _affordable(self, t: U) -> bool:
         return self.bot.can_spend(t)
@@ -569,7 +766,9 @@ class Army:
         idle_gates = bot.structures(U.GATEWAY).ready.idle
         for i, gate in enumerate(idle_gates):
             t = self.desired_type()
-            if t is None or not self._affordable(t):
+            if t is None:
+                break  # nothing wanted yet (before the core): not a gateway starved of money
+            if not self._affordable(t):
                 self.waiting_production = idle_gates.amount - i
                 break
             gate.train(t)
@@ -609,3 +808,32 @@ class Army:
         # Avoid warping into an ongoing fight unless that is all we have.
         safe = pylons.filter(lambda p: not self.enemy_fighters().closer_than(8, p))
         return (safe or pylons).closest_to(rally)
+
+
+def _key(p: Point2) -> tuple[int, int]:
+    return (round(p.x), round(p.y))
+
+
+def formation_slots(center: Point2, toward: Point2, counts: list[int], spacing: float, width: int = 8) -> list[list[Point2]]:
+    """Pure geometry (unit tested). Group 0 is in front (closest to `toward`), later groups behind it."""
+    d = toward - center
+    norm = math.hypot(d.x, d.y) or 1.0
+    fx, fy = d.x / norm, d.y / norm
+    px, py = -fy, fx
+    out: list[list[Point2]] = []
+    total_rows = sum((n + width - 1) // width for n in counts)
+    row = 0
+    for n in counts:
+        slots = []
+        left = n
+        while left > 0:
+            k = min(width, left)
+            depth = (total_rows - 1) / 2 - row  # rows centred on `center`, front row furthest forward
+            for i in range(k):
+                side = (i - (k - 1) / 2) * spacing
+                slots.append(Point2((center.x + fx * depth * spacing + px * side,
+                                     center.y + fy * depth * spacing + py * side)))
+            left -= k
+            row += 1
+        out.append(slots)
+    return out

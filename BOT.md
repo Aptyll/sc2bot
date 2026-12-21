@@ -8,7 +8,8 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
 | --- | --- |
 | `bot/economy.py` | Assigns every probe its own patch (2 per patch, 3 per gas), perfect opening split, rebalances oversaturation, and **speed mining**. |
 | `bot/prism.py` | **Warp prism worker transfers** to each new base. |
-| `bot/scouting.py` | Remembers every enemy unit/structure seen, probe scout at ~15 supply, **hallucinated phoenix scouts** from ~4:15 every ~75s. |
+| `bot/scouting.py` | Remembers every enemy unit/structure seen, probe scout at ~15 supply, finds their army (biggest recent group), an incoming push, and siege units near our bases. |
+| `bot/recon.py` | **Hallucinated phoenix rotation** (sentries cast as energy allows, staggered, so one scout is always up from ~7:00) and **two real phoenix guards** over our mineral lines and drop paths. |
 | `bot/build_read.py` | Turns sightings into a read of the opponent's plan (proxy, 12 pool, one base, timing attack, air, cloak, banelings, greed, worker rush) and a response. |
 | `bot/macro.py` | Probes to ~80, supply ahead of production, gas, expansions, gateways, forge/twilight/robo, upgrades, chrono boost. |
 | `bot/defense.py` | Pylon + shield batteries + cannons at each base facing the enemy, extra cannons by the mineral lines vs air/cloak, Battery Overcharge in fights. |
@@ -17,14 +18,22 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
 ## Game plan
 
 - **Opening (race-neutral, safe before the scout returns):** 14 pylon, 15-16 gateway, gas,
-  19-20 nexus, core, second gas, warpgate, stalker/sentry, shield battery at the natural ~2:15.
+  Cybernetics Core the moment the gateway finishes (~1:25), nexus (~1:40), second gas, warpgate,
+  stalker/sentry, shield battery at the natural. No zealots before the core and at most 2 before
+  6:00 unless a rush is read. No probe harass (dropped 2026-12-21: not worth the probes).
   Against a known Protoss the nexus waits for a second gateway (PvP).
 - **Mid game (herO's skeleton, see `research/pro-study/hero.md`):** third nexus ~3:45-4:00,
   twilight (blink first; charge first vs Zerg), forge and +1 weapons ~4:30, gateways scale with
   probes to ~10, robo ~5:30 for an observer and the logistics prism, fourth ~7:00, second forge.
 - **Static defense:** natural 2 batteries + 1 cannon, other new bases 1 + 1. A read of danger adds
   batteries/cannons at the natural, holds the next expansion and adds gateways.
-- **Army:** waits in front of the newest base. Fights threats near our buildings; away from home it
+- **Sentries:** 1 with the core, 2 by 4:30, 3 by ~5:45, so from ~7:00 a hallucinated phoenix is always scouting.
+- **Stargate ~5:00** (4:00 if air or drop units are seen) for 2 phoenix guards.
+- **Army:** waits in front of the newest base (or on a nexus under construction), spread in rows
+  (zealots front, stalkers, then sentries) facing the enemy. From 3:30 up to 3 stalkers stand
+  picket: on our next expansion, a third of the way down the attack path, and the base after next;
+  they fall back when outnumbered and all come home when the scouts see a push closing in. Siege
+  units near our bases are attacked while the army can win that fight. Fights threats near our buildings; away from home it
   only engages when clearly stronger and leaves when a fight turns. Moves out at 185 supply, or with
   a 2x army value lead on known enemy units after 6:30, and turns back if half the army is lost.
 
@@ -42,9 +51,16 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
   dropped. The math is in `geometry.leapfrog_travel_time` and tested. Real gains come from range
   pickup, straight air paths and dropping right at the patches. Both modes log time and distance
   per transfer so we can measure it; switch with `PRISM_TRANSFER_MODE` in `bot/config.py`.
-- **Hallucinated phoenix scouts.** A sentry spends 75 energy for a fake phoenix that flies the
-  enemy natural, a lap of the main and their next likely bases. It keeps 75 energy for Guardian
-  Shield when a fight is on. What it sees goes straight into the build read.
+- **Hallucinated phoenix rotation.** A sentry spends 75 energy for a fake phoenix (lives 42.8 s,
+  measured). Casts are spaced by energy, 75 / (0.7875 x sentries) s apart, so 3 sentries keep one in
+  the air at all times. Each scout picks the most useful place to look, scored by how long ago we
+  last saw it: their army's last position, tank/contain spots around our bases, their bases and
+  likely next bases, their main. It flies in until it takes fire, backs out of range for 2.5 s and
+  moves on; at low hp it orbits around anti-air instead. In a fight sentries keep 75 energy for
+  Guardian Shield. What it sees goes into the build read and the army's positioning.
+- **Phoenix guards.** Two real phoenixes loop behind our mineral lines and out to the nearest map
+  edge (drop paths). They hunt mutas, medivacs, liberators, oracles, prisms, banshees and overlords
+  near our bases when the anti-air around the target allows, and call the army to drops.
 
 ## What is tested, and what isn't
 

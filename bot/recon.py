@@ -1,0 +1,413 @@
+"""Recon: always know where the enemy is, and keep their air off our probes.
+
+Two jobs, both about information:
+
+1. **Hallucinated phoenix rotation.** Sentries cast Hallucination (phoenix) as soon as one has the
+   energy, staggered so a fresh phoenix takes over before the last one fades: with three sentries
+   that is about one in the air at all times. Each scout picks the most useful place to look
+   (where their army was last seen, spots where tanks or a contain would set up on our bases, their
+   bases and the bases they are likely to take next, their main), flies in until it gets shot,
+   backs out to the edge of their anti-air range and moves on. Everything it sees goes into
+   bot/scouting.py memory, which feeds the build read and the army's positioning.
+
+2. **Phoenix guards.** Two real phoenixes patrol our mineral lines and the map edges next to our
+   bases (where drops fly in). They chase mutalisks, medivacs, liberators, oracles, warp prisms,
+   banshees and overlords near our bases, as long as the enemy anti-air around the target is not
+   too much for them, and pull the army over when a drop lands.
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from sc2.ids.ability_id import AbilityId
+from sc2.ids.unit_typeid import UnitTypeId as U
+from sc2.position import Point2
+from sc2.unit import Unit
+from sc2.units import Units
+
+from bot import config
+from bot.build_read import TOWNHALLS as TOWNHALLS_SET
+
+if TYPE_CHECKING:
+    from bot.main import BulwarkBot
+
+log = logging.getLogger(__name__)
+
+# Anti-air that the API does not report as a weapon (the marines are inside), with its effective range.
+HIDDEN_AIR_RANGE = {U.BUNKER: 7.0}
+# Enemy flyers the guards hunt near our bases. Overlords too: vision, drops and creep for the enemy.
+GUARD_TARGETS = {
+    U.MUTALISK, U.MEDIVAC, U.LIBERATOR, U.LIBERATORAG, U.ORACLE, U.WARPPRISM, U.WARPPRISMPHASING,
+    U.BANSHEE, U.OVERLORD, U.OVERLORDTRANSPORT, U.OVERSEER, U.VIKINGFIGHTER, U.PHOENIX, U.RAVEN,
+}
+# Air units that beat a couple of phoenixes outright: watch and call the army, don't engage.
+GUARD_AVOID = {U.CARRIER, U.BATTLECRUISER, U.TEMPEST, U.THOR, U.THORAP, U.CORRUPTOR, U.VOIDRAY}
+
+
+@dataclass
+class ScoutJob:
+    target: Point2
+    kind: str
+    since: float
+
+
+class Recon:
+    def __init__(self, bot: BulwarkBot) -> None:
+        self.bot = bot
+        self.born: dict[int, float] = {}            # hallucination tag -> time first seen
+        self.jobs: dict[int, ScoutJob] = {}
+        self.last_hp: dict[int, float] = {}
+        self.hurt_until: dict[int, float] = {}
+        self.poi_seen: dict[tuple[int, int], float] = {}
+        self.last_cast = -math.inf
+        self.casts = 0
+        self.lifetimes: list[float] = []
+        self.coverage_samples = 0                    # steps after the first cast...
+        self.covered_samples = 0                     # ...with at least one scout alive
+        # Guards
+        self.guard_route: dict[int, list[Point2]] = {}
+        self.guard_kills = 0
+        self.alert: Point2 | None = None             # where the guards want the army
+        self.alert_until = 0.0
+
+    # ------------------------------------------------------------ queries --
+    def hallucinations(self) -> Units:
+        return self.bot.units(U.PHOENIX).filter(lambda u: u.is_hallucination)
+
+    def guards(self) -> Units:
+        return self.bot.units(U.PHOENIX).filter(lambda u: not u.is_hallucination)
+
+    def coverage(self) -> float | None:
+        """Share of the time since the first cast that at least one scout was in the air."""
+        if not self.coverage_samples:
+            return None
+        return self.covered_samples / self.coverage_samples
+
+    def on_unit_destroyed(self, tag: int) -> None:
+        self.jobs.pop(tag, None)
+        self.last_hp.pop(tag, None)
+        self.hurt_until.pop(tag, None)
+        self.guard_route.pop(tag, None)
+
+    def step(self) -> None:
+        scouts = self.hallucinations()
+        now = self.bot.time
+        for ph in scouts:
+            self.born.setdefault(ph.tag, now)
+        # Hallucinations that time out may not raise a death event: notice them by absence.
+        for tag in [t for t in self.born if t not in scouts.tags]:
+            life = now - self.born.pop(tag)
+            self.lifetimes.append(life)
+            log.info("[%s] hallucination lived %.1fs", self.bot.time_formatted, life)
+            self.on_unit_destroyed(tag)
+        if self.casts:
+            self.coverage_samples += 1
+            self.covered_samples += 1 if scouts else 0
+        self._cast(scouts)
+        for ph in scouts:
+            self._scout(ph)
+        self._guard()
+
+    # -------------------------------------------------------------- casting --
+    def _cast(self, scouts: Units) -> None:
+        bot = self.bot
+        if bot.time < config.HALLUCINATION_FIRST_TIME:
+            return
+        sentries = bot.units(U.SENTRY).ready.filter(lambda s: not s.is_hallucination)
+        if not sentries:
+            return
+        # Stagger: with n sentries a cast every duration/n keeps one phoenix up and spreads the energy use.
+        since = bot.time - self.last_cast
+        # Spacing is set by energy, not a timer: n sentries regain 75 energy every 75 / (regen * n) seconds
+        # between them, so casting at that rate (as soon as the next one is due) never starves the rotation
+        # and never bunches casts up. Shorter than the 43 s lifetime from 2 sentries on: always one up.
+        energy_gap = config.HALLUCINATION_ENERGY / (config.SENTRY_ENERGY_REGEN * sentries.amount)
+        gap = max(config.HALLUCINATION_MIN_GAP, min(0.85 * config.HALLUCINATION_DURATION, energy_gap))
+        if scouts and since < gap:
+            return
+        if since < config.HALLUCINATION_MIN_GAP:
+            return
+        # In a fight a sentry keeps energy for Guardian Shield.
+        reserve = config.GUARDIAN_SHIELD_ENERGY if bot.army.in_combat else 0
+        ready = sentries.filter(lambda s: s.energy >= config.HALLUCINATION_ENERGY + reserve)
+        if not ready:
+            return
+        # The sentry furthest from any fight casts; ties to the one with the most energy.
+        enemies = bot.army.enemy_fighters()
+        caster = max(ready, key=lambda s: (not enemies.closer_than(10, s), s.energy))
+        caster(AbilityId.HALLUCINATION_PHOENIX)
+        self.last_cast = bot.time
+        self.casts += 1
+        log.info("[%s] hallucinated phoenix scout #%d (%d sentries, %d scouts up)",
+                 bot.time_formatted, self.casts, sentries.amount, scouts.amount)
+
+    # ------------------------------------------------------- scout targets --
+    def _poi_key(self, p: Point2) -> tuple[int, int]:
+        return (int(p.x // 4), int(p.y // 4))
+
+    def points_of_interest(self) -> list[tuple[Point2, str, float]]:
+        """(place, kind, weight) for every place worth looking at. Higher weight = look more often."""
+        bot = self.bot
+        sc = bot.scouting
+        main = sc.enemy_main_guess
+        pois: list[tuple[Point2, str, float]] = []
+        our_bases = list(bot.townhalls) or []
+        # Their army: where it was last seen, or the halfway point of the attack path if never seen.
+        cluster = sc.enemy_army_cluster(max_age=90.0)
+        front = bot.army.rally_point()
+        if cluster is not None:
+            pois.append((cluster[0], "army", 2.2))
+        else:
+            pois.append((front.towards(main, front.distance_to(main) * 0.5), "army", 1.6))
+        # Siege / contain spots: about tank range outside each of our bases, facing the enemy and to the sides.
+        for th in our_bases:
+            to_enemy = th.position.towards(main, 14)
+            pois.append((to_enemy, "siege", 1.5))
+            d = to_enemy - th.position
+            for sign in (1, -1):
+                side = Point2((th.position.x - sign * d.y * 0.8 + d.x * 0.5, th.position.y + sign * d.x * 0.8 + d.y * 0.5))
+                if bot.in_map_bounds(side):
+                    pois.append((side, "siege", 1.0))
+        # Bases: theirs (known or likely next), and empty ones near us where a hidden base or proxy would be.
+        enemy_halls = [s.position for s in sc.structures.values() if s.type_id in TOWNHALLS_SET]
+        for loc in bot.expansion_locations_list:
+            if any(th.distance_to(loc) < 4 for th in our_bases):
+                continue
+            theirs = any(p.distance_to(loc) < 4 for p in enemy_halls)
+            near_them = loc.distance_to(main) < loc.distance_to(bot.start_location)
+            weight = 1.4 if theirs else (1.2 if near_them else 0.8)
+            pois.append((loc, "base", weight))
+        pois.append((main, "main", 0.9))
+        return pois
+
+    def _pick_target(self, ph: Unit) -> ScoutJob:
+        bot = self.bot
+        now = bot.time
+        taken = {self._poi_key(j.target) for t, j in self.jobs.items() if t != ph.tag}
+        best, best_score = None, -math.inf
+        for p, kind, weight in self.points_of_interest():
+            key = self._poi_key(p)
+            if key in taken:
+                continue
+            seen = self.poi_seen.get(key, -120.0)
+            if kind == "base":
+                seen = max(seen, bot.scouting.location_seen.get(p, -120.0))
+            age = min(180.0, now - seen)
+            # Phoenixes fly ~5.9/s: a far target costs time that could be spent looking elsewhere.
+            score = age * weight - 0.6 * ph.distance_to(p)
+            if score > best_score:
+                best, best_score = (p, kind), score
+        if best is None:
+            return ScoutJob(bot.scouting.enemy_main_guess, "main", now)
+        return ScoutJob(best[0], best[1], now)
+
+    def _mark_seen(self, p: Point2) -> None:
+        self.poi_seen[self._poi_key(p)] = self.bot.time
+
+    # ------------------------------------------------------------ scouting --
+    def air_threats(self) -> list[tuple[Point2, float]]:
+        """(position, reach) of every enemy that can shoot air: what is visible now plus remembered static AA."""
+        bot = self.bot
+        out: list[tuple[Point2, float]] = []
+        for e in bot.enemy_units:
+            if e.is_snapshot:
+                continue
+            if e.can_attack_air:
+                out.append((e.position, e.air_range + e.radius))
+        for e in bot.enemy_structures:
+            reach = HIDDEN_AIR_RANGE.get(e.type_id)
+            if reach is None and e.can_attack_air and e.is_ready:
+                reach = e.air_range
+            if reach is not None:
+                out.append((e.position, reach + e.radius))
+        return out
+
+    def _scout(self, ph: Unit) -> None:
+        bot = self.bot
+        now = bot.time
+        hp = ph.health + ph.shield
+        prev = self.last_hp.get(ph.tag, hp)
+        self.last_hp[ph.tag] = hp
+        job = self.jobs.get(ph.tag)
+        if hp < prev - 0.1:
+            # Taking fire: what we came for is in view. Back out, then move on to the next place.
+            self.hurt_until[ph.tag] = now + config.SCOUT_RETREAT_SECONDS
+            if job is not None:
+                self._mark_seen(job.target)
+                self.jobs.pop(ph.tag, None)
+                job = None
+        if job is None or bot.is_visible(job.target) or now - job.since > config.SCOUT_TARGET_TIMEOUT:
+            if job is not None:
+                self._mark_seen(job.target)
+            job = self._pick_target(ph)
+            self.jobs[ph.tag] = job
+        threats = self.air_threats()
+        careful = hp < config.SCOUT_CAREFUL_HP * (ph.health_max + ph.shield_max)
+        retreating = now < self.hurt_until.get(ph.tag, -1.0)
+        ph.move(self.scout_step(ph.position, job.target, threats, ph.radius, retreating, careful))
+
+    @staticmethod
+    def scout_step(pos: Point2, target: Point2, threats: list[tuple[Point2, float]], radius: float,
+                   retreating: bool, careful: bool) -> Point2:
+        """Where a scout should move next. Pure geometry, unit tested.
+
+        - Retreating (just took fire): straight out of the nearest threat's reach, plus a margin.
+        - Careful (low hp): never enter a threat's reach; slide around its edge towards the target.
+        - Otherwise fly at the target and accept a few shots on the way in: that is how we see.
+        """
+        margin = 1.5
+        inside = [(p, r) for p, r in threats if pos.distance_to(p) < r + radius + margin]
+        if retreating and inside:
+            # Away from the centre of what is shooting, weighted to the closest.
+            ax = ay = 0.0
+            for p, r in inside:
+                d = max(0.5, pos.distance_to(p))
+                w = 1.0 / d
+                ax += (pos.x - p.x) / d * w
+                ay += (pos.y - p.y) / d * w
+            norm = math.hypot(ax, ay) or 1.0
+            reach = max(r for _, r in inside) + radius + margin + 1
+            return Point2((pos.x + ax / norm * reach, pos.y + ay / norm * reach))
+        if retreating:
+            return pos  # out of reach already: hover at the edge until the retreat window ends
+        if careful:
+            # Nearest threat that the straight line to the target would cross.
+            blocking = None
+            for p, r in threats:
+                reach = r + radius + margin
+                if _segment_distance(pos, target, p) < reach and p.distance_to(target) > 0.5:
+                    if blocking is None or pos.distance_to(p) < pos.distance_to(blocking[0]):
+                        blocking = (p, reach)
+            if blocking is not None:
+                p, reach = blocking
+                d = pos.distance_to(p)
+                if d < reach:
+                    return pos.towards(p, -(reach - d + 1.0))
+                # Tangent step: orbit around the threat on the side closer to the target.
+                ang = math.atan2(pos.y - p.y, pos.x - p.x)
+                best = None
+                for sign in (1, -1):
+                    a = ang + sign * 0.6
+                    cand = Point2((p.x + math.cos(a) * (reach + 0.5), p.y + math.sin(a) * (reach + 0.5)))
+                    if best is None or cand.distance_to(target) < best.distance_to(target):
+                        best = cand
+                return best
+        return target
+
+    # --------------------------------------------------------------- guards --
+    def _guard_patrol_points(self) -> list[Point2]:
+        """Behind each mineral line, and the nearest map edge to it (drop paths hug the edges)."""
+        bot = self.bot
+        area = bot.game_info.playable_area
+        pts: list[Point2] = []
+        for th in bot.townhalls.ready:
+            minerals = bot.mineral_field.closer_than(10, th)
+            if not minerals:
+                continue
+            behind = th.position.towards(minerals.center, th.distance_to(minerals.center) + 4)
+            pts.append(behind)
+            # Closest edge point, if the edge is near enough to be a drop path.
+            edges = [
+                Point2((area.x + 3, behind.y)), Point2((area.x + area.width - 3, behind.y)),
+                Point2((behind.x, area.y + 3)), Point2((behind.x, area.y + area.height - 3)),
+            ]
+            edge = min(edges, key=lambda e: e.distance_to(behind))
+            if edge.distance_to(behind) < 22:
+                pts.append(behind.towards(edge, min(12.0, edge.distance_to(behind))))
+        return pts
+
+    def _guard(self) -> None:
+        bot = self.bot
+        guards = self.guards()
+        if not guards:
+            return
+        bases = bot.townhalls
+        if not bases:
+            return
+        intruders = bot.enemy_units.filter(
+            lambda e: (e.is_flying or e.type_id in GUARD_TARGETS) and not e.is_snapshot
+            and bases.closest_distance_to(e) < config.GUARD_ALERT_RADIUS
+        )
+        # Ground units dropped into a mineral line: the army comes over.
+        dropped = bot.enemy_units.filter(
+            lambda e: not e.is_flying and e.can_attack_ground and not e.is_snapshot
+            and bases.closest_distance_to(e) < 9 and e.type_id not in {U.SCV, U.DRONE, U.PROBE}
+        )
+        if dropped:
+            self._call_army(dropped.center)
+        huntable = intruders.filter(lambda e: e.type_id in GUARD_TARGETS and e.type_id not in GUARD_AVOID)
+        target_pool = huntable
+        if target_pool:
+            focus = target_pool.closest_to(guards.center)
+            if not self._can_hunt(guards, focus):
+                self._call_army(focus.position)
+                target_pool = Units([], bot)
+        if intruders.filter(lambda e: e.can_attack_ground):
+            self._call_army(intruders.closest_to(bases.closest_to(intruders.center)).position)
+        patrol = self._guard_patrol_points()
+        for i, g in enumerate(guards):
+            if target_pool:
+                in_range = target_pool.filter(lambda e: g.target_in_range(e))
+                if g.weapon_cooldown == 0 and in_range:
+                    g.attack(min(in_range, key=lambda e: e.health + e.shield))
+                    continue
+                # Step away from flyers that outrange or out-fight us while reloading (phoenix fires on the move).
+                danger = [t for t in self.air_threats() if g.distance_to(t[0]) < t[1] + g.radius + 0.5]
+                if danger and g.weapon_cooldown > 0:
+                    g.move(self.scout_step(g.position, target_pool.closest_to(g).position, danger, g.radius, True, True))
+                    continue
+                g.attack(target_pool.closest_to(g))
+                continue
+            # Stay out of enemy anti-air while patrolling (a stalker poke must not eat a guard).
+            danger = [t for t in self.air_threats() if g.distance_to(t[0]) < t[1] + g.radius + 1.0]
+            if danger:
+                g.move(self.scout_step(g.position, bases.closest_to(g).position, danger, g.radius, True, True))
+                continue
+            if not patrol:
+                continue
+            route = self.guard_route.get(g.tag)
+            if not route:
+                # Each guard walks the loop from a different start, so the two cover opposite sides.
+                start = (i * len(patrol)) // max(1, guards.amount)
+                route = patrol[start:] + patrol[:start]
+                self.guard_route[g.tag] = route
+            while route and g.distance_to(route[0]) < 3:
+                route.pop(0)
+            if route:
+                g.move(route[0])
+
+    def _can_hunt(self, guards: Units, target: Unit) -> bool:
+        """Enough phoenixes for the anti-air around the target (our cannons nearby help)."""
+        bot = self.bot
+        enemy_aa = bot.enemy_units.filter(
+            lambda e: e.can_attack_air and not e.is_snapshot and e.distance_to(target) < 9
+        )
+        ours = bot.army.value(guards)
+        support = bot.structures(U.PHOTONCANNON).ready.closer_than(9, target).amount
+        mine = bot.army.units().closer_than(10, target)
+        ours += 250 * support + 0.5 * bot.army.value(mine)
+        return ours >= 1.2 * bot.army.value(enemy_aa)
+
+    def _call_army(self, where: Point2) -> None:
+        bot = self.bot
+        if self.alert is None or self.alert.distance_to(where) > 6 or bot.time > self.alert_until:
+            log.info("[%s] guards: enemy at our base (%.0f, %.0f), calling the army",
+                     bot.time_formatted, where.x, where.y)
+        self.alert = where
+        self.alert_until = bot.time + 8
+
+
+def _segment_distance(a: Point2, b: Point2, p: Point2) -> float:
+    """Distance from p to the segment a-b."""
+    ax, ay, bx, by = a.x, a.y, b.x, b.y
+    dx, dy = bx - ax, by - ay
+    seg = dx * dx + dy * dy
+    if seg == 0:
+        return p.distance_to(a)
+    t = max(0.0, min(1.0, ((p.x - ax) * dx + (p.y - ay) * dy) / seg))
+    return math.hypot(ax + t * dx - p.x, ay + t * dy - p.y)
+
