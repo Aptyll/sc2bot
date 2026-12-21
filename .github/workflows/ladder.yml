@@ -1,6 +1,6 @@
 name: ladder-zip
 # Builds the AI Arena zip (ladder/make_zip.py) and checks it imports under the ladder's Python.
-# On main, uploads it to AI Arena when the AIARENA_API_TOKEN and AIARENA_BOT_ID secrets are set.
+# On main, uploads it to AI Arena (bot 1591) when the AIARENA_API_TOKEN secret is set.
 on:
   push:
     branches: [main]
@@ -34,10 +34,10 @@ jobs:
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
           AIARENA_API_TOKEN: ${{ secrets.AIARENA_API_TOKEN }}
-          AIARENA_BOT_ID: ${{ secrets.AIARENA_BOT_ID }}
+          AIARENA_BOT_ID: ${{ secrets.AIARENA_BOT_ID || vars.AIARENA_BOT_ID || '1591' }}  # Bulwark on aiarena.net
         run: |
-          if [ -z "$AIARENA_API_TOKEN" ] || [ -z "$AIARENA_BOT_ID" ]; then
-            echo "AI Arena secrets not set; skipping upload."
+          if [ -z "$AIARENA_API_TOKEN" ]; then
+            echo "AIARENA_API_TOKEN secret not set; skipping upload."
           else
             pip install requests && python ladder/upload.py
           fi
