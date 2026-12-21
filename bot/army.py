@@ -72,6 +72,8 @@ class Army:
         self.worker_defenders: set[int] = set()
         self._attack_cooldown_until = 0.0
         self.waiting_production = 0
+        self._closeout = False
+        self._hunt_target: dict[int, Point2] = {}
         self.outmatched_at = -999.0  # last time an attack on our bases was bigger than our army
         self.peak_army_supply = 0.0
         # Units on vision duty, kept out of the main army: tag -> role ("tower" or "poke")
@@ -137,6 +139,7 @@ class Army:
         if threats and self.value(threats) > 0.8 * self.value(self.units()):
             self.outmatched_at = bot.time
         self._vision_duty(threats)
+        self._hunters()
         army = self.units().tags_not_in(self.detached)
         fighters = self.enemy_fighters()
         self.in_combat = bool(threats) or (bool(fighters) and any(fighters.closer_than(10, u) for u in army))
@@ -147,7 +150,8 @@ class Army:
         self._choose_mode(army)
 
         rally = self.rally_point()
-        if self.mode is Mode.ATTACK and threats and self.value(threats) > max(800.0, 0.25 * self.value(army)):
+        recall_share = 0.5 if self.closing_out() else 0.25  # closing out: only a real counter-attack recalls
+        if self.mode is Mode.ATTACK and threats and self.value(threats) > max(800.0, recall_share * self.value(army)):
             # Defensive identity: a real counter-attack on our bases beats any attack of ours.
             log.info("[%s] bases under attack, army recalled", bot.time_formatted)
             self.mode = Mode.DEFEND
@@ -171,8 +175,71 @@ class Army:
         self._micro(army, target, rally)
         self._observers(army, target)
 
+    # ------------------------------------------------------------- closeout --
+    def closing_out(self) -> bool:
+        """Far ahead: finish the game instead of trading forever (AI Arena scores a 60-minute tie as nothing).
+
+        On when we have killed at least twice what we lost, after 12:00, with a big army; stays on until
+        the army drops below CLOSEOUT_MIN_ARMY.
+        """
+        bot = self.bot
+        sc = bot.state.score
+        army = self.army_supply()
+        if self._closeout:
+            if army < config.CLOSEOUT_MIN_ARMY:
+                self._closeout = False
+                log.info("[%s] closeout off: army down to %d supply", bot.time_formatted, army)
+            return self._closeout
+        killed = sc.killed_value_units + sc.killed_value_structures
+        lost = sc.lost_minerals_army + sc.lost_vespene_army + sc.lost_minerals_economy + sc.lost_vespene_economy
+        if (bot.time > config.CLOSEOUT_EARLIEST and army >= config.CLOSEOUT_START_ARMY
+                and killed >= config.CLOSEOUT_KILL_RATIO * max(lost, 1.0)):
+            self._closeout = True
+            log.info("[%s] closeout: killed %.0f vs lost %.0f, army %d supply: hunting every building",
+                     bot.time_formatted, killed, lost, army)
+        return self._closeout
+
+    def _hunters(self) -> None:
+        """While closing out, a few fast units sweep the stalest places on the map for hidden buildings."""
+        bot = self.bot
+        hunters = {t for t, r in self.detached.items() if r == "hunt"}
+        if not self.closing_out():
+            for t in hunters:
+                self.detached.pop(t, None)
+                self._hunt_target.pop(t, None)
+            return
+        units = self.units()
+        free = units.tags_not_in(self.detached).of_type({U.STALKER, U.ZEALOT})
+        while len(hunters) < config.HUNTERS and free:
+            pick = (free.of_type(U.STALKER) or free).furthest_to(bot.start_location)
+            self.detached[pick.tag] = "hunt"
+            hunters.add(pick.tag)
+            free = free.tags_not_in({pick.tag})
+        taken = {p for t, p in self._hunt_target.items() if t in hunters}
+        for tag in hunters:
+            u = units.find_by_tag(tag)
+            if u is None:
+                self.detached.pop(tag, None)
+                self._hunt_target.pop(tag, None)
+                continue
+            target = self._hunt_target.get(tag)
+            if target is None or u.distance_to(target) < 3 or bot.is_visible(target):
+                options = bot.scouting.stalest_hunt_points(u.position, 1, taken)
+                if not options:
+                    continue
+                target = options[0]
+                taken.add(target)
+                self._hunt_target[tag] = target
+            seen = bot.enemy_structures.closer_than(10, u)
+            u.attack(seen.closest_to(u) if seen else target)
+
     def _choose_mode(self, army: Units) -> None:
         bot = self.bot
+        if self.mode is not Mode.ATTACK and self.closing_out() and bot.time >= self._attack_cooldown_until - 40:
+            self.mode = Mode.ATTACK
+            self._attack_start_supply = self.army_supply()
+            log.info("[%s] closeout attack (army supply %d)", bot.time_formatted, self._attack_start_supply)
+            return
         if self.mode is Mode.ATTACK or bot.time < 6 * 60 + 30 or bot.time < self._attack_cooldown_until:
             return
         our_value = self.value(army)
@@ -198,6 +265,8 @@ class Army:
                      bot.time_formatted, self._attack_start_supply, our_value, enemy_value)
 
     def _should_retreat(self, army: Units) -> bool:
+        if self.closing_out():
+            return False  # closing_out() itself ends once the army is too small
         if self.army_supply() < 0.5 * self._attack_start_supply:
             return True
         if not army:
