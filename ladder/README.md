@@ -20,7 +20,8 @@ workflow artifact, and on `main` uploads it when the `AIARENA_API_TOKEN` and `AI
 3. Go to https://aiarena.net/botupload/: name `Bulwark`, race Protoss, type `python`, upload the zip.
 4. On your profile, open the bot's Competitions and join the active Melee ladder.
 5. For automatic updates: copy your API token from your profile and the bot's id (the number in its URL) into
-   GitHub, Settings > Secrets and variables > Actions, as `AIARENA_API_TOKEN` and `AIARENA_BOT_ID`.
+   GitHub, Settings > Secrets and variables > Actions, as `AIARENA_API_TOKEN`. The bot id defaults to 1591 (Bulwark);
+   set an `AIARENA_BOT_ID` secret or variable only to upload to a different bot.
 
 ## How the ladder scores
 
