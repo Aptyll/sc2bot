@@ -59,6 +59,7 @@ class Scouting:
         self.enemy_natural_at: float | None = None  # when we first saw a townhall on their natural
         self.peak_enemy_army_value = 0.0
         self.location_seen: dict[Point2, float] = {}
+        self._hunt_points: list[Point2] | None = None
 
         self.scout_tag: int | None = None
         self.scout_sent = False
@@ -132,6 +133,9 @@ class Scouting:
             for p in bot.expansion_locations_list:
                 if bot.is_visible(p):
                     self.location_seen[p] = now
+            for p in self.hunt_points():
+                if bot.is_visible(p):
+                    self.location_seen[p] = now
         snapshot = self.snapshot()
         snapshot.remembered = set(self._remembered)
         self.read = read_build(snapshot)
@@ -181,6 +185,27 @@ class Scouting:
             structures_near_us=near_us,
             workers_near_us=workers_near,
         )
+
+    def hunt_points(self) -> list[Point2]:
+        """Base locations plus a grid over the playable area: hidden or floating buildings sit in corners."""
+        if self._hunt_points is None:
+            bot = self.bot
+            area = bot.game_info.playable_area
+            grid = []
+            step = 14
+            for x in range(area.x + 4, area.x + area.width - 3, step):
+                for y in range(area.y + 4, area.y + area.height - 3, step):
+                    p = Point2((x, y))
+                    if bot.in_pathing_grid(p) or bot.in_placement_grid(p):
+                        grid.append(p)
+            self._hunt_points = list(bot.expansion_locations_list) + grid
+        return self._hunt_points
+
+    def stalest_hunt_points(self, origin: Point2, count: int, skip: set) -> list[Point2]:
+        """Places not looked at for the longest (never seen first); ties go to the closest."""
+        pts = [p for p in self.hunt_points() if p not in skip]
+        pts.sort(key=lambda p: (self.location_seen.get(p, -1.0), p.distance_to(origin)))
+        return pts[:count]
 
     def stalest_location(self, origin: Point2) -> Point2:
         """Base location seen longest ago (never seen counts as oldest); ties go to the closest."""

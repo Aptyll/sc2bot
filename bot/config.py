@@ -90,3 +90,10 @@ HARASS_MIN_HP = 15                # probe has 20 hp + 20 shields: home once shie
 HARASS_REGEN_BELOW = 4            # shields at or below this: step out and let them come back
 NAT_CANNON = False
 GAS_STEAL_LATEST = 100
+
+# Closeout: when far ahead, attack without retreating and sweep the map for every last building.
+CLOSEOUT_EARLIEST = 12 * 60
+CLOSEOUT_START_ARMY = 60          # army supply to start
+CLOSEOUT_MIN_ARMY = 30            # below this, back to normal attack/defend decisions
+CLOSEOUT_KILL_RATIO = 2.0         # killed value >= this x lost value
+HUNTERS = 4                       # units sweeping for hidden buildings
