@@ -64,10 +64,12 @@ class Raider:
 class Harass:
     def __init__(self, bot: BulwarkBot) -> None:
         self.bot = bot
-        self.enabled = _flag("BULWARK_HARASS", config.HARASS_ENABLED)
-        self.nat_block = _flag("BULWARK_NAT_BLOCK", config.NAT_BLOCK)
-        self.nat_cannon = _flag("BULWARK_NAT_CANNON", config.NAT_CANNON)
-        self.gas_steal = _flag("BULWARK_GAS_STEAL", config.GAS_STEAL)
+        # Decided per enemy race when the game starts (config.OPENING_BY_RACE); env vars force a value.
+        self.enabled = False
+        self.nat_block = False
+        self.nat_cannon = False
+        self.gas_steal = False
+        self._planned_for = None
         self.gas_steal_done = False
         self.raiders: dict[int, Raider] = {}
         self.sent = False
@@ -109,9 +111,31 @@ class Harass:
         )
 
     # --------------------------------------------------------------------- step --
+    def _plan(self) -> None:
+        """Pick the opening for the enemy race; re-plan once a Random opponent's race shows up."""
+        race = self.bot.enemy_race
+        name = race.name if race is not None else "Random"
+        if name == self._planned_for:
+            return
+        harass, block, gas = config.OPENING_BY_RACE.get(name, config.OPENING_BY_RACE["Random"])
+        self.enabled = _flag("BULWARK_HARASS", harass)
+        self.nat_block = _flag("BULWARK_NAT_BLOCK", block)
+        self.gas_steal = _flag("BULWARK_GAS_STEAL", gas)
+        self.nat_cannon = _flag("BULWARK_NAT_CANNON", config.NAT_CANNON)
+        if self._planned_for is not None:
+            log.info("[%s] enemy is %s: opening raid harass=%s block=%s gas=%s", self.bot.time_formatted, name,
+                     self.enabled, self.nat_block, self.gas_steal)
+            if not self.enabled and not (self.nat_block and self.block_placed_at is None):
+                for r in self.raiders.values():
+                    probe = self.bot.workers.find_by_tag(r.tag)
+                    if probe is not None and r.stage is not Stage.DONE:
+                        self._finish(r, probe, f"not worth it vs {name}")
+        self._planned_for = name
+
     async def step(self) -> None:
         bot = self.bot
-        if not self.enabled and not self.nat_block:
+        self._plan()
+        if not self.sent and not self.enabled and not self.nat_block:
             return
         if not self.sent:
             self._send()
@@ -268,6 +292,8 @@ class Harass:
                 return
             probe.build(U.PYLON, pos)
             self.block_placed_at = bot.time
+            log.info("[%s] block pylon at %s, nat %s, probe at %s, minerals %d", bot.time_formatted, pos, nat,
+                     probe.position.rounded, bot.minerals)
             log.info("[%s] natural block pylon ordered at %s", bot.time_formatted, nat.rounded)
 
     def _pylon_bookkeeping(self) -> None:

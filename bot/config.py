@@ -75,13 +75,18 @@ LATE_TECH_TIME = 480              # 8:00
 MAX_COLOSSI = 6
 MAX_IMMORTALS = 4
 
-# Opening raid (bot/harass.py). Env vars BULWARK_HARASS / BULWARK_NAT_BLOCK / BULWARK_NAT_CANNON override.
-HARASS_ENABLED = False            # decided by measurement, see research/early-game.md
+# Opening raid (bot/harass.py). Env vars BULWARK_HARASS / BULWARK_NAT_BLOCK / BULWARK_GAS_STEAL /
+# BULWARK_NAT_CANNON force a value. See research/early-game.md for the measurements behind these.
+# (two-probe harass, pylon on their natural, gas steal) per enemy race. Random: assume P/T until seen.
+OPENING_BY_RACE = {
+    "Terran": (True, True, True),
+    "Protoss": (True, True, True),
+    "Zerg": (False, False, False),   # no measurable gain: hatch-first beats the pylon, drones chase probes
+    "Random": (True, True, True),
+}
 HARASS_PROBES = 2
 HARASS_END_TIME = 240             # 4:00
-HARASS_MIN_HP = 10                # probe has 20 hp + 20 shields: go home before it dies
+HARASS_MIN_HP = 15                # probe has 20 hp + 20 shields: home once shields are gone and hp drops
 HARASS_REGEN_BELOW = 4            # shields at or below this: step out and let them come back
-NAT_BLOCK = False
 NAT_CANNON = False
-GAS_STEAL = False                 # take one of their geysers with a raid probe
 GAS_STEAL_LATEST = 100
