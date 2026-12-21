@@ -53,6 +53,9 @@ class Macro:
         self._observers_wanted = 1
         self.saving_for: U | None = None
         self._production_spots: list[Point2] | None = None
+        self._wall_pylon_ordered = -99.0
+        self._wall_failures = 0
+        self._wall_slot_ordered: dict[tuple[float, float], float] = {}
 
     # ------------------------------------------------------------- helpers --
     @property
@@ -369,6 +372,8 @@ class Macro:
                 return await self.expand()
             self.saving_for = U.NEXUS
             return True
+        if await self.wall_pylon():
+            return True
         if await self.assimilators():
             return True
         core_ready = bool(bot.structures(U.CYBERNETICSCORE).ready)
@@ -393,7 +398,8 @@ class Macro:
                 wants.append((U.ROBOTICSBAY, 1))
             if t > config.LATE_TECH_TIME + 120:
                 wants.append((U.ROBOTICSFACILITY, 2))
-        if self.bases >= 3 and t > 420:
+        # Second forge so weapons and armor research side by side (herO: armor from a 2nd forge at 6:50-8:10).
+        if self.bases >= 2 and t > config.SECOND_FORGE_TIME and bot.structures(U.FORGE).ready:
             wants.append((U.FORGE, 2))
         for type_id, n in wants:
             if self.count(type_id) >= n:
@@ -401,7 +407,8 @@ class Macro:
             # Idle gateways get the money before more gateways (past 2) or a 2nd forge. The first forge,
             # twilight and robo still go through unless an all-in is coming: delaying them all cost
             # blink, charge and upgrades until 10:00 in a CheatInsane game.
-            first_tech = type_id in (U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY, U.ROBOTICSBAY, U.STARGATE) and self.count(type_id) < 1
+            first_tech = (type_id in (U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY, U.ROBOTICSBAY, U.STARGATE)
+                          and self.count(type_id) < (2 if type_id == U.FORGE else 1))
             early_gate = type_id == U.GATEWAY and self.count(U.GATEWAY) < 2
             if bot.army.production_starved() and not early_gate and not (first_tech and not self.under_threat()):
                 continue
@@ -515,12 +522,75 @@ class Macro:
         log.info("[%s] expanding (base %d)", bot.time_formatted, self.bases + 1)
         return True
 
+    # ----------------------------------------------------------------- wall --
+    WALL_TYPES = (U.GATEWAY, U.FORGE)
+
+    def wall_built(self) -> int:
+        """How many of the natural wall's building slots are filled."""
+        wall = self.bot.wall
+        if wall is None:
+            return 0
+        return sum(1 for b in wall.buildings if self.bot.structures.closer_than(1.0, Point2(b)))
+
+    async def wall_pylon(self) -> bool:
+        """The pylon behind the natural wall, as soon as the natural nexus is down: gateway 2 and 3 and
+        the forge go into the wall, so it has to be powered by then."""
+        bot = self.bot
+        wall = bot.wall
+        if wall is None or wall.pylon is None or bot.townhalls.amount < 2 or bot.time - self._wall_pylon_ordered < 20:
+            return False
+        spot = Point2(wall.pylon)
+        if bot.structures(U.PYLON).closer_than(1.0, spot):
+            return False
+        if not bot.can_afford(U.PYLON):
+            self.saving_for = U.PYLON
+            return True
+        if not await bot.can_place_single(U.PYLON, spot):
+            self._wall_failures += 1
+            if self._wall_failures > 20:
+                log.info("[%s] wall pylon spot blocked, giving up on the wall", bot.time_formatted)
+                bot.wall = None
+            return False
+        worker = bot.economy.pick_worker(spot)
+        if worker is None:
+            return False
+        worker.build(U.PYLON, spot)
+        self._wall_pylon_ordered = bot.time
+        log.info("[%s] build PYLON for the natural wall at %s", bot.time_formatted, spot.rounded)
+        return True
+
+    async def wall_slot(self, type_id: U) -> Point2 | None:
+        """A free, powered, placeable wall slot for this building type, if there is one."""
+        bot = self.bot
+        wall = bot.wall
+        if wall is None or wall.pylon is None or type_id not in self.WALL_TYPES:
+            return None
+        if not bot.structures(U.PYLON).ready.closer_than(1.0, Point2(wall.pylon)):
+            return None
+        for b in wall.buildings:
+            spot = Point2(b)
+            if bot.structures.closer_than(1.0, spot):
+                continue
+            if bot.time - self._wall_slot_ordered.get(b, -99) < 15:
+                continue  # a probe is on its way
+            if await bot.can_place_single(type_id, spot):
+                return spot
+        return None
+
     async def build_near_pylon(self, type_id: U) -> bool:
         bot = self.bot
         if not bot.can_afford(type_id):
             return False
         if bot.tech_requirement_progress(type_id) < 1:
             return False
+        slot = await self.wall_slot(type_id)
+        if slot is not None:
+            worker = bot.economy.pick_worker(slot)
+            if worker is not None:
+                worker.build(type_id, slot)
+                self._wall_slot_ordered[(slot.x, slot.y)] = bot.time
+                log.info("[%s] build %s in the natural wall at %s", bot.time_formatted, type_id.name, slot.rounded)
+                return True
         # Around the production-grid pylon with the fewest buildings next to it, so blocks fill up neatly.
         pylons = bot.structures(U.PYLON).ready
         grid = [p for p in pylons if any(p.distance_to(s) < 3 for s in self.production_spots())]

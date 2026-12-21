@@ -59,6 +59,8 @@ ENEMY_UNIT_MEMORY_SECONDS = 60.0  # forget an unseen enemy unit after this long
 
 # --------------------------------------------------------------- defense ----
 
+SECOND_FORGE_TIME = 6 * 60        # 2nd forge: weapons and armor at the same time
+
 # Static defense per base, as (cannons, batteries). The natural gets more
 # because that is where early attacks land. Build reads add more on top.
 STATIC_DEFENSE_MAIN = (0, 0)
