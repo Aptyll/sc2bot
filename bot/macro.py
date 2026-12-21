@@ -83,6 +83,7 @@ class Macro:
         self.morph_warpgates()
         await self.research_warpgate()
         self.train_robo()
+        self.train_stargate()
         self.robo_research()
         if self.bot.time - self._last_structure_order > 0.5:
             if await self.build_structures():
@@ -153,7 +154,7 @@ class Macro:
             targets += [n for n in bot.townhalls.ready if not n.is_idle]
         for t in (U.CYBERNETICSCORE, U.GATEWAY, U.FORGE, U.TWILIGHTCOUNCIL):
             targets += [s for s in bot.structures(t).ready if not s.is_idle and self._is_researching(s)]
-        targets += [s for s in bot.structures(U.ROBOTICSFACILITY).ready if not s.is_idle]
+        targets += [s for s in bot.structures({U.ROBOTICSFACILITY, U.STARGATE}).ready if not s.is_idle]
         targets += list(bot.structures(U.WARPGATE).ready)
         targets += [n for n in bot.townhalls.ready if not n.is_idle]
         for t in targets:
@@ -244,6 +245,27 @@ class Macro:
                 if unit is not None and bot.can_spend(unit):
                     robo.train(unit)
 
+    def stargate_time(self) -> float:
+        """Stargate for the phoenix guards: earlier once air or drop units have been seen."""
+        from bot.build_read import Signal
+        from bot.recon import GUARD_TARGETS
+
+        sc = self.bot.scouting
+        seen_air = any(t in sc.first_seen for t in GUARD_TARGETS - {U.OVERLORD, U.OVERSEER})
+        if sc.read.has(Signal.AIR) or seen_air:
+            return 240
+        return config.STARGATE_TIME
+
+    def train_stargate(self) -> None:
+        """Keep config.PHOENIX_GUARDS real phoenixes alive."""
+        bot = self.bot
+        for sg in bot.structures(U.STARGATE).ready.idle:
+            have = bot.units(U.PHOENIX).filter(lambda u: not u.is_hallucination).amount + bot.already_pending(U.PHOENIX)
+            if have >= config.PHOENIX_GUARDS or self.rebuilding():
+                return
+            if bot.can_afford(U.PHOENIX) and bot.supply_left >= 2:
+                sg.train(U.PHOENIX)
+
     def robo_unit_wanted(self) -> U | None:
         """Late game: a few immortals or colossi so a maxed army can trade with a maxed army.
 
@@ -310,8 +332,9 @@ class Macro:
         if n == 1:
             if resp.hold_expansion:
                 return bot.time > 210 and army >= 8
-            # Gateway -> nexus at 19-20 supply (~1:25) in every matchup: herO's standard.
-            return bot.supply_used >= 19 and self.count(U.GATEWAY) >= 1
+            # Gateway -> Cybernetics Core -> nexus (~1:35): the core goes down the moment the gateway
+            # finishes, so stalkers, sentries and warpgate start ~15 s sooner than gateway-nexus-core.
+            return bot.supply_used >= 19 and self.count(U.GATEWAY) >= 1 and self.count(U.CYBERNETICSCORE) >= 1
         if n == 2:
             earliest = 200 if resp.expand_earlier else 225
             return bot.time > earliest and army >= 8 and not resp.hold_expansion
@@ -334,17 +357,20 @@ class Macro:
         # Order matters: earlier entries get the money first.
         if self.count(U.GATEWAY) < 1 and bot.supply_used >= 15:
             return await self.build_near_pylon(U.GATEWAY)
+        # Cybernetics Core the moment the first gateway finishes, ahead of the nexus: stalkers, sentries
+        # (hallucination scouting) and warpgate all wait on it. Early zealots instead were wasted money.
+        if bot.structures(U.GATEWAY).ready and self.count(U.CYBERNETICSCORE) < 1:
+            if bot.can_afford(U.CYBERNETICSCORE):
+                return await self.build_near_pylon(U.CYBERNETICSCORE)
+            self.saving_for = U.CYBERNETICSCORE
+            return True
         if self.want_nexus():
             if bot.can_afford(U.NEXUS):
                 return await self.expand()
             self.saving_for = U.NEXUS
             return True
-        if bot.structures(U.GATEWAY).ready and self.count(U.CYBERNETICSCORE) < 1:
-            return await self.build_near_pylon(U.CYBERNETICSCORE)
         if await self.assimilators():
             return True
-        if bot.harass.wants_forge_early() and self.count(U.FORGE) < 1:
-            return await self.build_near_pylon(U.FORGE)
         core_ready = bool(bot.structures(U.CYBERNETICSCORE).ready)
         if not core_ready:
             return False
@@ -357,6 +383,8 @@ class Macro:
             wants.append((U.FORGE, 1))
         if t > (180 if self.enemy_race() != Race.Zerg else 260):
             wants.append((U.TWILIGHTCOUNCIL, 1))
+        if config.PHOENIX_GUARDS and t > self.stargate_time():
+            wants.append((U.STARGATE, 1))
         if t > 330 or resp.need_detection:
             wants.append((U.ROBOTICSFACILITY, 1))
         wants.append((U.GATEWAY, gates))
@@ -373,7 +401,7 @@ class Macro:
             # Idle gateways get the money before more gateways (past 2) or a 2nd forge. The first forge,
             # twilight and robo still go through unless an all-in is coming: delaying them all cost
             # blink, charge and upgrades until 10:00 in a CheatInsane game.
-            first_tech = type_id in (U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY, U.ROBOTICSBAY) and self.count(type_id) < 1
+            first_tech = type_id in (U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY, U.ROBOTICSBAY, U.STARGATE) and self.count(type_id) < 1
             early_gate = type_id == U.GATEWAY and self.count(U.GATEWAY) < 2
             if bot.army.production_starved() and not early_gate and not (first_tech and not self.under_threat()):
                 continue

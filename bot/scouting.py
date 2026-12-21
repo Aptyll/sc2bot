@@ -18,7 +18,6 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 
@@ -35,6 +34,18 @@ STICKY_SIGNALS = {Signal.TIMING_ATTACK, Signal.AIR, Signal.CLOAK, Signal.BANELIN
 log = logging.getLogger(__name__)
 
 RACE_NAMES = {1: "Terran", 2: "Zerg", 3: "Protoss"}
+
+# Units that do not make an army push on their own.
+NOT_ARMY = {
+    U.OVERLORD, U.OVERLORDTRANSPORT, U.OVERSEER, U.OBSERVER, U.OBSERVERSIEGEMODE, U.LARVA, U.EGG,
+    U.MULE, U.CHANGELING, U.CHANGELINGMARINE, U.CHANGELINGMARINESHIELD, U.CHANGELINGZEALOT,
+    U.CHANGELINGZERGLING, U.CHANGELINGZERGLINGWINGS, U.ADEPTPHASESHIFT, U.BROODLING, U.LOCUSTMP,
+    U.LOCUSTMPFLYING, U.INTERCEPTOR, U.AUTOTURRET,
+}
+SIEGE_UNITS = {
+    U.SIEGETANK, U.SIEGETANKSIEGED, U.LIBERATORAG, U.LURKERMPBURROWED, U.SWARMHOSTMP,
+    U.SWARMHOSTBURROWEDMP, U.DISRUPTOR, U.TEMPEST, U.WIDOWMINEBURROWED, U.CYCLONE,
+}
 
 
 @dataclass
@@ -64,8 +75,8 @@ class Scouting:
         self.scout_tag: int | None = None
         self.scout_sent = False
         self.scout_route: list[Point2] = []
-        self.phoenix_routes: dict[int, list[Point2]] = {}
-        self.last_hallucination = -math.inf
+        self._last_cluster_dist: float | None = None
+        self._logged_bases: set[tuple[int, int]] = set()
         self._last_summary = "standard"
 
     # ------------------------------------------------------------------ setup --
@@ -89,7 +100,6 @@ class Scouting:
     def on_unit_destroyed(self, tag: int) -> None:
         self.units.pop(tag, None)
         self.structures.pop(tag, None)
-        self.phoenix_routes.pop(tag, None)
         if tag == self.scout_tag:
             self._release_scout()
 
@@ -106,7 +116,16 @@ class Scouting:
                 # Build progress at first sight dates the start: early-game timing research.
                 log.info("[%s] first saw enemy %s (progress %.2f)", bot.time_formatted, s.type_id.name, s.build_progress)
             self.first_seen.setdefault(s.type_id, now)
+            if s.tag not in self.structures:
+                # Same building seen again under a new tag (snapshot, morph): drop the old entry.
+                for tag in [t for t, o in self.structures.items() if o.position.distance_to(s.position) < 1.0]:
+                    del self.structures[tag]
             self.structures[s.tag] = Sighting(s.type_id, s.position, now, self._value(s.type_id))
+            spot = (round(s.position.x), round(s.position.y))
+            if s.type_id in TOWNHALLS and spot not in self._logged_bases:
+                self._logged_bases.add(spot)
+                log.info("[%s] intel: enemy base at (%.0f, %.0f), %d known", bot.time_formatted,
+                         s.position.x, s.position.y, len(self._logged_bases))
             if self.enemy_main is None and s.type_id in TOWNHALLS:
                 for start in bot.enemy_start_locations:
                     if s.distance_to(start) < 6:
@@ -219,13 +238,9 @@ class Scouting:
     # ------------------------------------------------------------ probe scout --
     async def step(self) -> None:
         self._probe_scout()
-        self._hallucination_scout()
 
     def _probe_scout(self) -> None:
         bot = self.bot
-        if not self.scout_sent and bot.harass.enabled:
-            self.scout_sent = True  # the raid probes scout their main
-            return
         if not self.scout_sent:
             has_gate = bot.structures(U.GATEWAY) or bot.already_pending(U.GATEWAY)
             if bot.supply_used >= config.PROBE_SCOUT_SUPPLY and has_gate:
@@ -285,49 +300,57 @@ class Scouting:
             scout.move(self.bot.start_location)
         self.scout_tag = None
 
-    # ------------------------------------------------- hallucinated phoenixes --
-    def _hallucination_scout(self) -> None:
+    # ------------------------------------------------------------- intel --
+    def enemy_army_cluster(self, max_age: float = 30.0) -> tuple[Point2, float, float] | None:
+        """(center, value, last seen) of the most valuable group of enemy fighters seen recently.
+
+        Groups are units within 12 of each other's anchor; the anchor with the most value around it wins.
+        """
+        now = self.bot.time
+        fighters = [s for s in self.units.values()
+                    if s.type_id not in WORKERS and s.type_id not in NOT_ARMY and now - s.last_seen <= max_age]
+        if not fighters:
+            return None
+        best = None
+        for a in fighters:
+            group = [s for s in fighters if s.position.distance_to(a.position) < 12]
+            value = sum(s.value for s in group)
+            if best is None or value > best[1]:
+                n = len(group)
+                center = Point2((sum(s.position.x for s in group) / n, sum(s.position.y for s in group) / n))
+                best = (center, value, max(s.last_seen for s in group))
+        return best
+
+    def incoming(self) -> Point2 | None:
+        """Where an enemy push is heading, if one is on its way: the base it is closest to.
+
+        A sizeable enemy group (300+ value) seen in the last 20 s within config.INCOMING_RADIUS of a base
+        and closer than the last time we checked. Repeated sightings by the scouts feed this.
+        """
         bot = self.bot
-        # Give routes to new hallucinated phoenixes, keep old ones moving.
-        for ph in bot.units(U.PHOENIX):
-            if not ph.is_hallucination:
-                continue
-            route = self.phoenix_routes.get(ph.tag)
-            if route is None:
-                route = self._phoenix_route()
-                self.phoenix_routes[ph.tag] = route
-            while route and ph.distance_to(route[0]) < 4:
-                route.pop(0)
-            if not route:
-                route.extend(self._phoenix_route())
-            ph.move(route[0])
+        cluster = self.enemy_army_cluster(max_age=20.0)
+        bases = bot.townhalls
+        if cluster is None or not bases:
+            self._last_cluster_dist = None
+            return None
+        center, value, _ = cluster
+        base = bases.closest_to(center)
+        dist = base.distance_to(center)
+        prev = self._last_cluster_dist
+        self._last_cluster_dist = dist
+        if value < 300 or dist > config.INCOMING_RADIUS:
+            return None
+        if prev is not None and dist > prev + 2 and dist > 25:
+            return None  # moving away
+        return base.position
 
-        if bot.time < config.HALLUCINATION_FIRST_TIME:
-            return
-        if bot.time - self.last_hallucination < config.HALLUCINATION_INTERVAL:
-            return
-        sentries = bot.units(U.SENTRY).ready.filter(lambda s: not s.is_hallucination)
-        if not sentries:
-            return
-        in_fight = bot.army.in_combat
-        need = config.HALLUCINATION_ENERGY + (config.GUARDIAN_SHIELD_ENERGY if in_fight else 0)
-        caster = max(sentries, key=lambda s: s.energy)
-        if caster.energy >= need:
-            caster(AbilityId.HALLUCINATION_PHOENIX)
-            self.last_hallucination = bot.time
-            log.info("[%s] hallucinated phoenix scout", bot.time_formatted)
-
-    def _phoenix_route(self) -> list[Point2]:
-        """Natural, a lap of the main, then the bases they are most likely to take next."""
-        main = self.enemy_main_guess
-        route: list[Point2] = []
-        nat = self.enemy_natural()
-        if nat is not None:
-            route.append(nat)
-        route.extend(self._circle(main, 7, points=5))
-        others = sorted(
-            (p for p in self.bot.expansion_locations_list if p.distance_to(main) > 5 and p != nat),
-            key=lambda p: p.distance_to(main),
-        )
-        route.extend(others[:3])
-        return route
+    def siege_threats(self, radius: float = 26.0) -> list[Sighting]:
+        """Siege units (tanks, liberator zones, lurkers, swarm hosts...) seen near our bases: a contain."""
+        bot = self.bot
+        bases = bot.townhalls
+        if not bases:
+            return []
+        now = bot.time
+        return [s for s in self.units.values()
+                if s.type_id in SIEGE_UNITS and now - s.last_seen < 40
+                and bases.closest_distance_to(s.position) < radius]

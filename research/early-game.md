@@ -15,7 +15,10 @@ Mining only, minerals per probe per minute (2:30-6:30), the same on both maps:
 | 16 | 58.6 | 53.9 | 64.8 (+10.6%) |
 | 12 | 59.8 | | 66.4 (+10.9%) |
 
-## Opening raid (bot/harass.py)
+## Opening raid (bot/harass.py, removed 2026-12-21)
+
+Noah dropped the probe harass, natural block and gas steal on 2026-12-21 (not worth the probes and attention). Kept here as a record.
+
 Two probes leave at 0:00. One drops a pylon on the enemy natural's townhall spot (~0:42-0:52, it
 stands 40-75 s). The other hits workers and steps out to regenerate shields, going for the depot
 SCV first vs Terran. One also steals a geyser on arrival (vs Terran and Protoss).

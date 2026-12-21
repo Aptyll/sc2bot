@@ -40,8 +40,21 @@ PRISM_MIN_SAVING = 12.0
 PROBE_SCOUT_SUPPLY = 15           # send a probe scout after the first gateway is placed
 HALLUCINATION_ENERGY = 75         # Liquipedia, no research needed (checked 2026-12-20)
 GUARDIAN_SHIELD_ENERGY = 75
-HALLUCINATION_FIRST_TIME = 4 * 60 + 15
-HALLUCINATION_INTERVAL = 75.0     # seconds between phoenix scouts when energy allows
+# Hallucinated phoenix rotation (bot/recon.py). Sentries cast as soon as one has the energy, staggered so
+# the casts spread out instead of all firing together, aiming at one phoenix in the air at all times.
+HALLUCINATION_FIRST_TIME = 3 * 60
+HALLUCINATION_DURATION = 43.0     # measured in our games: 42.8 s (log line "hallucination lived")
+SENTRY_ENERGY_REGEN = 0.7875      # energy per game second (standard caster regen)
+HALLUCINATION_MIN_GAP = 8.0       # never two casts closer than this
+SENTRY_SCHEDULE = [(150, 1), (270, 2), (345, 3)]  # (game time, sentries wanted): 3 with energy by ~7:00
+SCOUT_TARGET_TIMEOUT = 18.0       # give up on a scouting target after this long and pick the next one
+SCOUT_RETREAT_SECONDS = 2.5       # after taking fire, back out of range this long before going in again
+SCOUT_CAREFUL_HP = 0.5            # below this share of hp+shields the scout no longer dips into fire
+
+# Real phoenixes guarding our mineral lines and drop paths (bot/recon.py).
+PHOENIX_GUARDS = 2
+STARGATE_TIME = 5 * 60            # earlier (4:00) when air tech or a drop/harass unit has been seen
+GUARD_ALERT_RADIUS = 28.0         # enemy air this close to one of our nexuses gets chased
 ENEMY_UNIT_MEMORY_SECONDS = 60.0  # forget an unseen enemy unit after this long
 
 # --------------------------------------------------------------- defense ----
@@ -65,31 +78,25 @@ STALKER_BLINK_SHIELD_FRACTION = 0.1
 STALKER_BLINK_HP_FRACTION = 0.5
 BLINK_COOLDOWN = 7.0              # Liquipedia (checked 2026-12-20)
 MAX_SENTRIES = 4
+EARLY_ZEALOTS = 2                 # at most this many zealots before EARLY_ZEALOT_UNTIL (none before the core)
+EARLY_ZEALOT_UNTIL = 6 * 60
+
+# Defensive positioning while nothing attacks (bot/army.py): pickets watch, the main army spreads out.
+PICKETS_FROM = 3 * 60 + 30        # first picket once we have a few stalkers
+PICKET_MIN_ARMY = 4               # main army keeps at least this many units
+MAX_PICKETS = 3
+PICKET_FLEE_RATIO = 1.2           # a picket leaves when the enemy near it is worth this much more
+FORMATION_SPACING = 1.7           # spacing between units in the idle formation (splash: tanks, banelings, storms)
+INCOMING_RADIUS = 45.0            # an enemy army seen this close to our bases, and closing, is a push
 
 # Default army mix (fractions of gateway army by count). Build reads shift it.
-DEFAULT_MIX = {"stalker": 0.55, "zealot": 0.35, "sentry": 0.10}
+DEFAULT_MIX = {"stalker": 0.60, "zealot": 0.28, "sentry": 0.12}
 
 # Late game robotics units (immortals, colossi) on top of the gateway army.
 LATE_TECH = True
 LATE_TECH_TIME = 480              # 8:00
 MAX_COLOSSI = 6
 MAX_IMMORTALS = 4
-
-# Opening raid (bot/harass.py). Env vars BULWARK_HARASS / BULWARK_NAT_BLOCK / BULWARK_GAS_STEAL /
-# BULWARK_NAT_CANNON force a value. See research/early-game.md for the measurements behind these.
-# (two-probe harass, pylon on their natural, gas steal) per enemy race. Random: assume P/T until seen.
-OPENING_BY_RACE = {
-    "Terran": (True, True, True),
-    "Protoss": (True, True, True),
-    "Zerg": (False, False, False),   # no measurable gain: hatch-first beats the pylon, drones chase probes
-    "Random": (True, True, True),
-}
-HARASS_PROBES = 2
-HARASS_END_TIME = 240             # 4:00
-HARASS_MIN_HP = 15                # probe has 20 hp + 20 shields: home once shields are gone and hp drops
-HARASS_REGEN_BELOW = 4            # shields at or below this: step out and let them come back
-NAT_CANNON = False
-GAS_STEAL_LATEST = 100
 
 # Closeout: when far ahead, attack without retreating and sweep the map for every last building.
 CLOSEOUT_EARLIEST = 12 * 60
