@@ -39,7 +39,7 @@ def test_speed_mine_only_inside_window():
     assert speed_mine_step(far, False, gp, rp) is SpeedMineStep.NONE
     assert speed_mine_step(mid, False, gp, rp) is SpeedMineStep.MOVE_THEN_GATHER
     assert speed_mine_step(there, False, gp, rp) is SpeedMineStep.NONE
-    assert speed_mine_step(rp.towards(MINERAL, 2.0), True, gp, rp) is SpeedMineStep.MOVE_THEN_RETURN
+    assert speed_mine_step(rp.towards(MINERAL, 1.5), True, gp, rp) is SpeedMineStep.MOVE_THEN_RETURN
     assert speed_mine_step(rp.towards(MINERAL, 0.1), True, gp, rp) is SpeedMineStep.NONE
 
 
@@ -69,3 +69,14 @@ def test_defense_anchor_and_pylon_spot():
     assert anchor.distance_to(enemy) < NEXUS.distance_to(enemy)
     behind = away_from_minerals(NEXUS, MINERAL, 7)
     assert behind.distance_to(MINERAL) > NEXUS.distance_to(MINERAL)
+
+
+def test_mineral_move_target_sits_on_the_patch_edge_facing_the_nexus():
+    from bot.geometry import mineral_move_target
+
+    nexus = Point2((50.5, 50.5))
+    mineral = Point2((50.0, 57.5))  # 2x1 patch straight above the nexus
+    target = mineral_move_target(mineral, nexus, [])
+    # just below the patch's bottom edge (y = 57.0) by a worker radius, between patch and nexus
+    assert 56.4 < target.y < 56.6
+    assert target.distance_to(nexus) < mineral.distance_to(nexus)

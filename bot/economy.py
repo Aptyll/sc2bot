@@ -20,7 +20,13 @@ from sc2.position import Point2
 from sc2.unit import Unit
 
 from bot import config
-from bot.geometry import SpeedMineStep, mineral_gather_point, nexus_return_point, speed_mine_step
+from bot.geometry import (
+    SpeedMineStep,
+    mineral_move_target,
+    nexus_return_point,
+    speed_mine_step,
+    townhall_move_target,
+)
 
 if TYPE_CHECKING:
     from bot.main import BulwarkBot
@@ -28,6 +34,7 @@ if TYPE_CHECKING:
 GATHER = AbilityId.HARVEST_GATHER
 RETURN = AbilityId.HARVEST_RETURN
 HARVEST = {GATHER, RETURN}
+MOVE = AbilityId.MOVE
 
 
 def order_id(unit: Unit, index: int = 0) -> AbilityId | None:
@@ -49,6 +56,7 @@ class Economy:
         self._base_of_patch: dict[int, Unit] = {}
         self._minerals: dict[int, Unit] = {}
         self._points: dict[int, tuple[Point2, Point2]] = {}
+        self._target_cache: dict[tuple[int, int], tuple[Point2, Point2]] = {}
 
     # -------------------------------------------------------------- queries --
     def on_unit_destroyed(self, tag: int) -> None:
@@ -106,7 +114,12 @@ class Economy:
                 self._base_of_patch[m.tag] = n
         for tag, n in self._base_of_patch.items():
             m = self._minerals[tag]
-            self._points[tag] = (mineral_gather_point(m.position, n.position), nexus_return_point(n.position, m.position))
+            key = (tag, n.tag)
+            if key not in self._target_cache:
+                others = [o.position for o in self.bot.mineral_field.closer_than(5, m) if o.tag != m.tag]
+                self._target_cache[key] = (mineral_move_target(m.position, n.position, others),
+                                           nexus_return_point(n.position, m.position))
+            self._points[tag] = self._target_cache[key]
 
         # Drop assignments to patches that vanished or lost their nexus.
         for w, p in list(self.patch_of.items()):
@@ -210,27 +223,43 @@ class Economy:
 
     # --------------------------------------------------------------- orders --
     def _work_minerals(self, w: Unit, patch_tag: int) -> None:
+        """Plain harvest orders, plus speed mining near the patch and the nexus.
+
+        Speed mining: when the probe is 0.75-2 from where it would stop, replace its harvest order with
+        a move to that exact spot and queue the harvest behind it. The move keeps full speed into the
+        spot instead of the slow-down of the harvest approach. Only do this when the probe has a single
+        harvest order: the first version re-checked every step, saw MOVE as the current order, reissued a
+        plain harvest and cancelled its own move, which made mining 8% slower than doing nothing.
+        """
         mineral = self._minerals[patch_tag]
+        orders = w.orders
         first = order_id(w)
         if w.is_carrying_minerals:
+            if first == MOVE and len(orders) == 2:
+                return  # our own move + queued return is running
             if first != RETURN:
                 w.return_resource()
                 return
-            if self.speed_mining:
-                _, ret = self._points[patch_tag]
-                if speed_mine_step(w.position, True, self._points[patch_tag][0], ret) is SpeedMineStep.MOVE_THEN_RETURN:
-                    w.move(ret)
-                    w.return_resource(queue=True)
+            if self.speed_mining and len(orders) == 1:
+                nexus = self._base_of_patch.get(patch_tag)
+                if nexus is None:
+                    return
+                spot = townhall_move_target(nexus.position, w.position)
+                if speed_mine_step(w.position, True, spot, spot) is SpeedMineStep.MOVE_THEN_RETURN:
+                    w.move(spot)
+                    w(AbilityId.SMART, nexus, queue=True)
                     self.speed_mine_commands += 2
             return
+        if first == MOVE and len(orders) == 2:
+            return  # our own move + queued gather is running
         if first != GATHER or w.order_target != patch_tag:
             w.gather(mineral)
             return
-        if self.speed_mining:
-            gp, ret = self._points[patch_tag]
-            if speed_mine_step(w.position, False, gp, ret) is SpeedMineStep.MOVE_THEN_GATHER:
+        if self.speed_mining and len(orders) == 1:
+            gp, _ = self._points[patch_tag]
+            if speed_mine_step(w.position, False, gp, gp) is SpeedMineStep.MOVE_THEN_GATHER:
                 w.move(gp)
-                w.gather(mineral, queue=True)
+                w(AbilityId.SMART, mineral, queue=True)
                 self.speed_mine_commands += 2
 
     def _work_gas(self, w: Unit, assimilator: Unit) -> None:

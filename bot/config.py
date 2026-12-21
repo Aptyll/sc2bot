@@ -16,7 +16,7 @@ NEXUS_RETURN_OFFSET = 3.125       # nexus radius 2.75 + probe radius 0.375
 # Only intervene in this distance window. Further out the normal path is fine,
 # closer in the worker is already braking and a new order would cost time.
 GATHER_WINDOW = (0.75, 2.0)
-RETURN_WINDOW = (0.5, 4.0)
+RETURN_WINDOW = (0.75, 2.0)
 
 WORKERS_PER_PATCH = 2             # 3rd worker on a patch gives much less
 WORKERS_PER_GAS = 3
