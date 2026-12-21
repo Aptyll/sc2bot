@@ -39,7 +39,7 @@ def test_speed_mine_only_inside_window():
     assert speed_mine_step(far, False, gp, rp) is SpeedMineStep.NONE
     assert speed_mine_step(mid, False, gp, rp) is SpeedMineStep.MOVE_THEN_GATHER
     assert speed_mine_step(there, False, gp, rp) is SpeedMineStep.NONE
-    assert speed_mine_step(rp.towards(MINERAL, 2.0), True, gp, rp) is SpeedMineStep.MOVE_THEN_RETURN
+    assert speed_mine_step(rp.towards(MINERAL, 1.5), True, gp, rp) is SpeedMineStep.MOVE_THEN_RETURN
     assert speed_mine_step(rp.towards(MINERAL, 0.1), True, gp, rp) is SpeedMineStep.NONE
 
 
