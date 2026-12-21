@@ -6,6 +6,7 @@
 
   const links = [
     { href: "index.html", label: "Home" },
+    { href: "project.html", label: "The project" },
     { href: "strategy.html", label: "Strategy" },
     { href: "notebook.html", label: "Notebook" },
     { href: "download.html", label: "Download / Play", cta: true }
@@ -22,7 +23,7 @@
   const brand = document.createElement("a");
   brand.className = "brand";
   brand.href = "index.html";
-  brand.textContent = "sc2bot";
+  brand.textContent = "Bulwark";
   bar.appendChild(brand);
 
   const list = document.createElement("nav");

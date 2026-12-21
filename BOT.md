@@ -11,7 +11,7 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
 | `bot/scouting.py` | Remembers every enemy unit/structure seen, probe scout at ~15 supply, finds their army (biggest recent group), an incoming push, and siege units near our bases. |
 | `bot/recon.py` | **Hallucinated phoenix rotation** (sentries cast as energy allows, staggered, so one scout is always up from ~7:00) and **two real phoenix guards** over our mineral lines and drop paths. |
 | `bot/build_read.py` | Turns sightings into a read of the opponent's plan (proxy, 12 pool, one base, timing attack, air, cloak, banelings, greed, worker rush) and a response. |
-| `bot/macro.py` | Probes to ~80, supply ahead of production, gas, expansions, gateways, forge/twilight/robo, upgrades, chrono boost. |
+| `bot/macro.py` | Probes to 70, supply ahead of production, gas, expansions, gateways, forge/twilight/robo, upgrades, chrono boost. |
 | `bot/wall.py`, `bot/wall_planner.py` | **Natural wall from terrain, any map:** finds the natural's choke as a minimum cut of the ground grid, plans gateways/forge across it with a gap, a pylon behind them and a battery between wall and nexus. Tested on 15 maps (`tests/test_wall.py`, `tools/wall_preview.py`). |
 | `bot/defense.py` | Pylon + shield batteries + cannons at each base facing the enemy, extra cannons by the mineral lines vs air/cloak, Battery Overcharge in fights. |
 | `bot/army.py` | Gateway production by target mix, warp-ins at the front, defend/attack modes, stalker kiting/focus/blink, zealots, sentries (Guardian Shield), observers, probe pulls vs early rushes and proxies. |
@@ -47,7 +47,7 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
 - **Speed mining ("worker APM").** Near the end of each trip the probe is told to move to a point
   just in front of the patch (or nexus) and the harvest order is queued behind it, so it skips the
   slow stop-and-path. Several hundred extra commands a minute. `economy.speed_mine_commands`
-  counts them; the expected gain is a few percent income per probe, **not yet measured by us**.
+  counts them. Measured gain: **+10.6% minerals per probe** at 16 probes (`tools/mining_test.py`).
 - **Warp prism transfers.** When a nexus finishes and the ground path from the most saturated base
   is long (and the air path clearly shorter), up to 8 probes ride the prism: it range-loads them,
   flies straight over cliffs and drops them on the new patches. A "leapfrog" mode does the
@@ -69,18 +69,26 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
 
 ## What is tested, and what isn't
 
-- **Tested here (no game):** `python -m pytest` covers the speed-mining geometry and decision
-  windows, the prism leapfrog math, defense placement geometry, every build-read rule, that every
-  module imports and that the bot object constructs. Every python-sc2 name used was checked against
-  burnysc2 7.3.0.
-- **Not tested yet:** the bot has **not played a game**. The game client can't run in the cloud
-  sandbox this was written in. Expect first-game bugs (placement, timing, orders that the game
-  rejects). Next step: run it on a PC with StarCraft II vs the built-in AI, fix what breaks, then
-  measure speed mining and prism transfers.
-- **Patch numbers** were checked on Liquipedia (2026-12-20): prism pickup range 5, hallucination
-  75 energy with no research, blink cooldown 7s, warpgate transform free again in 5.0.17. Where
-  Warpgate is researched (Core or Gateway) isn't stated anywhere for 5.0.17, so the bot asks the
-  game which building offers it. The speed-mining offsets are community values to be measured.
+Results up to 2026-12-21. Samples are small.
+
+| Opponent | Result | Version |
+| --- | --- | --- |
+| AI Arena ladder, ranked | 15 wins, 0 losses (division 7 of 12) | before PRs 19 and 20 |
+| Built-in Elite AI | 6 of 6 wins | PR 18 |
+| Built-in CheatInsane AI | 6 of 6 wins | PR 18 |
+| Built-in Elite AI, stopped at 12:00 | far ahead in 6 of 6 | PR 19 |
+
+- **Current ladder record:** `python tools/ladder_status.py`.
+- **Measured in games:** speed mining (+10.6% minerals per probe at 16 probes), hallucination lifetime (42.8 s),
+  scout coverage from 7:00 to 9:00, battery energy spent, upgrade timings. Details in
+  [research/early-game.md](research/early-game.md) and the pull requests.
+- **Unit tests** (`python -m pytest`): mining and prism geometry, build-read rules, formation and scout geometry,
+  and the wall planner on 24 starting positions. They don't start the game.
+- **Not tested:** a recorded game against a human; the newest version (wall, second forge, constant
+  scouting) against CheatInsane; phoenix guards against real drops; most early rushes; how much warp prism transfers save.
+- **Patch numbers** were checked on Liquipedia (2026-12-20). The bot asks the game which building offers
+  Warpgate research, because patches have moved it. AI Arena and the Linux build run game version 4.10, while
+  Battle.net installs run the live patch, so `bot/compat.py` tolerates abilities the library doesn't know.
 
 ## Known gaps / next ideas
 
@@ -88,5 +96,7 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
 - Shield batteries autocast (measured: battery energy spent is in the stats); when a fight at home is
   not winnable the army falls back into battery range, and stalkers with no shields step back to one.
 - The prism is only used for logistics; warp-ins happen at the pylon nearest the front.
-- The build read only shifts the gateway mix and static defense; it does not switch to new tech.
+- The build read shifts the gateway mix and static defense. Tech is fixed: phoenix guards at ~5:00, immortals and
+  colossi (vs Terran and Zerg) from 8:00.
+- Fights are judged by comparing army value. There is no combat simulation, so position and unit counters are ignored.
 - No resign logic; the bot plays every game out.

@@ -9,100 +9,49 @@
 //
 // Fields:
 //   id        unique, used in links (#speed-mining)
-//   section   "tricks" | "strategies" | "races" | "gallery"
+//   section   "tricks" | "strategies" (a section with no entries is hidden)
 //   race      "terran" | "protoss" | "zerg" | "any"
-//   status    "idea" | "prototyped" | "in bot" | "measured"
+//   status    "in bot" | "measured"
 //   markers   numbered dots: { x, y, label, note }
 //   boxes     highlighted regions: { x, y, w, h, label }
+//
+// Only add things the bot really does. Ideas go in research/strategies/ideas.md.
 
 window.ANNOTATIONS = [
   {
     id: "speed-mining",
     section: "tricks",
-    race: "any",
-    status: "idea",
+    race: "protoss",
+    status: "measured",
     title: "Speed mining",
     summary:
-      "Workers move to a spot next to the mineral patch instead of pathing straight to it, skipping the slow-down at the end of each trip.",
-    image: "images/placeholder.svg",
+      "A probe left alone slows down before it reaches the minerals. The bot tells each one to run to a point right at the patch, then queues the mining order, so it arrives at full speed.",
+    image: "images/speed-mining.jpg",
     markers: [
-      { x: 30, y: 40, label: "1", note: "Move command to a point just in front of the patch." },
-      { x: 45, y: 55, label: "2", note: "Gather issued when the worker is within range: no deceleration." },
-      { x: 62, y: 62, label: "3", note: "Same trick on the way back to the townhall." }
+      { x: 41, y: 69, label: "1", note: "Run to the near edge of the patch, then mine." },
+      { x: 48, y: 28, label: "2", note: "Same trick on the way back to the nexus. The green markers are the bot's orders." }
     ],
-    boxes: [{ x: 20, y: 30, w: 50, h: 40, label: "Mineral line" }],
+    boxes: [],
     details: [
-      "Expected gain: a few percent more income per worker. Measure it ourselves.",
-      "See research/bot-advantages.md."
+      "10.6% more minerals per probe with 16 probes, measured on two maps.",
+      "The first version, pictured here, was 8% slower than normal mining because it cancelled its own orders."
     ]
   },
   {
-    id: "perfect-injects",
-    section: "tricks",
-    race: "zerg",
-    status: "idea",
-    title: "Perfect injects and creep",
-    summary: "Every queen injects the moment it has energy, and every creep tumor spreads again on cooldown.",
-    image: "images/placeholder.svg",
-    markers: [
-      { x: 40, y: 45, label: "1", note: "Queen injects at 25 energy, every time." },
-      { x: 70, y: 35, label: "2", note: "Tumor re-spreads toward the enemy." }
-    ],
-    boxes: [],
-    details: ["Humans miss injects in every fight. The bot never will."]
-  },
-  {
-    id: "stutter-step",
-    section: "tricks",
-    race: "any",
-    status: "idea",
-    title: "Stutter step and focus fire",
-    summary: "Ranged units move during their weapon cooldown and spread shots so nothing is wasted on overkill.",
-    image: "images/placeholder.svg",
-    markers: [{ x: 50, y: 50, label: "1", note: "Shoot, step back, shoot." }],
-    boxes: [],
-    details: []
-  },
-  {
-    id: "timing-attack",
+    id: "natural-wall",
     section: "strategies",
-    race: "any",
-    status: "idea",
-    title: "Safe opener into a perfect timing attack",
-    summary: "Standard opening, then one strong push executed with perfect production and micro.",
-    image: "images/placeholder.svg",
+    race: "protoss",
+    status: "in bot",
+    title: "A wall on any map",
+    summary:
+      "At the start of the game the bot finds the narrowest line an enemy must cross to reach its second base, and plans buildings along it. Nothing is written per map.",
+    image: "images/natural-walls.png",
     markers: [
-      { x: 25, y: 70, label: "1", note: "Rally point outside the natural." },
-      { x: 75, y: 30, label: "2", note: "Attack target: enemy third or natural." }
+      { x: 17.5, y: 18, label: "1", note: "Gateways and the forge stand across the choke, with a gap so our army can get out." },
+      { x: 14.8, y: 23.5, label: "2", note: "A shield battery sits between the wall and the nexus, where it can heal the defenders." },
+      { x: 68, y: 60, label: "3", note: "When the choke is very narrow, only a pylon and a battery are placed." }
     ],
     boxes: [],
-    details: ["See research/strategies/ideas.md #1."]
-  },
-  {
-    id: "multi-prong",
-    section: "strategies",
-    race: "any",
-    status: "idea",
-    title: "Multi-prong harass",
-    summary: "Small squads hit two or three bases at once while the main army holds.",
-    image: "images/placeholder.svg",
-    markers: [
-      { x: 20, y: 25, label: "A", note: "Drop / prism at the main mineral line." },
-      { x: 80, y: 70, label: "B", note: "Run-by at the third." }
-    ],
-    boxes: [],
-    details: ["See research/strategies/ideas.md #2."]
-  },
-  {
-    id: "race-detect",
-    section: "races",
-    race: "any",
-    status: "idea",
-    title: "Detecting a Random opponent's race",
-    summary: "The first enemy unit or building we see tells us the race; the build branches from there.",
-    image: "images/placeholder.svg",
-    markers: [{ x: 55, y: 45, label: "1", note: "Their scouting worker reveals the race for free." }],
-    boxes: [],
-    details: ["See research/vs-random.md."]
+    details: ["Checked on 24 starting positions across 15 maps. None of the plans seals our own army in."]
   }
 ];
