@@ -1,0 +1,44 @@
+# AI Arena ladder
+
+Bulwark plays on the [AI Arena](https://aiarena.net) bot ladder as a Python bot.
+
+| File | What it is |
+| --- | --- |
+| `run.py` | The ladder entry point. It becomes `run.py` at the zip root and reads AI Arena's `--GamePort --StartPort --LadderServer --OpponentId` flags. |
+| `make_zip.py` | Builds `dist/Bulwark.zip`: `run.py`, `bot/`, and vendored `sc2/` (burnysc2 7.3.0) and `s2clientprotocol/`, because the ladder image ships an older burnysc2 (7.1.3). |
+| `upload.py` | Uploads the zip to an existing AI Arena bot through the API (`PATCH /api/bots/<id>/`). |
+| `local_match.py` | Plays a match the way the ladder starts bots, inside AI Arena's bot image (Python 3.12 and the ladder's packages). |
+
+`.github/workflows/ladder.yml` builds and import-checks the zip on every change to `bot/` or `ladder/`, keeps it as a
+workflow artifact, and on `main` uploads it when the `AIARENA_API_TOKEN` and `AIARENA_BOT_ID` repository secrets are set.
+
+## First upload (done once, by hand)
+
+1. Make an account at https://aiarena.net and sign in.
+2. Download `Bulwark.zip` from the latest `ladder-zip` workflow run (Actions tab), or build it with
+   `pip install -r requirements.txt && python ladder/make_zip.py`.
+3. Go to https://aiarena.net/botupload/: name `Bulwark`, race Protoss, type `python`, upload the zip.
+4. On your profile, open the bot's Competitions and join the active Melee ladder.
+5. For automatic updates: copy your API token from your profile and the bot's id (the number in its URL) into
+   GitHub, Settings > Secrets and variables > Actions, as `AIARENA_API_TOKEN` and `AIARENA_BOT_ID`.
+
+## How the ladder scores
+
+Every bot starts at 1600 Elo (K-factor 16). Active bots in a division play round-robin rounds. Seasons last a few
+months; bots are deactivated when a new season starts, so rejoin then. Results, replays and the bot's logs (everything
+`run.py` prints, including the `[ladder]` step-time lines) are on the bot's page.
+
+## Local ladder-style test
+
+Needs Docker. SC2 4.10 for Linux comes out of AI Arena's own `aiarena/arenaclient-sc2` image:
+
+```bash
+docker create --name sc2x aiarena/arenaclient-sc2:v0.8.0 && docker cp sc2x:/root/StarCraftII ./StarCraftII && docker rm sc2x
+# put .SC2Map files in StarCraftII/Maps, unzip dist/Bulwark.zip into bots/Bulwark (and bots/Bulwark2 for a mirror)
+docker run --rm -v $PWD/bots:/bots -v $PWD/StarCraftII:/root/StarCraftII -v $PWD/ladder:/tools \
+  --entrypoint python aiarena/arenaclient-bot:v0.8.0 /tools/local_match.py \
+  --map AcropolisLE --bot /bots/Bulwark:P --opponent computer:Random:VeryHard
+```
+
+AI Arena's own [local-play-bootstrap](https://github.com/aiarena/local-play-bootstrap) also works on a normal PC with
+Docker Desktop. (It needs IPv6 inside its containers, which the cloud sandbox we test in doesn't have.)
