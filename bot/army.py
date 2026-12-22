@@ -35,7 +35,7 @@ from sc2.units import Units
 
 from bot import config
 from bot.build_read import WORKERS
-from bot.combat import Side, Stance, battery_hp, choose_point, decide, sentry_cap, strength_ratio
+from bot.combat import Side, Stance, battery_hp, choose_point, decide, probes_needed, sentry_cap, strength_ratio
 
 if TYPE_CHECKING:
     from bot.main import BulwarkBot
@@ -1048,29 +1048,27 @@ class Army:
         bot = self.bot
         early = bot.time < 6 * 60
         targets = Units([], bot)
+        wanted = 0
         if early and bot.townhalls:
             th = bot.townhalls
-            # Probes only fight what they can beat: workers, a few lings, a zealot or two.
-            # Against roaches, marines, stalkers... pulled probes just die (lost a game to that).
+            # Probes only fight what has to come up to them. Against roaches, marines, stalkers... pulled probes
+            # just die (lost a game to that).
             close = threats.filter(lambda e: th.closest_distance_to(e) < 10 and not e.is_flying)
             probe_fight = close.of_type(WORKERS | {U.ZERGLING, U.ZEALOT, U.ADEPT})
-            small = probe_fight.of_type({U.ZERGLING}).amount <= 8 and probe_fight.of_type({U.ZEALOT, U.ADEPT}).amount <= 2
-            if (
-                close
-                and probe_fight.amount == close.amount
-                and small
-                and self.value(army.closer_than(15, close.center)) < self.value(close)
-            ):
-                targets = close
+            if close and probe_fight.amount == close.amount:
+                wanted = self._probes_to_win(close, army.closer_than(15, close.center))
+                if wanted:
+                    targets = close
             proxies = bot.enemy_structures.filter(
                 lambda s: s.type_id in PROXY_TARGETS and th.closest_distance_to(s) < 25
             )
             if proxies and not targets:
                 targets = proxies
-        if not targets or targets.amount > 12:
+        if not targets:
             self._release_defenders()
             return
-        wanted = min(bot.workers.amount - 4, 2 * targets.amount + 2 if not targets.structure else 4 * targets.amount)
+        if targets.structure:
+            wanted = min(bot.workers.amount - 4, 4 * targets.amount)
         defenders = bot.workers.tags_in(self.worker_defenders)
         if defenders.amount < wanted:
             for w in bot.workers.tags_not_in(self.worker_defenders | bot.reserved_workers).sorted_by_distance_to(targets.center):
@@ -1089,6 +1087,22 @@ class Army:
                 w.attack((pylons or targets).closest_to(w))
             else:
                 w.attack(targets.closest_to(w))
+
+    def _probes_to_win(self, enemies: Units, army: Units) -> int:
+        """How many probes to pull so that they and the army beat these melee units; 0 if they should keep mining.
+
+        In a ladder game 12 zerglings killed 20 probes that kept mining, because the old rule stopped at 8 zerglings.
+        Those 20 probes plus one zealot win that fight.
+        """
+        bot = self.bot
+        probe = bot.workers.random if bot.workers else None
+        if probe is None:
+            return 0
+        theirs = self._side(list(enemies), list(army) + [probe])
+        ours = self._side(list(army), list(enemies))
+        one = self._side([probe], list(enemies))
+        return probes_needed(ours, Side(one.dps, probe.health_max + probe.shield_max), theirs, bot.workers.amount - 1,
+                             fighting=bool(self.worker_defenders))
 
     def _release(self, w: Unit) -> None:
         self.worker_defenders.discard(w.tag)
@@ -1114,7 +1128,9 @@ class Army:
         cap = sentry_cap(self.sentries_scheduled(), army.exclude_type(U.SENTRY).amount,
                          bot.macro.under_threat(), config.MAX_SENTRIES)
         if not config.GATHER:
-            cap = min(config.MAX_SENTRIES, max(self.sentries_scheduled(), 1 + int(self.army_supply() // 30)))
+            early_rush = bot.time < config.EARLY_ZEALOT_UNTIL and bot.macro.under_threat()
+            spare = int(self.army_supply() // 30)
+            cap = min(config.MAX_SENTRIES, max(self.sentries_scheduled(), spare if early_rush else 1 + spare))
         zealots = army.of_type(U.ZEALOT).amount + bot.already_pending(U.ZEALOT)
         early_zealot_cap = self.early_zealot_cap()
         if self.wants_templar():
@@ -1137,7 +1153,8 @@ class Army:
             best = U.SENTRY
         # Not enough gas: zealots keep the minerals working (only once the early cap allows them).
         zealot_ok = early_zealot_cap is None or zealots < early_zealot_cap
-        if best in (U.STALKER, U.SENTRY) and bot.vespene < 50 and bot.minerals > 300 and zealot_ok:
+        floor = 100 if bot.macro.losing_early() else 300
+        if best in (U.STALKER, U.SENTRY) and bot.vespene < 50 and bot.minerals > floor and zealot_ok:
             best = U.ZEALOT
         # Gas is short or held back for templar tech, an immortal or a phoenix: don't let minerals pile up.
         if (config.MIDGAME_TECH and best in (U.STALKER, U.SENTRY) and zealot_ok and bot.minerals - bot.reserve_minerals > 400
@@ -1174,6 +1191,9 @@ class Army:
         for t, count in config.SENTRY_SCHEDULE:
             if bot.time >= t:
                 n = count
+        if bot.time < config.EARLY_ZEALOT_UNTIL and bot.macro.under_threat():
+            # A rush is coming: units that shoot first, then one sentry for every three of them.
+            return min(n, self.units().exclude_type(U.SENTRY).amount // 3)
         if n > config.SCOUT_SENTRIES:
             others = self.units().exclude_type(U.SENTRY).amount
             if bot.macro.under_threat() or others < 6 * n:
@@ -1189,6 +1209,10 @@ class Army:
         bot = self.bot
         if bot.time >= config.EARLY_ZEALOT_UNTIL:
             return None
+        if bot.scouting.read.response.rushed:
+            # Enough to hold 12 zerglings together with the probes. 10 of them died in seconds to the banelings and
+            # roaches that came next, where 9 stalkers had held.
+            return config.RUSH_ZEALOTS
         if bot.macro.under_threat():
             return None
         if not bot.structures(U.CYBERNETICSCORE).ready:
