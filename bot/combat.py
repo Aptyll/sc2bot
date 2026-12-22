@@ -87,7 +87,9 @@ def decide(previous: Stance, open_ratio: float, in_reach: bool, at_point: bool, 
     """
     if in_reach or (at_point and contact):
         return Stance.FIGHT    # nowhere better to go: backing off a few steps only gives away free shots
-    if open_ratio >= (config.OPEN_STAY_RATIO if previous is Stance.FIGHT else config.OPEN_FIGHT_RATIO):
+    # Once shooting has started, turning around costs more than a slightly worse fight: only leave a clearly lost one.
+    committed = contact or previous is Stance.FIGHT
+    if open_ratio >= (config.OPEN_STAY_RATIO if committed else config.OPEN_FIGHT_RATIO):
         return Stance.FIGHT
     return Stance.HOLD if at_point else Stance.FALL_BACK
 

@@ -27,7 +27,7 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
   6:00 unless a rush is read. No probe harass (dropped 2026-12-21: not worth the probes).
   Against a known Protoss the nexus waits for a second gateway (PvP).
 - **Mid game (herO's skeleton, see `research/pro-study/hero.md`):** third nexus ~3:45-4:00,
-  twilight (blink first; charge first vs Zerg), forge and +1 weapons ~4:30, gateways scale with
+  twilight from 2:45 and Blink first against every race (Charge from 9:00), forge and +1 weapons ~4:30, gateways scale with
   probes to ~10, robo ~5:30 for an observer and the logistics prism, fourth ~7:00, second forge.
 - **Natural wall:** pylon at the natural's choke when the nexus goes down (~1:50), the second gateway beside
   it (~2:20). Together they leave a way in about 4-5 cells wide. The army waits just behind that gap while
@@ -42,6 +42,9 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
   batteries/cannons at the natural, holds the next expansion and adds gateways.
 - **Sentries:** 1 with the core, 2 by 4:30, 3 by ~5:45, so from ~7:00 a hallucinated phoenix is always scouting the enemy half. A 4th and 5th (7:00, 8:20) only while the army is healthy (6 other units per sentry, not under threat); their phoenixes watch the counterattack routes. From 2 sentries on one always keeps 75 energy for Guardian Shield.
 - **Stargate ~5:00** (4:00 if air or drop units are seen) for 2 phoenix guards.
+- **Stalkers with Blink are the core of the army** (Noah, 2026-12-22): 80% of gateway units, 10% zealots, 10% sentries.
+  Zealots fill in when gas runs out, and lead only against an early pool until 5:00. Sentries walk and fight behind the
+  middle of the stalkers and cast Guardian Shield when three or more ranged enemies are about to hit them.
 - **Army:** waits in front of the newest base (or on a nexus under construction), spread in rows
   (zealots front, stalkers, then sentries) facing the enemy. From 3:30 up to 3 stalkers stand
   picket: on our next expansion, a third of the way down the attack path, and the base after next;

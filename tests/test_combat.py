@@ -71,3 +71,9 @@ def test_sentries_never_replace_a_dead_army():
 def test_does_not_back_off_once_shooting_at_home():
     assert decide(Stance.HOLD, STAY - 0.1, in_reach=False, at_point=True, contact=True) is Stance.FIGHT
     assert decide(Stance.FIGHT, STAY - 0.1, in_reach=False, at_point=False, contact=True) is Stance.FALL_BACK
+
+
+def test_close_fight_already_in_contact_is_fought():
+    """57 units at 0.93 turned around at contact and lost twice what they killed (CheatInsane Terran, 2026-12-22)."""
+    assert decide(Stance.HOLD, FIGHT - 0.1, in_reach=False, at_point=False, contact=True) is Stance.FIGHT
+    assert decide(Stance.FALL_BACK, STAY - 0.1, in_reach=False, at_point=False, contact=True) is Stance.FALL_BACK
