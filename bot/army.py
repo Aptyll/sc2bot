@@ -9,8 +9,9 @@ Micro:
 - Stalkers shoot the weakest target in range, step back while their weapon
   reloads, and blink out when shields are gone and health is low.
 - Zealots run at the closest ground unit.
-- Sentries stay behind the army, cast Guardian Shield against ranged armies,
-  and keep energy for hallucinated phoenix scouts when idle.
+- Sentries stay behind the stalkers, on the way to a fight and in it, and cast
+  Guardian Shield over them against ranged armies. One sentry always keeps the
+  energy for that; the others cast hallucinated phoenix scouts (bot/recon.py).
 - Early on, probes are pulled against worker rushes, small ling/zealot
   pokes and proxy cannons/pylons near our bases.
 """
@@ -56,6 +57,9 @@ DANGEROUS_NO_WEAPON = {
     U.RAVEN, U.VIPER, U.SWARMHOSTMP, U.CARRIER, U.BATTLECRUISER, U.LURKERMPBURROWED,
 }
 PROXY_TARGETS = {U.PYLON, U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.GATEWAY, U.BARRACKS}
+# Pickets watch a future base from this far off its centre: a unit standing where the nexus goes blocks it
+# (Ley Lines: every try at the 4th base failed with "location invalid" while a stalker stood 3 cells off).
+PICKET_OFFSET = 7
 
 
 class Mode(Enum):
@@ -71,6 +75,10 @@ class Army:
         self._last_combat = -99.0
         self._attack_start_supply = 0.0
         self._blink_ready: dict[int, float] = {}
+        self._stalker_aim: dict[int, tuple[int, float]] = {}  # stalker tag -> (target tag, since when)
+        self._shield_cast_at = -99.0
+        self._volley_at = -99.0
+        self._volley_damage: dict[int, float] = {}    # enemy tag -> damage of stalker shots already on the way
         self.worker_defenders: set[int] = set()
         self._attack_cooldown_until = 0.0
         self.waiting_production = 0
@@ -129,13 +137,11 @@ class Army:
             return bot.main_base_ramp.top_center.towards(bot.start_location, 2)
         front = bases.closest_to(enemy)
         wall = bot.wall
-        if (wall is not None and wall.battery is not None and bot.natural is not None
-                and front.distance_to(bot.natural) < 5):
-            # Natural is the front: wait just behind the wall, inside the battery's reach.
-            line_mid = Point2((sum(x for x, _ in wall.line) / len(wall.line) + 0.5,
-                               sum(y for _, y in wall.line) / len(wall.line) + 0.5))
-            battery = Point2(wall.battery)
-            return battery.towards(line_mid, min(3.0, battery.distance_to(line_mid)))
+        if wall is not None and bot.natural is not None and front.distance_to(bot.natural) < 5:
+            # Natural is the front: wait just behind the gap the wall leaves, not back at the nexus.
+            cells = wall.gap or wall.line
+            gap = Point2((sum(x for x, _ in cells) / len(cells) + 0.5, sum(y for _, y in cells) / len(cells) + 0.5))
+            return gap.towards(bot.natural, min(4.0, gap.distance_to(bot.natural)))
         return front.position.towards(enemy, 7)
 
     def battery_point(self, near: Point2, max_distance: float = 25.0) -> Point2 | None:
@@ -466,11 +472,11 @@ class Army:
         free.sort(key=lambda loc: loc.distance_to(bot.start_location))
         spots: list[Point2] = []
         if free:
-            spots.append(free[0].towards(enemy_main, 3))
+            spots.append(free[0].towards(enemy_main, PICKET_OFFSET))
         path = rally.towards(enat, rally.distance_to(enat) * 0.35)
         spots.append(path)
         if len(free) > 1:
-            spots.append(free[1].towards(enemy_main, 3))
+            spots.append(free[1].towards(enemy_main, PICKET_OFFSET))
         return spots[: config.MAX_PICKETS]
 
     def _release_pickets(self, to: Point2 | None = None) -> None:
@@ -623,23 +629,20 @@ class Army:
 
     def _stalker(self, u: Unit, near: Units, target: Point2, rally: Point2, blink: bool) -> None:
         bot = self.bot
-        if (
-            blink
-            and near
-            and u.shield <= u.shield_max * config.STALKER_BLINK_SHIELD_FRACTION
-            and u.health <= u.health_max * config.STALKER_BLINK_HP_FRACTION
-            and bot.time >= self._blink_ready.get(u.tag, 0)
-        ):
-            away = u.position.towards(near.closest_to(u).position, -8)
-            u(AbilityId.EFFECT_BLINK_STALKER, away)
-            self._blink_ready[u.tag] = bot.time + config.BLINK_COOLDOWN
-            return
+        blink_ready = blink and bot.time >= self._blink_ready.get(u.tag, 0)
+        hurt = (u.shield <= u.shield_max * config.STALKER_BLINK_SHIELD_FRACTION
+                and u.health <= u.health_max * config.STALKER_BLINK_HP_FRACTION)
+        if hurt and blink_ready and near.filter(lambda e: _can_hit(e, u, 1.5)):
+            spot = self._blink_escape(u, near)
+            if spot is not None:
+                u(AbilityId.EFFECT_BLINK_STALKER, spot)
+                self._blink_ready[u.tag] = bot.time + config.BLINK_COOLDOWN
+                return
         if self._to_battery(u, near):
             return
         in_range = near.filter(lambda e: u.target_in_range(e))
         if u.weapon_cooldown == 0 and in_range:
-            # Focus the weakest unit we can hit; it dies fastest and stops shooting.
-            u.attack(min(in_range, key=lambda e: e.health + e.shield))
+            u.attack(self._stalker_target(u, in_range))
             return
         if near and u.weapon_cooldown > 0:
             closest = near.closest_to(u)
@@ -650,19 +653,82 @@ class Army:
                 return
         u.attack(target)
 
+    def _blink_escape(self, u: Unit, near: Units) -> Point2 | None:
+        """Where a hurt stalker blinks to: walkable ground, as far from everything that can shoot it as possible.
+
+        Straight away from the closest enemy is often a cliff edge, a wall or another enemy group; the game
+        then refuses the blink or it lands in more fire.
+        """
+        bot = self.bot
+        spots = []
+        for i in range(12):
+            angle = 2 * math.pi * i / 12
+            p = u.position.offset((config.BLINK_RANGE * math.cos(angle), config.BLINK_RANGE * math.sin(angle)))
+            if bot.in_map_bounds(p) and bot.in_pathing_grid(p):
+                spots.append(p)
+        if not spots:
+            return None
+        return max(spots, key=lambda p: near.closest_distance_to(p))
+
+    def _stalker_target(self, u: Unit, in_range: Units) -> Unit:
+        """The weakest unit in range that the shots already in the air this volley will not kill.
+
+        Without this 20 stalkers all shoot the same marine and 18 shots are wasted.
+        """
+        now = self.bot.time
+        # Keep the target until the shot is out: switching during the wind-up cancels the attack.
+        tag, since = self._stalker_aim.get(u.tag, (0, -99.0))
+        aimed = in_range.find_by_tag(tag)
+        if aimed is not None and now - since < config.STALKER_AIM_SECONDS:
+            return aimed
+        if now - self._volley_at > config.STALKER_VOLLEY_SECONDS:
+            self._volley_at = now
+            self._volley_damage = {}
+        alive = in_range.filter(lambda e: self._volley_damage.get(e.tag, 0.0) < e.health + e.shield)
+        pick = min(alive or in_range, key=lambda e: e.health + e.shield - self._volley_damage.get(e.tag, 0.0))
+        damage = u.calculate_damage_vs_target(pick)[0]
+        self._volley_damage[pick.tag] = self._volley_damage.get(pick.tag, 0.0) + damage
+        self._stalker_aim[u.tag] = (pick.tag, now)
+        return pick
+
     def _sentry(self, u: Unit, army: Units, near: Units, target: Point2) -> None:
-        ranged = near.filter(lambda e: max(e.ground_range, e.air_range) > 2)
-        shielded = any(s.has_buff(BuffId.GUARDIANSHIELD) for s in army.of_type(U.SENTRY).closer_than(5, u))
-        if ranged.amount >= 4 and u.energy >= config.GUARDIAN_SHIELD_ENERGY and not shielded:
-            u(AbilityId.GUARDIANSHIELD_GUARDIANSHIELD)
-            return
+        """Behind the stalkers at all times, close enough that Guardian Shield covers them."""
+        bot = self.bot
         fighters = army.exclude_type(U.SENTRY)
-        if near and fighters:
-            # Stay just behind the front line.
-            front = fighters.closest_to(near.center)
-            u.move(front.position.towards(near.center, -2.5))
-        else:
-            u.attack(target)
+        if not fighters:
+            home = self.rally_point()
+            if u.distance_to(home) > 3:
+                u.move(home)
+            return
+        if u.energy >= config.GUARDIAN_SHIELD_ENERGY and self._wants_shield(u, army, fighters, near):
+            u(AbilityId.GUARDIANSHIELD_GUARDIANSHIELD)
+            self._shield_cast_at = bot.time
+            return
+        # The main body: stragglers and fresh warp-ins far away must not pull the spot away from it.
+        body = fighters.closer_than(12, fighters.closest_to(fighters.center))
+        shooters = body.of_type(U.STALKER) or body
+        toward = near.closest_to(shooters.center).position if near else target
+        spot = behind(shooters.center, toward, config.SENTRY_FOLLOW_DISTANCE)
+        if not bot.in_pathing_grid(spot):
+            spot = shooters.center
+        shooting_at_us = near.filter(lambda e: _can_hit(e, u, 0.5))
+        if shooting_at_us and shooters.closest_distance_to(shooting_at_us.closest_to(u)) >= shooting_at_us.closest_to(u).distance_to(u):
+            # We are the closest thing they can hit: get out from the front.
+            spot = u.position.towards(shooting_at_us.closest_to(u).position, -3)
+        if u.distance_to(spot) > 1:
+            u.move(spot)
+
+    def _wants_shield(self, u: Unit, army: Units, fighters: Units, near: Units) -> bool:
+        """Ranged enemies are about to hit units this sentry would cover, and no other shield is up here."""
+        ranged = near.filter(lambda e: max(e.ground_range, e.air_range) > 2)
+        if ranged.amount < config.GUARDIAN_SHIELD_MIN_RANGED:
+            return False
+        if self.bot.time - self._shield_cast_at < 1.0:
+            return False  # another sentry just cast; its buff shows up a moment later
+        if any(s.has_buff(BuffId.GUARDIANSHIELD) for s in army.of_type(U.SENTRY).closer_than(5, u)):
+            return False
+        covered = fighters.closer_than(config.GUARDIAN_SHIELD_RADIUS, u)
+        return covered.amount >= 2 and any(ranged.filter(lambda e: _can_hit(e, f, 1.5)) for f in covered)
 
     def _observers(self, army: Units, target: Point2) -> None:
         obs = self.bot.units(U.OBSERVER)
@@ -881,6 +947,18 @@ class Army:
         # Avoid warping into an ongoing fight unless that is all we have.
         safe = pylons.filter(lambda p: not self.enemy_fighters().closer_than(8, p))
         return (safe or pylons).closest_to(rally)
+
+
+def _can_hit(enemy: Unit, ours: Unit, margin: float) -> bool:
+    """Could this enemy shoot our ground unit from where it stands, give or take `margin`?"""
+    return enemy.distance_to(ours) <= enemy.ground_range + enemy.radius + ours.radius + margin
+
+
+def behind(center: Point2, enemy: Point2, distance: float) -> Point2:
+    """The point `distance` behind `center`, seen from the enemy."""
+    if center.distance_to(enemy) < 0.1:
+        return center
+    return center.towards(enemy, -distance)
 
 
 def _key(p: Point2) -> tuple[int, int]:

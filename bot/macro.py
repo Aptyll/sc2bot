@@ -52,7 +52,7 @@ class Macro:
         self._warpgate_started = False
         self._last_structure_order = -99.0
         self._observers_wanted = 1
-        self.saving_for: U | None = None
+        self.saving_for: U | Up | None = None
         # Spots a probe is walking to: when it was sent, and the size of the building.
         self._spot_ordered: dict[tuple[float, float], tuple[float, int]] = {}
         self._next_outside_search = 0.0
@@ -130,6 +130,10 @@ class Macro:
         army = self.bot.army
         return self.bot.time > 6 * 60 and army.army_supply() < 0.35 * army.peak_army_supply
 
+    def wants_probes(self) -> bool:
+        bot = self.bot
+        return bot.workers.amount + len(bot.prism_cargo_workers()) < bot.economy.ideal_worker_count()
+
     def train_probes(self) -> None:
         bot = self.bot
         wanted = bot.economy.ideal_worker_count()
@@ -156,7 +160,9 @@ class Macro:
         targets: list[Unit] = []
         if self.under_threat():
             targets += [g for g in bot.structures({U.WARPGATE, U.GATEWAY}).ready if not g.is_idle or g.type_id == U.WARPGATE]
-        if bot.time < 240:
+        targets += [s for s in bot.structures(U.TWILIGHTCOUNCIL).ready
+                    if self._is_researching(s) and self.upgrade_state(Up.CHARGE) == 0]  # Blink
+        if bot.time < 240 or (config.CHRONO_PROBES_FIRST and not self.under_threat() and self.wants_probes()):
             targets += [n for n in bot.townhalls.ready if not n.is_idle]
         for t in (U.CYBERNETICSCORE, U.GATEWAY, U.FORGE, U.TWILIGHTCOUNCIL, U.TEMPLARARCHIVE):
             targets += [s for s in bot.structures(t).ready if not s.is_idle and self._is_researching(s)]
@@ -203,12 +209,12 @@ class Macro:
     def upgrades(self) -> None:
         bot = self.bot
         if bot.structures(U.TWILIGHTCOUNCIL).ready:
-            first, second = (Up.CHARGE, Up.BLINKTECH) if self.enemy_race() == Race.Zerg else (Up.BLINKTECH, Up.CHARGE)
-            for up in (first, second):
-                if self.upgrade_state(up) == 0:
-                    if bot.can_afford(up):
-                        bot.research(up)
-                    break
+            # Blink first against every race: stalkers are the core of the army.
+            if self.upgrade_state(Up.BLINKTECH) == 0:
+                if bot.can_afford(Up.BLINKTECH):
+                    bot.research(Up.BLINKTECH)
+            elif bot.time > config.CHARGE_TIME and self.upgrade_state(Up.CHARGE) == 0 and bot.can_afford(Up.CHARGE):
+                bot.research(Up.CHARGE)
         if bot.structures(U.TEMPLARARCHIVE).ready and self.upgrade_state(Up.PSISTORMTECH) == 0:
             if bot.can_afford(Up.PSISTORMTECH):
                 bot.research(Up.PSISTORMTECH)
@@ -228,6 +234,15 @@ class Macro:
                 if bot.research(up):
                     ordered.add(up)
                     break
+
+    def blink_wanted(self) -> bool:
+        """Blink not started yet, and enough army standing to spend 300/250 on it."""
+        if self.upgrade_state(Up.BLINKTECH) > 0:
+            return False
+        if self.bot.army.army_supply() >= config.BLINK_MIN_ARMY:
+            return True
+        # Zerg can hit at 3:40 with 20 zerglings: a tiny army gets the money there even before a threat is read.
+        return not self.under_threat() and self.enemy_race() != Race.Zerg
 
     def morph_warpgates(self) -> None:
         if not self.warpgate_done:
@@ -421,6 +436,10 @@ class Macro:
                 return await self.build_near_pylon(U.CYBERNETICSCORE)
             self.saving_for = U.CYBERNETICSCORE
             return True
+        # Save for Blink: production used to eat the money and it finished as late as 10:00.
+        if self.blink_wanted() and bot.structures(U.TWILIGHTCOUNCIL).ready and not bot.can_afford(Up.BLINKTECH):
+            self.saving_for = Up.BLINKTECH
+            return False
         if self.want_nexus():
             if bot.can_afford(U.NEXUS):
                 return await self.expand()
@@ -438,10 +457,10 @@ class Macro:
         # (structure, how many we want now), highest priority first. The first unmet entry gets the
         # money: if we can't afford it yet we save for it instead of spending on something lower.
         wants: list[tuple[U, int]] = [(U.GATEWAY, gates if self.under_threat() else min(gates, 3))]
+        if t > config.TWILIGHT_TIME and self.blink_wanted():
+            wants.append((U.TWILIGHTCOUNCIL, 1))
         if t > 270 or (danger and t > 150) or resp.need_detection:
             wants.append((U.FORGE, 1))
-        if t > (180 if self.enemy_race() != Race.Zerg else 260):
-            wants.append((U.TWILIGHTCOUNCIL, 1))
         if config.PHOENIX_GUARDS and t > self.stargate_time():
             wants.append((U.STARGATE, 1))
         if t > 330 or resp.need_detection:
@@ -469,7 +488,8 @@ class Macro:
                                       U.TEMPLARARCHIVE)
                           and self.count(type_id) < (2 if type_id == U.FORGE else 1))
             early_gate = type_id == U.GATEWAY and self.count(U.GATEWAY) < 2
-            if bot.army.production_starved() and not early_gate and not (first_tech and not self.under_threat()):
+            if bot.army.production_starved() and not early_gate and not (
+                    first_tech and (type_id == U.TWILIGHTCOUNCIL or not self.under_threat())):
                 continue
             if not bot.can_afford(type_id):
                 # Army production and static defense leave this much money alone. Gateways save too:
@@ -605,7 +625,7 @@ class Macro:
 
     async def expand(self) -> bool:
         bot = self.bot
-        loc = await bot.get_next_expansion()
+        loc = bot.third_base.next_base() or await bot.get_next_expansion()
         if loc is None:
             return False
         worker = bot.economy.pick_worker(loc)
@@ -626,8 +646,8 @@ class Macro:
         return sum(1 for b in wall.buildings if self.bot.structures.closer_than(1.0, Point2(b)))
 
     async def wall_pylon(self) -> bool:
-        """The pylon behind the natural wall, as soon as the natural nexus is down: gateway 2 and 3 and
-        the forge go into the wall, so it has to be powered by then."""
+        """The pylon of the natural wall, as soon as the natural nexus is down: gateway 2 goes into the wall,
+        so it has to be powered by then."""
         bot = self.bot
         wall = bot.wall
         if wall is None or wall.pylon is None or bot.townhalls.amount < 2 or bot.time - self._wall_pylon_ordered < 20:
@@ -670,6 +690,19 @@ class Macro:
                 return spot
         return None
 
+    def wall_slot_soon(self, type_id: U) -> bool:
+        """The natural gateway's pylon is on its way: wait those few seconds instead of using the main."""
+        bot = self.bot
+        wall = bot.wall
+        if type_id != U.GATEWAY or wall is None or wall.pylon is None or self.under_threat():
+            return False
+        if self.count(U.GATEWAY) < 1 or self.wall_built() >= len(wall.buildings):
+            return False
+        pylons = bot.structures(U.PYLON).closer_than(1.0, Point2(wall.pylon))
+        if pylons:
+            return not pylons.first.is_ready
+        return bot.time - self._wall_pylon_ordered < 15  # the probe is still walking there
+
     async def build_near_pylon(self, type_id: U) -> bool:
         bot = self.bot
         if not bot.can_afford(type_id):
@@ -684,6 +717,8 @@ class Macro:
                 self._wall_slot_ordered[(slot.x, slot.y)] = bot.time
                 log.info("[%s] build %s in the natural wall at %s", bot.time_formatted, type_id.name, slot.rounded)
                 return True
+        elif self.wall_slot_soon(type_id):
+            return False
         # Units walk out of a robo, and out of gateways until they are warpgates: only spots with a clear exit.
         needs_exit = type_id == U.ROBOTICSFACILITY or (type_id == U.GATEWAY and not self.warpgate_done)
         layout = bot.layout

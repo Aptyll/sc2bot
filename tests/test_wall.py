@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from bot.wall import PYLON_POWER, _footprint, bfs, find_choke, plan_wall
+from bot.wall import PYLON_POWER, _footprint, bfs, find_choke, plan_gateway
 
 DATA = sorted((Path(__file__).parent / "data" / "walls").glob("*.npz"))
 
@@ -37,7 +37,7 @@ def test_choke_is_the_opening():
 
 def test_synthetic_plan_keeps_a_gap_and_powers_everything():
     walk, place = synthetic()
-    plan = plan_wall(walk, place, (15.5, 20.5), (12, 48), (54, 22))
+    plan = plan_gateway(walk, place, (15.5, 20.5), (12, 48), (54, 22))
     assert plan is not None and plan.buildings and plan.pylon is not None
     assert len(plan.gap) >= 2
     for b in plan.buildings:
@@ -76,7 +76,7 @@ def test_real_map(path):
     z = np.load(path)
     blocked = {tuple(int(v) for v in c) for c in z["blocked"]}
     natural, main, enemy = tuple(z["natural"]), tuple(z["main"]), tuple(z["enemy"])
-    plan = plan_wall(z["walk"], z["place"], natural, main, enemy, blocked=blocked)
+    plan = plan_gateway(z["walk"], z["place"], natural, main, enemy, blocked=blocked)
     _check(plan, z["walk"], z["place"], natural, enemy)
     # The choke is a real narrowing near the natural, not the whole map.
     assert 3 <= plan.width <= 20

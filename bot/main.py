@@ -33,6 +33,7 @@ from bot.prism import PrismLogistics
 from bot.recon import GUARD_TARGETS, Recon
 from bot.scouting import Scouting
 from bot.templar import TemplarControl
+from bot.third_base import ThirdBaseTaker
 from bot.wall_planner import main_layout_plan, natural_wall_plan, our_natural
 
 log = logging.getLogger(__name__)
@@ -61,6 +62,7 @@ class BulwarkBot(BotAI):
         self.defense = StaticDefense(self)
         self.army = Army(self)
         self.macro = Macro(self)
+        self.third_base = ThirdBaseTaker(self)
         self.timeline: list[dict] = []
         self.errors: dict[str, int] = {}
         self._next_stats = 60.0
@@ -77,11 +79,15 @@ class BulwarkBot(BotAI):
             self.wall, self.natural = natural_wall_plan(self)
             w = self.wall
             log.info("natural wall: %s (%.0f ms)", "none" if w is None else
-                     f"choke {w.width} cells, {len(w.buildings)} buildings, gap {len(w.gap)}, pylon {w.pylon}, battery {w.battery}",
+                     f"choke {w.width} cells, {len(w.buildings)} buildings, gap {len(w.gap)}, pylon {w.pylon}",
                      (time.perf_counter() - t0) * 1000)
         except Exception:
             log.exception("wall planning failed; building without a wall")
             self.wall, self.natural = None, our_natural(self)
+        try:
+            self.third_base.on_start()
+        except Exception:
+            log.exception("third base planning failed; taking the closest base instead")
         try:
             t0 = time.perf_counter()
             self.layout = main_layout_plan(self)
@@ -116,6 +122,7 @@ class BulwarkBot(BotAI):
         await self._run("scouting", self.scouting.step)    # probe scout
         await self._run("recon", self.recon.step)          # hallucinated phoenix rotation, phoenix guards
         await self._run("hunters", self.hunters.step)      # phoenix hunting group
+        await self._run("third_base", self.third_base.step)  # probes that open a mineral wall
         await self._run("economy", self.economy.step)      # every remaining probe mines (speed mining)
         await self._run("macro", self.macro.step)          # probes, pylons, buildings, upgrades, chrono
         await self._run("defense", self.defense.step)      # cannons and batteries

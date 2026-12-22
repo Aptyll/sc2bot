@@ -167,11 +167,11 @@ def read_build(s: EnemySnapshot) -> BuildRead:
 
     for sig in s.remembered:
         add(sig, "read earlier")
-    _respond(r)
+    _respond(r, s.time)
     return r
 
 
-def _respond(r: BuildRead) -> None:
+def _respond(r: BuildRead, time: float) -> None:
     resp = r.response
     mix = resp.mix
     danger_early = r.has(Signal.PROXY) or r.has(Signal.EARLY_POOL) or r.has(Signal.ONE_BASE)
@@ -190,13 +190,13 @@ def _respond(r: BuildRead) -> None:
         resp.extra_batteries_natural += 2
         resp.extra_cannons_natural += 1
         resp.extra_gateways += 2
-    if r.has(Signal.EARLY_POOL):
+    if r.has(Signal.EARLY_POOL) and time < 300:  # the read is remembered all game, the lings are not
         # Zealots behind batteries hold lings better than stalkers.
         mix.update({"zealot": 0.55, "stalker": 0.35, "sentry": 0.10})
     if r.has(Signal.BANELINGS):
-        mix.update({"zealot": 0.30, "stalker": 0.60, "sentry": 0.10})
+        mix.update({"zealot": 0.10, "stalker": 0.82, "sentry": 0.08})
     if r.has(Signal.AIR):
-        mix.update({"stalker": 0.75, "zealot": 0.15, "sentry": 0.10})
+        mix.update({"stalker": 0.85, "zealot": 0.05, "sentry": 0.10})
         resp.extra_cannons_per_base += 1
     if r.has(Signal.CLOAK):
         resp.need_detection = True

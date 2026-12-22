@@ -9,6 +9,11 @@ import os
 
 from sc2.ids.unit_typeid import UnitTypeId as U
 
+def _flag(name: str, default: bool) -> bool:
+    """A switch that tools/batch.py --env can flip, to compare variants (NAME=0 or NAME=1)."""
+    return os.environ.get(name, "1" if default else "0") == "1"
+
+
 # ---------------------------------------------------------------- economy ---
 
 # Speed mining. A worker is told to MOVE to a point just in front of its patch
@@ -27,6 +32,10 @@ WORKERS_PER_GAS = 3
 MAX_WORKERS = 70                  # 80 left only ~108 army supply when maxed
 EXTRA_WORKERS_AHEAD = 4           # keep building a few probes for the next base
 
+# Chrono boost goes to the nexuses first while we still want more probes (False: only before 4:00).
+# An extra nexus beside the natural for more probes was tried too and did not pay: research/early-game.md.
+CHRONO_PROBES_FIRST = _flag("BULWARK_CHRONO_PROBES", True)
+
 # --------------------------------------------------------------- prism ------
 
 # Warp prism worker transfer. See bot/prism.py for the reasoning.
@@ -44,6 +53,9 @@ PRISM_MIN_SAVING = 12.0
 PROBE_SCOUT_SUPPLY = 15           # send a probe scout after the first gateway is placed
 HALLUCINATION_ENERGY = 75         # Liquipedia, no research needed (checked 2026-12-20)
 GUARDIAN_SHIELD_ENERGY = 75
+GUARDIAN_SHIELD_RADIUS = 4.5
+GUARDIAN_SHIELD_MIN_RANGED = 3    # ranged enemies nearby before a shield is worth it
+SENTRY_FOLLOW_DISTANCE = 2.5      # sentries stand this far behind the middle of the stalkers
 # Hallucinated phoenix rotation (bot/recon.py). Sentries cast as soon as one has the energy, staggered so
 # the casts spread out instead of all firing together, aiming at one phoenix in the air at all times.
 HALLUCINATION_FIRST_TIME = 3 * 60
@@ -91,6 +103,9 @@ ATTACK_ARMY_RATIO = 2.0           # ...or with this big an army lead on known en
 STALKER_BLINK_SHIELD_FRACTION = 0.1
 STALKER_BLINK_HP_FRACTION = 0.5
 BLINK_COOLDOWN = 7.0              # Liquipedia (checked 2026-12-20)
+BLINK_RANGE = 8.0
+STALKER_AIM_SECONDS = 0.6         # keep one target this long while the shot winds up
+STALKER_VOLLEY_SECONDS = 0.35     # shots fired within this time count together, so they don't overkill one target
 MAX_SENTRIES = 5
 EARLY_ZEALOTS = 2                 # at most this many zealots before EARLY_ZEALOT_UNTIL (none before the core)
 EARLY_ZEALOT_UNTIL = 6 * 60
@@ -103,8 +118,15 @@ PICKET_FLEE_RATIO = 1.2           # a picket leaves when the enemy near it is wo
 FORMATION_SPACING = 1.7           # spacing between units in the idle formation (splash: tanks, banelings, storms)
 INCOMING_RADIUS = 45.0            # an enemy army seen this close to our bases, and closing, is a push
 
-# Default army mix (fractions of gateway army by count). Build reads shift it.
-DEFAULT_MIX = {"stalker": 0.60, "zealot": 0.28, "sentry": 0.12}
+# Default army mix (fractions of gateway army by count). Build reads shift it. Stalkers with Blink are the
+# core (Noah, 2026-12-22). In three ladder losses stalkers did over 90% of our gateway units' killing and
+# 58 zealots died for almost nothing. Zealots still soak up minerals when gas runs out (Army.desired_type).
+DEFAULT_MIX = {"stalker": 0.80, "zealot": 0.10, "sentry": 0.10}
+
+# Blink as early as the gas allows: 400+ gas used to sit unused at 4:00 in every test game.
+TWILIGHT_TIME = 2 * 60 + 45
+BLINK_MIN_ARMY = 8                # army supply that must stand before twilight/Blink vs Zerg, or when an attack is read
+CHARGE_TIME = 9 * 60              # Charge after Blink, once zealots join in numbers
 
 # Late game robotics units (immortals, colossi) on top of the gateway army.
 LATE_TECH = True
@@ -154,3 +176,9 @@ CLOSEOUT_START_ARMY = 60          # army supply to start
 CLOSEOUT_MIN_ARMY = 30            # below this, back to normal attack/defend decisions
 CLOSEOUT_KILL_RATIO = 2.0         # killed value >= this x lost value
 HUNTERS = 4                       # units sweeping for hidden buildings
+
+# Third base: the one with the fewest and narrowest ways in (bot/third_base.py).
+CHOOSE_THIRD_BASE = _flag("BULWARK_CHOOSE_THIRD", True)
+MINERAL_WALL_TIME = 175      # start opening a mineral wall in front of it (the nexus is wanted at 200-225 s)
+MINERAL_WALL_TIMEOUT = 75    # give up on it after this long
+MINERAL_WALL_PROBES = 8
