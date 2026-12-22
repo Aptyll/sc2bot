@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from bot.early_positions import DEPTHS, arc_slots, cliff_entry, ground_distance, guard_spot, guards_wanted, inside_choke
-from bot.wall import bfs, plan_wall
+from bot.wall import bfs, plan_gateway
 
 DATA = sorted((Path(__file__).parent / "data" / "walls").glob("*.npz"))
 # Where a real reaper, sent from the enemy start to our mineral line, entered our main (4.10 client).
@@ -38,7 +38,7 @@ def main_ramp(d, walk, main, natural):
 def test_army_stands_behind_the_opening(path):
     d, walk, natural, main, enemy = load(path)
     blocked = {(int(x), int(y)) for x, y in d["blocked"]}
-    plan = plan_wall(walk, d["place"], natural, main, enemy, blocked=blocked)
+    plan = plan_gateway(walk, d["place"], natural, main, enemy, blocked=blocked)
     opening = plan.gap or plan.line
     middle = (sum(x for x, _ in opening) / len(opening) + 0.5, sum(y for _, y in opening) / len(opening) + 0.5)
     depth = inside_choke(walk, natural, plan.line, opening)

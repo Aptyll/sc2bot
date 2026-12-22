@@ -17,10 +17,10 @@ reaper on the 4.10 client. Web guides mostly give start times, not arrival times
 | 4 | Terran | Banshee, mine or marine drop | 4:30-5:30 | Air, main edge | Guard (2 once air is seen) |
 | 5 | Terran | Tank and marine push | 5:00-6:00 | Sets up outside the natural | Army goes out if it wins the fight |
 | 6 | Zerg | 12-pool zerglings | 1:55-2:15 | Natural opening, ramp | Before our first stalker: zealot and probes |
-| 7 | Zerg | Roach or ravager rush | 3:00-4:00 | Natural opening | Army and batteries |
+| 7 | Zerg | Roach or ravager rush | 3:00-4:00 | Natural opening | Army at the opening |
 | 8 | Protoss | Proxy gateway zealots, adepts | 2:00-3:30 | Natural opening | Army at the opening |
 | 9 | Protoss | Oracle | 3:30-4:30 | Air, straight to a mineral line | Guard stalker, from 3:15 |
-| 10 | Protoss | 4-gate | 4:30-5:30 | Natural opening, warp-ins at a pylon | Army and batteries |
+| 10 | Protoss | 4-gate | 4:30-5:30 | Natural opening, warp-ins at a pylon | Army at the opening |
 
 ## Where we stand
 
@@ -47,4 +47,23 @@ compared by ground distance.
 | Incorporeal, Torches | 4 cells off |
 | Site Delta | 15 cells off (it came over the cliff from the natural) |
 
-RESULTS
+## Staged attacks, old positions against new
+
+Each attack is debug-spawned at the enemy main at a fixed time and scripted to attack. Same build (main after
+PR 26) apart from the positions, 2 maps (Torches, Ley Lines), 4 games per cell. Average lost by us:
+
+| Attack | Probes, old | Probes, new | Army value, old | Army value, new |
+|---|---|---|---|---|
+| 1 reaper (2:02) | 2.8 | 1.5 | 0 | 0 |
+| 12 zerglings (2:30) | 8.2 | 8.5 | 25 | 106 |
+| 3 marauders, 4 marines (2:45) | 9.0 | 7.2 | 462 | 650 |
+| 7 roaches (3:10) | 16.8 | 14.2 | 356 | 506 |
+| 4 hellions (3:15) | 20.2 | 17.0 | 0 | 0 |
+| 1 oracle (3:30) | 8.8 | 9.8 | 0 | 0 |
+
+- Four games per cell is noise-level: single results range from 10 to 21 probes in the same cell.
+- Read it as **about even**: slightly fewer probes lost, slightly more army lost. Standing at the opening does
+  not win these fights by itself, because we only have 1 to 4 units there at that time.
+- Hellions still get past 3 units and kill 12-19 probes. More units by 3:30, or a zealot holding the gap,
+  is the next thing to try.
+- A guard alone let staged reapers escape. So with fewer than 4 other units, they help the guard.

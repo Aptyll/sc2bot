@@ -4,7 +4,7 @@ Early attacks reach a Protoss on two bases in three ways, so there are three ans
 
 - On the ground through the natural's opening (lings, roaches, marines and marauders, hellions,
   gateway pushes, tank pushes): the army stands in an arc just behind that opening, zealots nearest
-  the gap, stalkers behind them, sentries at the back, inside the wall battery's reach.
+  the gap, stalkers behind them, sentries at the back.
 - Over the main's cliff (reapers): one stalker stands beside the main mineral line, on the side
   where a cliff jumper gets in soonest.
 - By air into the mineral line (oracle, banshee, drops): the same stalker, which shoots up.
