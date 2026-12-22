@@ -67,24 +67,26 @@ def choose_point(ratios: list[float], enemy_distance: list[float], current: int 
         return current
     if holds:
         return min(holds, key=lambda i: enemy_distance[i])
-    best = max(everywhere, key=lambda i: ratios[i])
+    # Without batteries every point is equal: then further back, where new units join sooner.
+    best = max(everywhere, key=lambda i: (round(ratios[i], 1), enemy_distance[i]))
     if ratios[best] >= config.HOME_STAY_RATIO:
         return best
     return max(everywhere, key=lambda i: enemy_distance[i])
 
 
-def decide(previous: Stance, open_ratio: float, in_reach: bool, at_point: bool) -> Stance:
+def decide(previous: Stance, open_ratio: float, in_reach: bool, at_point: bool, contact: bool = False) -> Stance:
     """What the whole army does about an attack on our bases, given the strongpoint picked by `choose_point`.
 
     open_ratio: our strength against theirs without batteries and cannons.
     in_reach:   the enemy is close enough to the strongpoint for its batteries and cannons to take part.
     at_point:   the army already stands there.
+    contact:    the armies are already shooting at each other.
 
     The bar for starting a fight is higher than for staying in one. Without that gap the army turns around
     every second and gets shot in the back.
     """
-    if in_reach:
-        return Stance.FIGHT
+    if in_reach or (at_point and contact):
+        return Stance.FIGHT    # nowhere better to go: backing off a few steps only gives away free shots
     if open_ratio >= (config.OPEN_STAY_RATIO if previous is Stance.FIGHT else config.OPEN_FIGHT_RATIO):
         return Stance.FIGHT
     return Stance.HOLD if at_point else Stance.FALL_BACK

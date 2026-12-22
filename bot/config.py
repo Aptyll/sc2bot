@@ -5,6 +5,9 @@ checked against the current patch or measured in our own games yet. Check them
 on Liquipedia / in a replay before trusting them, then remove the mark.
 """
 
+import os
+
+
 # ---------------------------------------------------------------- economy ---
 
 # Speed mining. A worker is told to MOVE to a point just in front of its patch
@@ -46,7 +49,11 @@ HALLUCINATION_FIRST_TIME = 3 * 60
 HALLUCINATION_DURATION = 43.0     # measured in our games: 42.8 s (log line "hallucination lived")
 SENTRY_ENERGY_REGEN = 0.7875      # energy per game second (standard caster regen)
 HALLUCINATION_MIN_GAP = 8.0       # never two casts closer than this
-SENTRY_SCHEDULE = [(150, 1), (270, 2), (345, 3)]  # (game time, sentries wanted): 3 with energy by ~7:00
+# (game time, sentries wanted): 3 with energy by ~7:00 for the enemy-side scouts, then 2 more (Noah, 2026-12-22:
+# vision instead of batteries and cannons) whose phoenixes watch the counterattack routes. The extra two only
+# while the fighting army is healthy (see Army.sentries_scheduled): after a lost fight, stalkers come first.
+SENTRY_SCHEDULE = [(150, 1), (270, 2), (345, 3), (420, 4), (500, 5)]
+SCOUT_SENTRIES = 3                # sentries always kept for scouting; more only with a healthy army
 SCOUT_TARGET_TIMEOUT = 18.0       # give up on a scouting target after this long and pick the next one
 SCOUT_RETREAT_SECONDS = 2.5       # after taking fire, back out of range this long before going in again
 SCOUT_CAREFUL_HP = 0.5            # below this share of hp+shields the scout no longer dips into fire
@@ -61,12 +68,15 @@ ENEMY_UNIT_MEMORY_SECONDS = 60.0  # forget an unseen enemy unit after this long
 
 SECOND_FORGE_TIME = 6 * 60        # 2nd forge: weapons and armor at the same time
 
+# Static defense (shield batteries, photon cannons). Off since 2026-12-22 (Noah: vision on the field instead of
+# static defense; the money goes into sentries). BULWARK_STATIC_DEFENSE=1 turns it back on for A/B tests.
+STATIC_DEFENSE = os.environ.get("BULWARK_STATIC_DEFENSE", "0") == "1"
+
 # Static defense per base, as (cannons, batteries). The natural gets more
 # because that is where early attacks land. Build reads add more on top.
 STATIC_DEFENSE_MAIN = (0, 0)
 STATIC_DEFENSE_NATURAL = (1, 2)
 STATIC_DEFENSE_OTHER = (1, 1)
-STATIC_DEFENSE_FRONT = (1, 3)      # the base closest to the enemy once we have three: attacks land there
 STATIC_DEFENSE_START_TIME = 2 * 60 + 10  # herO puts a battery at the natural ~2:15
 DEFENSE_CLUSTER_DISTANCE = 5.5    # from nexus centre towards the enemy
 
@@ -83,14 +93,17 @@ OPEN_STAY_RATIO = 0.8             # ...and once fighting, only leave below this
 HOME_FIGHT_RATIO = 0.9            # the same next to our batteries and cannons (they are counted in)
 HOME_STAY_RATIO = 0.65
 ATTACK_RETREAT_RATIO = 0.7        # an attack of ours turns around below this
-STRONGPOINT_REACH = 11.0          # batteries (range 6) and cannons (range 7) take part in fights this close
+STRONGPOINT_REACH = 11.0          # an enemy this close to where we gathered has come to us: fight
 FALLBACK_MAX_DISTANCE = 40.0      # already in contact and further than this from help: fight on instead
 BATTERY_SHIELDS_PER_ENERGY = 3.0
 BATTERY_MAX_SHIELDS = 250.0       # what one battery restores in a ~10 s fight
+PROBES_LEAVE_RATIO = 0.8          # below this, probes leave a base the enemy has reached
+FIRST_LOOK_SECONDS = 4.0          # the first units we see are rarely all of them: gather this long before going out
+NEXUS_GUARD_SUPPLY = 30           # stand at a nexus under construction only with at least this much army
 STANCE_MIN_SECONDS = 3.0          # keep a choice at least this long: turning around costs free hits
 POINT_MIN_SECONDS = 8.0           # the same for which base we gather at
 STRENGTH_SMOOTHING = 1.0          # seconds; sight and distances jump around, the balance of a fight doesn't
-ENEMY_FIGHT_MEMORY = 10.0         # count enemy units that stepped out of sight this recently
+ENEMY_FIGHT_MEMORY = 20.0         # count enemy units that stepped out of sight this recently: they are still there
 FIGHTERS_PER_SENTRY = 6           # one sentry per this many other army units
 # Strike (bot/strike.py): from the mid game on we attack their outer bases instead of waiting.
 STRIKE_LEVEL = 2                  # 0 off, 1 one base per trip, 2 keep going with reinforcements
@@ -118,13 +131,13 @@ STRIKE_STATIC_COST = 6.0          # each cannon, bunker or spine makes a base th
 STALKER_BLINK_SHIELD_FRACTION = 0.1
 STALKER_BLINK_HP_FRACTION = 0.5
 BLINK_COOLDOWN = 7.0              # Liquipedia (checked 2026-12-20)
-MAX_SENTRIES = 4
+MAX_SENTRIES = 5
 EARLY_ZEALOTS = 2                 # at most this many zealots before EARLY_ZEALOT_UNTIL (none before the core)
 EARLY_ZEALOT_UNTIL = 6 * 60
 
 # Defensive positioning while nothing attacks (bot/army.py): pickets watch, the main army spreads out.
 PICKETS_FROM = 3 * 60 + 30        # first picket once we have a few stalkers
-PICKET_MIN_ARMY = 4               # main army keeps at least this many units
+PICKET_MIN_ARMY = 12              # main army keeps at least this many units: 3 pickets out of 9 lost us early fights
 MAX_PICKETS = 3
 PICKET_FLEE_RATIO = 1.2           # a picket leaves when the enemy near it is worth this much more
 FORMATION_SPACING = 1.7           # spacing between units in the idle formation (splash: tanks, banelings, storms)

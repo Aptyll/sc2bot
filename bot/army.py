@@ -108,6 +108,7 @@ class Army:
         self._leash: Point2 | None = None         # don't chase further than STRONGPOINT_REACH from here
         self._stance_at = -99.0
         self._point_at = -99.0
+        self._attack_started = self._attack_seen_at = -99.0
         self._at_point = False
         self._strength = (1.0, -99.0)              # smoothed strength ratio, and when
         self._seen: dict[int, tuple[Unit, float]] = {}    # enemy tag -> last look at it
@@ -152,7 +153,7 @@ class Army:
         for tag in [t for t, (_, at) in self._seen.items() if now - at > 40]:
             del self._seen[tag]
 
-    def _enemies_around(self, where: Point2, radius: float = 16.0, memory: float | None = None) -> list[Unit]:
+    def _enemies_around(self, where: Point2, radius: float = 20.0, memory: float | None = None) -> list[Unit]:
         """Enemy fighters near a point, including those that stepped out of sight a moment ago."""
         now, keep = self.bot.time, config.ENEMY_FIGHT_MEMORY if memory is None else memory
         return [u for u, at in self._seen.values() if now - at <= keep and u.distance_to(where) < radius]
@@ -178,7 +179,11 @@ class Army:
         """One place to stand per base: at its batteries and cannons, or in front of the nexus without any."""
         bot = self.bot
         out = []
-        for nexus in bot.townhalls.ready:
+        bases = bot.townhalls.ready
+        for nexus in bases:
+            # The main sits behind the natural: hiding there gives up half our income and the best batteries.
+            if nexus.distance_to(bot.start_location) < 5 and bot.natural is not None and bases.closer_than(5, bot.natural):
+                continue
             static = bot.structures.of_type({U.SHIELDBATTERY, U.PHOTONCANNON}).ready.closer_than(13, nexus)
             static = static.of_type(U.SHIELDBATTERY) or static
             out.append(static.center if static else nexus.position.towards(bot.scouting.enemy_main_guess, 4))
@@ -200,6 +205,9 @@ class Army:
             left = [e for e in left if e.distance_to(anchor) >= 13]
         groups.sort(key=self.value, reverse=True)
         body = self._body(army)
+        if bot.time - self._attack_seen_at > 15:
+            self._attack_started = bot.time
+        self._attack_seen_at = bot.time
         points = self._strongpoints() or [rally]
         first = None
         for group in groups[:4]:
@@ -220,12 +228,16 @@ class Army:
         if self.strongpoint is None or point.distance_to(self.strongpoint) > 4:
             self._point_at = bot.time
         self.strongpoint = point
+        if open_ratio < config.PROBES_LEAVE_RATIO:
+            # Losing or close, right at a base: its probes work elsewhere until the enemy is gone.
+            bot.economy.unsafe_bases |= {n.tag for n in bot.townhalls.ready if min(e.distance_to(n) for e in group) < 11}
         if stance is not Stance.FIGHT:
             if open_ratio < 1:
                 self.outmatched_at = bot.time    # macro: army before probes and tech
-            bot.economy.unsafe_bases = {
+            # Probes leave a base we are not holding, and stay away until the enemy is gone (see step()).
+            bot.economy.unsafe_bases |= {
                 n.tag for n in bot.townhalls.ready
-                if n.distance_to(point) > 14 and min(e.distance_to(n) for e in group) < 12
+                if n.distance_to(point) > 14 and min(e.distance_to(n) for e in group) < 14
             }
             return point, point
         outranged = any(e.type_id in OUTRANGES_US for e in group)
@@ -280,7 +292,10 @@ class Army:
             stance = Stance.FIGHT    # too far from help to get away
         else:
             self._at_point = middle.distance_to(point) < (10 if self._at_point else 6)
-            stance = decide(self.stance, open_ratio, in_reach, self._at_point)
+            stance = decide(self.stance, open_ratio, in_reach, self._at_point, contact)
+            first_look = self.bot.time - self._attack_started < config.FIRST_LOOK_SECONDS
+            if stance is Stance.FIGHT and first_look and not in_reach and not contact:
+                stance = Stance.HOLD if self._at_point else Stance.FALL_BACK
         return stance, point, group, in_reach, open_ratio, ratios[i]
 
     # ------------------------------------------------------------- queries --
@@ -315,7 +330,9 @@ class Army:
         # A nexus being built is the most exposed thing we own: stand on it until it finishes,
         # so units sent to snipe it meet the army instead of a lone building.
         building = bot.townhalls.not_ready
-        if building and bot.townhalls.ready.amount >= 2:
+        # A small army stays at the batteries instead: they are what makes an early fight winnable.
+        if (building and bot.townhalls.ready.amount >= 2
+                and self.army_supply() >= config.NEXUS_GUARD_SUPPLY):
             nexus = building.closest_to(enemy)
             return nexus.position.towards(enemy, 5)
         bases = bot.townhalls.ready or bot.townhalls
@@ -390,7 +407,8 @@ class Army:
         self.strike.step(threats)
         army = self.units().tags_not_in(self.detached)
         self._leash = None
-        bot.economy.unsafe_bases = set()
+        bot.economy.unsafe_bases = {n.tag for n in bot.townhalls.ready.tags_in(bot.economy.unsafe_bases)
+                                    if self._enemies_around(n.position, 16.0)}
         self.in_combat = bool(threats) or (bool(fighters) and any(fighters.closer_than(10, u) for u in army))
         if self.in_combat:
             self._last_combat = bot.time
@@ -995,11 +1013,21 @@ class Army:
         return best
 
     def sentries_scheduled(self) -> int:
-        """Sentries wanted by now: config.SENTRY_SCHEDULE is [(time, count), ...]."""
+        """Sentries wanted by now: config.SENTRY_SCHEDULE is [(time, count), ...].
+
+        Past config.SCOUT_SENTRIES only while the fighting army is healthy: not rebuilding or under threat,
+        and at least 6 other units per sentry. A ladder review found 30% of lost units were sentries because
+        a wiped army was replaced with sentries first.
+        """
+        bot = self.bot
         n = 0
         for t, count in config.SENTRY_SCHEDULE:
-            if self.bot.time >= t:
+            if bot.time >= t:
                 n = count
+        if n > config.SCOUT_SENTRIES:
+            others = self.units().exclude_type(U.SENTRY).amount
+            if bot.macro.under_threat() or others < 6 * n:
+                n = config.SCOUT_SENTRIES
         return n
 
     def early_zealot_cap(self) -> int | None:

@@ -26,7 +26,7 @@ def play(map_name: str, race: str, difficulty: str, out: str, time_limit: int, l
     env = dict(os.environ, BULWARK_STATS=out, **(extra_env or {}))
     log = log_dir / f"{idx:03d}-{map_name}-{race}.log"
     cmd = [sys.executable, "run.py", "--map", map_name, "--race", race, "--difficulty", difficulty,
-           "--time-limit", str(time_limit), "--ai-build", ai_build, "--debug"]
+           "--time-limit", str(time_limit), "--debug", "--ai-build", ai_build]
     with open(log, "w") as f:
         proc = subprocess.run(cmd, cwd=ROOT, env=env, stdout=f, stderr=subprocess.STDOUT, timeout=time_limit + 900)
     return f"{map_name} vs {race}: exit {proc.returncode} ({log.name})"
@@ -53,7 +53,7 @@ def main() -> int:
     ap.add_argument("--maps", nargs="+", default=["AcropolisLE"])
     ap.add_argument("--races", nargs="+", default=["zerg", "terran", "protoss"])
     ap.add_argument("--difficulty", default="VeryHard", help="VeryHard is the in-game Elite AI")
-    ap.add_argument("--ai-build", default="RandomBuild", help="RandomBuild, Macro (greedy), Rush, Timing, Power or Air")
+    ap.add_argument("--ai-build", default="RandomBuild", help="built-in AI build: Rush, Timing, Power, Macro, Air")
     ap.add_argument("--games", type=int, default=1, help="games per map/race pair")
     ap.add_argument("--parallel", type=int, default=3)
     ap.add_argument("--time-limit", type=int, default=30 * 60)

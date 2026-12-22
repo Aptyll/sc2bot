@@ -55,3 +55,8 @@ def test_sentries_never_replace_a_dead_army():
     assert sentry_cap(scheduled=1, fighters=0, under_threat=False, maximum=4) == 1   # the early scout
     assert sentry_cap(scheduled=3, fighters=12, under_threat=False, maximum=4) == 3
     assert sentry_cap(scheduled=3, fighters=60, under_threat=False, maximum=4) == 4
+
+
+def test_does_not_back_off_once_shooting_at_home():
+    assert decide(Stance.HOLD, 0.5, in_reach=False, at_point=True, contact=True) is Stance.FIGHT
+    assert decide(Stance.FIGHT, 0.5, in_reach=False, at_point=False, contact=True) is Stance.FALL_BACK
