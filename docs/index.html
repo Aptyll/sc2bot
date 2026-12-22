@@ -4,45 +4,44 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Bulwark, a StarCraft II bot</title>
-  <meta name="description" content="Bulwark is a defensive Protoss bot for StarCraft II. It plays on the AI Arena ladder, and you can play it on your own PC.">
+  <meta name="description" content="Bulwark is a defensive Protoss bot for StarCraft II. Watch it mine, scout and fight, or play against it.">
   <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
   <header id="site-nav"></header>
-  <header class="top">
-    <div class="wrap">
-      <h1>Bulwark <span>a StarCraft II bot</span></h1>
-      <p class="lede">Bulwark plays Protoss on its own, from the first probe to the last building. It was built
-        to beat one friend, a Masters-level player who picks Random. It gets ahead by mining faster
-        than a person can, scouting all game, and fighting next to its own defenses.</p>
-      <div class="actions">
-        <a class="btn" href="download.html">Play against it</a>
-        <a class="btn ghost" href="project.html">How it was built</a>
+  <main class="wrap">
+    <div class="hero">
+      <div class="media" data-clip="speed-mining" data-alt="Close-up of probes mining. Green arrows flash where the bot gives each probe an order."></div>
+      <div>
+        <h1>Bulwark</h1>
+        <p>A StarCraft II bot built to beat one Masters player. Every green arrow is an order to a single probe.</p>
+        <div class="actions">
+          <a class="btn" href="download.html">Play against it</a>
+          <a class="btn ghost" href="#game">Watch a full game</a>
+        </div>
       </div>
     </div>
-  </header>
-  <main class="wrap page">
-    <figure class="clip">
-      <video src="media/speed-mining.mp4" poster="images/speed-mining.jpg" autoplay loop muted playsinline controls></video>
-      <figcaption>Bulwark mining in a real game. Every green marker is an order to one probe.
-        This is the first version. The current one earns 10.6% more minerals per probe than normal mining.</figcaption>
-    </figure>
-
-    <h2 id="ladder">On the bot ladder</h2>
-    <p>AI Arena is a community ladder where bots play each other around the clock.</p>
     <div class="stats" data-ladder="stats"></div>
-    <p class="muted" data-ladder="note"></p>
 
-    <div class="tiles">
-      <a class="tile" href="project.html"><b>The project</b><span>What was built, the results, what we learned and what is still unproven.</span></a>
-      <a class="tile" href="strategy.html"><b>Strategy</b><span>Why Protoss, why defense, and the game plan minute by minute.</span></a>
-      <a class="tile" href="notebook.html"><b>Notebook</b><span>Annotated pictures of the tricks the bot uses.</span></a>
+    <h2>What it does</h2>
+    <div class="grid">
+      <a class="cell" href="notebook.html#mining"><div class="media" data-clip="mining-compare" data-alt="Normal mining and speed mining side by side. Red trails show probes slowing down."></div><div class="cap"><h3>Mines faster</h3><p>Red trails are probes braking</p></div></a>
+      <a class="cell" href="notebook.html#scout"><div class="media" data-clip="scout" data-alt="A hallucinated phoenix flies over a Zerg base and spots ravagers."></div><div class="cap"><h3>Scouts for free</h3><p>A fake phoenix finds the attack early</p></div></a>
+      <a class="cell" href="notebook.html#wall"><div class="media" data-clip="wall" data-alt="Timelapse of the second base being built behind its choke."></div><div class="cap"><h3>Builds at the choke</h3><p>Worked out from the map, not memorised</p></div></a>
+      <a class="cell" href="notebook.html#hold"><div class="media" data-clip="hold-early" data-alt="Stalkers hold a base next to a shield battery against a Zerg attack."></div><div class="cap"><h3>Fights at home</h3><p>Loses 2, kills 13</p></div></a>
+      <a class="cell" href="notebook.html#guard"><div class="media" data-clip="guard" data-alt="Two phoenixes chase a medivac away from a mineral line."></div><div class="cap"><h3>Hunts drops</h3><p>Phoenixes guard the mineral lines</p></div></a>
+      <a class="cell" href="notebook.html#finish"><div class="media" data-clip="finish" data-alt="A large Protoss army clears a Zerg base."></div><div class="cap"><h3>Finishes the game</h3><p>No retreat once far ahead</p></div></a>
     </div>
+
+    <h2 id="game">A full game in 25 seconds</h2>
+    <div class="media" data-clip="full-game" data-controls data-alt="Map replay of a full match: Bulwark in gold beats amur in red after 17 minutes."></div>
+    <div class="cap"><p>Ladder win against amur (Zerg). Crosses are deaths.</p></div>
   </main>
-  <footer class="wrap"><p>Not affiliated with Blizzard Entertainment. Code on
-    <a href="https://github.com/Aptyll/sc2bot">GitHub</a>.</p></footer>
+  <footer><div class="wrap">Not affiliated with Blizzard Entertainment. <a href="https://github.com/Aptyll/sc2bot">Code on GitHub</a></div></footer>
   <script src="assets/nav.js"></script>
   <script src="data/ladder.js"></script>
+  <script src="assets/tip.js"></script>
   <script src="assets/ladder.js"></script>
+  <script src="assets/clips.js"></script>
 </body>
 </html>
