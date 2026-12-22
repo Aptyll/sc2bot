@@ -112,12 +112,18 @@ class Strike:
         self._next_reinforce = 0.0
         self._bases_hit = 0
         self._logged = -99.0
+        self._waited = 0.0        # seconds the leaders have been waiting for the rest
+        self._stepped = 0.0
         self.history: list[dict] = []
 
     # --------------------------------------------------------------- queries --
     def units(self) -> Units:
         tags = {t for t, r in self.army.detached.items() if r == ROLE}
         return self.army.units().tags_in(tags)
+
+    @property
+    def attacking(self) -> bool:
+        return self.phase in (Phase.GATHER, Phase.ATTACK)
 
     def _striker_types(self) -> set[U]:
         types = {U.STALKER, U.IMMORTAL, U.COLOSSUS}
@@ -212,6 +218,7 @@ class Strike:
         self.phase, self._since, self.target = Phase.GATHER, bot.time, target.position
         self._start_value, self._lost, self._bases_hit = army.value(group), 0.0, 0
         self._killed_at_start = self._killed()
+        self._waited, self._stepped = 0.0, bot.time
         self._unit_value.clear()
         self._joining.clear()
         for u in group:
@@ -246,6 +253,11 @@ class Strike:
         core = group.tags_not_in(self._joining) or group
         body = army._body(core)
         middle = _middle(body)
+        if self._waited > config.STRIKE_WAIT_MAX:
+            # Some units are stuck or cut off (seen: 22 of 39 stood still for 75 s): go without them.
+            self._waited = 0.0
+            self._joining |= {u.tag for u in core} - {u.tag for u in body}
+            core = group.tags_not_in(self._joining)
         for tag in list(self._joining):
             u = group.find_by_tag(tag)
             if u is None or u.distance_to(middle) < 10:
@@ -282,6 +294,8 @@ class Strike:
         ahead: set[int] = set()
         if not contact and len(body) < 0.8 * core.amount and middle.distance_to(self.target) > 15:
             ahead = too_far_ahead({u.tag: u.distance_to(self.target) for u in core}, config.STRIKE_SPREAD)
+        self._waited = self._waited + bot.time - self._stepped if ahead else 0.0
+        self._stepped = bot.time
         rally = army.rally_point()
         hall = [s for s in bot.enemy_structures if s.type_id in TOWNHALLS and s.distance_to(self.target) < 3]
         fighting = self._fighting(group)
@@ -351,6 +365,12 @@ class Strike:
     def _home_in_trouble(self, threats: Units) -> str | None:
         army = self.army
         attackers = [e for e in threats if e.type_id not in WORKERS]
+        cluster = self.bot.scouting.enemy_army_cluster(max_age=8.0)
+        if not attackers and cluster and self.bot.scouting.incoming() is not None:
+            # Their army walks to our bases and slipped past the strike: go back before it arrives, not after.
+            home_value = army.value(army.units().tags_not_in(army.detached))
+            if cluster[1] > max(config.STRIKE_RECALL_VALUE, config.STRIKE_INCOMING_RECALL * home_value):
+                return f"their army is heading for us ({cluster[1]:.0f} against {home_value:.0f} at home)"
         if not attackers or army.value(attackers) < config.STRIKE_RECALL_VALUE:
             return None
         home = list(army.units().tags_not_in(army.detached))
