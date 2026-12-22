@@ -112,6 +112,8 @@ BATTERY_MAX_SHIELDS = 250.0       # what one battery restores in a ~10 s fight
 PROBES_LEAVE_RATIO = 0.5          # below this, probes leave a base the enemy has reached
 FIRST_LOOK_SECONDS = 4.0          # the first units we see are rarely all of them: gather this long before going out
 NEXUS_GUARD_SUPPLY = 30           # stand at a nexus under construction only with at least this much army
+GATHER_FROM = 4 * 60 + 30         # before this, an army below GATHER_MIN_SUPPLY just defends: see Army.step()
+GATHER_MIN_SUPPLY = 14
 STANCE_MIN_SECONDS = 3.0          # keep a choice at least this long: turning around costs free hits
 POINT_MIN_SECONDS = 8.0           # the same for which base we gather at
 STRENGTH_SMOOTHING = 1.0          # seconds; sight and distances jump around, the balance of a fight doesn't
@@ -182,6 +184,13 @@ CLOSEOUT_START_ARMY = 60          # army supply to start
 CLOSEOUT_MIN_ARMY = 30            # below this, back to normal attack/defend decisions
 CLOSEOUT_KILL_RATIO = 2.0         # killed value >= this x lost value
 HUNTERS = 4                       # units sweeping for hidden buildings
+
+# Early positions (bot/early_positions.py): army behind the natural's opening, a stalker by the main minerals.
+EARLY_POSITIONS_UNTIL = 6 * 60 + 30
+ORACLE_GUARD_FROM = 3 * 60 + 15   # a proxied oracle can arrive from about 3:30
+GUARD_ALONE_RATIO = 1.3           # guards take on intruders worth up to this much more than themselves
+GUARD_ALONE_FROM_ARMY = 4         # with fewer other units, they help the guard
+GUARD_JOINS_VALUE = 250           # an attack elsewhere worth more than this: guards fight with the army
 
 # Third base: the one with the fewest and narrowest ways in (bot/third_base.py).
 CHOOSE_THIRD_BASE = _flag("BULWARK_CHOOSE_THIRD", True)

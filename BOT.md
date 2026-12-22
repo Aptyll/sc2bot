@@ -18,6 +18,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/combat.py` | Judges a fight from damage and hit points, and picks one answer for the whole army: fight, hold, or fall back together. |
 | `bot/strike.py` | The mid-game attack: when to go, which base, when to come home, reinforcements. |
 | `bot/army.py` | Gateway production by target mix, warp-ins at the front, defend/attack modes, stalker kiting/focus/blink, zealots, sentries (Guardian Shield), observers, probe pulls vs early rushes and proxies. |
+| `bot/early_positions.py` | Where the first units stand until 6:30: an arc behind the natural's opening, plus a stalker by the main minerals against reapers, oracles and drops. Predicts where a reaper enters. See research/early-attacks.md. |
 
 ## Game plan
 
@@ -45,8 +46,9 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 - **Stalkers with Blink are the core of the army** (Noah, 2026-12-22): 80% of gateway units, 10% zealots, 10% sentries.
   Zealots fill in when gas runs out, and lead only against an early pool until 5:00. Sentries walk and fight behind the
   middle of the stalkers and cast Guardian Shield when three or more ranged enemies are about to hit them.
-- **Army:** waits in front of the newest base (or on a nexus under construction), spread in rows
-  (zealots front, stalkers, then sentries) facing the enemy. From 3:30 up to 3 stalkers stand
+- **Army:** on two bases it waits in an arc behind the natural's opening, with one stalker by the main
+  minerals against reapers and air harass (until 6:30). Later in front of the newest base (or on a nexus
+  under construction), spread in rows (zealots front, stalkers, then sentries) facing the enemy. From 3:30 up to 3 stalkers stand
   picket: on our next expansion, a third of the way down the attack path, and the base after next;
   they fall back when outnumbered and all come home when the scouts see a push closing in. Siege
   units near our bases are attacked while the army can win that fight. When a base is attacked the whole
