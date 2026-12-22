@@ -6,10 +6,11 @@
 
   const links = [
     { href: "index.html", label: "Home" },
-    { href: "project.html", label: "The project" },
-    { href: "strategy.html", label: "Strategy" },
     { href: "notebook.html", label: "Notebook" },
-    { href: "download.html", label: "Download / Play", cta: true }
+    { href: "strategy.html", label: "Strategy" },
+    { href: "ideas.html", label: "Ideas" },
+    { href: "results.html", label: "Results" },
+    { href: "download.html", label: "Play" }
   ];
   const repo = "https://github.com/Aptyll/sc2bot";
 
@@ -32,7 +33,6 @@
     const a = document.createElement("a");
     a.href = l.href;
     a.textContent = l.label;
-    if (l.cta) a.classList.add("cta");
     if (l.href === here) a.setAttribute("aria-current", "page");
     list.appendChild(a);
   }

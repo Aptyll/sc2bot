@@ -3,116 +3,49 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bulwark: download and play</title>
+  <title>Play against Bulwark</title>
+  <meta name="description" content="Download the Bulwark StarCraft II bot and play it on your own PC.">
   <link rel="stylesheet" href="assets/style.css">
-  <style>
-    .dl { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin: 22px 0 6px; }
-    .steps { counter-reset: s; list-style: none; padding: 0; }
-    .steps li { counter-increment: s; position: relative; padding: 4px 0 14px 44px; }
-    .steps li::before {
-      content: counter(s); position: absolute; left: 0; top: 2px; width: 30px; height: 30px; border-radius: 50%;
-      background: var(--panel); border: 1px solid var(--accent); color: var(--accent); font-weight: 700;
-      display: grid; place-items: center;
-    }
-    .steps b { display: block; }
-  </style>
 </head>
 <body>
   <header id="site-nav"></header>
-  <header class="top">
-    <div class="wrap">
-      <h1>Download / Play <span>take on Bulwark</span></h1>
-      <p class="lede">Bulwark is our defensive macro Protoss bot. Download it, double-click, pick a map and a
-        race, and play a real game of StarCraft II against it on your own PC.</p>
-      <div class="dl">
+  <main class="wrap">
+    <div class="intro">
+      <h1>Play against it</h1>
+      <p>A normal 1v1 on your own PC. Nothing touches your Battle.net account.</p>
+      <div class="actions" style="margin-top:12px">
         <a class="btn" href="https://github.com/Aptyll/sc2bot/releases/latest/download/Bulwark.exe">Download Bulwark.exe</a>
-        <a class="btn ghost" href="#python">Mac / Linux / no .exe</a>
+        <a class="btn ghost" href="#source">Mac or Linux</a>
       </div>
-      <p class="muted">Windows 10/11 · about 60 MB · needs StarCraft II installed ·
-        <a href="https://github.com/Aptyll/sc2bot/releases/latest">release notes and checksum</a></p>
-    </div>
-  </header>
-
-  <main class="wrap page">
-    <div class="callout warn">
-      <b>Tested mostly against other bots.</b> It has played full games against the built-in AI and on the bot
-      ladder, but very few against people. If something breaks, send a screenshot of the black window.
+      <p style="font-size:.95rem">Windows 10 or 11, about 60 MB</p>
     </div>
 
-    <h2 id="what">What is this file?</h2>
-    <p><code>Bulwark.exe</code> is the bot itself plus a small launcher. When you run it, it:</p>
-    <ul>
-      <li>finds your StarCraft II install,</li>
-      <li>asks which map and which race you want (Random by default),</li>
-      <li>starts StarCraft II <b>twice</b> on your PC: one window is yours, the other is the bot's,</li>
-      <li>connects the two into a normal 1v1 at normal speed, and saves the replay when it ends.</li>
-    </ul>
-    <p>It does not install anything, change any settings, or touch your Battle.net account. Games are
-      local and unranked: nothing shows up on the ladder or in your match history.</p>
-
-    <h2 id="why">Why do I have to download something?</h2>
-    <p>Bots can't queue on Battle.net or join a custom lobby. Blizzard's official bot interface (the same one
-      AI tournaments use) only runs games locally, so the bot has to run on the same computer as the
-      player. The .exe packs everything it needs, including Python, so you don't have to install a
-      programming environment. If you'd rather run the source code yourself, see <a href="#python">below</a>.</p>
-
-    <h2 id="steps">How to play</h2>
-    <ol class="steps">
-      <li><b>Have StarCraft II installed.</b> Through Battle.net, the free Starter Edition is enough.
-        Start it once and close it, so the launcher can find it.</li>
-      <li><b>Maps are automatic.</b> Bots can't use the maps Battle.net downloads, they need map files.
-        The first time you run it, the launcher downloads Blizzard's official ladder map pack (about 23 MB)
-        into the <code>Maps</code> folder of StarCraft II. If that fails, get a pack from
-        <a href="https://github.com/Blizzard/s2client-proto#map-packs">Blizzard's list</a>
-        (zip password <code>iagreetotheeula</code>) and put the <code>.SC2Map</code> files there yourself.</li>
-      <li><b>Run Bulwark.exe.</b> Windows may warn "Windows protected your PC" because the file isn't
-        signed by a paid certificate. Click <b>More info</b>, then <b>Run anyway</b>.</li>
-      <li><b>Choose Play or Watch</b> in the black window by typing a number and pressing Enter.
-        Play is you vs the bot. Watch is the bot vs Blizzard's built-in AI (pick its race and strength),
-        a good way to see how the bot plays. Then pick a map and a race.</li>
-      <li><b>Play in the window named "Challenger".</b> The second window is the bot's: leave it alone
-        or minimize it, but don't close it.</li>
-      <li><b>Send the replay.</b> It's saved in <code>Documents\Bulwark replays</code>.</li>
+    <ol class="steps" style="margin-top:24px">
+      <li><b>Install StarCraft II</b>The free Starter Edition works. Open it once, then close it.</li>
+      <li><b>Run Bulwark.exe</b>If Windows warns you, choose More info, then Run anyway. Maps download by themselves.</li>
+      <li><b>Pick a map and race</b>Play in the window named Challenger. Leave the other one open, it is the bot's.</li>
     </ol>
 
-    <h2 id="trust">Is it safe?</h2>
-    <p>All of the code is public in <a href="https://github.com/Aptyll/sc2bot">the repository</a>. The .exe
-      isn't built on anyone's PC: GitHub builds it automatically from that code
-      (<a href="https://github.com/Aptyll/sc2bot/blob/main/.github/workflows/release.yml">build recipe</a>)
-      and attaches it to a release with its SHA-256 checksum. Some antivirus tools flag any packaged
-      Python program as suspicious. If yours does, use the Python route below, which runs the same code
-      from source.</p>
+    <h2>Questions</h2>
+    <div class="narrow">
+      <details><summary>Why a download?</summary><p>StarCraft II doesn't let bots join online games, so the bot has to run on the same PC as you.</p></details>
+      <details><summary>Is it safe?</summary><p>The code is <a href="https://github.com/Aptyll/sc2bot">public</a>, and GitHub builds the file from it (<a href="https://github.com/Aptyll/sc2bot/blob/main/.github/workflows/release.yml">recipe</a>, <a href="https://github.com/Aptyll/sc2bot/releases/latest">checksum</a>). The warning appears because the file has no paid certificate. Some antivirus tools flag any packaged Python program. If yours does, run it from source.</p></details>
+      <details><summary>Does the bot cheat?</summary><p>It has the same fog of war as you. It has no limit on actions per minute.</p></details>
+      <details><summary>Can I just watch?</summary><p>Yes. Choose Watch to see it play Blizzard's AI.</p></details>
+      <details><summary>Where is my replay?</summary><p>In <code>Documents\Bulwark replays</code>.</p></details>
+      <details><summary>It can't find StarCraft II</summary><p>Open the game once through Battle.net and close it. For an unusual folder, set the environment variable <code>SC2PATH</code> to it.</p></details>
+      <details><summary>The maps won't download</summary><p>Get a pack from <a href="https://github.com/Blizzard/s2client-proto#map-packs">Blizzard's list</a> (zip password <code>iagreetotheeula</code>) and put the <code>.SC2Map</code> files in StarCraft II's <code>Maps</code> folder.</p></details>
+      <details><summary>The window closes at once</summary><p>Run it from a Command Prompt to read the message, then send a screenshot.</p></details>
+    </div>
 
-    <h2 id="fair">What the bot can and can't do</h2>
-    <ul>
-      <li>It sees only what its units see, same fog of war as you.</li>
-      <li>It has no APM limit. Its worker control (speed mining) and stalker micro use far more actions than a human would.</li>
-      <li>It plays Protoss: a walled second base, cannons and shield batteries, mostly stalkers, zealots and
-        sentries, and hallucinated phoenixes that scout you all game.
-        More on the <a href="strategy.html">Strategy</a> page.</li>
-    </ul>
-
-    <h2 id="python">Mac, Linux, or running from source</h2>
-    <p>The .exe is Windows only. On any system with Python 3.10+:</p>
-    <pre><code>git clone https://github.com/Aptyll/sc2bot   # or "Download ZIP" on GitHub
+    <h2 id="source">Run it from source</h2>
+    <div class="narrow"><pre><code>git clone https://github.com/Aptyll/sc2bot
 cd sc2bot
 pip install -r requirements.txt
 python play.py</code></pre>
-    <p><code>play.py</code> is exactly what the .exe runs. <code>python run.py --help</code> has more options
-      (bot vs built-in AI, choose the map from the command line).</p>
-
-    <h2 id="trouble">If something goes wrong</h2>
-    <ul>
-      <li><b>"Could not find StarCraft II"</b>: start the game once through Battle.net and close it. If it's
-        installed in an unusual folder, set an environment variable <code>SC2PATH</code> to that folder.</li>
-      <li><b>"Could not download the maps"</b>: put a map pack's <code>.SC2Map</code> files inside the
-        <code>Maps</code> folder yourself (subfolders are fine).</li>
-      <li><b>The window closes instantly</b>: run it from a Command Prompt to read the message, or use the Python route.</li>
-      <li><b>Anything else</b>: screenshot the black window and send it over.</li>
-    </ul>
+    <p class="muted" style="margin-top:10px">Needs Python 3.10 or newer.</p></div>
   </main>
-  <footer class="wrap"><p>Not affiliated with Blizzard Entertainment. Code on
-    <a href="https://github.com/Aptyll/sc2bot">GitHub</a>.</p></footer>
+  <footer><div class="wrap">Not affiliated with Blizzard Entertainment. <a href="https://github.com/Aptyll/sc2bot">Code on GitHub</a></div></footer>
   <script src="assets/nav.js"></script>
 </body>
 </html>
