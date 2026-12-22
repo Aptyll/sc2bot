@@ -436,9 +436,20 @@ class Macro:
         gates = bot.structures({U.GATEWAY, U.WARPGATE}).ready.amount
         robos = bot.structures(U.ROBOTICSFACILITY).ready.amount
         burn = bot.townhalls.ready.amount * 1 + gates * 2 + robos * 2 + 2
-        if bot.supply_left + pending * 8 < burn and pending < 1 + bot.supply_cap // 60:
+        # Supply at a base the army is not holding is about to die. Replace it now: waiting for it cost us 40 s
+        # without a single new unit, in the middle of the fight we were regrouping for.
+        at_risk = self.supply_at_risk()
+        limit = 1 + bot.supply_cap // 60 + min(3, at_risk // 8)
+        if bot.supply_left - at_risk + pending * 8 < burn and pending < limit:
             return await self.build_pylon()
         return False
+
+    def supply_at_risk(self) -> int:
+        """Supply from the nexuses and pylons at bases the army has given up for now."""
+        bot = self.bot
+        lost = bot.townhalls.ready.tags_in(bot.economy.unsafe_bases)
+        pylons = bot.structures(U.PYLON).ready
+        return sum(15 + 8 * pylons.closer_than(12, nexus).amount for nexus in lost)
 
     # ------------------------------------------------------------ placement --
     def production_spots(self) -> list[Point2]:
@@ -487,7 +498,8 @@ class Macro:
                 continue
             if await self.place(U.PYLON, spot, max_distance=3):
                 return True
-        nexuses = bot.townhalls.ready or bot.townhalls
+        ready = bot.townhalls.ready
+        nexuses = ready.tags_not_in(bot.economy.unsafe_bases) or ready or bot.townhalls
         if not nexuses:
             return False
         # Spread pylons: behind the nexus with the fewest pylons around it.

@@ -225,6 +225,9 @@ class Army:
         if self.strongpoint is None or point.distance_to(self.strongpoint) > 4:
             self._point_at = bot.time
         self.strongpoint = point
+        if open_ratio < config.PROBES_LEAVE_RATIO:
+            # Losing or close, right at a base: its probes work elsewhere until the enemy is gone.
+            bot.economy.unsafe_bases |= {n.tag for n in bot.townhalls.ready if min(e.distance_to(n) for e in group) < 11}
         if stance is not Stance.FIGHT:
             if open_ratio < 1:
                 self.outmatched_at = bot.time    # macro: army before probes and tech
@@ -286,7 +289,7 @@ class Army:
             stance = Stance.FIGHT    # too far from help to get away
         else:
             self._at_point = middle.distance_to(point) < (10 if self._at_point else 6)
-            stance = decide(self.stance, open_ratio, in_reach, self._at_point)
+            stance = decide(self.stance, open_ratio, in_reach, self._at_point, contact)
             first_look = self.bot.time - self._attack_started < config.FIRST_LOOK_SECONDS
             if stance is Stance.FIGHT and first_look and not in_reach and not contact:
                 stance = Stance.HOLD if self._at_point else Stance.FALL_BACK

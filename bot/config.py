@@ -86,6 +86,7 @@ STRONGPOINT_REACH = 11.0          # an enemy this close to where we gathered has
 FALLBACK_MAX_DISTANCE = 40.0      # already in contact and further than this from help: fight on instead
 BATTERY_SHIELDS_PER_ENERGY = 3.0
 BATTERY_MAX_SHIELDS = 250.0       # what one battery restores in a ~10 s fight
+PROBES_LEAVE_RATIO = 0.8          # below this, probes leave a base the enemy has reached
 FIRST_LOOK_SECONDS = 4.0          # the first units we see are rarely all of them: gather this long before going out
 NEXUS_GUARD_SUPPLY = 30           # stand at a nexus under construction only with at least this much army
 STANCE_MIN_SECONDS = 3.0          # keep a choice at least this long: turning around costs free hits
