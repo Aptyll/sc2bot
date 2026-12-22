@@ -70,9 +70,9 @@ class Evidence:
 
 def forced_tech() -> set[str] | None:
     """BULWARK_TECH forces the extra tech, for tests and for a future learner: any of robo, templar,
-    stargate joined by "+", or "none". Unset (the default): decided by scouting."""
+    stargate joined by "+", or "none". "auto": decided by scouting. Unset: no extra tech (config.MIDGAME_TECH)."""
     raw = os.environ.get("BULWARK_TECH", "").strip().lower()
-    return set(raw.split("+")) if raw else None
+    return set(raw.split("+")) if raw and raw != "auto" else None
 
 
 def make_plan(evidence: Evidence, structures: Counter, had: MidgamePlan) -> MidgamePlan:

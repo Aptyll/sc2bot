@@ -10,6 +10,7 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
 | `bot/prism.py` | **Warp prism worker transfers** to each new base. |
 | `bot/scouting.py` | Remembers every enemy unit/structure seen, probe scout at ~15 supply, finds their army (biggest recent group), an incoming push, and siege units near our bases. |
 | `bot/recon.py` | **Hallucinated phoenix rotation** (sentries cast as energy allows, staggered, so one scout is always up from ~7:00) and **two real phoenix guards** over our mineral lines and drop paths. |
+| `bot/midgame.py`, `bot/templar.py`, `bot/hunters.py` | **Off by default** (`BULWARK_TECH=auto` turns them on): High Templar with Storm, Archons, extra immortals and a phoenix hunting group, chosen by scouting. They traded worse than plain Blink stalkers in full games, see `research/mid-game-units.md`. |
 | `bot/build_read.py` | Turns sightings into a read of the opponent's plan (proxy, 12 pool, one base, timing attack, air, cloak, banelings, greed, worker rush) and a response. |
 | `bot/macro.py` | Probes to 70, supply ahead of production, gas, expansions, gateways, forge/twilight/robo, upgrades, chrono boost. |
 | `bot/wall.py`, `bot/wall_planner.py` | **Natural wall from terrain, any map:** finds the natural's choke as a minimum cut of the ground grid, then puts one gateway and its pylon where they narrow the way in the most, leaving at least 3.5 cells. Tested on 15 maps (`tests/test_wall.py`, `tools/wall_preview.py`). |
@@ -17,6 +18,7 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
 | `bot/layout.py` | **Main base layout from terrain, any map:** blocks of four buildings around a column of three pylons, 3-cell lanes between them, a wide road to the ramp, mining lanes free. Before each order it checks that nothing gets sealed in. Tested on 24 starting positions in random build orders (`tests/test_layout.py`, `tools/layout_preview.py` draws them). |
 | `bot/defense.py` | Pylon + shield batteries + cannons at each base facing the enemy, extra cannons by the mineral lines vs air/cloak, Battery Overcharge in fights. |
 | `bot/army.py` | Gateway production by target mix, warp-ins at the front, defend/attack modes, stalker kiting/focus/blink, zealots, sentries (Guardian Shield), observers, probe pulls vs early rushes and proxies. |
+| `bot/early_positions.py` | Where the first units stand until 6:30: an arc behind the natural's opening, plus a stalker by the main minerals against reapers, oracles and drops. Predicts where a reaper enters. See research/early-attacks.md. |
 
 ## Game plan
 
@@ -44,8 +46,9 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
 - **Stalkers with Blink are the core of the army** (Noah, 2026-12-22): 80% of gateway units, 10% zealots, 10% sentries.
   Zealots fill in when gas runs out, and lead only against an early pool until 5:00. Sentries walk and fight behind the
   middle of the stalkers and cast Guardian Shield when three or more ranged enemies are about to hit them.
-- **Army:** waits in front of the newest base (or on a nexus under construction), spread in rows
-  (zealots front, stalkers, then sentries) facing the enemy. From 3:30 up to 3 stalkers stand
+- **Army:** on two bases it waits in an arc behind the natural's opening, with one stalker by the main
+  minerals against reapers and air harass (until 6:30). Later in front of the newest base (or on a nexus
+  under construction), spread in rows (zealots front, stalkers, then sentries) facing the enemy. From 3:30 up to 3 stalkers stand
   picket: on our next expansion, a third of the way down the attack path, and the base after next;
   they fall back when outnumbered and all come home when the scouts see a push closing in. Siege
   units near our bases are attacked while the army can win that fight. Fights threats near our buildings; away from home it

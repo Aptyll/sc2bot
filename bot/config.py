@@ -135,7 +135,9 @@ MAX_COLOSSI = 6
 MAX_IMMORTALS = 4
 
 # Mid-game tech on top of the stalker core (bot/midgame.py). Evidence is "resources worth" of enemy units seen.
-MIDGAME_TECH = True
+# Off: in full games against CheatInsane the plain Blink stalker army traded better (research/mid-game-units.md).
+# BULWARK_TECH=auto turns it on with scouting choosing; robo, templar, stargate (joined by +) force a tech.
+MIDGAME_TECH = bool(os.environ.get("BULWARK_TECH"))
 IMMORTALS_FROM = 330              # as soon as the robotics facility stands
 ARMORED_PER_IMMORTAL = 900        # one more immortal for this much armored army seen
 EXTRA_TECH_ARMY = 80              # army supply before any extra tech is bought...
@@ -176,6 +178,13 @@ CLOSEOUT_START_ARMY = 60          # army supply to start
 CLOSEOUT_MIN_ARMY = 30            # below this, back to normal attack/defend decisions
 CLOSEOUT_KILL_RATIO = 2.0         # killed value >= this x lost value
 HUNTERS = 4                       # units sweeping for hidden buildings
+
+# Early positions (bot/early_positions.py): army behind the natural's opening, a stalker by the main minerals.
+EARLY_POSITIONS_UNTIL = 6 * 60 + 30
+ORACLE_GUARD_FROM = 3 * 60 + 15   # a proxied oracle can arrive from about 3:30
+GUARD_ALONE_RATIO = 1.3           # guards take on intruders worth up to this much more than themselves
+GUARD_ALONE_FROM_ARMY = 4         # with fewer other units, they help the guard
+GUARD_JOINS_VALUE = 250           # an attack elsewhere worth more than this: guards fight with the army
 
 # Third base: the one with the fewest and narrowest ways in (bot/third_base.py).
 CHOOSE_THIRD_BASE = _flag("BULWARK_CHOOSE_THIRD", True)

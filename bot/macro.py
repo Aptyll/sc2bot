@@ -307,7 +307,7 @@ class Macro:
         for sg in bot.structures(U.STARGATE).ready.idle:
             if self.phoenixes() >= self.phoenixes_wanted() or self.rebuilding():
                 return
-            if bot.can_spend(U.PHOENIX) and bot.supply_left >= 2:
+            if bot.can_afford(U.PHOENIX) and bot.supply_left >= 2:
                 sg.train(U.PHOENIX)
 
     def robo_unit_wanted(self) -> U | None:

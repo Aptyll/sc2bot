@@ -25,6 +25,7 @@ from bot.army import Army
 from bot.build_read import WORKERS
 from bot.compat import harden_game_data
 from bot.defense import StaticDefense
+from bot.early_positions import EarlyPositions
 from bot.economy import Economy
 from bot.hunters import Hunters
 from bot.macro import Macro
@@ -59,6 +60,7 @@ class BulwarkBot(BotAI):
         self.probes_lost = 0
         self._my_worker_tags: set[int] = set()
         self.defense = StaticDefense(self)
+        self.early = EarlyPositions(self)
         self.army = Army(self)
         self.macro = Macro(self)
         self.third_base = ThirdBaseTaker(self)
@@ -97,6 +99,10 @@ class BulwarkBot(BotAI):
             log.exception("layout planning failed; placing buildings one by one")
             self.layout = None
         self.defense.on_start()
+        try:
+            self.early.on_start()
+        except Exception:
+            log.exception("early positions failed; the army uses its plain rally point")
         log.info("Bulwark starting on %s vs %s", self.game_info.map_name, self.enemy_race)
 
     async def on_step(self, iteration: int) -> None:
