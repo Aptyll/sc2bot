@@ -164,7 +164,7 @@ class Macro:
                     if self._is_researching(s) and self.upgrade_state(Up.CHARGE) == 0]  # Blink
         if bot.time < 240 or (config.CHRONO_PROBES_FIRST and not self.under_threat() and self.wants_probes()):
             targets += [n for n in bot.townhalls.ready if not n.is_idle]
-        for t in (U.CYBERNETICSCORE, U.GATEWAY, U.FORGE, U.TWILIGHTCOUNCIL):
+        for t in (U.CYBERNETICSCORE, U.GATEWAY, U.FORGE, U.TWILIGHTCOUNCIL, U.TEMPLARARCHIVE):
             targets += [s for s in bot.structures(t).ready if not s.is_idle and self._is_researching(s)]
         targets += [s for s in bot.structures({U.ROBOTICSFACILITY, U.STARGATE}).ready if not s.is_idle]
         targets += list(bot.structures(U.WARPGATE).ready)
@@ -215,6 +215,9 @@ class Macro:
                     bot.research(Up.BLINKTECH)
             elif bot.time > config.CHARGE_TIME and self.upgrade_state(Up.CHARGE) == 0 and bot.can_afford(Up.CHARGE):
                 bot.research(Up.CHARGE)
+        if bot.structures(U.TEMPLARARCHIVE).ready and self.upgrade_state(Up.PSISTORMTECH) == 0:
+            if bot.can_afford(Up.PSISTORMTECH):
+                bot.research(Up.PSISTORMTECH)
         ordered: set[Up] = set()
         for _ in bot.structures(U.FORGE).ready.idle:
             for up in FORGE_UPGRADES:
@@ -249,6 +252,27 @@ class Macro:
                 return
             g(AbilityId.MORPH_WARPGATE)
 
+    def spare(self, minerals: int, gas: int) -> bool:
+        """This much money is lying around after the stalkers took theirs.
+
+        Extra tech is only bought from spare money. In test games every version that bought it earlier reached
+        the first big fight (9:00-10:00) with 33-42 Blink stalkers instead of 47, and traded worse for it.
+        """
+        bot = self.bot
+        return (bot.minerals - bot.reserve_minerals >= minerals and bot.vespene - bot.reserve_vespene >= gas
+                and bot.army.army_supply() >= config.EXTRA_TECH_ARMY)
+
+    def phoenixes(self) -> float:
+        bot = self.bot
+        return bot.units(U.PHOENIX).filter(lambda u: not u.is_hallucination).amount + bot.already_pending(U.PHOENIX)
+
+    def phoenixes_wanted(self) -> int:
+        """Two guards, plus the hunting group when scouting has seen something for it to hunt."""
+        bot = self.bot
+        ready = bot.time > config.HUNTERS_FROM and self.spare(150, config.SPARE_GAS) and not self.under_threat()
+        hunters = bot.midgame.hunters if ready else 0
+        return config.PHOENIX_GUARDS + hunters
+
     def train_robo(self) -> None:
         bot = self.bot
         resp = bot.scouting.read.response
@@ -278,11 +302,10 @@ class Macro:
         return config.STARGATE_TIME
 
     def train_stargate(self) -> None:
-        """Keep config.PHOENIX_GUARDS real phoenixes alive."""
+        """Keep the phoenix guards alive, and the hunting group when there is one."""
         bot = self.bot
         for sg in bot.structures(U.STARGATE).ready.idle:
-            have = bot.units(U.PHOENIX).filter(lambda u: not u.is_hallucination).amount + bot.already_pending(U.PHOENIX)
-            if have >= config.PHOENIX_GUARDS or self.rebuilding():
+            if self.phoenixes() >= self.phoenixes_wanted() or self.rebuilding():
                 return
             if bot.can_afford(U.PHOENIX) and bot.supply_left >= 2:
                 sg.train(U.PHOENIX)
@@ -295,10 +318,16 @@ class Macro:
         the fallback while the robotics bay is building.
         """
         bot = self.bot
-        if not config.LATE_TECH or bot.time < config.LATE_TECH_TIME or self.under_threat():
-            return None
+        immortals_early = bot.midgame.immortals if config.MIDGAME_TECH and bot.time > config.IMMORTALS_FROM else 0
+        if not self.spare(275, config.SPARE_GAS):
+            immortals_early = 0
+        late = config.LATE_TECH and bot.time >= config.LATE_TECH_TIME and not self.under_threat()
         colossi = bot.units(U.COLOSSUS).amount + bot.already_pending(U.COLOSSUS)
         immortals = bot.units(U.IMMORTAL).amount + bot.already_pending(U.IMMORTAL)
+        if immortals < immortals_early:
+            return U.IMMORTAL
+        if not late:
+            return None
         if self.wants_colossus() and bot.structures(U.ROBOTICSBAY).ready and colossi < config.MAX_COLOSSI:
             return U.COLOSSUS
         if immortals < config.MAX_IMMORTALS:
@@ -306,7 +335,8 @@ class Macro:
         return None
 
     def wants_colossus(self) -> bool:
-        return self.enemy_race() in (Race.Terran, Race.Zerg)
+        # One splash tech at a time: storm takes the place of colossi.
+        return self.enemy_race() in (Race.Terran, Race.Zerg) and not self.bot.midgame.templar
 
     def robo_research(self) -> None:
         bot = self.bot
@@ -417,6 +447,10 @@ class Macro:
             wants.append((U.STARGATE, 1))
         if t > 330 or resp.need_detection:
             wants.append((U.ROBOTICSFACILITY, 1))
+        if (bot.midgame.templar and t > config.TEMPLAR_TIME and self.bases >= 3 and not self.under_threat()
+                and self.upgrade_state(Up.BLINKTECH) > 0  # Blink first: stalkers are the core
+                and self.spare(0, config.SPARE_GAS)):
+            wants.append((U.TEMPLARARCHIVE, 1))
         wants.append((U.GATEWAY, gates))
         if config.LATE_TECH and t > config.LATE_TECH_TIME and self.bases >= 3:
             if self.wants_colossus():
@@ -432,7 +466,8 @@ class Macro:
             # Idle gateways get the money before more gateways (past 2) or a 2nd forge. The first forge,
             # twilight and robo still go through unless an all-in is coming: delaying them all cost
             # blink, charge and upgrades until 10:00 in a CheatInsane game.
-            first_tech = (type_id in (U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY, U.ROBOTICSBAY, U.STARGATE)
+            first_tech = (type_id in (U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY, U.ROBOTICSBAY, U.STARGATE,
+                                      U.TEMPLARARCHIVE)
                           and self.count(type_id) < (2 if type_id == U.FORGE else 1))
             early_gate = type_id == U.GATEWAY and self.count(U.GATEWAY) < 2
             if bot.army.production_starved() and not early_gate and not (
@@ -476,7 +511,7 @@ class Macro:
 
     # ------------------------------------------------------------ placement --
     PLANNED_TYPES = (U.GATEWAY, U.CYBERNETICSCORE, U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY, U.ROBOTICSBAY,
-                     U.STARGATE)
+                     U.STARGATE, U.TEMPLARARCHIVE)
     SMALL_TYPES = (U.PYLON, U.PHOTONCANNON, U.SHIELDBATTERY)  # 2x2, the rest is 3x3
 
     def _spot_taken(self, spot: tuple[float, float]) -> bool:
