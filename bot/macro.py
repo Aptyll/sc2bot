@@ -330,6 +330,9 @@ class Macro:
         resp = bot.scouting.read.response
         n = self.bases
         army = bot.army.army_supply()
+        # Being beaten at home: units first. In restaged ladder losses we kept re-buying a nexus while it burned.
+        if bot.time > 180 and bot.time - bot.army.outmatched_at < 20:
+            return False
         if bot.already_pending(U.NEXUS) or bot.worker_en_route_to_build(U.NEXUS):
             return False
         if n == 1:
@@ -340,7 +343,7 @@ class Macro:
             return bot.supply_used >= 19 and self.count(U.GATEWAY) >= 1 and self.count(U.CYBERNETICSCORE) >= 1
         if n == 2:
             earliest = 200 if resp.expand_earlier else 225
-            return bot.time > earliest and army >= 8 and not resp.hold_expansion
+            return bot.time > earliest and army >= 12 and not resp.hold_expansion
         if n == 3:
             return bot.time > 420 and bot.workers.amount >= 50
         # 5th base and beyond: when we are near the worker cap or bases are running dry.

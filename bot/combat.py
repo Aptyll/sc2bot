@@ -67,7 +67,8 @@ def choose_point(ratios: list[float], enemy_distance: list[float], current: int 
         return current
     if holds:
         return min(holds, key=lambda i: enemy_distance[i])
-    best = max(everywhere, key=lambda i: ratios[i])
+    # Without batteries every point is equal: then further back, where new units join sooner.
+    best = max(everywhere, key=lambda i: (round(ratios[i], 1), enemy_distance[i]))
     if ratios[best] >= config.HOME_STAY_RATIO:
         return best
     return max(everywhere, key=lambda i: enemy_distance[i])

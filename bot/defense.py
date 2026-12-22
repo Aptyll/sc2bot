@@ -63,9 +63,6 @@ class StaticDefense:
             batteries += resp.extra_batteries_natural
         else:
             cannons, batteries = config.STATIC_DEFENSE_OTHER
-            ready = self.bot.townhalls.ready
-            if ready.amount >= 3 and ready.closest_to(self._front_direction(nexus)).tag == nexus.tag:
-                cannons, batteries = config.STATIC_DEFENSE_FRONT
         return Plan(cannons, batteries, resp.extra_cannons_per_base)
 
     def _early_danger(self) -> bool:
