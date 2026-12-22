@@ -7,10 +7,15 @@ Static site for GitHub Pages. No build step.
 | File | Page |
 | --- | --- |
 | `index.html` | Home |
-| `project.html` | What was built, results, lessons, what is unproven |
-| `strategy.html` | Design reasoning and decision log. Update it when the design changes |
-| `notebook.html` | Annotated pictures from `data/annotations.js` |
+| `results.html` | Ladder record, where units die, benchmarks, what is unproven |
+| `ideas.html` | Theories about the game and what happened, from `data/ideas.js` |
+| `strategy.html` | The plan in pictures. Update it when the design changes |
+| `notebook.html` | Annotated clips and pictures from `data/annotations.js` |
 | `download.html` | Download and play |
+
+`project.html` only redirects old links to `results.html`.
+
+Style: show it, then say it in one line. A picture or clip first, one number, and any caveat that changes how to read it.
 
 Ladder numbers come from `data/ladder.js`. Refresh them with `python tools/ladder_status.py --write`.
 
@@ -27,6 +32,18 @@ GitHub Pages serves the `docs/` folder of `main` at https://aptyll.github.io/sc2
 2. Add an entry to `docs/data/annotations.js` (copy an existing one).
 3. To find marker positions, open the site with `?edit` on the end of the URL
    (e.g. `notebook.html?edit`) and click the image. The coordinates show bottom-right and are copied.
+
+## Add an idea
+
+Add an entry at the top of `docs/data/ideas.js`. The comment there explains the verdicts and pictures.
+
+## Add a clip
+
+1. Save the video as `docs/media/<name>.mp4` (H.264, 1280x720, no sound, under about 2 MB).
+2. Save a still from it as `docs/images/<name>.jpg`.
+3. Use `clip: "<name>"` in a data file, or `<div class="media" data-clip="<name>" data-alt="What it shows"></div>` in a page.
+
+Clips play only while on screen, and stay still for people who ask their system for less motion.
 
 ## Preview locally
 

@@ -84,6 +84,8 @@ class StaticDefense:
         bot = self.bot
         self._track_batteries()
         self._battery_overcharge()
+        if not config.STATIC_DEFENSE:
+            return  # no batteries or cannons: vision (sentries, phoenixes, pickets) instead
         if bot.time < config.STATIC_DEFENSE_START_TIME and not self._early_danger():
             return
         if bot.macro.rebuilding():
