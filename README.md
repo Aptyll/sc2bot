@@ -10,7 +10,7 @@ person can, scouts all game, defends next to cannons and shield batteries, and a
 **[Website](https://aptyll.github.io/sc2bot/)** ·
 **[Play against it](https://aptyll.github.io/sc2bot/download.html)** ·
 **[Ladder page](https://aiarena.net/bots/1591/)** ·
-**[What was built and learned](https://aptyll.github.io/sc2bot/project.html)**
+**[Results and what was learned](https://aptyll.github.io/sc2bot/results.html)**
 
 ## Results (2026-12-21)
 
