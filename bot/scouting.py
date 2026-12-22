@@ -99,6 +99,7 @@ class Scouting:
         self.scout_sent = False
         self.scout_route: list[Point2] = []
         self._last_cluster_dist: float | None = None
+        self._incoming: tuple[float, Point2 | None] = (-1.0, None)
         self._logged_bases: set[tuple[int, int]] = set()
         self._last_summary = "standard"
 
@@ -362,6 +363,13 @@ class Scouting:
         return best
 
     def incoming(self) -> Point2 | None:
+        """Where an enemy push is heading (see _find_incoming). One answer per step: asking twice in a step
+        compared the distance with itself, so an army walking away counted as incoming the second time."""
+        if self._incoming[0] != self.bot.time:
+            self._incoming = (self.bot.time, self._find_incoming())
+        return self._incoming[1]
+
+    def _find_incoming(self) -> Point2 | None:
         """Where an enemy push is heading, if one is on its way: the base it is closest to.
 
         A sizeable enemy group (300+ value) seen in the last 20 s within config.INCOMING_RADIUS of a base

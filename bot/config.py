@@ -160,6 +160,35 @@ PICKET_FLEE_RATIO = 1.2           # a picket leaves when the enemy near it is wo
 FORMATION_SPACING = 1.7           # spacing between units in the idle formation (splash: tanks, banelings, storms)
 INCOMING_RADIUS = 45.0            # an enemy army seen this close to our bases, and closing, is a push
 
+ALARM_SECONDS = 6.0               # lookouts called home by an attack stay this long after it was last seen
+MAX_VISION_SHARE = 0.25           # at most this share of the army (but at least 2 units) is away watching
+
+# Two army groups between fights (bot/split.py): half at each of our two outermost bases.
+SPLIT_ARMY = os.environ.get("BULWARK_SPLIT", "1") == "1"      # off switches for A/B tests
+SPLIT_FROM = 5 * 60
+SPLIT_MIN_BASES = 3
+SPLIT_MIN_GROUP = 6               # units per half; a smaller army stays together
+# Split only with an army lead: against an equal army, fighting with half of ours while the other half walks over
+# lost full games. Without the lead the army stays together, between the two outermost bases.
+SPLIT_LEAD = 1.3                  # our army value against our best guess of theirs to split...
+SPLIT_KEEP_LEAD = 1.1             # ...and to stay split
+SPLIT_EXPECTED_PER_MINUTE = 600   # their army is worth at least this per minute after 3:00, seen or not
+SPLIT_COVER_RADIUS = 14.0         # a base whose attack path passes this close to the front base is covered by it
+SPLIT_WIN_RATIO = 1.5             # one half handles a raid alone when this much stronger...
+SPLIT_KEEP_RATIO = 1.1            # ...and calls the other half when it drops below this
+MUSTER_SHARE = 0.85               # an attack leaves once this share of the army...
+MUSTER_RADIUS = 12.0              # ...is this close to the rally point...
+MUSTER_SECONDS = 25.0             # ...or after this long
+SPLIT_REJOIN_SECONDS = 8.0        # stay together this long after a big attack is gone
+
+# Rovers (bot/rovers.py): stalkers that keep walking the middle of the map for vision.
+ROVERS = os.environ.get("BULWARK_ROVERS", "1") == "1"
+ROVERS_FROM = 5 * 60 + 30
+ROVER_STALKERS = (8, 14)          # stalkers needed for the 1st and the 2nd rover
+ROVER_BAND = (0.35, 0.62)         # how far out, as a share of the walk from our main to theirs
+ROVER_SIGHT = 13.0                # look at enemies this close when deciding to leave
+ROVER_COOL_OFF = 25.0             # stay out of a place we had to leave for this long
+
 # The opening (research/early-army.md): natural before the core, 2nd gateway right after it, tech once units stand.
 GATES_BEFORE_WALL = 2             # these gateways go into the main; the one at the natural would be 25 s later
 THIRD_GAS_TIME = 200              # minerals, not gas, are what the first units are short of
