@@ -130,6 +130,10 @@ class Macro:
         army = self.bot.army
         return self.bot.time > 6 * 60 and army.army_supply() < 0.35 * army.peak_army_supply
 
+    def wants_probes(self) -> bool:
+        bot = self.bot
+        return bot.workers.amount + len(bot.prism_cargo_workers()) < bot.economy.ideal_worker_count()
+
     def train_probes(self) -> None:
         bot = self.bot
         wanted = bot.economy.ideal_worker_count()
@@ -156,7 +160,7 @@ class Macro:
         targets: list[Unit] = []
         if self.under_threat():
             targets += [g for g in bot.structures({U.WARPGATE, U.GATEWAY}).ready if not g.is_idle or g.type_id == U.WARPGATE]
-        if bot.time < 240:
+        if bot.time < 240 or (config.CHRONO_PROBES_FIRST and not self.under_threat() and self.wants_probes()):
             targets += [n for n in bot.townhalls.ready if not n.is_idle]
         for t in (U.CYBERNETICSCORE, U.GATEWAY, U.FORGE, U.TWILIGHTCOUNCIL):
             targets += [s for s in bot.structures(t).ready if not s.is_idle and self._is_researching(s)]
@@ -549,7 +553,7 @@ class Macro:
 
     async def expand(self) -> bool:
         bot = self.bot
-        loc = await bot.get_next_expansion()
+        loc = bot.third_base.next_base() or await bot.get_next_expansion()
         if loc is None:
             return False
         worker = bot.economy.pick_worker(loc)
@@ -570,8 +574,8 @@ class Macro:
         return sum(1 for b in wall.buildings if self.bot.structures.closer_than(1.0, Point2(b)))
 
     async def wall_pylon(self) -> bool:
-        """The pylon behind the natural wall, as soon as the natural nexus is down: gateway 2 and 3 and
-        the forge go into the wall, so it has to be powered by then."""
+        """The pylon of the natural wall, as soon as the natural nexus is down: gateway 2 goes into the wall,
+        so it has to be powered by then."""
         bot = self.bot
         wall = bot.wall
         if wall is None or wall.pylon is None or bot.townhalls.amount < 2 or bot.time - self._wall_pylon_ordered < 20:
@@ -614,6 +618,19 @@ class Macro:
                 return spot
         return None
 
+    def wall_slot_soon(self, type_id: U) -> bool:
+        """The natural gateway's pylon is on its way: wait those few seconds instead of using the main."""
+        bot = self.bot
+        wall = bot.wall
+        if type_id != U.GATEWAY or wall is None or wall.pylon is None or self.under_threat():
+            return False
+        if self.count(U.GATEWAY) < 1 or self.wall_built() >= len(wall.buildings):
+            return False
+        pylons = bot.structures(U.PYLON).closer_than(1.0, Point2(wall.pylon))
+        if pylons:
+            return not pylons.first.is_ready
+        return bot.time - self._wall_pylon_ordered < 15  # the probe is still walking there
+
     async def build_near_pylon(self, type_id: U) -> bool:
         bot = self.bot
         if not bot.can_afford(type_id):
@@ -628,6 +645,8 @@ class Macro:
                 self._wall_slot_ordered[(slot.x, slot.y)] = bot.time
                 log.info("[%s] build %s in the natural wall at %s", bot.time_formatted, type_id.name, slot.rounded)
                 return True
+        elif self.wall_slot_soon(type_id):
+            return False
         # Units walk out of a robo, and out of gateways until they are warpgates: only spots with a clear exit.
         needs_exit = type_id == U.ROBOTICSFACILITY or (type_id == U.GATEWAY and not self.warpgate_done)
         layout = bot.layout

@@ -1,22 +1,17 @@
 """Natural wall, computed from the map's terrain. No per-map data: it has to work on maps we've never seen.
 
-What herO does at his natural: gateways and a forge stand across the opening of the natural, leaving
-a gap, with a shield battery right behind them that also reaches the nexus. Attackers have to funnel
-through the gap, the buildings soak the first hits, and units fight next to the battery.
+One gateway and its pylon stand where they narrow the way into the natural the most, so attackers funnel
+through a gap of about 4-5 cells and fewer of our units have to stay home, while the army still gets out.
 
 How we find it:
 
-1. Ground distances (BFS over the pathing grid) from our natural, from our main and from the enemy.
-2. The choke is the narrowest "isoline" around the natural on the enemy's side: for each ground distance
-   k from the natural, the cells at exactly k that are (a) closer to the enemy than the natural is and
-   (b) not on our main's side. Every enemy ground path into the natural crosses each isoline, so the
-   narrowest one is the opening to wall. A small bonus for being close keeps the wall under the
-   battery's reach.
-3. Buildings (3x3) are placed greedily on the natural side of that line, each covering as many line
-   cells as possible, touching cliffs or each other, never closing the last gap.
-4. A pylon behind the buildings powers them all; the battery sits between the wall and the nexus.
+1. The choke is a minimum cut on the pathing grid between the natural and the enemy (find_choke): the
+   fewest cells whose removal separates the two, over all entrances at once. Our main's side doesn't count.
+2. Every gateway spot near that line is tried, and the ways in are measured again with it standing there
+   (bot/openings.py). The narrowest total wins, as long as no fewer than TARGET_GAP cells stay open.
+3. The pylon that powers it goes where it narrows the gap further, or else as far back as possible.
 
-Pure numpy + Python (no game connection), so tests/test_wall.py can run it on synthetic maps.
+Pure numpy + scipy + Python (no game connection), so tests/test_wall.py can run it on stored map grids.
 """
 
 from __future__ import annotations
@@ -29,8 +24,6 @@ import numpy as np
 Cell = tuple[int, int]  # (x, y)
 
 PYLON_POWER = 6.5
-BATTERY_RANGE = 6.0
-MIN_GAP = 3          # open cells left in the line (a 2-cell gap still lets the army through)
 NEXUS_CLEAR = 6.0    # buildings keep this far from the nexus centre (5x5 footprint + a lane)
 SOURCE_RADIUS = 8    # the cut must lie beyond the nexus and mineral line area (ground steps from the natural)
 
@@ -41,7 +34,7 @@ class WallPlan:
     k: int                                # ground distance of the line from the natural
     buildings: list[tuple[float, float]]  # 3x3 centres, best first
     pylon: tuple[float, float] | None     # 2x2 centre
-    battery: tuple[float, float] | None   # 2x2 centre
+    battery: tuple[float, float] | None   # always None now: no static defence
     gap: list[Cell] = field(default_factory=list)  # line cells left open
 
     @property
@@ -122,7 +115,7 @@ def find_choke(walk: np.ndarray, natural: Cell, main: Cell, enemy: Cell,
     whose removal disconnects the two is the choke, over all entrances at once, so a narrow side
     passage can't fool it the way a single isoline could. Cells towards our own main (its ramp) are
     left out: that side is ours. Capacity grows slowly with distance, so between equally narrow
-    cuts the one nearer the nexus (under the battery) wins.
+    cuts the one nearer the nexus wins.
 
     Returns (median ground distance of the cut, the cut's largest piece, cells on the natural side).
     """
@@ -228,160 +221,6 @@ def _fits(place: np.ndarray, cells: list[Cell], taken: set[Cell]) -> bool:
     return all(0 <= x < w and 0 <= y < h and place[y, x] and (x, y) not in taken for x, y in cells)
 
 
-def plan_wall(walk: np.ndarray, place: np.ndarray, natural: tuple[float, float], main: tuple[float, float],
-              enemy: tuple[float, float], buildings: int = 3, blocked: set[Cell] | None = None) -> WallPlan | None:
-    """Best plan: a gap of MIN_GAP cells if the choke allows it, else a 2-cell gap, else just a pylon and
-    battery behind the choke (a very narrow choke needs no wall to be a choke)."""
-    for gap in (MIN_GAP, 2):
-        plan = _plan_wall(walk, place, natural, main, enemy, buildings, blocked, gap)
-        if plan is not None and plan.buildings and plan.pylon is not None:
-            return plan
-    return _plan_wall(walk, place, natural, main, enemy, 0, blocked, MIN_GAP)
-
-
-def _plan_wall(walk, place, natural, main, enemy, buildings, blocked, min_gap) -> WallPlan | None:
-    """Wall plan for the natural, or None if the map has no usable choke near it.
-
-    walk/place: pathing and placement grids indexed [y, x]. blocked: cells to keep free (minerals,
-    geysers, the nexus footprint...); the nexus area is kept free anyway.
-    """
-    nat_cell = (int(natural[0]), int(natural[1]))
-    choke = find_choke(walk, nat_cell, (int(main[0]), int(main[1])), (int(enemy[0]), int(enemy[1])))
-    if choke is None:
-        return None
-    k, line, inside = choke
-    dn = bfs(walk, [nat_cell])
-    line_dn = [int(dn[y, x]) for x, y in line]
-    k_lo, k_hi = min(line_dn), max(line_dn)
-    line_set = set(line)
-    taken: set[Cell] = set(blocked or ())
-    nx, ny = natural
-    # Keep the nexus, a lane around it and the mineral line side free.
-    h, w = place.shape
-    for y in range(max(0, int(ny) - 8), min(h, int(ny) + 9)):
-        for x in range(max(0, int(nx) - 8), min(w, int(nx) + 9)):
-            if (x + 0.5 - nx) ** 2 + (y + 0.5 - ny) ** 2 < NEXUS_CLEAR ** 2:
-                taken.add((x, y))
-
-    covered: set[Cell] = set()
-    chosen: list[tuple[float, float]] = []
-    wall_cells: set[Cell] = set()
-    lx = [c[0] for c in line]
-    ly = [c[1] for c in line]
-    bx0, bx1, by0, by1 = min(lx) - 5, max(lx) + 5, min(ly) - 5, max(ly) + 5
-    passage = Passage(walk, natural, line, inside, set(blocked or ()))
-    for _ in range(buildings):
-        candidates: list[tuple[float, tuple[float, float]]] = []
-        for cy in range(max(1, by0), min(h - 1, by1 + 1)):
-            for cx in range(max(1, bx0), min(w - 1, bx1 + 1)):
-                center = (cx + 0.5, cy + 0.5)
-                foot = _footprint(center, 3)
-                # On the natural side of (or on) the line, so the wall faces out.
-                d = dn[cy, cx]
-                if d < 0 or d > k_hi or d < k_lo - 4:
-                    continue
-                if not all(c in inside or c in line_set for c in foot):
-                    continue  # on the natural side of (or on) the line, so the wall faces out
-                if not _fits(place, foot, taken):
-                    continue
-                # Line cells this building closes: under it or right next to it.
-                near = {(x, y) for x in range(cx - 2, cx + 3) for y in range(cy - 2, cy + 3)} & line_set
-                new = near - covered
-                if not new:
-                    continue
-                # Never close the opening completely.
-                open_after = [c for c in line if c not in covered and c not in new]
-                comps = _components(open_after) if open_after else []
-                if not comps or max(len(c) for c in comps) < min_gap:
-                    continue
-                # A wall, not scattered blocks: the first building hugs a cliff, each next one touches the
-                # previous ones. The gap then ends up at the far end, away from the pylon behind the wall.
-                ring = [(x, y) for x in range(cx - 2, cx + 3) for y in range(cy - 2, cy + 3)
-                        if abs(x - cx) == 2 or abs(y - cy) == 2]
-                cliff = sum(1 for x, y in ring if not (0 <= x < w and 0 <= y < h) or not walk[y, x])
-                touch = sum(1 for c in ring if c in wall_cells)
-                if chosen and not touch:
-                    continue
-                score = len(new) + 0.4 * (cliff + touch) - (3.0 if not chosen and cliff < 2 else 0.0)
-                candidates.append((score, center))
-        candidates.sort(key=lambda sc: -sc[0])
-        # Best one that still leaves a 2-wide way out (cliffs, minerals and the nexus count too).
-        best = next((c for _, c in candidates[:25] if passage.opens(wall_cells | set(_footprint(c, 3)))), None)
-        if best is None:
-            break
-        chosen.append(best)
-        foot = _footprint(best, 3)
-        taken.update(foot)
-        wall_cells.update(foot)
-        cx, cy = int(best[0]), int(best[1])
-        covered |= {(x, y) for x in range(cx - 2, cx + 3) for y in range(cy - 2, cy + 3)} & line_set
-    gap = [c for c in line if c not in covered]
-    if not chosen:
-        if buildings:
-            return WallPlan(line=line, k=k, buildings=[], pylon=None, battery=None, gap=gap)
-        # No wall: pylon and battery just behind the middle of the choke.
-        mid_cell = min(line, key=lambda c: _dist(c, (sum(x for x, _ in line) / len(line), sum(y for _, y in line) / len(line))))
-        anchor = [(mid_cell[0] + 0.5, mid_cell[1] + 0.5)]
-        pylon = _behind_spot(place, inside, taken, anchor, natural, k, lambda p: _dist(p, anchor[0]) <= 5.0,
-                             prefer=lambda p: abs(_dist(p, anchor[0]) - 3.5))
-        battery = None
-        if pylon is not None:
-            taken.update(_footprint(pylon, 2))
-            battery = _behind_spot(place, inside, taken, anchor, natural, k,
-                                   lambda p: _dist(p, pylon) <= PYLON_POWER - 0.5 and _dist(p, anchor[0]) <= BATTERY_RANGE,
-                                   prefer=lambda p: _dist(p, natural))
-        return WallPlan(line=line, k=k, buildings=[], pylon=pylon, battery=battery, gap=line)
-
-
-    gap_clearance = 3.0
-
-    def clear_of_gap(p: tuple[float, float]) -> bool:
-        # Nothing behind the wall may narrow the gap: the army has to get out through it.
-        return all(_dist(p, (gx + 0.5, gy + 0.5)) > gap_clearance for gx, gy in gap)
-
-    pylon = None
-    while chosen:
-        pylon = _behind_spot(place, inside, taken, chosen, natural, k,
-                             lambda p: clear_of_gap(p) and all(_dist(p, b) <= PYLON_POWER - 0.5 for b in chosen),
-                             passage=passage, wall=_cells_of(chosen))
-        if pylon is not None:
-            break
-        if len(chosen) == 1:
-            if gap_clearance > 2.0:
-                gap_clearance = 2.0  # tight spot: a pylon may stand a little closer to the gap
-                continue
-            break
-        # One pylon can't power the whole line: drop the building placed last (it covered the least).
-        last = chosen.pop()
-        for c in _footprint(last, 3):
-            taken.discard(c)
-            wall_cells.discard(c)
-        gap = None  # recomputed below
-        covered = set()
-        for b in chosen:
-            bx, by = int(b[0]), int(b[1])
-            covered |= {(x, y) for x in range(bx - 2, bx + 3) for y in range(by - 2, by + 3)} & line_set
-        gap = [c for c in line if c not in covered]
-    battery = None
-    if pylon is not None:
-        taken.update(_footprint(pylon, 2))
-        wall_mid = (sum(b[0] for b in chosen) / len(chosen), sum(b[1] for b in chosen) / len(chosen))
-        for reach in (BATTERY_RANGE + 0.5, BATTERY_RANGE + 2.5):  # a little further back if nothing fits
-            battery = _behind_spot(
-                place, inside, taken, chosen, natural, k,
-                lambda p: clear_of_gap(p) and _dist(p, pylon) <= PYLON_POWER - 0.5 and _dist(p, wall_mid) <= reach,
-                prefer=lambda p: _dist(p, natural),  # closest to the nexus that still covers the wall
-                passage=passage, wall=_cells_of(chosen) | set(_footprint(pylon, 2)),
-            )
-            if battery is not None:
-                break
-    return WallPlan(line=line, k=k, buildings=chosen, pylon=pylon, battery=battery, gap=gap)
-
-
-def _cells_of(buildings: list[tuple[float, float]]) -> set[Cell]:
-    return {c for b in buildings for c in _footprint(b, 3)}
-
-
 class Passage:
     """Checks that units two cells wide can still walk from the natural out through the choke."""
 
@@ -463,3 +302,107 @@ def _behind_spot(place, inside, taken, chosen, natural, k, ok, prefer=None, pass
         if passage is None or passage.opens(set(wall) | set(_footprint(p, 2))):
             return p
     return None
+
+
+# --------------------------------------------------------------- one gateway --
+TARGET_GAP = 3.5      # never narrower: archons, immortals and colossi have to get out in a stream
+OPEN_ENOUGH = 5.0     # a natural that is already this narrow needs no building in it
+
+
+def _nexus_lane(natural: tuple[float, float], place: np.ndarray) -> set[Cell]:
+    """Cells kept free around the nexus: its footprint, a lane, and the mineral line side."""
+    h, w = place.shape
+    nx, ny = natural
+    return {(x, y) for y in range(max(0, int(ny) - 8), min(h, int(ny) + 9))
+            for x in range(max(0, int(nx) - 8), min(w, int(nx) + 9))
+            if _dist((x + 0.5, y + 0.5), natural) < NEXUS_CLEAR}
+
+
+def _pylon_only(place, natural, k, line, inside, taken) -> WallPlan:
+    """No building to place: just a pylon behind the middle of the choke, to warp units in there."""
+    middle = (sum(x for x, _ in line) / len(line), sum(y for _, y in line) / len(line))
+    cell = min(line, key=lambda c: _dist(c, middle))
+    anchor = (cell[0] + 0.5, cell[1] + 0.5)
+    pylon = _behind_spot(place, inside, taken, [anchor], natural, k, lambda p: _dist(p, anchor) <= 5.0,
+                         prefer=lambda p: abs(_dist(p, anchor) - 3.5))
+    return WallPlan(line=line, k=k, buildings=[], pylon=pylon, battery=None, gap=line)
+
+
+def plan_gateway(walk: np.ndarray, place: np.ndarray, natural: tuple[float, float], main: tuple[float, float],
+                 enemy: tuple[float, float], blocked: set[Cell] | None = None) -> WallPlan | None:
+    """One gateway plus its pylon, placed where they narrow the way into the natural the most.
+
+    Every candidate spot is judged by what it does to the ways in (bot/openings.py measures them again with
+    the building standing there), not by how much of the choke line it covers: a gateway in the middle of a
+    choke covers just as much but leaves two gaps to watch. The widest gap never drops below TARGET_GAP, so
+    the army can still leave. No battery: static defence is not part of the plan.
+    """
+    from bot.openings import OPENING_COST, GroundMap
+
+    nat_cell = (int(natural[0]), int(natural[1]))
+    choke = find_choke(walk, nat_cell, (int(main[0]), int(main[1])), (int(enemy[0]), int(enemy[1])))
+    if choke is None:
+        return None
+    k, line, inside = choke
+    always = set(blocked or ())
+    taken = always | _nexus_lane(natural, place)
+    h, w = place.shape
+    line_set = set(line)
+    ours = inside | line_set
+
+    def score(cells: set[Cell]) -> float | None:
+        """Total width of the ways in plus a price per way in, or None if the army could not get out well."""
+        grid = walk.copy()
+        for x, y in cells:
+            grid[y, x] = False
+        ways = GroundMap(grid).openings([main, natural], enemy)
+        if not ways or ways[0].width < TARGET_GAP:
+            return None
+        return sum(o.width for o in ways) + OPENING_COST * len(ways)
+
+    def near_line(p: tuple[float, float], reach: float) -> bool:
+        return any(_dist(p, (x + 0.5, y + 0.5)) <= reach for x, y in line)
+
+    fallback = _pylon_only(place, natural, k, line, inside, taken)
+    before = score(set())
+    if before is None or before - OPENING_COST <= OPEN_ENOUGH:
+        return fallback
+    passage = Passage(walk, natural, line, inside, always)
+    gateways = []
+    lx, ly = [c[0] for c in line], [c[1] for c in line]
+    for cy in range(max(1, min(ly) - 3), min(h - 1, max(ly) + 4)):
+        for cx in range(max(1, min(lx) - 3), min(w - 1, max(lx) + 4)):
+            center = (cx + 0.5, cy + 0.5)
+            cells = _footprint(center, 3)
+            if not near_line(center, 2.6) or not all(c in ours for c in cells) or not _fits(place, cells, taken):
+                continue
+            value = score(set(cells))
+            if value is not None and value < before - 0.5 and passage.opens(set(cells)):
+                gateways.append((value, center))
+    gateways.sort()
+    best = None
+    for value, gateway in gateways[:4]:
+        wall = set(_footprint(gateway, 3))
+        for y in range(int(gateway[1]) - 6, int(gateway[1]) + 7):
+            for x in range(int(gateway[0]) - 6, int(gateway[0]) + 7):
+                pylon = (float(x), float(y))
+                cells = _footprint(pylon, 2)
+                if _dist(pylon, gateway) > PYLON_POWER - 0.5 or not all(c in inside for c in cells):
+                    continue
+                if not _fits(place, cells, taken | wall):
+                    continue
+                # Far from the line a pylon can't change the ways in: only measure those next to it.
+                total = score(wall | set(cells)) if near_line(pylon, 2.6) else value
+                if total is None:
+                    continue
+                # Equally good: the pylon that stands further back, where attackers reach it last.
+                cost = total - 0.05 * min(_dist(pylon, (a + 0.5, b + 0.5)) for a, b in line)
+                if (best is None or cost < best[0]) and passage.opens(wall | set(cells)):
+                    best = (cost, gateway, pylon)
+    if best is None:
+        return fallback
+    _, gateway, pylon = best
+    cx, cy = int(gateway[0]), int(gateway[1])
+    covered = {(x, y) for x in range(cx - 2, cx + 3) for y in range(cy - 2, cy + 3)}
+    return WallPlan(line=line, k=k, buildings=[gateway], pylon=pylon, battery=None,
+                    gap=[c for c in line if c not in covered])
