@@ -204,6 +204,9 @@ class Strike:
             wait = "our bases are under attack"
         elif cluster and cluster[1] > config.STRIKE_INCOMING_SHARE * ours and bot.scouting.incoming() is not None:
             wait = "their army is coming"      # meet it at home, then hit back
+        elif cluster and bot.scouting.incoming() is not None and self._too_big_for_home(
+                cluster[1], ours - army.value(group)):
+            wait = "their army is close, home would be too weak"
         elif target is None:
             wait = "no enemy base known"
         elif not group:
@@ -362,6 +365,10 @@ class Strike:
         return any(s.type_id in TOWNHALLS and s.position.distance_to(self.target) < 3
                    for s in self.bot.scouting.structures.values())
 
+    @staticmethod
+    def _too_big_for_home(their_value: float, home_value: float) -> bool:
+        return their_value > max(config.STRIKE_RECALL_VALUE, config.STRIKE_INCOMING_RECALL * home_value)
+
     def _home_in_trouble(self, threats: Units) -> str | None:
         army = self.army
         attackers = [e for e in threats if e.type_id not in WORKERS]
@@ -369,7 +376,7 @@ class Strike:
         if not attackers and cluster and self.bot.scouting.incoming() is not None:
             # Their army walks to our bases and slipped past the strike: go back before it arrives, not after.
             home_value = army.value(army.units().tags_not_in(army.detached))
-            if cluster[1] > max(config.STRIKE_RECALL_VALUE, config.STRIKE_INCOMING_RECALL * home_value):
+            if self._too_big_for_home(cluster[1], home_value):
                 return f"their army is heading for us ({cluster[1]:.0f} against {home_value:.0f} at home)"
         if not attackers or army.value(attackers) < config.STRIKE_RECALL_VALUE:
             return None

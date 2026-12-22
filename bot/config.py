@@ -123,6 +123,7 @@ ENEMY_FIGHT_MEMORY = 20.0         # count enemy units that stepped out of sight 
 FIGHTERS_PER_SENTRY = 6           # one sentry per this many other army units
 # Strike (bot/strike.py): from the mid game on we attack their outer bases instead of waiting.
 STRIKE_LEVEL = 2                  # 0 off, 1 one base per trip, 2 keep going with reinforcements
+STRIKE_HOLD_MAXED = _flag("BULWARK_STRIKE_HOLD", True)   # with strikes on, no whole-army attack into a bigger army
 STRIKE_FROM = 10 * 60             # Noah, 2026-12-22: first timing at 10 to 11 minutes
 STRIKE_FROM_GREEDY = 8 * 60 + 30  # earlier when they clearly spend on bases instead of army
 STRIKE_MIN_UNITS = 10
