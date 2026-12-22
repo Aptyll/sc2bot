@@ -13,8 +13,8 @@ Micro:
 - Sentries stay behind the stalkers, on the way to a fight and in it, and cast
   Guardian Shield over them against ranged armies. One sentry always keeps the
   energy for that; the others cast hallucinated phoenix scouts (bot/recon.py).
-- When our bases are attacked the whole army makes one choice (bot/combat.py):
-  fight, or stand together at one of our bases. New units gather there too.
+- With BULWARK_GATHER=1 the whole army makes one choice when our bases are attacked
+  (bot/combat.py): fight, or stand together at one of our bases. New units gather there too.
 - Early on, probes are pulled against worker rushes, small ling/zealot
   pokes and proxy cannons/pylons near our bases.
 """
@@ -452,13 +452,18 @@ class Army:
                 self._attack_cooldown_until = bot.time + 90
                 target = rally
         elif threats:
-            if bot.time < config.GATHER_FROM and self.army_supply() < config.GATHER_MIN_SUPPLY:
+            early = bot.time < config.GATHER_FROM and self.army_supply() < config.GATHER_MIN_SUPPLY
+            if early or not config.GATHER:
                 # The first few units have nowhere to fall back to: the natural is not even finished, and walking
                 # them up to the main hands it over. Defend what we have, as long as it is close.
                 home = bot.townhalls.center if bot.townhalls else bot.start_location
                 spot = threats.closest_to(home).position
                 close = bot.structures.closest_distance_to(spot) <= 8
-                target = spot if close or self._can_take_fight(army, spot) else rally
+                target = spot
+                if not close and not self._can_take_fight(army, spot):
+                    # Fall back into battery range, if there is any, and make them come to us; else to the rally point.
+                    fallback = self.battery_point(spot)
+                    target = fallback.towards(spot, 2) if fallback is not None else rally
             else:
                 target, rally = self._defend(army, threats, rally)
         else:
@@ -599,10 +604,16 @@ class Army:
         near = army.closer_than(14, center)
         if self.value(near) < config.RETREAT_RATIO * self.value(local_enemy):
             return True
+        if not config.GATHER:
+            return False
         enemy = list(local_enemy) + list(bot_structures.closer_than(12, center))
         return strength_ratio(self._side(list(near), enemy), self._side(enemy, list(near))) < config.ATTACK_RETREAT_RATIO
 
     def _can_take_fight(self, army: Units, where: Point2) -> bool:
+        if not config.GATHER:
+            seen = self.enemy_fighters().closer_than(14, where)
+            static = self.bot.structures.of_type(ARMED_STRUCTURES | {U.SHIELDBATTERY}).ready.closer_than(10, where)
+            return not seen or self.value(army) + 250 * static.amount >= config.ENGAGE_RATIO_AWAY * self.value(seen)
         enemy = self._enemies_around(where, memory=40.0)
         if not enemy:
             return True
@@ -1110,6 +1121,8 @@ class Army:
         sentries = army.of_type(U.SENTRY).amount + bot.already_pending(U.SENTRY)
         cap = sentry_cap(self.sentries_scheduled(), army.exclude_type(U.SENTRY).amount,
                          bot.macro.under_threat(), config.MAX_SENTRIES)
+        if not config.GATHER:
+            cap = min(config.MAX_SENTRIES, max(self.sentries_scheduled(), 1 + int(self.army_supply() // 30)))
         zealots = army.of_type(U.ZEALOT).amount + bot.already_pending(U.ZEALOT)
         early_zealot_cap = self.early_zealot_cap()
         if self.wants_templar():
@@ -1246,7 +1259,7 @@ class Army:
         rally = self.strongpoint or self.rally_point()
         # Avoid warping into an ongoing fight unless that is all we have.
         fighters = self.enemy_fighters()
-        safe = pylons.filter(lambda p: not fighters.closer_than(10, p))
+        safe = pylons.filter(lambda p: not fighters.closer_than(10 if config.GATHER else 8, p))
         return (safe or pylons).closest_to(rally)
 
 
