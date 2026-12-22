@@ -26,15 +26,15 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
 ## Game plan
 
 - **Opening (race-neutral, safe before the scout returns):** 14 pylon, 15-16 gateway, gas,
-  Cybernetics Core the moment the gateway finishes (~1:25), nexus (~1:40), second gas, warpgate,
-  stalker/sentry, shield battery at the natural. No zealots before the core and at most 2 before
-  6:00 unless a rush is read. No probe harass (dropped 2026-12-21: not worth the probes).
+  nexus (~1:15), Cybernetics Core (~1:35), second gateway in the main (~2:00), warpgate, stalkers and a
+  sentry. No zealots before the core and at most 2 before 6:00 unless a rush is read. An early pool gets
+  2-3 gateways and zealots first, and probes join when that wins the fight. See `research/early-army.md`. No probe harass (dropped 2026-12-21: not worth the probes).
   Against a known Protoss the nexus waits for a second gateway (PvP).
 - **Mid game (herO's skeleton, see `research/pro-study/hero.md`):** third nexus ~3:45-4:00,
-  twilight from 2:45 and Blink first against every race (Charge from 9:00), forge and +1 weapons ~4:30, gateways scale with
+  twilight once 8 army supply stands (~3:30) and Blink first against every race (Charge from 9:00), forge and +1 weapons ~4:30, gateways scale with
   probes to ~10, robo ~5:30 for an observer and the logistics prism, fourth ~7:00, second forge.
-- **Natural wall:** pylon at the natural's choke when the nexus goes down (~1:50), the second gateway beside
-  it (~2:20). Together they leave a way in about 4-5 cells wide. The army waits just behind that gap while
+- **Natural wall:** pylon at the natural's choke once two gateways are down (~2:05), the third gateway beside
+  it (~2:55). Together they leave a way in about 4-5 cells wide. The army waits just behind that gap while
   the natural is the front.
 - **Third base:** the one with the fewest and narrowest ways in, counted together with the natural, not
   simply the closest one.
