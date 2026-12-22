@@ -257,7 +257,9 @@ class Strike:
             log.info("[%s] strike: %d of %d together at (%.0f, %.0f), %.0f from the target, %d joining, odds %.2f",
                      bot.time_formatted, len(body), core.amount, middle.x, middle.y, middle.distance_to(self.target),
                      len(self._joining), ratio)
-        if contact and ratio < config.STRIKE_LEAVE_RATIO:
+        # Full supply and money in the bank: we rebuild what we lose, so an even trade is good for us.
+        rich = bot.supply_used >= 180 and bot.minerals >= config.STRIKE_RICH_BANK
+        if contact and ratio < (config.STRIKE_LEAVE_RATIO_RICH if rich else config.STRIKE_LEAVE_RATIO):
             self._go_home(f"their army is stronger here ({ratio:.2f})")
         elif bad_trade(self._lost, self._killed() - self._killed_at_start, self._start_value):
             self._go_home("bad trade")

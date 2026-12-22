@@ -510,8 +510,6 @@ class Army:
             self._attack_start_supply = self.army_supply()
             log.info("[%s] closeout attack (army supply %d)", bot.time_formatted, self._attack_start_supply)
             return
-        if self.strike.level >= 2:
-            return  # the strike group does the attacking (bot/strike.py) and home keeps its share
         if self.mode is Mode.ATTACK or bot.time < 6 * 60 + 30 or bot.time < self._attack_cooldown_until:
             return
         our_value = self.value(army)
