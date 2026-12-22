@@ -20,6 +20,7 @@ from sc2.data import Result
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.unit import Unit
 
+from bot import config
 from bot.army import Army
 from bot.build_read import WORKERS
 from bot.compat import harden_game_data
@@ -152,6 +153,12 @@ class BulwarkBot(BotAI):
             "mode": self.army.mode.value,
             "hallucinations": self.recon.casts,
             "scout_coverage": None if self.recon.coverage() is None else round(self.recon.coverage(), 2),
+            "scout_enemy_half": round(self.recon.scout_enemy_half / self.recon.scout_samples, 2) if self.recon.scout_samples else None,
+            "fresh_bases_60s": round(self.recon.fresh_bases / self.recon.fresh_samples, 2) if self.recon.fresh_samples else None,
+            "fresh_army_30s": round(self.recon.fresh_army / self.recon.fresh_samples, 2) if self.recon.fresh_samples else None,
+            "static_defense": config.STATIC_DEFENSE,
+            "sentries": self.units(U.SENTRY).filter(lambda u: not u.is_hallucination).amount,
+            "scout_targets": dict(self.recon.target_kinds),
             "phoenixes": self.recon.guards().amount,
             "guard_kills": self.recon.guard_kills,
             "army_mix": {t.name.lower(): n for t, n in sorted(Counter(u.type_id for u in self.army.units()).items(), key=lambda kv: kv[0].name)},
