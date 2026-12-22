@@ -77,7 +77,10 @@ class Army:
         self._blink_ready: dict[int, float] = {}
         self._stalker_aim: dict[int, tuple[int, float]] = {}  # stalker tag -> (target tag, since when)
         self._shield_cast_at = -99.0
+<<<<<<< HEAD
         self.engage = Engage(self)
+=======
+>>>>>>> origin/main
         self._volley_at = -99.0
         self._volley_damage: dict[int, float] = {}    # enemy tag -> damage of stalker shots already on the way
         self.worker_defenders: set[int] = set()
@@ -570,6 +573,9 @@ class Army:
                     u.move(slot)
 
     # ---------------------------------------------------------------- micro --
+    def attacking(self) -> bool:
+        return self.mode is Mode.ATTACK
+
     def _micro(self, army: Units, target: Point2, rally: Point2) -> None:
         bot = self.bot
         enemies = self.enemy_fighters()
@@ -579,7 +585,11 @@ class Army:
             self._formation(army, rally)
             return
         self.engage.plan(army, enemies, target, blink)
+        gather = self.engage.gather
         for u in army:
+            if gather is not None:
+                u.move(gather)
+                continue
             near = enemies.closer_than(12, u)
             if u.type_id == U.STALKER:
                 self._stalker(u, near, target, rally, blink)
@@ -622,7 +632,11 @@ class Army:
 
     def _stalker(self, u: Unit, near: Units, target: Point2, rally: Point2, blink: bool) -> None:
         bot = self.bot
+<<<<<<< HEAD
         blink_ready = blink and self.blink_ready(u)
+=======
+        blink_ready = blink and bot.time >= self._blink_ready.get(u.tag, 0)
+>>>>>>> origin/main
         hurt = (u.shield <= u.shield_max * config.STALKER_BLINK_SHIELD_FRACTION
                 and u.health <= u.health_max * config.STALKER_BLINK_HP_FRACTION)
         if hurt and blink_ready and near.filter(lambda e: _can_hit(e, u, 1.5)):
@@ -631,6 +645,7 @@ class Army:
                 u(AbilityId.EFFECT_BLINK_STALKER, spot)
                 self._blink_ready[u.tag] = bot.time + config.BLINK_COOLDOWN
                 return
+<<<<<<< HEAD
         prey = self.bot.enemy_units.find_by_tag(self.engage.dives.get(u.tag, 0))
         if prey is not None:
             spot = self.engage.dive_spot(u, prey)
@@ -640,6 +655,8 @@ class Army:
                 self._blink_ready[u.tag] = bot.time + config.BLINK_COOLDOWN
                 self.engage.dive_count += 1
                 return
+=======
+>>>>>>> origin/main
         if self._to_battery(u, near):
             return
         in_range = near.filter(lambda e: u.target_in_range(e))
@@ -662,9 +679,12 @@ class Army:
             return
         u.attack(target)
 
+<<<<<<< HEAD
     def blink_ready(self, u: Unit) -> bool:
         return self.bot.time >= self._blink_ready.get(u.tag, 0)
 
+=======
+>>>>>>> origin/main
     def _blink_escape(self, u: Unit, near: Units) -> Point2 | None:
         """Where a hurt stalker blinks to: walkable ground, as far from everything that can shoot it as possible.
 
@@ -696,7 +716,10 @@ class Army:
         if now - self._volley_at > config.STALKER_VOLLEY_SECONDS:
             self._volley_at = now
             self._volley_damage = {}
+<<<<<<< HEAD
         in_range = in_range.of_type(DIVE_TARGETS) or in_range
+=======
+>>>>>>> origin/main
         alive = in_range.filter(lambda e: self._volley_damage.get(e.tag, 0.0) < e.health + e.shield)
         pick = min(alive or in_range, key=lambda e: e.health + e.shield - self._volley_damage.get(e.tag, 0.0))
         damage = u.calculate_damage_vs_target(pick)[0]

@@ -45,10 +45,13 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
 - **Stalkers with Blink are the core of the army** (Noah, 2026-12-22): 80% of gateway units, 10% zealots, 10% sentries.
   Zealots fill in when gas runs out, and lead only against an early pool until 5:00. Sentries walk and fight behind the
   middle of the stalkers and cast Guardian Shield when three or more ranged enemies are about to hit them.
+<<<<<<< HEAD
 - **Taking a fight** (`bot/engage.py`): six or more stalkers spread over a wide arc around the enemy (up to 80 degrees to
   each side) before contact and go in together. Stalkers without a target walk to the flanks, and the front row steps in
   while it reloads to make room. They step back only when that gets them out of fire. When clearly stronger, groups of
   4-5 blink next to siege tanks, colossi, disruptors and lurkers. Siege units skip the forming up.
+=======
+>>>>>>> origin/main
 - **Army:** waits in front of the newest base (or on a nexus under construction), spread in rows
   (zealots front, stalkers, then sentries) facing the enemy. From 3:30 up to 3 stalkers stand
   picket: on our next expansion, a third of the way down the attack path, and the base after next;

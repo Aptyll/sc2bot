@@ -4,10 +4,11 @@ Noah saw it in a ladder game (Voltron, 12:45): 27 stalkers met a Terran army in 
 target in range and they fired a quarter of the shots they could have. tools/fight_report.py measures that
 in a replay, tools/micro_arena.py in staged fights.
 
-`Engage.plan` runs once per step, before the single units act, and works out three things:
+`Engage.plan` runs once per step, before the single units act, and works out four things:
 
 - **Slots**: a place for every stalker on an arc around the enemy, so the ones at the back walk around to
   the flanks instead of queueing behind the front row.
+- **Gathering**: on an attack, the first to arrive wait out of reach until most of the army is there.
 - **Forming**: before contact the group first takes that shape, then goes in together.
 - **Dives**: when we are clearly stronger, groups of stalkers blink next to siege tanks and other
   long-range units. One stalker alone never goes.
@@ -43,13 +44,15 @@ class Engage:
         self.slots: dict[int, Point2] = {}
         self.forming = False
         self.dives: dict[int, int] = {}      # stalker tag -> tag of the unit it blinks to
+        self.gather: Point2 | None = None    # attacking, but most of us are still on the way: wait here
+        self._gather_since = -99.0
         self.waiting: set[int] = set()       # stalkers in the fight with nothing in range
         self._forming_since = -99.0
         self._last_contact = -99.0
         self.dive_count = 0
 
     def plan(self, units: Units, enemies: Units, target: Point2, blink: bool) -> None:
-        self.slots, self.dives, self.waiting = {}, {}, set()
+        self.slots, self.dives, self.waiting, self.gather = {}, {}, set(), None
         bot = self.bot
         stalkers = units.of_type(U.STALKER)
         if stalkers.amount < config.CONCAVE_MIN_STALKERS or not enemies:
@@ -65,6 +68,10 @@ class Engage:
             self.forming = False
             return
         group = stalkers.closer_than(config.ENGAGE_DISTANCE + 6, center)
+        self.gather = self._gather_point(stalkers, group, foes, center)
+        if self.gather is not None:
+            self.forming = False
+            return
         if group.amount < config.CONCAVE_MIN_STALKERS:
             self.forming = False
             return
@@ -87,6 +94,19 @@ class Engage:
                 self.slots[tag] = p
         if blink and ratio >= config.DIVE_RATIO:
             self._plan_dives(group, foes)
+
+    def _gather_point(self, stalkers: Units, group: Units, foes: Units, center: Point2) -> Point2 | None:
+        """Attacking in a long column feeds the enemy one handful at a time (lost 6,000 resources that way at
+        9:15 in a test game). Hold the head of the column outside siege range until the rest is there."""
+        bot = self.bot
+        if not self.army.attacking() or group.amount >= config.GATHER_SHARE * stalkers.amount:
+            return None
+        if bot.time - self._gather_since > config.GATHER_SECONDS:
+            if bot.time - self._gather_since < 25:
+                return None  # waited long enough a moment ago: fight with what is here
+            self._gather_since = bot.time
+        rest = stalkers.tags_not_in(group.tags)
+        return center.towards(rest.center, config.GATHER_DISTANCE)
 
     def _form(self, foes: Units, contact: bool) -> bool:
         """Take the shape first, but only before contact, not under siege fire, and not for long."""
