@@ -11,6 +11,8 @@ Micro:
 - Zealots run at the closest ground unit.
 - Sentries stay behind the army, cast Guardian Shield against ranged armies,
   and keep energy for hallucinated phoenix scouts when idle.
+- When our bases are attacked the whole army makes one choice (bot/combat.py):
+  fight, or stand together at batteries that can hold. New units gather there too.
 - Early on, probes are pulled against worker rushes, small ling/zealot
   pokes and proxy cannons/pylons near our bases.
 """
@@ -32,6 +34,7 @@ from sc2.units import Units
 
 from bot import config
 from bot.build_read import WORKERS
+from bot.combat import Side, Stance, battery_hp, choose_point, decide, sentry_cap, strength_ratio
 
 if TYPE_CHECKING:
     from bot.main import BulwarkBot
@@ -54,6 +57,18 @@ DANGEROUS_NO_WEAPON = {
     U.BANELING, U.WIDOWMINE, U.WIDOWMINEBURROWED, U.DISRUPTOR, U.INFESTOR, U.HIGHTEMPLAR,
     U.RAVEN, U.VIPER, U.SWARMHOSTMP, U.CARRIER, U.BATTLECRUISER, U.LURKERMPBURROWED,
 }
+# Rough corrections to plain weapon dps for judging fights: splash, stim, and melee units that queue up.
+DPS_FACTOR = {
+    U.SIEGETANKSIEGED: 2.5, U.COLOSSUS: 2.0, U.LURKERMPBURROWED: 2.0, U.HELLIONTANK: 1.5, U.ARCHON: 1.5,
+    U.ULTRALISK: 1.5, U.MARINE: 1.25, U.MARAUDER: 1.25, U.ZEALOT: 0.75, U.ZERGLING: 0.75,
+}
+# Units whose damage is a spell or that have no weapon in the game data: a flat dps guess.
+FLAT_DPS = {
+    U.BANELING: 40.0, U.DISRUPTOR: 60.0, U.WIDOWMINE: 25.0, U.WIDOWMINEBURROWED: 25.0, U.HIGHTEMPLAR: 40.0,
+    U.CARRIER: 60.0, U.LURKERMP: 20.0, U.INFESTOR: 15.0, U.SWARMHOSTMP: 20.0,
+}
+OUTRANGES_US = {U.SIEGETANK, U.SIEGETANKSIEGED, U.LURKERMPBURROWED, U.COLOSSUS, U.DISRUPTOR, U.TEMPEST, U.BROODLORD}
+ARMED_STRUCTURES = {U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.PLANETARYFORTRESS}
 PROXY_TARGETS = {U.PYLON, U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.GATEWAY, U.BARRACKS}
 
 
@@ -86,6 +101,184 @@ class Army:
         self._picket_spot: dict[int, Point2] = {}
         self._picket_cooldown: dict[Point2, float] = {}
         self._formation_at = -99.0
+        # Army preservation: one stance for the whole army while our bases are attacked.
+        self.stance = Stance.HOLD
+        self.strongpoint: Point2 | None = None    # where the army gathers during an attack
+        self._leash: Point2 | None = None         # don't chase further than STRONGPOINT_REACH from here
+        self._stance_at = -99.0
+        self._point_at = -99.0
+        self._at_point = False
+        self._strength = (1.0, -99.0)              # smoothed strength ratio, and when
+        self._seen: dict[int, tuple[Unit, float]] = {}    # enemy tag -> last look at it
+        self._dps_cache: dict[tuple, float] = {}
+        self.fallbacks = 0
+
+    def on_unit_destroyed(self, tag: int) -> None:
+        self.worker_defenders.discard(tag)
+        self._seen.pop(tag, None)
+
+    # -------------------------------------------------- judging a fight --
+    def _dps(self, attacker: Unit, target: Unit) -> float:
+        flat = FLAT_DPS.get(attacker.type_id)
+        if flat is not None:
+            return flat
+        key = (attacker.type_id, target.type_id, attacker.attack_upgrade_level, target.armor_upgrade_level)
+        if key not in self._dps_cache:
+            damage, speed, _ = attacker.calculate_damage_vs_target(target)
+            self._dps_cache[key] = damage / speed * DPS_FACTOR.get(attacker.type_id, 1.0) if speed else 0.0
+        return self._dps_cache[key]
+
+    def _side(self, units: list[Unit], targets: list[Unit]) -> Side:
+        """Total hp of `units`, and their dps averaged over what the other side is made of."""
+        if not units or not targets:
+            return Side()
+        weight: dict[U, float] = {}
+        sample: dict[U, Unit] = {}
+        for t in targets:
+            weight[t.type_id] = weight.get(t.type_id, 0.0) + t.health + t.shield
+            sample[t.type_id] = t
+        total = sum(weight.values()) or 1.0
+        dps = sum(self._dps(u, sample[k]) * w / total for u in units for k, w in weight.items())
+        return Side(dps, sum(u.health + u.shield for u in units))
+
+    def _remember_enemies(self, fighters: Units) -> None:
+        now = self.bot.time
+        for u in fighters:
+            if u.type_id not in WORKERS:
+                self._seen[u.tag] = (u, now)
+        for tag in [t for t, (_, at) in self._seen.items() if now - at > 40]:
+            del self._seen[tag]
+
+    def _enemies_around(self, where: Point2, radius: float = 16.0, memory: float | None = None) -> list[Unit]:
+        """Enemy fighters near a point, including those that stepped out of sight a moment ago."""
+        now, keep = self.bot.time, config.ENEMY_FIGHT_MEMORY if memory is None else memory
+        return [u for u, at in self._seen.values() if now - at <= keep and u.distance_to(where) < radius]
+
+    def _body(self, army: Units) -> list[Unit]:
+        """The part of the army that is together: the biggest group within 12. The rest is still walking."""
+        best: list[Unit] = []
+        for anchor in army:
+            if len(best) * 2 > army.amount:
+                break
+            group = [u for u in army if u.distance_to(anchor) < 12]
+            if len(group) > len(best):
+                best = group
+        return best
+
+    def _static_side(self, where: Point2, targets: list[Unit]) -> Side:
+        """What our batteries and cannons add to a fight at `where`."""
+        near = self.bot.structures.of_type({U.SHIELDBATTERY, U.PHOTONCANNON}).ready.closer_than(9, where)
+        side = self._side(list(near.of_type(U.PHOTONCANNON)), targets)
+        return side.plus(hp=battery_hp([b.energy for b in near.of_type(U.SHIELDBATTERY)]))
+
+    def _strongpoints(self) -> list[Point2]:
+        """One place to stand per base: at its batteries and cannons, or in front of the nexus without any."""
+        bot = self.bot
+        out = []
+        for nexus in bot.townhalls.ready:
+            static = bot.structures.of_type({U.SHIELDBATTERY, U.PHOTONCANNON}).ready.closer_than(13, nexus)
+            static = static.of_type(U.SHIELDBATTERY) or static
+            out.append(static.center if static else nexus.position.towards(bot.scouting.enemy_main_guess, 4))
+        return out
+
+    def _defend(self, army: Units, threats: Units, rally: Point2) -> tuple[Point2, Point2]:
+        """Our bases are attacked: pick one stance for the whole army. Returns (target, gathering point).
+
+        Looks at the biggest enemy group first. If we can't beat it but can beat another one (a drop, a
+        run-by), go and do that; otherwise gather at the most forward strongpoint that can hold.
+        """
+        bot = self.bot
+        left = list(threats)
+        groups: list[list[Unit]] = []
+        while left:
+            anchor = max(left, key=lambda e: bot.calculate_unit_value(e.type_id).minerals)
+            group = [e for e in left if e.distance_to(anchor) < 13]
+            groups.append(group)
+            left = [e for e in left if e.distance_to(anchor) >= 13]
+        groups.sort(key=self.value, reverse=True)
+        body = self._body(army)
+        points = self._strongpoints() or [rally]
+        first = None
+        for group in groups[:4]:
+            plan = self._judge(army, body, group, points, biggest=group is groups[0])
+            first = first or plan
+            if plan[0] is Stance.FIGHT:
+                first = plan
+                break
+        stance, point, group, in_reach, open_ratio, home_ratio = first
+        if stance is not self.stance and bot.time - self._stance_at < config.STANCE_MIN_SECONDS:
+            stance = self.stance
+        if stance is not self.stance:
+            if self.stance is Stance.FIGHT:
+                self.fallbacks += 1
+            log.info("[%s] stance %s: %d of %d together, strength %.2f in the open, %.2f at (%.0f, %.0f)",
+                     bot.time_formatted, stance.value, len(body), army.amount, open_ratio, home_ratio, point.x, point.y)
+            self.stance, self._stance_at = stance, bot.time
+        if self.strongpoint is None or point.distance_to(self.strongpoint) > 4:
+            self._point_at = bot.time
+        self.strongpoint = point
+        if stance is not Stance.FIGHT:
+            if open_ratio < 1:
+                self.outmatched_at = bot.time    # macro: army before probes and tech
+            bot.economy.unsafe_bases = {
+                n.tag for n in bot.townhalls.ready
+                if n.distance_to(point) > 14 and min(e.distance_to(n) for e in group) < 12
+            }
+            return point, point
+        outranged = any(e.type_id in OUTRANGES_US for e in group)
+        self._leash = point if in_reach and open_ratio < config.OPEN_FIGHT_RATIO and not outranged else None
+        return min(group, key=lambda e: e.distance_to(point)).position, point
+
+    def _smooth(self, ratio: float) -> float:
+        now = self.bot.time
+        old, at = self._strength
+        gap = now - at
+        if gap < 3:
+            ratio = old + (min(ratio, 5.0) - old) * min(1.0, gap / config.STRENGTH_SMOOTHING)
+        self._strength = (min(ratio, 5.0), now)
+        return ratio
+
+    def _judge(self, army: Units, body: list[Unit], group: list[Unit], points: list[Point2], biggest: bool) -> tuple:
+        n = len(group)
+        center = Point2((sum(e.position.x for e in group) / n, sum(e.position.y for e in group) / n))
+        known = {e.tag: e for e in self._enemies_around(center)}
+        known.update({e.tag: e for e in group})
+        enemies = list(known.values())
+        joined = {u.tag: u for u in body}
+        joined.update({u.tag: u for u in army if u.distance_to(center) < 13})
+        ours = self._side(list(joined.values()), enemies)
+        theirs = self._side(enemies, list(joined.values()))
+        open_ratio = strength_ratio(ours, theirs)
+        if biggest:
+            open_ratio = self._smooth(open_ratio)
+        middle = Point2((sum(u.position.x for u in body) / len(body), sum(u.position.y for u in body) / len(body))
+                        ) if body else self.bot.start_location
+
+        def at(p: Point2) -> float:
+            s = self._static_side(p, enemies)
+            return strength_ratio(ours.plus(s.dps, s.hp), theirs)
+
+        # Never run through the enemy to reach a strongpoint.
+        reachable = [p for p in points if middle.distance_to(p) < center.distance_to(p) + 8] or points
+        ratios = [at(p) for p in reachable]
+        # Batteries get built and die, so the point moves a little: the same base is the same strongpoint.
+        near_current = [i for i, p in enumerate(reachable)
+                        if self.strongpoint is not None and p.distance_to(self.strongpoint) < 4]
+        current = near_current[0] if near_current else None
+        if current is not None and self.bot.time - self._point_at < config.POINT_MIN_SECONDS:
+            i = current
+        else:
+            i = choose_point(ratios, [p.distance_to(center) for p in reachable], current)
+        point = reachable[i]
+        reach = config.STRONGPOINT_REACH + (4 if any(e.type_id in OUTRANGES_US for e in group) else 0)
+        in_reach = min(e.distance_to(point) for e in group) < reach
+        contact = bool(body) and min(e.distance_to(u) for e in group for u in body) < 7
+        if contact and middle.distance_to(point) > config.FALLBACK_MAX_DISTANCE:
+            stance = Stance.FIGHT    # too far from help to get away
+        else:
+            self._at_point = middle.distance_to(point) < (10 if self._at_point else 6)
+            stance = decide(self.stance, open_ratio, in_reach, self._at_point)
+        return stance, point, group, in_reach, open_ratio, ratios[i]
 
     # ------------------------------------------------------------- queries --
     def units(self) -> Units:
@@ -109,6 +302,7 @@ class Army:
         return self.bot.enemy_units.filter(
             lambda u: u.type_id not in HARMLESS
             and not u.is_snapshot
+            and not u.is_hallucination
             and (u.can_attack or u.type_id in DANGEROUS_NO_WEAPON)
         )
 
@@ -190,6 +384,9 @@ class Army:
         self._hunters()
         army = self.units().tags_not_in(self.detached)
         fighters = self.enemy_fighters()
+        self._remember_enemies(fighters)
+        self._leash = None
+        bot.economy.unsafe_bases = set()
         self.in_combat = bool(threats) or (bool(fighters) and any(fighters.closer_than(10, u) for u in army))
         if self.in_combat:
             self._last_combat = bot.time
@@ -212,18 +409,14 @@ class Army:
                 self._attack_cooldown_until = bot.time + 90
                 target = rally
         elif threats:
-            home = bot.townhalls.center if bot.townhalls else bot.start_location
-            target = threats.closest_to(home).position
-            # A poke at a far base is not worth running into a bad fight away from the batteries.
-            if not self._can_take_fight(army, target) and bot.structures.closest_distance_to(target) > 8:
-                # Fall back into battery range and make them come to us; else to the rally point.
-                fallback = self.battery_point(target)
-                target = fallback.towards(target, 2) if fallback is not None else rally
+            target, rally = self._defend(army, threats, rally)
         else:
             target = self._intel_target(army)
             if target is None:
                 rally = self.defense_point()
                 target = rally
+        if not threats and bot.time - self._stance_at > 5:
+            self.stance, self.strongpoint = Stance.HOLD, None
 
         self._micro(army, target, rally)
         self._observers(army, target)
@@ -345,18 +538,23 @@ class Army:
         if not army:
             return True
         center = army.center
+        bot_structures = self.bot.enemy_structures.of_type(ARMED_STRUCTURES).ready
         local_enemy = self.enemy_fighters().closer_than(14, center)
         if not local_enemy:
             return False
-        return self.value(army.closer_than(14, center)) < config.RETREAT_RATIO * self.value(local_enemy)
+        near = army.closer_than(14, center)
+        if self.value(near) < config.RETREAT_RATIO * self.value(local_enemy):
+            return True
+        enemy = list(local_enemy) + list(bot_structures.closer_than(12, center))
+        return strength_ratio(self._side(list(near), enemy), self._side(enemy, list(near))) < config.ATTACK_RETREAT_RATIO
 
     def _can_take_fight(self, army: Units, where: Point2) -> bool:
-        enemy = self.enemy_fighters().closer_than(14, where)
+        enemy = self._enemies_around(where, memory=40.0)
         if not enemy:
             return True
-        defenses = self.bot.structures({U.PHOTONCANNON, U.SHIELDBATTERY}).ready.closer_than(10, where)
-        ours = self.value(army) + 250 * defenses.amount
-        return ours >= config.ENGAGE_RATIO_AWAY * self.value(enemy)
+        body, static = self._body(army), self._static_side(where, enemy)
+        ours = self._side(body, enemy).plus(static.dps, static.hp)
+        return strength_ratio(ours, self._side(enemy, body)) >= config.OPEN_FIGHT_RATIO
 
     def _attack_target(self) -> Point2:
         bot = self.bot
@@ -570,8 +768,21 @@ class Army:
         if idle_home:
             self._formation(army, rally)
             return
+        defending = self.mode is Mode.DEFEND and self.strongpoint is not None
+        if defending and self.stance is Stance.FALL_BACK:
+            self._fall_back(army, enemies, rally, blink)
+            return
+        # Holding, or winning only because of the batteries: don't chase out of their reach.
+        leash = None
+        if defending:
+            leash = self.strongpoint if self.stance is Stance.HOLD else self._leash
+        if leash is not None and self.stance is Stance.HOLD and not enemies.closer_than(config.STRONGPOINT_REACH + 3, leash):
+            self._formation(army, leash)
+            return
         for u in army:
             near = enemies.closer_than(12, u)
+            if leash is not None:
+                near = near.filter(lambda e: e.distance_to(leash) < config.STRONGPOINT_REACH or u.target_in_range(e))
             if u.type_id == U.STALKER:
                 self._stalker(u, near, target, rally, blink)
             elif u.type_id == U.ZEALOT:
@@ -584,6 +795,21 @@ class Army:
                 self._sentry(u, army, near, target)
             else:
                 self._robo_unit(u, near, target)
+
+    def _fall_back(self, army: Units, enemies: Units, point: Point2, blink: bool) -> None:
+        """Everyone leaves together, without stopping to shoot. Units already at the strongpoint cover the rest."""
+        for u in army:
+            if u.distance_to(point) < 5:
+                in_range = enemies.filter(lambda e: u.target_in_range(e))
+                if in_range:
+                    u.attack(min(in_range, key=lambda e: e.health + e.shield))
+                continue
+            chased = enemies.closer_than(7, u)
+            if blink and chased and u.type_id == U.STALKER and self.bot.time >= self._blink_ready.get(u.tag, 0):
+                u(AbilityId.EFFECT_BLINK_STALKER, u.position.towards(point, 8))
+                self._blink_ready[u.tag] = self.bot.time + config.BLINK_COOLDOWN
+                continue
+            u.move(point)
 
     def _robo_unit(self, u: Unit, near: Units, target: Point2) -> None:
         """Immortals and colossi: shoot what is in range, otherwise move with the army."""
@@ -734,7 +960,8 @@ class Army:
         total = army.amount + 1
         core = bool(bot.structures(U.CYBERNETICSCORE).ready)
         sentries = army.of_type(U.SENTRY).amount + bot.already_pending(U.SENTRY)
-        sentry_cap = min(config.MAX_SENTRIES, max(self.sentries_scheduled(), 1 + int(self.army_supply() // 30)))
+        cap = sentry_cap(self.sentries_scheduled(), army.exclude_type(U.SENTRY).amount,
+                         bot.macro.under_threat(), config.MAX_SENTRIES)
         zealots = army.of_type(U.ZEALOT).amount + bot.already_pending(U.ZEALOT)
         early_zealot_cap = self.early_zealot_cap()
         best, best_gap = None, -1.0
@@ -742,7 +969,7 @@ class Army:
             t = MIX_KEYS[key]
             if t != U.ZEALOT and not core:
                 continue
-            if t == U.SENTRY and sentries >= sentry_cap:
+            if t == U.SENTRY and sentries >= cap:
                 continue
             if t == U.ZEALOT and early_zealot_cap is not None and zealots >= early_zealot_cap:
                 continue
@@ -751,7 +978,7 @@ class Army:
             if gap > best_gap:
                 best, best_gap = t, gap
         # Sentries on a schedule (1 with the core, 3 by ~6:00) so a hallucinated phoenix is always up by 7:00.
-        if core and sentries < self.sentries_scheduled():
+        if core and sentries < min(cap, self.sentries_scheduled()):
             best = U.SENTRY
         # Not enough gas: zealots keep the minerals working (only once the early cap allows them).
         zealot_ok = early_zealot_cap is None or zealots < early_zealot_cap
@@ -837,9 +1064,11 @@ class Army:
         pylons = bot.structures(U.PYLON).ready
         if not pylons:
             return None
-        rally = self.rally_point()
+        # During an attack new units gather at the strongpoint, not at the front one by one.
+        rally = self.strongpoint or self.rally_point()
         # Avoid warping into an ongoing fight unless that is all we have.
-        safe = pylons.filter(lambda p: not self.enemy_fighters().closer_than(8, p))
+        fighters = self.enemy_fighters()
+        safe = pylons.filter(lambda p: not fighters.closer_than(10, p))
         return (safe or pylons).closest_to(rally)
 
 
