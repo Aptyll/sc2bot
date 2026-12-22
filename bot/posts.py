@@ -151,15 +151,14 @@ class Posts:
             self.local = False
             if bot.time < self._together_until:
                 return False
-            if bot.scouting.incoming() is not None:
-                coming = self._coming()
-                if coming:
-                    where = coming[0].position
-                    near = 0 if where.distance_to(self.posts[0]) <= where.distance_to(self.posts[1]) else 1
-                    ratio = self._strength(halves[near], coming)
-                    if ratio < config.SPLIT_WIN_RATIO:
-                        self._join([ratio])
-                        return False
+            coming = self._coming()
+            if coming:
+                where = coming[0].position
+                near = 0 if where.distance_to(self.posts[0]) <= where.distance_to(self.posts[1]) else 1
+                ratio = self._strength(halves[near], coming)
+                if ratio < config.SPLIT_WIN_RATIO:
+                    self._join([ratio])
+                    return False
         # The stance belongs to a defence with the whole army.
         a.stance, a.strongpoint = Stance.HOLD, None
         alert = [a._intel_target(h) if h else None for h in halves] if not threats else [None, None]
@@ -181,8 +180,14 @@ class Posts:
         return True
 
     def _coming(self) -> list[Unit]:
-        cluster = self.bot.scouting.enemy_army_cluster(max_age=20.0)
-        return self.army._enemies_around(cluster[0], radius=14.0, memory=20.0) if cluster else []
+        """Their main group, if we saw it near our bases lately. Out of sight for a moment is not gone:
+        splitting again while it sits next to a base is how one half got caught alone in staged games."""
+        cluster = self.bot.scouting.enemy_army_cluster(max_age=30.0)
+        if cluster is None or cluster[1] < 300:
+            return []
+        if self.bot.townhalls.closest_distance_to(cluster[0]) > config.INCOMING_RADIUS:
+            return []
+        return self.army._enemies_around(cluster[0], radius=14.0, memory=30.0)
 
     def _join(self, ratios: list[float | None]) -> None:
         now = self.bot.time

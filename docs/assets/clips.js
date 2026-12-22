@@ -1,0 +1,51 @@
+// Silent looping clips. Put a clip on any page with:
+//   <div class="media" data-clip="scout" data-alt="What it shows"></div>
+// It uses media/scout.mp4 and the still images/scout.jpg. A clip loads and plays only while it is on
+// screen. People who ask their system for less motion get the still and a play button.
+(function () {
+  "use strict";
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const watcher = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      const v = e.target;
+      if (e.isIntersecting && !v.dataset.stopped) v.play().catch(() => {});
+      else v.pause();
+    }
+  }, { threshold: 0.35 });
+
+  function mount(host) {
+    const name = host.dataset.clip;
+    const v = document.createElement("video");
+    Object.assign(v, { src: `media/${name}.mp4`, poster: `images/${name}.jpg`, muted: true, loop: true, playsInline: true, preload: "none" });
+    v.setAttribute("aria-label", host.dataset.alt || name);
+    host.style.backgroundImage = `url(images/${name}.jpg)`;   // shows while the clip is still loading
+    host.prepend(v);
+    if (host.hasAttribute("data-controls")) { v.controls = true; if (!calm) watcher.observe(v); return; }
+
+    const link = host.closest("a");           // a button inside a link is invalid: the clip just loops there
+    if (calm) v.dataset.stopped = "1";
+    if (!link) {
+      const b = document.createElement("button");
+      b.type = "button";
+      const show = () => {
+        b.className = "play" + (v.paused ? " paused" : "");
+        b.setAttribute("aria-label", v.paused ? "Play clip" : "Pause clip");
+      };
+      const toggle = () => {
+        if (v.paused) { delete v.dataset.stopped; v.play().catch(() => {}); }
+        else { v.dataset.stopped = "1"; v.pause(); }
+      };
+      b.addEventListener("click", toggle);
+      v.addEventListener("click", toggle);
+      v.addEventListener("play", show);
+      v.addEventListener("pause", show);
+      show();
+      host.appendChild(b);
+    }
+    watcher.observe(v);
+  }
+
+  window.mountClips = (root) => root.querySelectorAll("[data-clip]").forEach(mount);
+  window.mountClips(document);
+})();

@@ -70,12 +70,12 @@ So a merge that touches `bot/` is a deploy. The upload needs the `AIARENA_API_TO
 
 Roughly in order of how much they should help.
 
-1. **Judge fights properly.** `Army._can_take_fight` compares army value only. Simulate the fight from unit types, upgrades and
+1. **Explain the ladder drop.** Bulwark went 15-0, then 5-14 once PRs 19 and 20 were live. Sort the losses by race, map and when
+   each was decided, then play the version from before PR 19 against the current one, switching changes off one at a time.
+2. **Judge fights properly.** `Army._can_take_fight` compares army value only. Simulate the fight from unit types, upgrades and
    nearby batteries, and use the answer to engage or retreat.
-2. **Test early rushes.** Play 12-pool, proxy gateway, proxy reaper and cannon rush opponents. AI Arena allows 30 requested matches
+3. **Test early rushes.** Play 12-pool, proxy gateway, proxy reaper and cannon rush opponents. AI Arena allows 30 requested matches
    a month, and has bots that do these.
-3. **Re-measure the newest version.** The natural wall, second forge and constant scouting (PRs 19 and 20) have not been run against
-   CheatInsane.
 4. **Play people.** Record games against humans of any level, and save the replays.
 5. **Test the phoenix guards** against an opponent that drops or sends mutalisks.
 6. **Measure warp prism transfers.** The bot logs each one, but nobody has compared them with walking.

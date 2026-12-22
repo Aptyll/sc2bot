@@ -268,8 +268,12 @@ class Army:
                         ) if body else self.bot.start_location
 
         def at(p: Point2) -> float:
+            # Everyone who gets there before the enemy does fights there, not only the group that is together
+            # now: with the army in two halves, counting one half made every base look lost.
             s = self._static_side(p, enemies)
-            return strength_ratio(ours.plus(s.dps, s.hp), theirs)
+            there = {**joined, **{u.tag: u for u in army if u.distance_to(p) < center.distance_to(p) + 5}}
+            side = ours if len(there) == len(joined) else self._side(list(there.values()), enemies)
+            return strength_ratio(side.plus(s.dps, s.hp), theirs)
 
         # Never run through the enemy to reach a strongpoint.
         reachable = [p for p in points if middle.distance_to(p) < center.distance_to(p) + 8] or points
@@ -1028,11 +1032,21 @@ class Army:
         return best
 
     def sentries_scheduled(self) -> int:
-        """Sentries wanted by now: config.SENTRY_SCHEDULE is [(time, count), ...]."""
+        """Sentries wanted by now: config.SENTRY_SCHEDULE is [(time, count), ...].
+
+        Past config.SCOUT_SENTRIES only while the fighting army is healthy: not rebuilding or under threat,
+        and at least 6 other units per sentry. A ladder review found 30% of lost units were sentries because
+        a wiped army was replaced with sentries first.
+        """
+        bot = self.bot
         n = 0
         for t, count in config.SENTRY_SCHEDULE:
-            if self.bot.time >= t:
+            if bot.time >= t:
                 n = count
+        if n > config.SCOUT_SENTRIES:
+            others = self.units().exclude_type(U.SENTRY).amount
+            if bot.macro.under_threat() or others < 6 * n:
+                n = config.SCOUT_SENTRIES
         return n
 
     def early_zealot_cap(self) -> int | None:
