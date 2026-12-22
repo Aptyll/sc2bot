@@ -14,7 +14,8 @@ in a replay, tools/micro_arena.py in staged fights.
 
 Tried and dropped: stepping forward while reloading to make room, and not stepping back from marines. More
 stalkers fired (about 70-90% of possible shots instead of a quarter), but in 16 full games against Terran it
-traded 0.46 against 1.58 without it: stalkers lose close fights with marauders and tanks.
+traded 0.46 against 1.58 without it (before seeded tests, so a rough number): stalkers lose close fights
+with marauders and tanks.
 
 bot/army.py (`_stalker`) asks for the result and still decides about each shot and each escape.
 """
