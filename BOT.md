@@ -15,6 +15,7 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
 | `bot/wall.py`, `bot/wall_planner.py` | **Natural wall from terrain, any map:** finds the natural's choke as a minimum cut of the ground grid, plans gateways/forge across it with a gap, a pylon behind them and a battery between wall and nexus. Tested on 15 maps (`tests/test_wall.py`, `tools/wall_preview.py`). |
 | `bot/defense.py` | Pylon + shield batteries + cannons at each base facing the enemy, extra cannons by the mineral lines vs air/cloak, Battery Overcharge in fights. |
 | `bot/army.py` | Gateway production by target mix, warp-ins at the front, defend/attack modes, stalker kiting/focus/blink, zealots, sentries (Guardian Shield), observers, probe pulls vs early rushes and proxies. |
+| `bot/early_positions.py` | Where the first units stand until 6:30: an arc behind the natural's opening, plus a stalker by the main minerals against reapers, oracles and drops. Predicts where a reaper enters. See research/early-attacks.md. |
 
 ## Game plan
 
@@ -34,8 +35,9 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
   batteries/cannons at the natural, holds the next expansion and adds gateways.
 - **Sentries:** 1 with the core, 2 by 4:30, 3 by ~5:45, so from ~7:00 a hallucinated phoenix is always scouting.
 - **Stargate ~5:00** (4:00 if air or drop units are seen) for 2 phoenix guards.
-- **Army:** waits in front of the newest base (or on a nexus under construction), spread in rows
-  (zealots front, stalkers, then sentries) facing the enemy. From 3:30 up to 3 stalkers stand
+- **Army:** on two bases it waits in an arc behind the natural's opening, with one stalker by the main
+  minerals against reapers and air harass (until 6:30). Later in front of the newest base (or on a nexus
+  under construction), spread in rows (zealots front, stalkers, then sentries) facing the enemy. From 3:30 up to 3 stalkers stand
   picket: on our next expansion, a third of the way down the attack path, and the base after next;
   they fall back when outnumbered and all come home when the scouts see a push closing in. Siege
   units near our bases are attacked while the army can win that fight. Fights threats near our buildings; away from home it

@@ -601,10 +601,19 @@ class Army:
                 self._robo_unit(u, near, target)
 
     def guard_attack(self, u: Unit, intruders: Units) -> None:
-        """A lone mineral line guard against a reaper, oracle or drop: the usual stalker micro."""
-        blink = self.bot.already_pending_upgrade(Up.BLINKTECH) == 1
-        near = intruders.closer_than(12, u)
-        self._stalker(u, near, intruders.closest_to(u).position, self.bot.early.spot, blink)
+        """A lone mineral line guard against a reaper, oracle or drop: press forward instead of kiting back.
+
+        Stepping back between shots, the army habit, let staged reapers trade with the probes and leave alive.
+        """
+        if u.shield <= 0.25 * u.shield_max:
+            blink = self.bot.already_pending_upgrade(Up.BLINKTECH) == 1
+            self._stalker(u, intruders.closer_than(12, u), intruders.closest_to(u).position, self.bot.early.spot, blink)
+            return
+        in_range = intruders.filter(lambda e: u.target_in_range(e))
+        if u.weapon_cooldown == 0:
+            u.attack(min(in_range, key=lambda e: e.health + e.shield) if in_range else intruders.closest_to(u))
+        else:
+            u.move(intruders.closest_to(u).position)
 
     def _robo_unit(self, u: Unit, near: Units, target: Point2) -> None:
         """Immortals and colossi: shoot what is in range, otherwise move with the army."""
