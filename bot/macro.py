@@ -498,7 +498,7 @@ class Macro:
 
     # ------------------------------------------------------------ placement --
     PLANNED_TYPES = (U.GATEWAY, U.CYBERNETICSCORE, U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY, U.ROBOTICSBAY,
-                     U.STARGATE)
+                     U.STARGATE, U.TEMPLARARCHIVE)
     SMALL_TYPES = (U.PYLON, U.PHOTONCANNON, U.SHIELDBATTERY)  # 2x2, the rest is 3x3
 
     def _spot_taken(self, spot: tuple[float, float]) -> bool:
