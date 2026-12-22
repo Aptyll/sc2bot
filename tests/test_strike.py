@@ -1,7 +1,7 @@
 from sc2.position import Point2
 
 from bot import config
-from bot.strike import Base, bad_trade, group_size, is_greedy, pick_base
+from bot.strike import Base, bad_trade, group_size, is_greedy, pick_base, too_far_ahead
 
 
 def base(main=0.0, army=30.0, us=50.0, static=0):
@@ -41,3 +41,9 @@ def test_bad_trade_needs_real_losses():
     assert not bad_trade(lost=200, killed=0, start_value=4000)
     assert bad_trade(lost=1600, killed=500, start_value=4000)
     assert not bad_trade(lost=1600, killed=3000, start_value=4000)
+
+
+def test_leaders_wait_for_the_slow_ones():
+    assert too_far_ahead({1: 20.0, 2: 40.0, 3: 42.0, 4: 43.0}, spread=9) == {1}
+    assert too_far_ahead({1: 40.0, 2: 41.0, 3: 45.0}, spread=9) == set()
+    assert too_far_ahead({}, spread=9) == set()

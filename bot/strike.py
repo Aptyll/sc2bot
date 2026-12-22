@@ -73,6 +73,15 @@ def group_size(available: int, at_home: int) -> int:
     return max(0, min(available, at_home - keep))
 
 
+def too_far_ahead(distance: dict[int, float], spread: float) -> set[int]:
+    """Units more than `spread` closer to the target than the last quarter of the group: they wait."""
+    if not distance:
+        return set()
+    order = sorted(distance.values())
+    slow = order[int(0.75 * (len(order) - 1))]
+    return {tag for tag, d in distance.items() if d < slow - spread}
+
+
 def bad_trade(lost: float, killed: float, start_value: float) -> bool:
     """We are paying more than they are, and it is no longer small change."""
     return lost > config.STRIKE_LOSS_SHARE * start_value and lost > killed
@@ -266,15 +275,20 @@ class Strike:
                 self._retreat(group)
                 return
             self.target = following.position
-        # Stay together on the way: whoever is far ahead waits for the rest.
-        waiting = not contact and len(body) < 0.7 * core.amount and middle.distance_to(self.target) > 15
+        # Stay together on the way: whoever is far ahead stands still until the rest has caught up. (Walking
+        # back to the middle instead made two halves chase each other for a minute.)
+        ahead: set[int] = set()
+        if not contact and len(body) < 0.8 * core.amount and middle.distance_to(self.target) > 15:
+            ahead = too_far_ahead({u.tag: u.distance_to(self.target) for u in core}, config.STRIKE_SPREAD)
         rally = army.rally_point()
         hall = [s for s in bot.enemy_structures if s.type_id in TOWNHALLS and s.distance_to(self.target) < 3]
         fighting = self._fighting(group)
         army._micro(fighting, self.target, rally, away=True)
         for u in group.tags_not_in(fighting.tags):
-            if u.tag in self._joining or waiting:
+            if u.tag in self._joining:
                 u.attack(middle)
+            elif u.tag in ahead:
+                u.hold_position()
             elif hall and not hall[0].is_snapshot and u.distance_to(self.target) < 12:
                 u.attack(hall[0])
             else:
@@ -338,7 +352,9 @@ class Strike:
         if not attackers or army.value(attackers) < config.STRIKE_RECALL_VALUE:
             return None
         home = list(army.units().tags_not_in(army.detached))
-        ratio = strength_ratio(army._side(home, attackers), army._side(attackers, home or attackers))
+        static = army._static_side(_middle(attackers), attackers)
+        ratio = strength_ratio(army._side(home, attackers).plus(static.dps, static.hp),
+                               army._side(attackers, home or attackers))
         return f"home needs us ({ratio:.2f})" if ratio < config.STRIKE_HOME_RATIO else None
 
     # ------------------------------------------------------------------- end --
