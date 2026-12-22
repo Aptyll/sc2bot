@@ -264,7 +264,8 @@ class Army:
         known.update({e.tag: e for e in group})
         enemies = list(known.values())
         joined = {u.tag: u for u in body}
-        joined.update({u.tag: u for u in army if u.distance_to(center) < 13})
+        # Units a few steps behind count too: they arrive while the fight is still going.
+        joined.update({u.tag: u for u in army if u.distance_to(center) < 25})
         ours = self._side(list(joined.values()), enemies)
         theirs = self._side(enemies, list(joined.values()))
         open_ratio = strength_ratio(ours, theirs)

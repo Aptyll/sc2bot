@@ -527,8 +527,8 @@ class Macro:
             for spot in to_open:
                 if await self._order_at(U.PYLON, spot):
                     return True
-        others = bot.townhalls.ready.tags_not_in(bot.economy.unsafe_bases).filter(
-            lambda n: n.distance_to(bot.start_location) > 5)
+        others = bot.townhalls.ready.filter(lambda n: n.distance_to(bot.start_location) > 5)
+        others = others.tags_not_in(bot.economy.unsafe_bases)  # not where the army has given up for now
         thin = others.filter(lambda n: bot.structures(U.PYLON).closer_than(12, n).amount < 2)
         if thin and await self._pylon_at_base(thin.first):
             return True
@@ -539,7 +539,7 @@ class Macro:
                 if await self._order_at(U.PYLON, spot):
                     return True
         # The main is full (or has no plan): behind the nexus with the fewest pylons.
-        nexuses = others or bot.townhalls.ready or bot.townhalls
+        nexuses = others or bot.townhalls
         if not nexuses:
             return False
         return await self._pylon_at_base(min(nexuses, key=lambda n: bot.structures(U.PYLON).closer_than(12, n).amount))
