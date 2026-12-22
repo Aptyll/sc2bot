@@ -35,6 +35,7 @@ from sc2.units import Units
 from bot import config
 from bot.build_read import WORKERS
 from bot.combat import Side, Stance, battery_hp, choose_point, decide, sentry_cap, strength_ratio
+from bot.strike import Strike
 
 if TYPE_CHECKING:
     from bot.main import BulwarkBot
@@ -112,10 +113,12 @@ class Army:
         self._seen: dict[int, tuple[Unit, float]] = {}    # enemy tag -> last look at it
         self._dps_cache: dict[tuple, float] = {}
         self.fallbacks = 0
+        self.strike = Strike(self)
 
     def on_unit_destroyed(self, tag: int) -> None:
         self.worker_defenders.discard(tag)
         self._seen.pop(tag, None)
+        self.strike.on_unit_destroyed(tag)
 
     # -------------------------------------------------- judging a fight --
     def _dps(self, attacker: Unit, target: Unit) -> float:
@@ -382,9 +385,10 @@ class Army:
         self._pickets(threats)
         self._vision_duty(threats)
         self._hunters()
-        army = self.units().tags_not_in(self.detached)
         fighters = self.enemy_fighters()
         self._remember_enemies(fighters)
+        self.strike.step(threats)
+        army = self.units().tags_not_in(self.detached)
         self._leash = None
         bot.economy.unsafe_bases = set()
         self.in_combat = bool(threats) or (bool(fighters) and any(fighters.closer_than(10, u) for u in army))
@@ -573,7 +577,7 @@ class Army:
         if bot.time < 4 * 60 or threats.amount >= 4:
             # Under real attack everyone fights.
             if threats.amount >= 4:
-                self.detached.clear()
+                self.detached = {t: r for t, r in self.detached.items() if r == "strike"}
                 self._tower_of.clear()
             return
         units = self.units()

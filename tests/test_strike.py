@@ -1,0 +1,43 @@
+from sc2.position import Point2
+
+from bot import config
+from bot.strike import Base, bad_trade, group_size, is_greedy, pick_base
+
+
+def base(main=0.0, army=30.0, us=50.0, static=0):
+    return Base(Point2((main, us)), main, army, us, static)
+
+
+def test_hits_the_outer_base_not_the_main():
+    outer = base(main=70, army=40, us=50)
+    assert pick_base([base(main=0, army=20, us=110), base(main=30, army=15, us=80), outer]) is outer
+
+
+def test_avoids_their_army_and_static_defence():
+    empty, guarded = base(main=60, army=50), base(main=60, army=5)
+    assert pick_base([guarded, empty]) is empty
+    cannons = base(main=60, army=50, static=4)
+    assert pick_base([cannons, empty]) is empty
+
+
+def test_no_known_base():
+    assert pick_base([]) is None
+
+
+def test_greedy():
+    assert is_greedy(their_bases=6, our_bases=5, their_army=5000, our_army=5000)
+    assert is_greedy(their_bases=4, our_bases=4, their_army=2000, our_army=5000)
+    assert not is_greedy(their_bases=4, our_bases=4, their_army=5000, our_army=5000)
+    assert not is_greedy(their_bases=2, our_bases=2, their_army=0, our_army=2000)  # just a normal opening
+
+
+def test_home_keeps_enough():
+    assert group_size(available=20, at_home=20) == 20 - max(config.STRIKE_HOME_MIN, round(config.STRIKE_HOME_SHARE * 20))
+    assert group_size(available=5, at_home=5) == 0
+    assert group_size(available=8, at_home=40) == 8
+
+
+def test_bad_trade_needs_real_losses():
+    assert not bad_trade(lost=200, killed=0, start_value=4000)
+    assert bad_trade(lost=1600, killed=500, start_value=4000)
+    assert not bad_trade(lost=1600, killed=3000, start_value=4000)

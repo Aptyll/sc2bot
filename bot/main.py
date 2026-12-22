@@ -158,6 +158,7 @@ class BulwarkBot(BotAI):
             "wall_built": self.macro.wall_built(),
             "battery_energy_used": round(self.defense.battery_energy_used),
             "fallbacks": self.army.fallbacks,
+            "strikes": len(self.army.strike.history),
             "forges": self.structures(U.FORGE).amount,
             "pickets": sum(1 for r in self.army.detached.values() if r == "picket"),
         }
@@ -202,6 +203,7 @@ class BulwarkBot(BotAI):
                 "final": self.stats(),
                 "timeline": self.timeline,
                 "prism": self.prism.history,
+                "strikes": self.army.strike.history,
                 "speed_mine_commands": self.economy.speed_mine_commands,
                 "errors": self.errors,
                 "hallucination_lifetimes": [round(x, 1) for x in self.recon.lifetimes],
