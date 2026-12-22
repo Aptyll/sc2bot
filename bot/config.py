@@ -8,6 +8,11 @@ on Liquipedia / in a replay before trusting them, then remove the mark.
 import os
 
 
+def _flag(name: str, default: bool) -> bool:
+    """A switch that tools/batch.py --env can flip, to compare variants (NAME=0 or NAME=1)."""
+    return os.environ.get(name, "1" if default else "0") == "1"
+
+
 # ---------------------------------------------------------------- economy ---
 
 # Speed mining. A worker is told to MOVE to a point just in front of its patch
@@ -25,6 +30,10 @@ WORKERS_PER_PATCH = 2             # 3rd worker on a patch gives much less
 WORKERS_PER_GAS = 3
 MAX_WORKERS = 70                  # 80 left only ~108 army supply when maxed
 EXTRA_WORKERS_AHEAD = 4           # keep building a few probes for the next base
+
+# Chrono boost goes to the nexuses first while we still want more probes (False: only before 4:00).
+# An extra nexus beside the natural for more probes was tried too and did not pay: research/early-game.md.
+CHRONO_PROBES_FIRST = _flag("BULWARK_CHRONO_PROBES", True)
 
 # --------------------------------------------------------------- prism ------
 
@@ -135,3 +144,9 @@ CLOSEOUT_START_ARMY = 60          # army supply to start
 CLOSEOUT_MIN_ARMY = 30            # below this, back to normal attack/defend decisions
 CLOSEOUT_KILL_RATIO = 2.0         # killed value >= this x lost value
 HUNTERS = 4                       # units sweeping for hidden buildings
+
+# Third base: the one with the fewest and narrowest ways in (bot/third_base.py).
+CHOOSE_THIRD_BASE = _flag("BULWARK_CHOOSE_THIRD", True)
+MINERAL_WALL_TIME = 175      # start opening a mineral wall in front of it (the nexus is wanted at 200-225 s)
+MINERAL_WALL_TIMEOUT = 75    # give up on it after this long
+MINERAL_WALL_PROBES = 8
