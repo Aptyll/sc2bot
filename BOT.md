@@ -18,6 +18,7 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
 | `bot/layout.py` | **Main base layout from terrain, any map:** blocks of four buildings around a column of three pylons, 3-cell lanes between them, a wide road to the ramp, mining lanes free. Before each order it checks that nothing gets sealed in. Tested on 24 starting positions in random build orders (`tests/test_layout.py`, `tools/layout_preview.py` draws them). |
 | `bot/defense.py` | Pylon + shield batteries + cannons at each base facing the enemy, extra cannons by the mineral lines vs air/cloak, Battery Overcharge in fights. |
 | `bot/engage.py` | **Group fights:** gather before attacking, blink onto siege units, wide arc with flanks (off by default). |
+| `bot/combat.py` | Judges a fight from damage and hit points, and picks one answer for the whole army: fight, hold, or fall back together. Off by default (`BULWARK_GATHER=1`): no gain in tests. |
 | `bot/army.py` | Gateway production by target mix, warp-ins at the front, defend/attack modes, stalker kiting/focus/blink, zealots, sentries (Guardian Shield), observers, probe pulls vs early rushes and proxies. |
 | `bot/early_positions.py` | Where the first units stand until 6:30: an arc behind the natural's opening, plus a stalker by the main minerals against reapers, oracles and drops. Predicts where a reaper enters. See research/early-attacks.md. |
 
@@ -112,10 +113,9 @@ Results up to 2026-12-22. Samples are small.
 ## Known gaps / next ideas
 
 - No forcefields. The natural wall is partial (at least 3.5 cells left open) on purpose: the army has to get out.
-- Shield batteries autocast (measured: battery energy spent is in the stats); when a fight at home is
-  not winnable the army falls back into battery range, and stalkers with no shields step back to one.
 - The prism is only used for logistics; warp-ins happen at the pylon nearest the front.
 - The build read shifts the gateway mix and static defense. Tech is fixed: phoenix guards at ~5:00, immortals and
   colossi (vs Terran and Zerg) from 8:00.
-- Fights are judged by comparing army value. There is no combat simulation, so position and unit counters are ignored.
+- Fights are judged by comparing army value. A judge based on damage and hit points exists (`BULWARK_GATHER=1`) but did not win more;
+  neither looks at position. See [research/army-losses.md](research/army-losses.md).
 - No resign logic; the bot plays every game out.

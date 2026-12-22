@@ -30,6 +30,7 @@ from sc2.unit import Unit
 from sc2.units import Units
 
 from bot import config
+from bot.combat import strength_ratio
 
 if TYPE_CHECKING:
     from bot.army import Army
@@ -67,15 +68,16 @@ class Engage:
         if self.army.value(foes) < config.ENGAGE_MIN_VALUE or center.distance_to(target) > config.ENGAGE_DISTANCE + 4:
             return
         group = stalkers.closer_than(config.ENGAGE_DISTANCE + 6, center)
-        if config.GATHER:
+        if config.ENGAGE_GATHER:
             self.gather = self._gather_point(stalkers, group, center)
         if self.gather is not None or group.amount < config.ENGAGE_MIN_STALKERS:
             return
         if config.CONCAVE:
             self._spread(group, foes, was_forming)
         if config.DIVES and blink:
-            ours = self.army.value(units.closer_than(config.ENGAGE_DISTANCE + 6, center))
-            if ours >= config.DIVE_RATIO * self.army.value(foes):
+            ours = list(units.closer_than(config.ENGAGE_DISTANCE + 6, center))
+            ratio = strength_ratio(self.army._side(ours, foes), self.army._side(list(foes), ours))
+            if ratio >= config.DIVE_RATIO:
                 self._plan_dives(group, foes)
 
     def _spread(self, group: Units, foes: Units, was_forming: bool) -> None:
@@ -100,14 +102,14 @@ class Engage:
         """Attacking in a long column feeds the enemy one handful at a time (lost 6,000 resources that way at
         9:15 in a test game). Hold the head of the column outside siege range until the rest is there."""
         bot = self.bot
-        if not self.army.attacking() or group.amount >= config.GATHER_SHARE * stalkers.amount:
+        if not self.army.attacking() or group.amount >= config.ENGAGE_GATHER_SHARE * stalkers.amount:
             return None
-        if bot.time - self._gather_since > config.GATHER_SECONDS:
+        if bot.time - self._gather_since > config.ENGAGE_GATHER_SECONDS:
             if bot.time - self._gather_since < 25:
                 return None  # waited long enough a moment ago: fight with what is here
             self._gather_since = bot.time
         rest = stalkers.tags_not_in(group.tags)
-        return center.towards(rest.center, config.GATHER_DISTANCE)
+        return center.towards(rest.center, config.ENGAGE_GATHER_DISTANCE)
 
     def _form(self, foes: Units, contact: bool, was_forming: bool) -> bool:
         """Take the shape first, but only before contact, not under siege fire, and not for long."""
