@@ -102,6 +102,7 @@ class Strike:
         self._joining: set[int] = set()        # reinforcements still on the way
         self._next_reinforce = 0.0
         self._bases_hit = 0
+        self._logged = -99.0
         self.history: list[dict] = []
 
     # --------------------------------------------------------------- queries --
@@ -231,6 +232,11 @@ class Strike:
                 self._joining.discard(tag)
 
         ratio, contact = self._odds(body, middle)
+        if bot.time - self._logged > 10:
+            self._logged = bot.time
+            log.info("[%s] strike: %d of %d together at (%.0f, %.0f), %.0f from the target, %d joining, odds %.2f",
+                     bot.time_formatted, len(body), core.amount, middle.x, middle.y, middle.distance_to(self.target),
+                     len(self._joining), ratio)
         if contact and ratio < config.STRIKE_LEAVE_RATIO:
             self._go_home(f"their army is stronger here ({ratio:.2f})")
         elif bad_trade(self._lost, self._killed() - self._killed_at_start, self._start_value):
@@ -251,32 +257,22 @@ class Strike:
             self.target = following.position
         # Stay together on the way: whoever is far ahead waits for the rest.
         waiting = not contact and len(body) < 0.7 * core.amount and middle.distance_to(self.target) > 15
-        enemies = self._targets()
-        blink = bot.already_pending_upgrade(Up.BLINKTECH) == 1
         rally = army.rally_point()
         hall = [s for s in bot.enemy_structures if s.type_id in TOWNHALLS and s.distance_to(self.target) < 3]
-        for u in group:
-            if u.tag in self._joining:
-                u.attack(middle)
-                continue
-            near = enemies.closer_than(12, u)
-            if near:
-                self._fight(u, near, rally, blink)
-            elif waiting:
+        fighting = self._fighting(group)
+        army._micro(fighting, self.target, rally, away=True)
+        for u in group.tags_not_in(fighting.tags):
+            if u.tag in self._joining or waiting:
                 u.attack(middle)
             elif hall and not hall[0].is_snapshot and u.distance_to(self.target) < 12:
                 u.attack(hall[0])
             else:
                 u.attack(self.target)
 
-    def _fight(self, u: Unit, near: Units, rally: Point2, blink: bool) -> None:
-        ground = near.filter(lambda e: not e.is_flying)
-        if u.type_id is U.STALKER:
-            self.army._stalker(u, near, near.closest_to(u).position, rally, blink)
-        elif u.type_id is U.ZEALOT:
-            u.attack(ground.closest_to(u) if ground else self.target)
-        else:
-            self.army._robo_unit(u, near, self.target)
+    def _fighting(self, group: Units) -> Units:
+        """Units with something to shoot at nearby. The army's own micro (bot/army.py) controls these."""
+        enemies = self.army.enemy_fighters()
+        return group.filter(lambda u: bool(enemies.closer_than(12, u)))
 
     def _retreat(self, group: Units) -> None:
         bot, army = self.bot, self.army
@@ -288,13 +284,10 @@ class Strike:
         ratio, contact = self._odds(body, _middle(body))
         if contact and ratio >= config.STRIKE_TURN_RATIO:
             # Only part of their army chased us: take that trade.
-            enemies, blink = self._targets(), bot.already_pending_upgrade(Up.BLINKTECH) == 1
-            for u in group:
-                near = enemies.closer_than(12, u)
-                if near:
-                    self._fight(u, near, rally, blink)
-                else:
-                    u.move(rally)
+            fighting = self._fighting(group)
+            army._micro(fighting, _middle(list(fighting)) if fighting else rally, rally, away=True)
+            for u in group.tags_not_in(fighting.tags):
+                u.move(rally)
             return
         army._fall_back(group, army.enemy_fighters(), rally, bot.already_pending_upgrade(Up.BLINKTECH) == 1)
 
@@ -314,11 +307,6 @@ class Strike:
         log.info("[%s] strike: %d more units on the way to the %d there", bot.time_formatted, len(pack), group.amount)
 
     # --------------------------------------------------------------- judging --
-    def _targets(self) -> Units:
-        """Everything worth shooting: fighters, workers, and defensive buildings."""
-        static = self.bot.enemy_structures.of_type(STATIC_GROUND).filter(lambda s: s.is_ready and not s.is_snapshot)
-        return self.army.enemy_fighters() + static
-
     def _odds(self, body: list[Unit], middle: Point2) -> tuple[float, bool]:
         """(our strength against what is around us, are we in or near a fight)."""
         army = self.army

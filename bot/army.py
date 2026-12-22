@@ -510,6 +510,8 @@ class Army:
             self._attack_start_supply = self.army_supply()
             log.info("[%s] closeout attack (army supply %d)", bot.time_formatted, self._attack_start_supply)
             return
+        if self.strike.level >= 2:
+            return  # the strike group does the attacking (bot/strike.py) and home keeps its share
         if self.mode is Mode.ATTACK or bot.time < 6 * 60 + 30 or bot.time < self._attack_cooldown_until:
             return
         our_value = self.value(army)
@@ -764,15 +766,16 @@ class Army:
                     u.move(slot)
 
     # ---------------------------------------------------------------- micro --
-    def _micro(self, army: Units, target: Point2, rally: Point2) -> None:
+    def _micro(self, army: Units, target: Point2, rally: Point2, away: bool = False) -> None:
+        """away: a strike group out on the map. The stance and leash of the home defence don't apply to it."""
         bot = self.bot
         enemies = self.enemy_fighters()
         blink = bot.already_pending_upgrade(Up.BLINKTECH) == 1
-        idle_home = target == rally and not self.in_combat
+        idle_home = target == rally and not self.in_combat and not away
         if idle_home:
             self._formation(army, rally)
             return
-        defending = self.mode is Mode.DEFEND and self.strongpoint is not None
+        defending = self.mode is Mode.DEFEND and self.strongpoint is not None and not away
         if defending and self.stance is Stance.FALL_BACK:
             self._fall_back(army, enemies, rally, blink)
             return
