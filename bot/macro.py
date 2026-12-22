@@ -711,7 +711,7 @@ class Macro:
         # Units walk out of a robo, and out of gateways until they are warpgates: only spots with a clear exit.
         needs_exit = type_id == U.ROBOTICSFACILITY or (type_id == U.GATEWAY and not self.warpgate_done)
         layout = bot.layout
-        if layout is not None and type_id in self.PLANNED_TYPES:
+        if layout is not None and type_id in self.PLANNED_TYPES and not self._keep_for_tech(type_id):
             for spot in layout.buildings:
                 if (needs_exit and spot not in layout.exits) or self._spot_taken(spot) or not self._powered(spot):
                     continue
@@ -724,6 +724,21 @@ class Macro:
                 if await self._order_at(U.PYLON, spot):
                     return True
         return await self.build_outside_plan(type_id)
+
+    def _keep_for_tech(self, type_id: U) -> bool:
+        """The last free spot in the main is not for a gateway or forge while a splash tech building is to come.
+
+        11 gateways used to fill the main by 6:10, and the Templar Archives or Robotics Bay then had nowhere to go.
+        """
+        if type_id not in (U.GATEWAY, U.FORGE) or self.count(U.GATEWAY) < 3:
+            return False
+        splash = (config.MIDGAME_TECH and not self.count(U.TEMPLARARCHIVE)) or (
+            config.LATE_TECH and not self.count(U.ROBOTICSBAY) and not self.count(U.TEMPLARARCHIVE))
+        if not splash:
+            return False
+        blocks = self.bot.layout.blocks
+        free = sum(not self._spot_taken(s) for b in blocks for s in b.buildings)
+        return free <= 1
 
     async def build_outside_plan(self, type_id: U) -> bool:
         """The main is full, or has no plan: a spot next to a pylon with room to walk all the way around it."""
