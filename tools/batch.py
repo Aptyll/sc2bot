@@ -23,13 +23,12 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def play(map_name: str, race: str, difficulty: str, out: str, time_limit: int, log_dir: Path, idx: int,
          extra_env: dict | None = None, ai_build: str = "RandomBuild", seed: int | None = None) -> str:
-    env = dict(os.environ, BULWARK_STATS=out, **(extra_env or {}))
+    env = dict(os.environ, BULWARK_STATS=out, PYTHONHASHSEED="0", **(extra_env or {}))
     log = log_dir / f"{idx:03d}-{map_name}-{race}.log"
     cmd = [sys.executable, "run.py", "--map", map_name, "--race", race, "--difficulty", difficulty,
            "--time-limit", str(time_limit), "--debug", "--ai-build", ai_build]
     if seed is not None:
         cmd += ["--seed", str(seed)]
-        env["PYTHONHASHSEED"] = "0"  # set order must repeat too
     with open(log, "w") as f:
         proc = subprocess.run(cmd, cwd=ROOT, env=env, stdout=f, stderr=subprocess.STDOUT, timeout=time_limit + 900)
     return f"{map_name} vs {race}: exit {proc.returncode} ({log.name})"
@@ -60,8 +59,8 @@ def main() -> int:
     ap.add_argument("--games", type=int, default=1, help="games per map/race pair")
     ap.add_argument("--parallel", type=int, default=3)
     ap.add_argument("--time-limit", type=int, default=30 * 60)
-    ap.add_argument("--seed", type=int, help="game n of each map/race pair uses seed+n: run two versions with the same "
-                                             "seed and their games only differ from where the versions do")
+    ap.add_argument("--seed", type=int, help="game i gets seed SEED+i. Use the same one for both versions of an A/B test: "
+                    "whether the built-in AI rushes is random, and decides more than most changes")
     ap.add_argument("--out", default="replays/batch.jsonl")
     ap.add_argument("--summary-only", action="store_true")
     ap.add_argument("--env", nargs="*", default=[], help="KEY=VALUE pairs for the bot, e.g. BULWARK_HARASS=1")
@@ -74,8 +73,8 @@ def main() -> int:
         jobs = list(itertools.product(args.maps, args.races, range(args.games)))
         with ThreadPoolExecutor(args.parallel) as pool:
             futures = [pool.submit(play, m, r, args.difficulty, str(ROOT / args.out), args.time_limit, log_dir, i, extra_env, args.ai_build,
-                                   None if args.seed is None else args.seed + n)
-                       for i, (m, r, n) in enumerate(jobs)]
+                                   None if args.seed is None else args.seed + i)
+                       for i, (m, r, _) in enumerate(jobs)]
             for fut in futures:
                 print(fut.result(), flush=True)
     summarize(str(ROOT / args.out))

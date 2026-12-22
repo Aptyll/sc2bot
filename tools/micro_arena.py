@@ -27,6 +27,7 @@ from sc2.main import run_game  # noqa: E402
 from sc2.player import Bot  # noqa: E402
 
 from bot import config  # noqa: E402
+from bot.army import Mode  # noqa: E402
 from bot.main import BulwarkBot  # noqa: E402
 
 # name -> (stalkers, enemy squad). About equal resources on both sides.
@@ -39,11 +40,21 @@ MATCHUPS = {
     "stalker": (12, {U.STALKER: 12}),
     "zealot_immortal": (14, {U.ZEALOT: 10, U.IMMORTAL: 3}),
 }
+# Bigger fights we should win; the question is how cheaply. Like the ones around 12:00 on the ladder.
+MATCHUPS |= {
+    "big_bio": (28, {U.MARINE: 30, U.MARAUDER: 12}),
+    "tank_line": (28, {U.MARINE: 24, U.MARAUDER: 8, U.SIEGETANKSIEGED: 3}),
+    "big_stalker": (28, {U.STALKER: 22}),
+    "big_roach_hydra": (28, {U.ROACH: 24, U.HYDRALISK: 12}),
+}
+# We attack in a long column: a third of the stalkers there, the rest 12 and 24 behind.
+IN_A_COLUMN = {"column_tank_line": "tank_line", "column_big_bio": "big_bio"}
+MATCHUPS |= {name: MATCHUPS[base] for name, base in IN_A_COLUMN.items()}
 # Two sentries with 100 energy join our side in these.
 WITH_SENTRIES = {"sentry_marine_marauder": "marine_marauder", "sentry_roach_hydra": "roach_hydra", "sentry_stalker": "stalker"}
 MATCHUPS |= {name: MATCHUPS[base] for name, base in WITH_SENTRIES.items()}
 ROUND_SECONDS = 45
-GAP = 16  # distance between the two squads at the start
+GAP = 20  # distance between the two squads at the start
 
 
 class ArenaBot(BulwarkBot):
@@ -55,6 +66,9 @@ class ArenaBot(BulwarkBot):
         self.started = 0.0
         self.results: dict[str, list[tuple[float, float]]] = {}
         self.sentries_lost: dict[str, list[int]] = {}
+        self.fired: dict[str, list] = {}      # matchup -> [shots, stalker seconds]
+        self.cooldowns: dict[int, float] = {}
+        self.last_time = 0.0
         self.phase = "setup"
 
     async def on_start(self) -> None:
@@ -99,7 +113,11 @@ class ArenaBot(BulwarkBot):
             n, squad = MATCHUPS[self.current]
             left, right = self.mid.offset((-GAP / 2, 0)), self.mid.offset((GAP / 2, 0))
             sentries = [[U.SENTRY, 2, left, 1]] if self.current in WITH_SENTRIES else []
-            await self.client.debug_create_unit([[U.STALKER, n, left, 1]] + sentries + [[t, k, right, 2] for t, k in squad.items()])
+            self.army.mode = Mode.ATTACK if self.current in IN_A_COLUMN else Mode.DEFEND
+            stalkers = [[U.STALKER, n, left, 1]]
+            if self.current in IN_A_COLUMN:
+                stalkers = [[U.STALKER, n // 3 + (i < n % 3), left.offset((-12 * i, 0)), 1] for i in range(3)]
+            await self.client.debug_create_unit(stalkers + sentries + [[t, k, right.offset((5, 0)) if t == U.SIEGETANKSIEGED else right, 2] for t, k in squad.items()])
             self.started, self.phase = self.time, "wait"
             return
         if self.phase == "wait":
@@ -108,6 +126,7 @@ class ArenaBot(BulwarkBot):
                     await self.client.debug_set_unit_value(ours(U.SENTRY), 1, 100)
                 self.start_value = (self.cost(ours), self.cost(theirs))
                 self.phase = "fight"
+                self.last_time = self.time
             return
         over = not ours or not theirs or self.time - self.started > ROUND_SECONDS
         if over:
@@ -118,6 +137,12 @@ class ArenaBot(BulwarkBot):
             self.phase = "spawn"
             return
         self.army.in_combat = True
+        fired = self.fired.setdefault(self.current, [0, 0.0])
+        for s in ours(U.STALKER):
+            fired[0] += s.weapon_cooldown > self.cooldowns.get(s.tag, 0.0)
+            fired[1] += self.time - self.last_time
+        self.cooldowns = {s.tag: s.weapon_cooldown for s in ours(U.STALKER)}
+        self.last_time = self.time
         self.army._micro(ours, theirs.center, self.mid.offset((-20, 0)))
 
     async def on_end(self, game_result) -> None:
@@ -142,7 +167,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--map", default="AcropolisLE")
     ap.add_argument("--rounds", type=int, default=4)
-    ap.add_argument("--only", nargs="+", default=[m for m in MATCHUPS if m not in WITH_SENTRIES], choices=list(MATCHUPS))
+    ap.add_argument("--only", nargs="+", default=[m for m in MATCHUPS if m not in WITH_SENTRIES | IN_A_COLUMN], choices=list(MATCHUPS))
     ap.add_argument("--no-blink", action="store_true")
     ap.add_argument("--set", nargs="*", default=[], metavar="NAME=NUMBER", help="override bot/config.py numbers")
     args = ap.parse_args()
@@ -156,12 +181,13 @@ def main() -> int:
         run_game(maps.get(args.map), [Bot(Race.Protoss, bot), Bot(Race.Protoss, AttackMove())], realtime=False)
     except AssertionError:
         pass  # python-sc2 trips over the second client closing first; the rounds are done by then
-    print(f"{'matchup':<18}{'rounds':>7}{'killed':>8}{'lost':>8}{'trade':>7}")
+    print(f"{'matchup':<18}{'rounds':>7}{'killed':>8}{'lost':>8}{'trade':>7}{'shots':>7}")
     all_k = all_l = 0.0
     for name, rows in bot.results.items():
         k, lo = sum(r[0] for r in rows), sum(r[1] for r in rows)
         all_k, all_l = all_k + k, all_l + lo
         print(f"{name:<18}{len(rows):>7}{k / len(rows):>8.0f}{lo / len(rows):>8.0f}{k / max(lo, 1):>7.2f}"
+              f"{bot.fired[name][0] * 1.34 / max(bot.fired[name][1], 1):>7.0%}"
               + (f"   sentries lost {sum(bot.sentries_lost[name])}/{2 * len(rows)}" if name in bot.sentries_lost else ""))
     print(f"{'all':<33}{'':>8}{all_k / max(all_l, 1):>7.2f}")
     if bot.todo:

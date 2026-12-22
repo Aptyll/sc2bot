@@ -14,6 +14,7 @@ Working notes for the bot. Everything here is a draft: add, cross out, argue in 
 | [pro-study/hero.md](pro-study/hero.md) | herO's upgrade paths and timing pushes, turned into bot build orders |
 | [pro-study/hero-builds.yml](pro-study/hero-builds.yml) | Draft Ares openings (Random opener, PvT, PvZ, PvP) from herO's builds |
 | [pro-study/hero-replays.md](pro-study/hero-replays.md) | Per-game data from 13 herO replays |
+| [early-army.md](early-army.md) | More units by 3:45, holding an early pool, what it costs the economy |
 | [early-attacks.md](early-attacks.md) | Common attacks of the first 5 minutes, where they come from, where our units stand |
 | [mid-game-units.md](mid-game-units.md) | High Templar, Archons, Immortals, phoenix hunters: what was measured, and why they are on against Terran and Zerg only |
 | [open-questions.md](open-questions.md) | Things we still need to decide or test |

@@ -117,6 +117,9 @@ FALLBACK_MAX_DISTANCE = 40.0      # already in contact and further than this fro
 BATTERY_SHIELDS_PER_ENERGY = 3.0
 BATTERY_MAX_SHIELDS = 250.0       # what one battery restores in a ~10 s fight
 PROBES_LEAVE_RATIO = 0.5          # below this, probes leave a base the enemy has reached
+PROBE_FIGHT_RATIO = 1.3           # pull as many probes as it takes to be this much stronger than zerglings or zealots...
+PROBE_PULL_RATIO = 0.8            # ...and none if all of them together don't reach this
+PROBE_STAY_RATIO = 0.5
 FIRST_LOOK_SECONDS = 4.0          # the first units we see are rarely all of them: gather this long before going out
 NEXUS_GUARD_SUPPLY = 30 if GATHER else 0           # stand at a nexus under construction only with at least this much army
 GATHER_FROM = 4 * 60 + 30         # before this, an army below GATHER_MIN_SUPPLY just defends: see Army.step()
@@ -132,6 +135,24 @@ BLINK_COOLDOWN = 7.0              # Liquipedia (checked 2026-12-20)
 BLINK_RANGE = 8.0
 STALKER_AIM_SECONDS = 0.6         # keep one target this long while the shot winds up
 STALKER_VOLLEY_SECONDS = 0.35     # shots fired within this time count together, so they don't overkill one target
+
+# Taking a fight as a group (bot/engage.py). Each part has a switch, to compare them in full games.
+ENGAGE_GATHER = _flag("BULWARK_ENGAGE_GATHER", True)
+DIVES = _flag("BULWARK_DIVES", True)
+CONCAVE = _flag("BULWARK_CONCAVE", False)  # better in staged fights, no better in full games vs Terran
+ENGAGE_DISTANCE = 16.0            # enemies this close to our closest stalker are the ones we fight
+ENGAGE_MIN_STALKERS = 6
+ENGAGE_GATHER_SHARE = 0.7         # attacking: this share of the stalkers must have arrived before going in
+ENGAGE_GATHER_DISTANCE = 20.0     # they wait this far from the enemy (sieged tanks reach 13)
+ENGAGE_GATHER_SECONDS = 10.0
+ENGAGE_MIN_VALUE = 400            # resources of enemy units worth spreading out for; a lone scout is not
+CONCAVE_RADIUS = 5.0              # arc distance from the edge of the enemy group (stalker range is 6)
+CONCAVE_SPACING = 1.3
+CONCAVE_MAX_ANGLE = 80            # degrees to each side; more would surround them and split us
+FORMING_SECONDS = 2.5             # at most this long to spread out before going in
+DIVE_RATIO = 1.2                  # blink onto siege units only when we are this much stronger
+DIVE_GROUP = 5                    # stalkers per tank: two volleys kill it
+DIVE_MIN_GROUP = 4
 MAX_SENTRIES = 5
 EARLY_ZEALOTS = 2                 # at most this many zealots before EARLY_ZEALOT_UNTIL (none before the core)
 EARLY_ZEALOT_UNTIL = 6 * 60
@@ -144,6 +165,45 @@ PICKET_FLEE_RATIO = 1.2           # a picket leaves when the enemy near it is wo
 FORMATION_SPACING = 1.7           # spacing between units in the idle formation (splash: tanks, banelings, storms)
 INCOMING_RADIUS = 45.0            # an enemy army seen this close to our bases, and closing, is a push
 
+ALARM_SECONDS = 6.0               # lookouts called home by an attack stay this long after it was last seen
+MAX_VISION_SHARE = 0.25           # at most this share of the army (but at least 2 units) is away watching
+
+# Two army groups between fights (bot/split.py): half at each of our two outermost bases.
+SPLIT_ARMY = os.environ.get("BULWARK_SPLIT", "1") == "1"      # off switches for A/B tests
+SPLIT_FROM = 5 * 60
+SPLIT_MIN_BASES = 3
+SPLIT_MIN_GROUP = 6               # units per half; a smaller army stays together
+# Split only with an army lead: against an equal army, fighting with half of ours while the other half walks over
+# lost full games. Without the lead the army stays together, between the two outermost bases.
+SPLIT_LEAD = 1.3                  # our army value against our best guess of theirs to split...
+SPLIT_KEEP_LEAD = 1.1             # ...and to stay split
+SPLIT_EXPECTED_PER_MINUTE = 600   # their army is worth at least this per minute after 3:00, seen or not
+SPLIT_COVER_RADIUS = 14.0         # a base whose attack path passes this close to the front base is covered by it
+SPLIT_WIN_RATIO = 1.5             # one half handles a raid alone when this much stronger...
+SPLIT_KEEP_RATIO = 1.1            # ...and calls the other half when it drops below this
+MUSTER_SHARE = 0.85               # an attack leaves once this share of the army...
+MUSTER_RADIUS = 12.0              # ...is this close to the rally point...
+MUSTER_SECONDS = 25.0             # ...or after this long
+SPLIT_REJOIN_SECONDS = 8.0        # stay together this long after a big attack is gone
+
+# Rovers (bot/rovers.py): stalkers that keep walking the middle of the map for vision.
+ROVERS = os.environ.get("BULWARK_ROVERS", "1") == "1"
+ROVERS_FROM = 5 * 60 + 30
+ROVER_STALKERS = (8, 14)          # stalkers needed for the 1st and the 2nd rover
+ROVER_BAND = (0.35, 0.62)         # how far out, as a share of the walk from our main to theirs
+ROVER_SIGHT = 13.0                # look at enemies this close when deciding to leave
+ROVER_COOL_OFF = 25.0             # stay out of a place we had to leave for this long
+
+# The opening (research/early-army.md): natural before the core, 2nd gateway right after it, tech once units stand.
+GATES_BEFORE_WALL = 2             # these gateways go into the main; the one at the natural would be 25 s later
+THIRD_GAS_TIME = 200              # minerals, not gas, are what the first units are short of
+EARLY_GAS_BANK = 250              # until 5:00 no new gas above this, and in a rush its probes go to minerals
+ONE_BASE_FROM = 130               # no second base by now: a rush is likely
+# An early pool: gateways and zealots first, then back to stalkers.
+EARLY_POOL_UNTIL = 240
+RUSH_ZEALOTS = 5
+RUSH_LOW_GAS_UNTIL = 165          # zealots cost no gas
+
 # Default army mix (fractions of gateway army by count). Build reads shift it. Stalkers with Blink are the
 # core (Noah, 2026-12-22). In three ladder losses stalkers did over 90% of our gateway units' killing and
 # 58 zealots died for almost nothing. Zealots still soak up minerals when gas runs out (Army.desired_type).
@@ -151,7 +211,7 @@ DEFAULT_MIX = {"stalker": 0.80, "zealot": 0.10, "sentry": 0.10}
 
 # Blink as early as the gas allows: 400+ gas used to sit unused at 4:00 in every test game.
 TWILIGHT_TIME = 2 * 60 + 45
-BLINK_MIN_ARMY = 8                # army supply that must stand before twilight/Blink vs Zerg, or when an attack is read
+BLINK_MIN_ARMY = 8                # army supply that must stand before twilight/Blink: attacks land from 3:40 on
 CHARGE_TIME = 9 * 60              # Charge after Blink, once zealots join in numbers
 
 # Late game robotics units (immortals, colossi) on top of the gateway army.

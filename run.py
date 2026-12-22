@@ -46,7 +46,7 @@ def main() -> int:
     ap.add_argument("--ai-build", default="RandomBuild", help="built-in AI build: RandomBuild, Rush, Timing, Power, Macro, Air")
     ap.add_argument("--realtime", action="store_true", help="bot vs computer at normal game speed")
     ap.add_argument("--time-limit", type=int, default=None, help="end bot vs computer games after this many game seconds")
-    ap.add_argument("--seed", type=int, help="repeatable bot vs computer game (tools/batch.py --seed also fixes set order)")
+    ap.add_argument("--seed", type=int, default=None, help="fixed random seed: same enemy AI choices and start positions")
     ap.add_argument("--debug", action="store_true", help="print the bot's decisions (build reads, expansions...)")
     args = ap.parse_args()
 
@@ -81,7 +81,7 @@ def main() -> int:
         players = [Human(RACES[args.race], name="Challenger"), bot]
         result = run_game(maps.get(args.map), players, realtime=True, save_replay_as=replay)
     else:
-        random.seed(args.seed)
+        random.seed(args.seed)  # the bot itself picks warp-in spots at random
         difficulty = getattr(Difficulty, args.difficulty)
         players = [bot, Computer(RACES[args.race], difficulty, ai_build=AIBuild[args.ai_build])]
         result = run_game(
