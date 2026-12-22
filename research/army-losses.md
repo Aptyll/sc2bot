@@ -37,13 +37,17 @@ Stepping through the replays from Bulwark's own point of view, for the 198 army 
 
 ## The process now (`bot/combat.py`, `Army._defend`)
 
+It runs only while our own bases are attacked. Attacks of ours and the idle formation work as before.
+There are no batteries or cannons in the plan (Noah, 2026-12-22), so a strongpoint is a place to stand together, in front of a nexus.
+
 1. **Judge.** About 11 times a second, compare both sides near the fight: damage per second against what is really there, times hit points
-   (Lanchester's square law). Batteries count for the energy they have left.
-2. **Choose a strongpoint.** The most forward base whose batteries and cannons make the fight winnable. If there is none, the best one,
-   and if it is hopeless everywhere, the one furthest away.
-3. **One stance for everyone.** *Fight*, *hold* at the strongpoint, or *fall back* to it without stopping. A choice stays for at least
-   3 seconds, and leaving a fight needs worse odds than starting one, so the army doesn't turn back and forth.
+   (Lanchester's square law). 1.0 is an even fight. Enemies that stepped out of sight still count for 20 seconds.
+2. **One stance for everyone.** *Fight* from 0.9 and up, and once fighting leave only below 0.5. Otherwise *fall back* to the strongpoint
+   without stopping, and *hold* there. A choice stays for at least 3 seconds, so the army doesn't turn back and forth.
+3. **Take a look first.** For the first 4 seconds the army gathers instead of walking out: the first units we see are rarely all of them.
 4. **Gather.** New units warp in at the strongpoint. Nobody leaves until the army there is strong enough together.
-5. **Don't chase** out of battery range when the batteries are why we are winning.
-6. **Save the probes** at a base the army is not holding: they mine elsewhere until it is safe.
-7. **Rebuild with fighters.** At most one sentry per 6 other units, and none extra under threat. The front base gets 3 batteries.
+5. **Save the probes** at a base the army is not holding: they mine elsewhere until it is safe.
+6. **Rebuild with fighters.** At most one sentry per 6 other units, and none extra under threat. No new nexus for 20 seconds after
+   we were outmatched.
+
+RESULTS
