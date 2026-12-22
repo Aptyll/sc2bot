@@ -5,7 +5,7 @@ window.LADDER = {
   "botUrl": "https://aiarena.net/bots/1591/",
   "season": "Sc2 AI Arena 2026 Season 2",
   "elo": 1619,
-  "rank": 116,
+  "rank": 115,
   "bots": 262,
   "division": 5,
   "divisions": 12,
