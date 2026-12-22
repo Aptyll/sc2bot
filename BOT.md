@@ -9,6 +9,8 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
 | `bot/economy.py` | Assigns every probe its own patch (2 per patch, 3 per gas), perfect opening split, rebalances oversaturation, and **speed mining**. |
 | `bot/prism.py` | **Warp prism worker transfers** to each new base. |
 | `bot/scouting.py` | Remembers every enemy unit/structure seen, probe scout at ~15 supply, finds their army (biggest recent group), an incoming push, and siege units near our bases. |
+| `bot/split.py`, `bot/posts.py` | **Army position between fights:** two halves at our two outermost bases when we are ahead, together between them when not. |
+| `bot/rovers.py` | **Roaming stalkers** for vision of the middle, left and right, with a blink escape. |
 | `bot/recon.py` | **Hallucinated phoenix rotation** (sentries cast as energy allows, staggered, so one scout is always up from ~7:00) and **two real phoenix guards** over our mineral lines and drop paths. |
 | `bot/build_read.py` | Turns sightings into a read of the opponent's plan (proxy, 12 pool, one base, timing attack, air, cloak, banelings, greed, worker rush) and a response. |
 | `bot/macro.py` | Probes to 70, supply ahead of production, gas, expansions, gateways, forge/twilight/robo, upgrades, chrono boost. |
@@ -41,13 +43,18 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
   batteries/cannons at the natural, holds the next expansion and adds gateways.
 - **Sentries:** 1 with the core, 2 by 4:30, 3 by ~5:45, so from ~7:00 a hallucinated phoenix is always scouting the enemy half. A 4th and 5th (7:00, 8:20) only while the army is healthy (6 other units per sentry, not under threat); their phoenixes watch the counterattack routes. From 2 sentries on one always keeps 75 energy for Guardian Shield.
 - **Stargate ~5:00** (4:00 if air or drop units are seen) for 2 phoenix guards.
-- **Army:** waits in front of the newest base (or on a nexus under construction), spread in rows
-  (zealots front, stalkers, then sentries) facing the enemy. From 3:30 up to 3 stalkers stand
-  picket: on our next expansion, a third of the way down the attack path, and the base after next;
-  they fall back when outnumbered and all come home when the scouts see a push closing in. Siege
-  units near our bases are attacked while the army can win that fight. Fights threats near our buildings; away from home it
-  only engages when clearly stronger and leaves when a fight turns. Moves out at 185 supply, or with
-  a 2x army value lead on known enemy units after 6:30, and turns back if half the army is lost.
+- **Army position:** up to 5:00 or two bases it waits in front of the newest base, spread in rows (zealots front,
+  stalkers, then sentries). After that (`bot/split.py`, `bot/posts.py`), with three or more bases:
+  - **We have the bigger army** (1.3x our best guess of theirs, and at least 6 units per half): half of every unit type
+    stands at each of our two outermost bases, measured by walking distance from the enemy. A raid is handled by one half
+    if it clearly wins; anything bigger brings both halves together at once, also when scouts only see it coming.
+  - **We don't:** the whole army waits together between those two bases, instead of all at the newest one.
+- **Lookouts:** at most a quarter of the army (or 2 units). Pickets watch our next expansion and the enemy's road to each
+  army post, half way down it once we have 16 units. From 5:30, with 8 and 14 stalkers, one and then two **rovers**
+  (`bot/rovers.py`) keep walking the left and right side of the middle, always to the place not seen for the longest.
+  They leave when something stronger is near and blink away when it is about to shoot. All come home during a big attack.
+- **Fights:** see `bot/combat.py`. Siege units near our bases are attacked while the army can win that fight. Moves out at
+  185 supply, or with a 2x army value lead on known enemy units after 6:30, and turns back if half the army is lost.
 
 ## The bot-only tricks
 
@@ -97,6 +104,10 @@ Results up to 2026-12-22. Samples are small.
 - **Patch numbers** were checked on Liquipedia (2026-12-20). The bot asks the game which building offers
   Warpgate research, because patches have moved it. AI Arena and the Linux build run game version 4.10, while
   Battle.net installs run the live patch, so `bot/compat.py` tolerates abilities the library doesn't know.
+
+- **Army split and rovers** (2026-12-22): `python tools/stage_attacks.py` stages the same raids and pushes; `BULWARK_SPLIT=0`
+  and `BULWARK_ROVERS=0` switch them off. Splitting without an army lead lost 3 of 4 full games against CheatInsane, so the
+  lead is required. Numbers for the current rule are in the pull request.
 
 ## Known gaps / next ideas
 
