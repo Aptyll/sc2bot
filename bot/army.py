@@ -437,7 +437,15 @@ class Army:
                 self._attack_cooldown_until = bot.time + 90
                 target = rally
         elif threats:
-            target, rally = self._defend(army, threats, rally)
+            if bot.time < config.GATHER_FROM and self.army_supply() < config.GATHER_MIN_SUPPLY:
+                # The first few units have nowhere to fall back to: the natural is not even finished, and walking
+                # them up to the main hands it over. Defend what we have, as long as it is close.
+                home = bot.townhalls.center if bot.townhalls else bot.start_location
+                spot = threats.closest_to(home).position
+                close = bot.structures.closest_distance_to(spot) <= 8
+                target = spot if close or self._can_take_fight(army, spot) else rally
+            else:
+                target, rally = self._defend(army, threats, rally)
         else:
             target = self._intel_target(army)
             if target is None:

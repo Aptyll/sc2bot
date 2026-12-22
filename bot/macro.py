@@ -349,7 +349,7 @@ class Macro:
         n = self.bases
         army = bot.army.army_supply()
         # Being beaten at home: units first. In restaged ladder losses we kept re-buying a nexus while it burned.
-        if bot.time > 180 and bot.time - bot.army.outmatched_at < 20:
+        if self.bases >= 2 and bot.time - bot.army.outmatched_at < 20:
             return False
         if bot.already_pending(U.NEXUS) or bot.worker_en_route_to_build(U.NEXUS):
             return False
