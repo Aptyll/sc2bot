@@ -1,8 +1,7 @@
 # Bulwark: how the bot plays
 
-Defensive macro Protoss. Out-mine the opponent, hold every attack at home with gateway units
-plus cannons and shield batteries, scout constantly, and only move out when (nearly) maxed
-or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/python-sc2) 7.3.
+Macro Protoss that is safe early and attacks from the mid game. Out-mine the opponent, scout constantly,
+hold early attacks at home, then from about 10:00 keep hitting their outer bases so they can't take the whole map. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/python-sc2) 7.3.
 
 | Module | What it does |
 | --- | --- |
@@ -15,6 +14,7 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
 | `bot/wall.py`, `bot/wall_planner.py` | **Natural wall from terrain, any map:** finds the natural's choke as a minimum cut of the ground grid, plans gateways/forge across it with a gap, a pylon behind them and a battery between wall and nexus. Tested on 15 maps (`tests/test_wall.py`, `tools/wall_preview.py`). |
 | `bot/layout.py` | **Main base layout from terrain, any map:** blocks of four buildings around a column of three pylons, 3-cell lanes between them, a wide road to the ramp, mining lanes free. Before each order it checks that nothing gets sealed in. Tested on 24 starting positions in random build orders (`tests/test_layout.py`, `tools/layout_preview.py` draws them). |
 | `bot/defense.py` | Pylon + shield batteries + cannons at each base facing the enemy, extra cannons by the mineral lines vs air/cloak, Battery Overcharge in fights. |
+| `bot/strike.py` | The mid-game attack: when to go, which base, when to come home, reinforcements. |
 | `bot/army.py` | Gateway production by target mix, warp-ins at the front, defend/attack modes, stalker kiting/focus/blink, zealots, sentries (Guardian Shield), observers, probe pulls vs early rushes and proxies. |
 
 ## Game plan
@@ -45,6 +45,12 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
   units near our bases are attacked while the army can win that fight. Fights threats near our buildings; away from home it
   only engages when clearly stronger and leaves when a fight turns. Moves out at 185 supply, or with
   a 2x army value lead on known enemy units after 6:30, and turns back if half the army is lost.
+- **Strikes** (`bot/strike.py`; Noah, 2026-12-22): from 10:00, or 8:30 when the enemy is greedy (more bases than us, or
+  as many with a much smaller army), 10+ stalkers, immortals, colossi and Charge zealots attack the enemy base that is
+  furthest from their main and army. They kill it and go on to the next; new units follow in packs of 6+. A quarter of the
+  army (at least 6 units) stays home. The group leaves when the enemy on the spot is stronger, when it lost a third of its
+  value without killing as much, or when home can't hold an attack. Pause: 25 s after a good trade, 75 s after a bad one.
+  `BULWARK_STRIKE=0` turns it off, `1` allows one base per trip.
 
 ## The bot-only tricks
 

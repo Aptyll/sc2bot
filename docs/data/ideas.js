@@ -11,8 +11,8 @@
 // result:   one short sentence with the number that decided it.
 
 window.IDEAS = [
-  { title: "Punish greedy opponents at 10 minutes", verdict: "new", clip: "finish",
-    result: "Attack at 10 to 11 minutes when they expand too fast." },
+  { title: "Punish greedy opponents at 10 minutes", verdict: "testing", clip: "finish",
+    result: "Strikes on their outer bases from 10 minutes, then steady pressure. Being measured." },
   { title: "Split the army across the outer bases", verdict: "new", image: "images/t-420.jpg",
     result: "Guard the two outermost bases, with one or two stalkers scouting the middle." },
   { title: "Fight wide, with flanks and blink-ins", verdict: "new", image: "images/t-745.jpg",

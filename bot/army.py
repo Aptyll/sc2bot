@@ -2,8 +2,9 @@
 
 Plan: sit in front of our newest base, next to cannons and batteries, and
 take fights there. Away from home the army only fights when it is clearly
-stronger and walks back the moment a fight turns. It pushes out only when
-(nearly) maxed or far ahead, so trades happen on our terms.
+stronger and walks back the moment a fight turns. From the mid game a strike
+group (bot/strike.py) attacks their outer bases while the rest stays home; the
+whole army only goes when (nearly) maxed or far ahead.
 
 Micro:
 - Stalkers shoot the weakest target in range, step back while their weapon

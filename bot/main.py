@@ -1,9 +1,9 @@
-"""BulwarkBot: defensive macro Protoss.
+"""BulwarkBot: macro Protoss that is safe early and attacks from the mid game.
 
 Game plan in one line: out-mine the opponent (speed mining, perfect
-saturation, warp prism transfers), hold every attack at home with gateway
-units, cannons and shield batteries, scout with hallucinated phoenixes, and
-only move out when maxed or far ahead.
+saturation, warp prism transfers), scout with hallucinated phoenixes, hold
+early attacks at home, and from about 10:00 keep striking the enemy's outer
+bases (bot/strike.py).
 """
 
 from __future__ import annotations
