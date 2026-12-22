@@ -218,8 +218,23 @@ class BulwarkBot(BotAI):
             "fallbacks": self.army.fallbacks,
             "strikes": len(self.army.strike.history),
             "forges": self.structures(U.FORGE).amount,
+            "split": self.army.posts.active,
+            "split_joins": self.army.posts.joins,
+            "split_raids": self.army.posts.raids,
+            "outer_guard": self.outer_guard(),
+            "rovers": len(self.army.rovers.side),
+            "rovers_lost": self.army.rovers.lost,
+            "blink_escapes": self.army.rovers.blinks,
+            "middle_seen": round(self.army.rovers.seen_share(), 2),
             "pickets": sum(1 for r in self.army.detached.values() if r == "picket"),
         }
+
+    def outer_guard(self) -> list[int]:
+        """Army units within 14 of each of our two outermost bases."""
+        if self.townhalls.amount < 2:
+            return []
+        army = self.army.units()
+        return [army.closer_than(14, b).amount for b in self.army.posts.outer()]
 
     def prism_cargo_workers(self) -> list[int]:
         prism = self.prism.prism

@@ -8,6 +8,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/economy.py` | Assigns every probe its own patch (2 per patch, 3 per gas), perfect opening split, rebalances oversaturation, and **speed mining**. |
 | `bot/prism.py` | **Warp prism worker transfers** to each new base. |
 | `bot/scouting.py` | Remembers every enemy unit/structure seen, probe scout at ~15 supply, finds their army (biggest recent group), an incoming push, and siege units near our bases. |
+| `bot/split.py`, `bot/posts.py` | **Army position between fights:** two halves at our two outermost bases when we are ahead, together between them when not. |
+| `bot/rovers.py` | **Roaming stalkers** for vision of the middle, left and right, with a blink escape. |
 | `bot/recon.py` | **Hallucinated phoenix rotation** (sentries cast as energy allows, staggered, so one scout is always up from ~7:00) and **two real phoenix guards** over our mineral lines and drop paths. |
 | `bot/midgame.py`, `bot/templar.py`, `bot/hunters.py` | **Off by default** (`BULWARK_TECH=auto` turns them on): High Templar with Storm, Archons, extra immortals and a phoenix hunting group, chosen by scouting. They traded worse than plain Blink stalkers in full games, see `research/mid-game-units.md`. |
 | `bot/build_read.py` | Turns sightings into a read of the opponent's plan (proxy, 12 pool, one base, timing attack, air, cloak, banelings, greed, worker rush) and a response. |
@@ -52,14 +54,20 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   seconds) until 70% are there, instead of running in one by one. When clearly stronger, groups of 4-5 blink next to
   siege tanks, colossi, disruptors and lurkers. `BULWARK_CONCAVE=1` adds a wide arc with flanks. It wins staged fights
   but did not help in full games, so it is off.
-- **Army:** on two bases it waits in an arc behind the natural's opening, with one stalker by the main
-  minerals against reapers and air harass (until 6:30). Later in front of the newest base (or on a nexus
-  under construction), spread in rows (zealots front, stalkers, then sentries) facing the enemy. From 3:30 up to 3 stalkers stand
-  picket: on our next expansion, a third of the way down the attack path, and the base after next;
-  they fall back when outnumbered and all come home when the scouts see a push closing in. Siege
-  units near our bases are attacked while the army can win that fight. Fights threats near our buildings; away from home it
-  only engages when clearly stronger and leaves when a fight turns. Moves out at 185 supply, or with
-  a 2x army value lead on known enemy units after 6:30, and turns back if half the army is lost.
+- **Army position:** on two bases it waits in an arc behind the natural's opening, with one stalker by the main minerals against
+  reapers and air harass (until 6:30). From 5:00 (`bot/split.py`, `bot/posts.py`), with three or more bases:
+  - **We have the bigger army** (1.3x our best guess of theirs, and at least 6 units per half): half of every unit type
+    stands at each of our two outermost bases, measured by walking distance from the enemy. A raid is handled by one half
+    if it clearly wins; anything bigger, and siege units near our bases, brings both halves together at once, also when scouts only see it coming.
+  - **We don't:** the whole army waits together between those two bases, instead of all at the newest one.
+- **Lookouts:** at most a quarter of the army (or 2 units). Pickets watch our next expansion and the enemy's road to each
+  army post, half way down it once we have 16 units. From 5:30, with 8 and 14 stalkers, one and then two **rovers**
+  (`bot/rovers.py`) keep walking the left and right side of the middle, always to the place not seen for the longest.
+  They leave when something stronger is near and blink away when it is about to shoot. All come home during a big attack.
+- **Fights:** the army goes for the threat closest to home. `BULWARK_GATHER=1` turns on one choice for the whole army (fight,
+  hold or fall back together), see [research/army-losses.md](research/army-losses.md). Siege units near our bases are attacked while the army can win that fight. Moves out at
+  185 supply, or with a 2x army value lead on known enemy units after 6:30. It first gathers at the rally point (85% of the army, at most
+  25 s), and turns back if half the army is lost.
 - **Strikes** (`bot/strike.py`; Noah, 2026-12-22): from 10:00, or 8:30 when the enemy is greedy (more bases than us, or
   as many with a much smaller army), 10+ stalkers, immortals, colossi and Charge zealots attack the enemy base that is
   furthest from their main and army. They kill it and go on to the next; new units follow in packs of 6+. A quarter of the
@@ -116,6 +124,12 @@ Results up to 2026-12-22. Samples are small.
 - **Patch numbers** were checked on Liquipedia (2026-12-20). The bot asks the game which building offers
   Warpgate research, because patches have moved it. AI Arena and the Linux build run game version 4.10, while
   Battle.net installs run the live patch, so `bot/compat.py` tolerates abilities the library doesn't know.
+
+- **Army split and rovers** (2026-12-22): `python tools/stage_attacks.py` stages the same raids and pushes; `BULWARK_SPLIT=0`
+  and `BULWARK_ROVERS=0` switch them off. Splitting without an army lead lost 3 of 4 full games against CheatInsane, so the
+  lead is required. Attacks that left straight from the two halves arrived in pieces and traded badly against Terran
+  (0.66 killed per lost in 6 games); with everyone gathering first it is 1.68 in 12 games, against 1.09 in 18 without the
+  split. The difference to the version without is not statistically certain (p = 0.2).
 
 ## Known gaps / next ideas
 

@@ -30,6 +30,7 @@ from bot import config
 from bot.build_read import TOWNHALLS, WORKERS
 from bot.combat import strength_ratio
 from bot.scouting import NOT_ARMY
+from bot.split import gathered
 
 if TYPE_CHECKING:
     from bot.army import Army
@@ -230,11 +231,18 @@ class Strike:
                  bot.time_formatted, len(self.history) + 1, len(group), self._start_value, their_army,
                  target.position.x, target.position.y, len(bases), ", greedy" if greedy else "")
 
-    def _spare(self, minimum: int) -> list[Unit]:
-        """Units we can send without leaving home too weak, strongest value first. Empty if fewer than `minimum`."""
+    def _spare(self, minimum: int, from_one_post: bool = False) -> list[Unit]:
+        """Units we can send without leaving home too weak, closest to the rally point first. Empty if fewer than `minimum`.
+
+        from_one_post: while the army stands split at two bases, take them all from the half that has more to give."""
         home = self.army.units().tags_not_in(self.army.detached)
         fit = home.of_type(self._striker_types()).filter(lambda u: u.shield > 0.6 * u.shield_max)
         n = group_size(fit.amount, home.amount)
+        posts = self.army.posts
+        if from_one_post and posts.active:
+            halves = [fit.filter(lambda u, g=g: posts.group.get(u.tag) == g) for g in (0, 1)]
+            fit = max(halves, key=lambda h: h.amount)
+            n = min(n, fit.amount)
         if n < minimum:
             return []
         rally = self.army.rally_point()
@@ -243,8 +251,8 @@ class Strike:
     # ---------------------------------------------------------------- phases --
     def _gather(self, group: Units) -> None:
         spot = self.army.rally_point()
-        close = group.closer_than(9, spot).amount
-        if close >= 0.85 * group.amount or self.bot.time - self._since > config.STRIKE_GATHER_SECONDS:
+        together = gathered([u.position for u in group], spot, config.MUSTER_RADIUS, config.MUSTER_SHARE)
+        if together or self.bot.time - self._since > config.STRIKE_GATHER_SECONDS:
             self.phase, self._since = Phase.ATTACK, self.bot.time
             return
         for u in group:
@@ -341,7 +349,7 @@ class Strike:
         if self.level < 2 or self._joining or bot.time < self._next_reinforce:
             return
         self._next_reinforce = bot.time + 5
-        pack = self._spare(config.STRIKE_PACK)
+        pack = self._spare(config.STRIKE_PACK, from_one_post=True)
         if not pack:
             return
         for u in pack:
