@@ -104,3 +104,18 @@ def sentry_cap(scheduled: int, fighters: int, under_threat: bool, maximum: int) 
     if under_threat:
         return min(maximum, per_army)
     return min(maximum, max(min(scheduled, 1 + per_army), per_army))
+
+
+def probes_needed(army: Side, probe: Side, enemy: Side, available: int, fighting: bool) -> int:
+    """Probes to pull next to `army` for a clear win over melee units, 0 when none should come.
+
+    None are needed if the army wins alone, and none are sent into a fight that even all of them lose badly.
+    Once they are fighting that second bar is lower: turning around gives zerglings free hits.
+    """
+    if strength_ratio(army, enemy) >= config.PROBE_FIGHT_RATIO:
+        return 0
+    for n in range(1, available + 1):
+        if strength_ratio(army.plus(n * probe.dps, n * probe.hp), enemy) >= config.PROBE_FIGHT_RATIO:
+            return n
+    best = strength_ratio(army.plus(available * probe.dps, available * probe.hp), enemy)
+    return available if best >= (config.PROBE_STAY_RATIO if fighting else config.PROBE_PULL_RATIO) else 0

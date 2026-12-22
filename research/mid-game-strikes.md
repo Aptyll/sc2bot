@@ -40,4 +40,5 @@ What went wrong on the way, so nobody tries it again:
 - Coming home only once our buildings were hit: their army arrived long before the strike did. Now a big army on its way
   to us is enough.
 
-Open: the Terran loss on Ley Lines, where a full enemy army beats ours at home around 10:30 to 12:00.
+Open: the Terran loss on Ley Lines, where the enemy attacks our bases from about 9:10 and most of our
+army is dead by 10:00, before the first strike can leave.

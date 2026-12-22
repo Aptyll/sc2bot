@@ -112,6 +112,9 @@ FALLBACK_MAX_DISTANCE = 40.0      # already in contact and further than this fro
 BATTERY_SHIELDS_PER_ENERGY = 3.0
 BATTERY_MAX_SHIELDS = 250.0       # what one battery restores in a ~10 s fight
 PROBES_LEAVE_RATIO = 0.5          # below this, probes leave a base the enemy has reached
+PROBE_FIGHT_RATIO = 1.3           # pull as many probes as it takes to be this much stronger than zerglings or zealots...
+PROBE_PULL_RATIO = 0.8            # ...and none if all of them together don't reach this
+PROBE_STAY_RATIO = 0.5
 FIRST_LOOK_SECONDS = 4.0          # the first units we see are rarely all of them: gather this long before going out
 NEXUS_GUARD_SUPPLY = 30 if GATHER else 0           # stand at a nexus under construction only with at least this much army
 GATHER_FROM = 4 * 60 + 30         # before this, an army below GATHER_MIN_SUPPLY just defends: see Army.step()
@@ -165,6 +168,16 @@ PICKET_FLEE_RATIO = 1.2           # a picket leaves when the enemy near it is wo
 FORMATION_SPACING = 1.7           # spacing between units in the idle formation (splash: tanks, banelings, storms)
 INCOMING_RADIUS = 45.0            # an enemy army seen this close to our bases, and closing, is a push
 
+# The opening (research/early-army.md): natural before the core, 2nd gateway right after it, tech once units stand.
+GATES_BEFORE_WALL = 2             # these gateways go into the main; the one at the natural would be 25 s later
+THIRD_GAS_TIME = 200              # minerals, not gas, are what the first units are short of
+EARLY_GAS_BANK = 250              # until 5:00 no new gas above this, and in a rush its probes go to minerals
+ONE_BASE_FROM = 130               # no second base by now: a rush is likely
+# An early pool: gateways and zealots first, then back to stalkers.
+EARLY_POOL_UNTIL = 240
+RUSH_ZEALOTS = 5
+RUSH_LOW_GAS_UNTIL = 165          # zealots cost no gas
+
 # Default army mix (fractions of gateway army by count). Build reads shift it. Stalkers with Blink are the
 # core (Noah, 2026-12-22). In three ladder losses stalkers did over 90% of our gateway units' killing and
 # 58 zealots died for almost nothing. Zealots still soak up minerals when gas runs out (Army.desired_type).
@@ -172,7 +185,7 @@ DEFAULT_MIX = {"stalker": 0.80, "zealot": 0.10, "sentry": 0.10}
 
 # Blink as early as the gas allows: 400+ gas used to sit unused at 4:00 in every test game.
 TWILIGHT_TIME = 2 * 60 + 45
-BLINK_MIN_ARMY = 8                # army supply that must stand before twilight/Blink vs Zerg, or when an attack is read
+BLINK_MIN_ARMY = 8                # army supply that must stand before twilight/Blink: attacks land from 3:40 on
 CHARGE_TIME = 9 * 60              # Charge after Blink, once zealots join in numbers
 
 # Late game robotics units (immortals, colossi) on top of the gateway army.

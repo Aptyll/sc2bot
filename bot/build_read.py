@@ -57,6 +57,7 @@ class EnemySnapshot:
     structures: Counter = field(default_factory=Counter)   # known, still alive
     units: Counter = field(default_factory=Counter)        # seen recently
     first_seen: dict = field(default_factory=dict)         # type -> first time seen
+    started: dict = field(default_factory=dict)            # building type -> latest time it can have been started
     bases: int = 0
     seen_main: bool = False                    # have we had eyes on their main yet
     natural_seen_at: float = -1.0              # last time we had eyes on their natural
@@ -76,6 +77,7 @@ class Response:
     expand_earlier: bool = False
     extra_gateways: int = 0
     pull_workers: bool = False
+    rushed: bool = False                       # units are coming before our first stalker: gateways before anything else
     mix: dict = field(default_factory=lambda: dict(config.DEFAULT_MIX))
 
 
@@ -127,17 +129,22 @@ def read_build(s: EnemySnapshot) -> BuildRead:
         add(Signal.WORKER_RUSH, f"{s.workers_near_us} enemy workers in our base")
 
     # --- zerg early pool / lings -----------------------------------------------------
-    pool = s.first_seen.get(U.SPAWNINGPOOL)
+    # When the pool was started, not when we saw it: our scout arrives at ~1:25, after an early pool has finished.
+    # A normal one starts at ~0:50 and its first zerglings are out just before 2:00.
+    pool = s.started.get(U.SPAWNINGPOOL)
     lings = s.units.get(U.ZERGLING, 0)
-    if s.race == "Zerg":
-        if pool is not None and pool < 75 and s.bases <= 1:
-            add(Signal.EARLY_POOL, "spawning pool seen at %ds on one base" % pool)
+    if s.race == "Zerg" and s.time <= config.EARLY_POOL_UNTIL:  # over by then: a normal game again
+        if pool is not None and (pool < 35 or (pool < 42 and s.bases <= 1)):
+            add(Signal.EARLY_POOL, "spawning pool started by %ds" % pool)
+        if lings >= 2 and s.time < 110:
+            add(Signal.EARLY_POOL, f"{lings} zerglings before 1:50")
         if lings >= 6 and s.time < 180:
             add(Signal.EARLY_POOL, f"{lings} zerglings before 3:00")
 
     # --- one base --------------------------------------------------------------------
     # Only trust "no expansion" if we looked at their natural after the usual expand time.
-    if s.seen_main and s.time >= 170 and s.bases <= 1 and s.natural_seen_at >= 150:
+    # A normal one goes down between 0:50 and 1:30 with every race.
+    if s.seen_main and s.time >= config.ONE_BASE_FROM and s.bases <= 1 and s.natural_seen_at >= config.ONE_BASE_FROM - 10:
         add(Signal.ONE_BASE, "still on one base at %ds" % s.time)
 
     # --- heavy production for the economy ---------------------------------------------
@@ -166,6 +173,8 @@ def read_build(s: EnemySnapshot) -> BuildRead:
         add(Signal.GREEDY, f"{s.bases} bases at {s.time:.0f}s")
 
     for sig in s.remembered:
+        if sig is Signal.EARLY_POOL and s.time > config.EARLY_POOL_UNTIL:
+            continue
         add(sig, "read earlier")
     _respond(r, s.time)
     return r
@@ -183,6 +192,8 @@ def _respond(r: BuildRead, time: float) -> None:
     # Only a rush that can kill a fresh nexus delays the natural; a one-base read just adds defense.
     if r.has(Signal.PROXY) or r.has(Signal.EARLY_POOL):
         resp.hold_expansion = True
+    if r.has(Signal.EARLY_POOL):
+        resp.rushed = True
     if r.has(Signal.WORKER_RUSH):
         resp.pull_workers = True
         resp.hold_expansion = True
