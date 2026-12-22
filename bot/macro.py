@@ -55,6 +55,7 @@ class Macro:
         self.saving_for: U | None = None
         # Spots a probe is walking to: when it was sent, and the size of the building.
         self._spot_ordered: dict[tuple[float, float], tuple[float, int]] = {}
+        self._next_outside_search = 0.0
         self._wall_pylon_ordered = -99.0
         self._wall_failures = 0
         self._wall_slot_ordered: dict[tuple[float, float], float] = {}
@@ -453,10 +454,10 @@ class Macro:
     def _powered(self, spot: tuple[float, float]) -> bool:
         return self.bot.state.psionic_matrix.covers(Point2(spot))
 
-    def is_pocket(self, pos: Point2) -> bool:
-        """Ground in the main a unit could be boxed in on once the layout is built."""
+    def is_reserved(self, pos: Point2) -> bool:
+        """Ground in the main no unit should be warped in on: a spot kept for a building, or a corner units can't leave."""
         layout = self.bot.layout
-        return layout is not None and (int(pos.x), int(pos.y)) in layout.pockets
+        return layout is not None and (int(pos.x), int(pos.y)) in layout.reserved
 
     def _built_cells(self) -> set[tuple[int, int]]:
         """Cells under our buildings, and under the ones probes are on their way to build."""
@@ -647,12 +648,14 @@ class Macro:
     async def build_outside_plan(self, type_id: U) -> bool:
         """The main is full, or has no plan: a spot next to a pylon with room to walk all the way around it."""
         bot = self.bot
+        if bot.time < self._next_outside_search:
+            return False  # nothing fit a moment ago; searching every pylon isn't free
         pylons = list(bot.structures(U.PYLON).ready)
         if bot.layout is not None:
             pylons = [p for p in pylons if (int(p.position.x), int(p.position.y)) not in bot.layout.main]
         crowd = bot.structures.exclude_type({U.PYLON})
         pylons.sort(key=lambda p: (crowd.closer_than(6, p).amount, p.distance_to(bot.start_location)))
-        for pylon in pylons[:4]:
+        for pylon in pylons:
             cx, cy = int(pylon.position.x), int(pylon.position.y)
             spots = [Point2((cx + dx + 0.5, cy + dy + 0.5)) for dx in range(-6, 6) for dy in range(-6, 6)]
             spots = [p for p in spots if p.distance_to(pylon) < 6.5 and self._roomy(p)]
@@ -660,18 +663,13 @@ class Macro:
             for spot in spots[:5]:
                 if await self._order_at(type_id, (spot.x, spot.y)):
                     return True
+        self._next_outside_search = bot.time + 5
         return False
 
     def _roomy(self, spot: Point2) -> bool:
         """A 3x3 building here leaves two walkable cells on every side and stays off the mining lanes,
         the natural's choke and the ramp."""
         bot = self.bot
-        x, y = int(spot.x), int(spot.y)
-        for dx in range(-3, 4):
-            for dy in range(-3, 4):
-                p = Point2((x + dx + 0.5, y + dy + 0.5))
-                if not bot.in_map_bounds(p) or not bot.in_pathing_grid(p):
-                    return False
         if spot.distance_to(bot.main_base_ramp.top_center) < 6 or spot.distance_to(bot.main_base_ramp.bottom_center) < 6:
             return False
         if bot.wall is not None and any(spot.distance_to(Point2(c)) < 5 for c in bot.wall.line):
@@ -680,7 +678,15 @@ class Macro:
             if spot.distance_to(base) < 7:
                 return False  # a nexus stands here, or will
         resources = bot.mineral_field.closer_than(6, spot) + bot.vespene_geyser.closer_than(6, spot)
-        return not resources
+        if resources:
+            return False
+        x, y = int(spot.x), int(spot.y)
+        for dx in range(-3, 4):
+            for dy in range(-3, 4):
+                p = Point2((x + dx + 0.5, y + dy + 0.5))
+                if not bot.in_map_bounds(p) or not bot.in_pathing_grid(p):
+                    return False
+        return True
 
     async def place(self, type_id: U, near: Point2, max_distance: int = 15) -> bool:
         bot = self.bot

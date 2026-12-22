@@ -101,17 +101,27 @@ def test_nothing_boxed_in_at_any_stage_in_any_order(base, seed):
     rng = random.Random(seed)
     todo = [(p, 2) for b in layout.blocks for p in b.pylons] + [(b, 3) for b in layout.buildings]
     rng.shuffle(todo)
-    now, cells, built = walk.copy(), set(), []
+    now, cells, built, pylons = walk.copy(), set(), [], []
     while todo:
-        spot = next((t for t in todo if not layout.boxes_in(cells, set(_footprint(*t)))), None)
+        spot = next((t for t in todo if (t[1] == 2 or any(math.dist(t[0], p) <= POWER for p in pylons))
+                     and not layout.boxes_in(cells, set(_footprint(*t)))), None)
         assert spot is not None, f"stuck with {todo} left"
         todo.remove(spot)
         for x, y in _footprint(*spot):
             now[y, x] = False
             cells.add((x, y))
-        if spot[1] == 3:
-            built.append(spot[0])
+        (built if spot[1] == 3 else pylons).append(spot[0])
         _check_exits(layout, now, built)
+
+
+def test_every_block_can_be_opened_by_its_middle_pylon(base):
+    """The bot opens blocks one after the other this way; a refusal here would leave the block unused."""
+    layout = base[0]
+    cells = set()
+    for block in layout.blocks:
+        middle = set(_footprint(block.pylons[0], 2))
+        assert not layout.boxes_in(cells, middle)
+        cells |= block.cells()
 
 
 def test_blocks_keep_a_lane_between_them(base):

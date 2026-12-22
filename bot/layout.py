@@ -46,6 +46,7 @@ RAMP_CLEAR = 5.0       # free radius at the top of the ramp to the natural
 EXIT_CLEAR = 3.0       # free radius at any other way out of the main
 WANTED = 20            # 3x3 slots to plan for: 14 gateways and all tech, minus the ones in the natural wall
 NOOK = 3               # cells: a corner this small between a building and a cliff may be cut off
+MAX_CORNER = 20        # cells: the most ground a half-built block may close off for a while
 TRIES = 60             # alignments that get the pocket check
 FINALISTS = 6          # of those, how many get filled up before picking the best
 MAX_RADIUS = 34.0      # never plan further than this from the nexus
@@ -77,6 +78,9 @@ class Layout:
     pockets: set[Cell] = field(default_factory=set)  # ground some unit can't leave in the finished base
     ground: _Ground | None = None
 
+    def __post_init__(self) -> None:
+        self.reserved = self.pockets.union(*(b.cells() for b in self.blocks))
+
     @property
     def buildings(self) -> list[Pos]:
         return [b for block in self.blocks for b in block.buildings]
@@ -85,12 +89,30 @@ class Layout:
         """Would building on `new` seal off ground, given the cells that are built on right now?
 
         The finished base has no sealed holes, but a half-built one can: two touching blocks close a
-        gap between their pylons before the last pylon stands, and units then appear in it.
+        gap between their pylons before the last pylon stands, and units then appear in it. A small
+        closed corner is fine if no building of `exits` is planned next to it: nothing ever appears there.
         """
         inside = self.road[0] if self.road else next(iter(self.main))
         before, _ = self.ground.pockets(built, self.main, inside)
         after, _ = self.ground.pockets(built | new, self.main, inside)
-        return bool(after - before - self.pockets)
+        fresh = after - before - self.pockets
+        if not fresh:
+            return False
+        beside_exits = {c for b in self.exits for c in _around(b)}
+        while fresh:
+            # The whole closed area around one new cell.
+            stack = [next(iter(fresh))]
+            area = set(stack)
+            while stack:
+                x, y = stack.pop()
+                for c in ((x + dx, y + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)):
+                    if c in after and c not in area:
+                        area.add(c)
+                        stack.append(c)
+            if len(area) > MAX_CORNER or area & beside_exits:
+                return True
+            fresh -= area
+        return False
 
     def pylon_order(self, block: Block) -> list[Pos]:
         """The block's second and third pylon, those between two others first: they close gaps."""
