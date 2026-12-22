@@ -48,7 +48,7 @@ class Engage:
         self._last_contact = -99.0
         self.dive_count = 0
 
-    def plan(self, units: Units, enemies: Units, blink: bool) -> None:
+    def plan(self, units: Units, enemies: Units, target: Point2, blink: bool) -> None:
         self.slots, self.dives, self.waiting = {}, {}, set()
         bot = self.bot
         stalkers = units.of_type(U.STALKER)
@@ -60,6 +60,10 @@ class Engage:
             self.forming = False
             return
         center = foes.center
+        # Only when the army was sent at them. Falling back to a battery or the rally point stays a fall back.
+        if self.army.value(foes) < config.ENGAGE_MIN_VALUE or center.distance_to(target) > config.ENGAGE_DISTANCE + 4:
+            self.forming = False
+            return
         group = stalkers.closer_than(config.ENGAGE_DISTANCE + 6, center)
         if group.amount < config.CONCAVE_MIN_STALKERS:
             self.forming = False

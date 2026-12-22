@@ -577,7 +577,7 @@ class Army:
         if idle_home:
             self._formation(army, rally)
             return
-        self.engage.plan(army, enemies, blink)
+        self.engage.plan(army, enemies, target, blink)
         for u in army:
             near = enemies.closer_than(12, u)
             if u.type_id == U.STALKER:
@@ -851,11 +851,21 @@ class Army:
         return best
 
     def sentries_scheduled(self) -> int:
-        """Sentries wanted by now: config.SENTRY_SCHEDULE is [(time, count), ...]."""
+        """Sentries wanted by now: config.SENTRY_SCHEDULE is [(time, count), ...].
+
+        Past config.SCOUT_SENTRIES only while the fighting army is healthy: not rebuilding or under threat,
+        and at least 6 other units per sentry. A ladder review found 30% of lost units were sentries because
+        a wiped army was replaced with sentries first.
+        """
+        bot = self.bot
         n = 0
         for t, count in config.SENTRY_SCHEDULE:
-            if self.bot.time >= t:
+            if bot.time >= t:
                 n = count
+        if n > config.SCOUT_SENTRIES:
+            others = self.units().exclude_type(U.SENTRY).amount
+            if bot.macro.under_threat() or others < 6 * n:
+                n = config.SCOUT_SENTRIES
         return n
 
     def early_zealot_cap(self) -> int | None:

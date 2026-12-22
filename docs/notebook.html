@@ -3,40 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bulwark: notebook</title>
+  <title>Notebook: how Bulwark plays</title>
+  <meta name="description" content="Annotated clips from real Bulwark matches, with what was measured.">
   <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
   <header id="site-nav"></header>
-  <header class="top">
-    <div class="wrap">
-      <h1>Notebook <span>annotated screenshots</span></h1>
-      <p class="lede">What the bot does on screen, marked up. Hover over a number to find its note.</p>
-    </div>
-  </header>
-
   <main class="wrap">
-    <section id="tricks">
-      <h2>Bot tricks</h2>
-      <p class="sub">Things a person has no time to do by hand.</p>
-      <div class="cards" data-section="tricks"></div>
-    </section>
-
-    <section id="strategies">
-      <h2>Strategies</h2>
-      <p class="sub">How the bot sets itself up to hold.</p>
-      <div class="cards" data-section="strategies"></div>
-    </section>
+    <div class="intro">
+      <h1>Notebook</h1>
+      <p>What the bot sees and does, drawn on real footage.</p>
+    </div>
+    <div id="entries"></div>
   </main>
-
-  <footer class="wrap">
-    <p>Not affiliated with Blizzard Entertainment. Code on
-      <a href="https://github.com/Aptyll/sc2bot">GitHub</a>.</p>
-  </footer>
-
   <div id="coord" hidden></div>
+  <footer><div class="wrap">Not affiliated with Blizzard Entertainment. <a href="https://github.com/Aptyll/sc2bot">Code on GitHub</a></div></footer>
   <script src="assets/nav.js"></script>
   <script src="data/annotations.js"></script>
+  <script src="assets/tip.js"></script>
   <script src="assets/app.js"></script>
+  <script src="assets/clips.js"></script>
 </body>
 </html>

@@ -43,7 +43,9 @@ is logged instead of ending the game. Numbers worth tuning are in `bot/config.py
    ```
 
 3. Compare the scorecards at 3, 6, 10 and 15 minutes. With a few games per cell, treat differences under about 25% as noise.
-4. Put the numbers in the pull request, including the ones that got worse.
+4. For fight micro, `python tools/micro_arena.py` stages fights without the economy (run it at most twice at once), and
+   `python tools/fight_report.py game.SC2Replay --start 12:20 --end 13:10` counts how many stalkers were shooting in a replay.
+5. Put the numbers in the pull request, including the ones that got worse.
 
 To stop on errors while testing instead of logging them, set `BULWARK_STRICT=1`.
 

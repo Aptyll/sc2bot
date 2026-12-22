@@ -14,6 +14,7 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
 | `bot/macro.py` | Probes to 70, supply ahead of production, gas, expansions, gateways, forge/twilight/robo, upgrades, chrono boost. |
 | `bot/wall.py`, `bot/wall_planner.py` | **Natural wall from terrain, any map:** finds the natural's choke as a minimum cut of the ground grid, plans gateways/forge across it with a gap, a pylon behind them and a battery between wall and nexus. Tested on 15 maps (`tests/test_wall.py`, `tools/wall_preview.py`). |
 | `bot/defense.py` | Pylon + shield batteries + cannons at each base facing the enemy, extra cannons by the mineral lines vs air/cloak, Battery Overcharge in fights. |
+| `bot/engage.py` | **Group fights:** the concave with flanks, when to step back, blinking onto siege units. |
 | `bot/army.py` | Gateway production by target mix, warp-ins at the front, defend/attack modes, stalker kiting/focus/blink, zealots, sentries (Guardian Shield), observers, probe pulls vs early rushes and proxies. |
 
 ## Game plan
@@ -24,16 +25,23 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
   6:00 unless a rush is read. No probe harass (dropped 2026-12-21: not worth the probes).
   Against a known Protoss the nexus waits for a second gateway (PvP).
 - **Mid game (herO's skeleton, see `research/pro-study/hero.md`):** third nexus ~3:45-4:00,
-  twilight (blink first; charge first vs Zerg), forge and +1 weapons ~4:30, gateways scale with
+  twilight from 2:45 and Blink first against every race (Charge from 9:00), forge and +1 weapons ~4:30, gateways scale with
   probes to ~10, robo ~5:30 for an observer and the logistics prism, fourth ~7:00, second forge.
 - **Natural wall (herO style):** pylon behind the natural's choke when the nexus goes down (~1:50),
   first battery there (~2:25), then gateways 2-3 and the forge fill the wall slots. The army waits
   just behind the wall inside the battery's reach while the natural is the front.
 - **Upgrades:** first forge ~4:40 (weapons), second forge at 6:00 (armor) so both run together.
-- **Static defense:** natural 2 batteries + 1 cannon, other new bases 1 + 1. A read of danger adds
+- **No static defense** (Noah, 2026-12-22): no batteries or cannons; vision instead. `BULWARK_STATIC_DEFENSE=1` brings the old natural 2 batteries + 1 cannon, other bases 1 + 1 back for A/B tests. A read of danger adds
   batteries/cannons at the natural, holds the next expansion and adds gateways.
-- **Sentries:** 1 with the core, 2 by 4:30, 3 by ~5:45, so from ~7:00 a hallucinated phoenix is always scouting.
+- **Sentries:** 1 with the core, 2 by 4:30, 3 by ~5:45, so from ~7:00 a hallucinated phoenix is always scouting the enemy half. A 4th and 5th (7:00, 8:20) only while the army is healthy (6 other units per sentry, not under threat); their phoenixes watch the counterattack routes. From 2 sentries on one always keeps 75 energy for Guardian Shield.
 - **Stargate ~5:00** (4:00 if air or drop units are seen) for 2 phoenix guards.
+- **Stalkers with Blink are the core of the army** (Noah, 2026-12-22): 80% of gateway units, 10% zealots, 10% sentries.
+  Zealots fill in when gas runs out, and lead only against an early pool until 5:00. Sentries walk and fight behind the
+  middle of the stalkers and cast Guardian Shield when three or more ranged enemies are about to hit them.
+- **Taking a fight** (`bot/engage.py`): six or more stalkers spread over a wide arc around the enemy (up to 80 degrees to
+  each side) before contact and go in together. Stalkers without a target walk to the flanks, and the front row steps in
+  while it reloads to make room. They step back only when that gets them out of fire. When clearly stronger, groups of
+  4-5 blink next to siege tanks, colossi, disruptors and lurkers. Siege units skip the forming up.
 - **Army:** waits in front of the newest base (or on a nexus under construction), spread in rows
   (zealots front, stalkers, then sentries) facing the enemy. From 3:30 up to 3 stalkers stand
   picket: on our next expansion, a third of the way down the attack path, and the base after next;
