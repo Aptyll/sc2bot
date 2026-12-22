@@ -85,6 +85,20 @@ BLINK_COOLDOWN = 7.0              # Liquipedia (checked 2026-12-20)
 BLINK_RANGE = 8.0
 STALKER_AIM_SECONDS = 0.6         # keep one target this long while the shot winds up
 STALKER_VOLLEY_SECONDS = 0.35     # shots fired within this time count together, so they don't overkill one target
+
+# Taking a fight as a group (bot/engage.py).
+ENGAGE_DISTANCE = 16.0            # enemies this close to our closest stalker are the ones we fight
+CONCAVE_MIN_STALKERS = 6
+CONCAVE_RADIUS = 5.0              # arc distance from the edge of the enemy group (stalker range is 6)
+CONCAVE_SPACING = 1.3
+CONCAVE_MAX_ANGLE = 80            # degrees to each side; more would surround them and split us
+FORMING_SECONDS = 2.5             # at most this long to spread out before going in
+KITE_FREELY_RANGE = 4.5           # always step back from units with this range or less (melee, roaches)
+PRESS_DEPTH = 1.5                 # how far inside our range the front row steps to make room
+PRESS_WAITING_SHARE = 0.25        # with this share of stalkers out of range nobody steps back from ranged units
+DIVE_RATIO = 1.2                  # blink onto siege units only when we are this much stronger
+DIVE_GROUP = 5                    # stalkers per tank: two volleys kill it
+DIVE_MIN_GROUP = 4
 MAX_SENTRIES = 4
 EARLY_ZEALOTS = 2                 # at most this many zealots before EARLY_ZEALOT_UNTIL (none before the core)
 EARLY_ZEALOT_UNTIL = 6 * 60
