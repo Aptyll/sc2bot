@@ -1,7 +1,7 @@
 // Builds the ideas page from data/ideas.js.
 (function () {
   "use strict";
-  const LABEL = { works: "Works", mixed: "Needs work", testing: "Testing", dropped: "Dropped" };
+  const LABEL = { works: "Works", mixed: "Needs work", testing: "Testing", new: "New", dropped: "Dropped" };
   const ideas = window.IDEAS || [];
   const grid = document.getElementById("ideas");
   const bar = document.getElementById("filters");

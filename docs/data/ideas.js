@@ -1,8 +1,9 @@
-// The ideas page is built from this list. Add new ideas at the top with verdict "testing" and no result yet.
+// The ideas page is built from this list. Add new ideas at the top with verdict "new" and one line on the plan.
 //
 // verdict:  "works"    measured, and it helped
 //           "mixed"    in the bot, but it does not do its job well enough yet
 //           "testing"  being worked on, or in the bot and not measured
+//           "new"      not tried yet
 //           "dropped"  tried or calculated, not worth it
 // picture:  clip: "name" (media/name.mp4 + images/name.jpg), or image: "images/name.jpg",
 //           (whole: true shows a wide image uncropped),
@@ -10,6 +11,18 @@
 // result:   one short sentence with the number that decided it.
 
 window.IDEAS = [
+  { title: "Punish greedy opponents at 10 minutes", verdict: "new", clip: "finish",
+    result: "Attack at 10 to 11 minutes when they expand too fast." },
+  { title: "Split the army across the outer bases", verdict: "new", image: "images/t-420.jpg",
+    result: "Guard the two outermost bases, with one or two stalkers scouting the middle." },
+  { title: "Fight wide, with flanks and blink-ins", verdict: "new", image: "images/t-745.jpg",
+    result: "Open into an arc before the fight instead of queueing in the ramp." },
+  { title: "More unit types", verdict: "new", image: "images/hold-early.jpg",
+    result: "Blink stalkers first, then storms, archons and immortals, picked by what scouting finds." },
+  { title: "A compact main base", verdict: "new", image: "images/t-385.jpg",
+    result: "Tight buildings that never block a path." },
+  { title: "Learn its own timings", verdict: "new", image: "images/t-560.jpg",
+    result: "Set timings such as the fifth base from past games, not by hand." },
   { title: "Learn from where units die", verdict: "testing", image: "images/deaths.png", whole: true,
     result: "In three losses, 166 of 219 units died next to our own bases." },
   { title: "Speed mining", verdict: "works", clip: "mining-compare",
