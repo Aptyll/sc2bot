@@ -67,3 +67,20 @@ PR 26) apart from the positions, 2 maps (Torches, Ley Lines), 4 games per cell. 
 - Hellions still get past 3 units and kill 12-19 probes. More units by 3:30, or a zealot holding the gap,
   is the next thing to try.
 - A guard alone let staged reapers escape. So with fewer than 4 other units, they help the guard.
+
+## Rushing AI, old positions against new
+
+CheatInsane AI set to `AIBuild.Rush`, capped at 7:30. "Wiped out" means we have at most 7 probes left at the end.
+
+| Comparison | Old wiped out | New wiped out |
+|---|---|---|
+| Protoss, main after PR 27, same seed per pair, Torches and Ley Lines | 6 of 8 | 4 of 8 |
+| All races, main after PR 26, unpaired | 2 of 12 | 3 of 12 |
+| All races, on the unmerged army preservation branch, same seed per pair | 6 of 16 | 6 of 16 |
+
+- No clear difference in wins. The change puts units where Noah wants them without making rushes worse.
+- **The real problem is army size vs a Protoss rush:** 2 or 3 units meet about 5 stalkers and 2 zealots at 3:45,
+  then new units walk in one at a time. Better positions can't fix that. CheatInsane gets extra income, so a
+  human rush is smaller.
+- Always set the AI's build (`Computer(race, difficulty, AIBuild.Rush)`) and the seed when comparing. With the
+  build left random, one side faced early attacks the other never saw, and the comparison misled us at first.
