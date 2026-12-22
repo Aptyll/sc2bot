@@ -53,7 +53,7 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
   reapers and air harass (until 6:30). From 5:00 (`bot/split.py`, `bot/posts.py`), with three or more bases:
   - **We have the bigger army** (1.3x our best guess of theirs, and at least 6 units per half): half of every unit type
     stands at each of our two outermost bases, measured by walking distance from the enemy. A raid is handled by one half
-    if it clearly wins; anything bigger brings both halves together at once, also when scouts only see it coming.
+    if it clearly wins; anything bigger, and siege units near our bases, brings both halves together at once, also when scouts only see it coming.
   - **We don't:** the whole army waits together between those two bases, instead of all at the newest one.
 - **Lookouts:** at most a quarter of the army (or 2 units). Pickets watch our next expansion and the enemy's road to each
   army post, half way down it once we have 16 units. From 5:30, with 8 and 14 stalkers, one and then two **rovers**
@@ -61,7 +61,8 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
   They leave when something stronger is near and blink away when it is about to shoot. All come home during a big attack.
 - **Fights:** the army goes for the threat closest to home. `BULWARK_GATHER=1` turns on one choice for the whole army (fight,
   hold or fall back together), see [research/army-losses.md](research/army-losses.md). Siege units near our bases are attacked while the army can win that fight. Moves out at
-  185 supply, or with a 2x army value lead on known enemy units after 6:30, and turns back if half the army is lost.
+  185 supply, or with a 2x army value lead on known enemy units after 6:30. It first gathers at the rally point (85% of the army, at most
+  25 s), and turns back if half the army is lost.
 
 ## The bot-only tricks
 
@@ -114,7 +115,9 @@ Results up to 2026-12-22. Samples are small.
 
 - **Army split and rovers** (2026-12-22): `python tools/stage_attacks.py` stages the same raids and pushes; `BULWARK_SPLIT=0`
   and `BULWARK_ROVERS=0` switch them off. Splitting without an army lead lost 3 of 4 full games against CheatInsane, so the
-  lead is required. Numbers for the current rule are in the pull request.
+  lead is required. Attacks that left straight from the two halves arrived in pieces and traded badly against Terran
+  (0.66 killed per lost in 6 games); with everyone gathering first it is 1.68 in 12 games, against 1.09 in 18 without the
+  split. The difference to the version without is not statistically certain (p = 0.2).
 
 ## Known gaps / next ideas
 
