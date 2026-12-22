@@ -36,6 +36,7 @@ from sc2.units import Units
 from bot import config
 from bot.build_read import WORKERS
 from bot.posts import VISION_ROLES, Posts, RoverDuty
+from bot.split import gathered
 from bot.combat import Side, Stance, battery_hp, choose_point, decide, sentry_cap, strength_ratio
 
 if TYPE_CHECKING:
@@ -124,6 +125,7 @@ class Army:
         self._dps_cache: dict[tuple, float] = {}
         self.fallbacks = 0
         self._alarm_until = -99.0         # lookouts stay with the army until then
+        self._muster_until = -99.0        # an attack waits for everyone until then, at the latest
         self.posts = Posts(self)          # two halves at our two outermost bases
         self.rovers = RoverDuty(self)     # stalkers walking the middle of the map for vision
 
@@ -461,6 +463,13 @@ class Army:
             return
         if self.mode is Mode.ATTACK:
             target = self._attack_target()
+            if self._mustering(army, rally):
+                if threats or self.in_combat:
+                    self._micro(army, threats.closest_to(rally).position if threats else rally, rally)
+                else:
+                    self._formation(army, rally)
+                self._observers(army, rally)
+                return
             if self._should_retreat(army):
                 log.info("[%s] attack called off, back to defense", bot.time_formatted)
                 self.mode = Mode.DEFEND
@@ -574,6 +583,7 @@ class Army:
         bot = self.bot
         if self.mode is not Mode.ATTACK and self.closing_out() and bot.time >= self._attack_cooldown_until - 40:
             self.mode = Mode.ATTACK
+            self._muster_until = bot.time + config.MUSTER_SECONDS
             self._attack_start_supply = self.army_supply()
             log.info("[%s] closeout attack (army supply %d)", bot.time_formatted, self._attack_start_supply)
             return
@@ -598,9 +608,21 @@ class Army:
         remax = bot.supply_used >= 190 and bot.minerals >= 2500 and bot.vespene >= 500
         if maxed or far_ahead or remax:
             self.mode = Mode.ATTACK
+            self._muster_until = bot.time + config.MUSTER_SECONDS
             self._attack_start_supply = self.army_supply()
             log.info("[%s] moving out (army supply %d, value %.0f vs %.0f)",
                      bot.time_formatted, self._attack_start_supply, our_value, enemy_value)
+
+    def _mustering(self, army: Units, where: Point2) -> bool:
+        """Gather before an attack leaves. The army may stand in two halves with lookouts all over the map: sent off
+        straight from there it arrived in pieces (1,025 killed for 3,900 lost, against 6,225 for 2,725 together)."""
+        if self.bot.time >= self._muster_until:
+            return False
+        if gathered([u.position for u in army], where, config.MUSTER_RADIUS, config.MUSTER_SHARE):
+            log.info("[%s] army gathered, attack leaves", self.bot.time_formatted)
+            self._muster_until = -99.0
+            return False
+        return True
 
     def _should_retreat(self, army: Units) -> bool:
         if self.closing_out():

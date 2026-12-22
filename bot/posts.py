@@ -182,6 +182,10 @@ class Posts:
             self.local = False
             if bot.time < self._together_until:
                 return False
+            if bot.scouting.siege_threats():
+                # Tanks or lurkers setting up beat one half; the caller breaks them with everyone.
+                self._join([])
+                return False
             coming = self._coming()
             if coming:
                 where = coming[0].position

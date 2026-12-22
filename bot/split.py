@@ -190,3 +190,8 @@ def local_answer(ratios: list[float | None], already_local: bool, start: float, 
     """
     bar = stay if already_local else start
     return all(r is None or r >= bar for r in ratios)
+
+
+def gathered(units: list[Pos], where: Pos, radius: float, share: float) -> bool:
+    """Is at least `share` of the army within `radius` of `where`?"""
+    return not units or sum(math.dist(u, where) <= radius for u in units) >= share * len(units)

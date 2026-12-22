@@ -3,7 +3,7 @@ import math
 import numpy as np
 
 from bot.rovers import escape, pick_waypoint, waypoints
-from bot.split import Ground, divide, local_answer, match_posts, outer_bases
+from bot.split import Ground, divide, gathered, local_answer, match_posts, outer_bases
 
 OURS, ENEMY = (5, 5), (75, 75)
 
@@ -84,3 +84,10 @@ def test_escape_goes_away_from_the_enemy_and_homewards():
     # Not into a wall, even if that is the best direction.
     q = escape((40, 40), [((44, 44), 6)], open_ground(), 8, lambda q: q[0] > 38)
     assert q[0] > 38
+
+
+def test_gathered_needs_nearly_everyone():
+    here = [(50.0, 50.0)] * 17
+    assert gathered(here + [(90.0, 90.0)] * 3, (50, 50), 12, 0.85)
+    assert not gathered(here + [(90.0, 90.0)] * 4, (50, 50), 12, 0.85)
+    assert gathered([], (50, 50), 12, 0.85)

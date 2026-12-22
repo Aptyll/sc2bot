@@ -155,6 +155,9 @@ SPLIT_EXPECTED_PER_MINUTE = 600   # their army is worth at least this per minute
 SPLIT_COVER_RADIUS = 14.0         # a base whose attack path passes this close to the front base is covered by it
 SPLIT_WIN_RATIO = 1.5             # one half handles a raid alone when this much stronger...
 SPLIT_KEEP_RATIO = 1.1            # ...and calls the other half when it drops below this
+MUSTER_SHARE = 0.85               # an attack leaves once this share of the army...
+MUSTER_RADIUS = 12.0              # ...is this close to the rally point...
+MUSTER_SECONDS = 25.0             # ...or after this long
 SPLIT_REJOIN_SECONDS = 8.0        # stay together this long after a big attack is gone
 
 # Rovers (bot/rovers.py): stalkers that keep walking the middle of the map for vision.
