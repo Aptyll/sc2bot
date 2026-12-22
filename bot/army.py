@@ -334,7 +334,8 @@ class Army:
         expected = min(9000.0, max(0.0, (bot.time / 60 - 3) * 1000))
         enemy_value = max(bot.scouting.enemy_army_value(), bot.scouting.peak_enemy_army_value, expected)
         # Maxed out still needs at least an even trade on what we know of their army.
-        maxed = bot.supply_used >= config.ATTACK_SUPPLY and our_value >= 1.2 * enemy_value
+        supply = bot.supply_used + self.held_supply()  # room kept for templar counts as filled
+        maxed = supply >= config.ATTACK_SUPPLY and our_value >= 1.2 * enemy_value
         far_ahead = (
             enemy_value > 0
             and our_value >= config.ATTACK_ARMY_RATIO * enemy_value
@@ -342,7 +343,7 @@ class Army:
         )
         # Attrition: maxed with a bank that rebuilds most of the army is a trade we can always afford.
         # CheatInsane games sat at 200 supply with 20,000+ minerals banked and never moved out.
-        remax = bot.supply_used >= 190 and bot.minerals >= 2500 and bot.vespene >= 500
+        remax = supply >= 190 and bot.minerals >= 2500 and bot.vespene >= 500
         if maxed or far_ahead or remax:
             self.mode = Mode.ATTACK
             self._attack_start_supply = self.army_supply()
@@ -897,7 +898,7 @@ class Army:
         in the bank with no room for a single templar.
         """
         bot = self.bot
-        if not bot.midgame.templar or not bot.structures(U.TEMPLARARCHIVE):
+        if not bot.midgame.templar or self.army_supply() < config.EXTRA_TECH_ARMY:
             return 0
         return 2 * self.templar_missing()
 
