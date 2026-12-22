@@ -79,7 +79,8 @@ class Recon:
         return self.bot.units(U.PHOENIX).filter(lambda u: u.is_hallucination)
 
     def guards(self) -> Units:
-        return self.bot.units(U.PHOENIX).filter(lambda u: not u.is_hallucination)
+        """Real phoenixes on defence. Extra ones belong to the hunting group (bot/hunters.py)."""
+        return self.bot.hunters.guards()
 
     def coverage(self) -> float | None:
         """Share of the time since the first cast that at least one scout was in the air."""

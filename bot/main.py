@@ -20,15 +20,19 @@ from sc2.data import Result
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.unit import Unit
 
+from bot import config
 from bot.army import Army
 from bot.build_read import WORKERS
 from bot.compat import harden_game_data
 from bot.defense import StaticDefense
 from bot.economy import Economy
+from bot.hunters import Hunters
 from bot.macro import Macro
+from bot.midgame import Evidence, MidgamePlan, make_plan
 from bot.prism import PrismLogistics
 from bot.recon import GUARD_TARGETS, Recon
 from bot.scouting import Scouting
+from bot.templar import TemplarControl
 from bot.wall_planner import natural_wall_plan, our_natural
 
 log = logging.getLogger(__name__)
@@ -44,6 +48,11 @@ class BulwarkBot(BotAI):
         self.reserve_vespene = 0
         self.scouting = Scouting(self)
         self.recon = Recon(self)
+        self.hunters = Hunters(self)
+        self.templar = TemplarControl(self)
+        self.evidence = Evidence()      # most of each enemy unit seen at once
+        self.heavy_waiting = None       # immortal, colossus or phoenix that money is being held for
+        self.midgame = MidgamePlan()    # extra tech wanted on top of the stalker core
         self.economy = Economy(self)
         self.prism = PrismLogistics(self)
         self.enemy_workers_killed = 0
@@ -78,18 +87,25 @@ class BulwarkBot(BotAI):
     async def on_step(self, iteration: int) -> None:
         self._my_worker_tags = set(self.workers.tags)
         self.scouting.update_memory()
+        await self._run("midgame", self._plan_midgame)
         saving = self.macro.saving_for
         if saving is not None:
             cost = self.calculate_cost(saving)
             self.reserve_minerals, self.reserve_vespene = cost.minerals, cost.vespene
         else:
             self.reserve_minerals = self.reserve_vespene = 0
+        if self.heavy_waiting is not None:
+            cost = self.calculate_cost(self.heavy_waiting)
+            self.reserve_minerals += cost.minerals
+            self.reserve_vespene += cost.vespene
 
         # Order matters. Each module is isolated: a bug in one logs an error instead of losing the game.
+        await self._run("templar", self.templar.merge)     # spent templar become archons; before army, which moves the rest
         await self._run("army", self.army.step)            # may pull workers for defense
         await self._run("prism", self.prism.step)          # may reserve workers for a transfer
         await self._run("scouting", self.scouting.step)    # probe scout
         await self._run("recon", self.recon.step)          # hallucinated phoenix rotation, phoenix guards
+        await self._run("hunters", self.hunters.step)      # phoenix hunting group
         await self._run("economy", self.economy.step)      # every remaining probe mines (speed mining)
         await self._run("macro", self.macro.step)          # probes, pylons, buildings, upgrades, chrono
         await self._run("defense", self.defense.step)      # cannons and batteries
@@ -98,6 +114,20 @@ class BulwarkBot(BotAI):
             self._next_stats += 60
             self.timeline.append(self.stats())
             log.info("[%s] stats %s", self.time_formatted, self.timeline[-1])
+
+    def _plan_midgame(self) -> None:
+        """Decide the extra tech about once a second, and which heavy unit to hold money for every step."""
+        self.heavy_waiting = None
+        self.heavy_waiting = self.macro.heavy_unit_waiting()
+        if not config.MIDGAME_TECH or self.state.game_loop % 22 >= self.client.game_step:
+            return
+        seen = self.scouting.snapshot()
+        self.evidence.update(seen.units)
+        plan = make_plan(self.evidence, seen.structures, self.midgame)
+        if (plan.immortals, plan.templar, plan.hunters) != (self.midgame.immortals, self.midgame.templar, self.midgame.hunters):
+            log.info("[%s] mid-game tech: %d immortals, templar %s, %d phoenix hunters (%s)", self.time_formatted,
+                     plan.immortals, "yes" if plan.templar else "no", plan.hunters, plan.why)
+        self.midgame = plan
 
     async def _run(self, name: str, fn) -> None:
         try:
@@ -118,6 +148,8 @@ class BulwarkBot(BotAI):
         if self.macro.saving_for == type_id:
             return True
         cost = self.calculate_cost(type_id)
+        if type_id == self.heavy_waiting:
+            return True
         return self.minerals - cost.minerals >= self.reserve_minerals and self.vespene - cost.vespene >= self.reserve_vespene
 
     def has_ability(self, ability) -> bool:
@@ -154,6 +186,12 @@ class BulwarkBot(BotAI):
             "scout_coverage": None if self.recon.coverage() is None else round(self.recon.coverage(), 2),
             "phoenixes": self.recon.guards().amount,
             "guard_kills": self.recon.guard_kills,
+            "hunters": self.hunters.group().amount,
+            "hunter_kills": dict(self.hunters.kills),
+            "lifts": self.hunters.lifts,
+            "storms": self.templar.storms,
+            "feedbacks": self.templar.feedbacks,
+            "archon_merges": self.templar.merges,
             "army_mix": {t.name.lower(): n for t, n in sorted(Counter(u.type_id for u in self.army.units()).items(), key=lambda kv: kv[0].name)},
             "wall_built": self.macro.wall_built(),
             "battery_energy_used": round(self.defense.battery_energy_used),
@@ -173,6 +211,8 @@ class BulwarkBot(BotAI):
             self.enemy_workers_killed += 1
         if seen is not None and seen.type_id in GUARD_TARGETS and self.recon.guards():
             self.recon.guard_kills += 1  # rough: an enemy flyer died while we had guards
+        if seen is not None:
+            self.hunters.on_enemy_destroyed(seen.type_id, seen.position)
         if unit_tag in self._my_worker_tags:
             self.probes_lost += 1
         self.reserved_workers.discard(unit_tag)

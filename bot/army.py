@@ -38,11 +38,12 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-ARMY_TYPES = {U.ZEALOT, U.STALKER, U.SENTRY, U.IMMORTAL, U.COLOSSUS}
+ARMY_TYPES = {U.ZEALOT, U.STALKER, U.SENTRY, U.IMMORTAL, U.COLOSSUS, U.HIGHTEMPLAR, U.ARCHON}
 WARP_ABILITY = {
     U.ZEALOT: AbilityId.WARPGATETRAIN_ZEALOT,
     U.STALKER: AbilityId.WARPGATETRAIN_STALKER,
     U.SENTRY: AbilityId.WARPGATETRAIN_SENTRY,
+    U.HIGHTEMPLAR: AbilityId.WARPGATETRAIN_HIGHTEMPLAR,
 }
 MIX_KEYS = {"zealot": U.ZEALOT, "stalker": U.STALKER, "sentry": U.SENTRY}
 HARMLESS = {
@@ -543,9 +544,9 @@ class Army:
             return
         self._formation_at = bot.time
         enemy = bot.scouting.enemy_main_guess
-        front = army.of_type({U.ZEALOT, U.IMMORTAL})
+        front = army.of_type({U.ZEALOT, U.IMMORTAL, U.ARCHON})
         mid = army.of_type(U.STALKER)
-        back = army.of_type({U.SENTRY, U.COLOSSUS})
+        back = army.of_type({U.SENTRY, U.COLOSSUS, U.HIGHTEMPLAR})
         groups = [g for g in (front, mid, back) if g]
         slots = self.formation_slots(center, enemy, [g.amount for g in groups])
         d = enemy - center
@@ -582,6 +583,11 @@ class Army:
                     u.attack(target)
             elif u.type_id == U.SENTRY:
                 self._sentry(u, army, near, target)
+            elif u.type_id == U.HIGHTEMPLAR:
+                bot.templar.templar(u, army, near, target)
+            elif u.type_id == U.ARCHON:
+                # Splash, tanky, short range: walks at whatever is closest, air included.
+                u.attack(near.closest_to(u) if near else target)
             else:
                 self._robo_unit(u, near, target)
 
@@ -737,6 +743,8 @@ class Army:
         sentry_cap = min(config.MAX_SENTRIES, max(self.sentries_scheduled(), 1 + int(self.army_supply() // 30)))
         zealots = army.of_type(U.ZEALOT).amount + bot.already_pending(U.ZEALOT)
         early_zealot_cap = self.early_zealot_cap()
+        if self.wants_templar():
+            return U.HIGHTEMPLAR
         best, best_gap = None, -1.0
         for key, frac in mix.items():
             t = MIX_KEYS[key]
@@ -761,6 +769,20 @@ class Army:
         if best == U.ZEALOT and core and bot.vespene > 400:
             best = U.STALKER
         return best
+
+    def wants_templar(self) -> bool:
+        """High Templar once the archives stand and storm is far enough along that they arrive with energy."""
+        bot = self.bot
+        if not bot.midgame.templar or not bot.structures(U.TEMPLARARCHIVE).ready:
+            return False
+        if bot.already_pending_upgrade(Up.PSISTORMTECH) < 0.5 or bot.vespene < 150:
+            return False
+        army = self.units()
+        have = (army.of_type(U.HIGHTEMPLAR).amount + bot.already_pending(U.HIGHTEMPLAR)
+                + 2 * army.of_type(U.ARCHON).amount)
+        fighters = army.of_type({U.STALKER, U.ZEALOT, U.IMMORTAL}).amount
+        # The core comes first: one templar per three fighters at most.
+        return have < min(config.TEMPLAR_AND_ARCHONS, fighters // 3)
 
     def sentries_scheduled(self) -> int:
         """Sentries wanted by now: config.SENTRY_SCHEDULE is [(time, count), ...]."""

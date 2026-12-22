@@ -5,6 +5,8 @@ checked against the current patch or measured in our own games yet. Check them
 on Liquipedia / in a replay before trusting them, then remove the mark.
 """
 
+from sc2.ids.unit_typeid import UnitTypeId as U
+
 # ---------------------------------------------------------------- economy ---
 
 # Speed mining. A worker is told to MOVE to a point just in front of its patch
@@ -99,6 +101,38 @@ LATE_TECH = True
 LATE_TECH_TIME = 480              # 8:00
 MAX_COLOSSI = 6
 MAX_IMMORTALS = 4
+
+# Mid-game tech on top of the stalker core (bot/midgame.py). Evidence is "resources worth" of enemy units seen.
+MIDGAME_TECH = True
+IMMORTALS_FROM = 330              # as soon as the robotics facility stands
+ARMORED_PER_IMMORTAL = 900        # one more immortal for this much armored army seen
+HEAVY_MIN_ARMY = 8                # this many army units before money is held back for immortals and phoenixes
+TEMPLAR_TIME = 6 * 60 + 45        # Templar Archives not before this...
+TEMPLAR_MIN_ARMY = 24             # ...and not before the stalker core is this big (supply)
+STORM_MIN_EVIDENCE = 700
+MAX_TEMPLAR = 4                   # more than this merge into archons
+TEMPLAR_AND_ARCHONS = 8           # templar bought in total at one time, an archon counting as two
+HUNT_MIN_EVIDENCE = 400           # two medivacs, or a raven and a starport...
+MIN_PHOENIX_HUNTERS = 3
+MAX_PHOENIX_HUNTERS = 5
+HUNTERS_FROM = 6 * 60
+
+# High Templar (bot/templar.py)
+STORM_ENERGY = 75
+FEEDBACK_ENERGY = 50
+STORM_DAMAGE = 50.0               # what a unit really takes before it walks out (80-110 if it stays)
+STORM_MIN_GAIN = 120.0            # resources a storm must destroy to be worth casting
+STORM_FRIENDLY_WEIGHT = 1.5
+STORM_IGNORE = {U.LARVA, U.EGG, U.BROODLING, U.LOCUSTMP, U.INTERCEPTOR, U.AUTOTURRET, U.MULE, U.OVERLORD}
+TEMPLAR_BEHIND = 4.0              # distance behind the front unit in a fight
+TEMPLAR_FIGHT_ENERGY = 45         # in a fight: next storm is 40 s or more away (fresh ones arrive with 50)
+TEMPLAR_KEEP_ENERGY = 20          # out of combat, a templar below this becomes half an archon
+
+# Phoenix hunting group (bot/hunters.py)
+GRAVITON_ENERGY = 50
+LIFT_REACH = 18.0                 # look this far for something to lift while our army fights there
+GRAVITON_SECONDS = 7.0            # how long a phoenix that lifts is left alone
+HUNT_MAX_COVER = 0.8              # hunt where enemy anti-air is worth at most this share of the group
 
 # Closeout: when far ahead, attack without retreating and sweep the map for every last building.
 CLOSEOUT_EARLIEST = 12 * 60
