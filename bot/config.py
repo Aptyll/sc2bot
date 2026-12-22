@@ -121,6 +121,7 @@ TEMPLAR_TIME = 6 * 60 + 10        # Templar Archives not before this...
 TEMPLAR_MIN_ARMY = 24             # ...and not before the stalker core is this big (supply)
 STORM_MIN_EVIDENCE = 700
 MAX_TEMPLAR = 4                   # more than this merge into archons
+IMMORTALS_WITH_TEMPLAR = 2
 TEMPLAR_AND_ARCHONS = 8           # templar bought in total at one time, an archon counting as two
 HUNT_MIN_EVIDENCE = 400           # two medivacs, or a raven and a starport...
 MIN_PHOENIX_HUNTERS = 3

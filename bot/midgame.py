@@ -92,6 +92,10 @@ def make_plan(evidence: Evidence, structures: Counter, had: MidgamePlan) -> Midg
     hunters = 0
     if hunt >= config.HUNT_MIN_EVIDENCE:
         hunters = min(config.MAX_PHOENIX_HUNTERS, config.MIN_PHOENIX_HUNTERS + int((hunt - config.HUNT_MIN_EVIDENCE) // 400))
+    if had.templar or storm >= config.STORM_MIN_EVIDENCE:
+        # Storm eats the gas: keep the other two small, or the stalkers pay for them.
+        immortals = min(immortals, config.IMMORTALS_WITH_TEMPLAR)
+        hunters = min(hunters, config.MIN_PHOENIX_HUNTERS)
     return MidgamePlan(
         immortals=max(immortals, had.immortals),
         templar=had.templar or storm >= config.STORM_MIN_EVIDENCE,
