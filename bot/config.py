@@ -106,3 +106,9 @@ CLOSEOUT_START_ARMY = 60          # army supply to start
 CLOSEOUT_MIN_ARMY = 30            # below this, back to normal attack/defend decisions
 CLOSEOUT_KILL_RATIO = 2.0         # killed value >= this x lost value
 HUNTERS = 4                       # units sweeping for hidden buildings
+
+# Early positions (bot/early_positions.py): army behind the natural's opening, a stalker by the main minerals.
+EARLY_POSITIONS_UNTIL = 6 * 60 + 30
+ORACLE_GUARD_FROM = 3 * 60 + 15   # a proxied oracle can arrive from about 3:30
+GUARD_ALONE_RATIO = 1.3           # guards take on intruders worth up to this much more than themselves
+GUARD_JOINS_VALUE = 250           # an attack elsewhere worth more than this: guards fight with the army

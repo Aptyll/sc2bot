@@ -124,17 +124,15 @@ class Army:
         bases = bot.townhalls.ready or bot.townhalls
         if bases.amount <= 1:
             if building:
-                return building.first.position.towards(enemy, 4)
+                hold = bot.early.hold_point() if building.first.distance_to(bot.natural or enemy) < 5 else None
+                return hold or building.first.position.towards(enemy, 4)
             return bot.main_base_ramp.top_center.towards(bot.start_location, 2)
-        front = bases.closest_to(enemy)
-        wall = bot.wall
-        if (wall is not None and wall.battery is not None and bot.natural is not None
-                and front.distance_to(bot.natural) < 5):
-            # Natural is the front: wait just behind the wall, inside the battery's reach.
-            line_mid = Point2((sum(x for x, _ in wall.line) / len(wall.line) + 0.5,
-                               sum(y for _, y in wall.line) / len(wall.line) + 0.5))
-            battery = Point2(wall.battery)
-            return battery.towards(line_mid, min(3.0, battery.distance_to(line_mid)))
+        front = bot.early.front_base(bases)
+        if bot.natural is not None and front.distance_to(bot.natural) < 5:
+            # Natural is the front: an arc just behind its opening.
+            hold = bot.early.hold_point()
+            if hold is not None:
+                return hold
         return front.position.towards(enemy, 7)
 
     def battery_point(self, near: Point2, max_distance: float = 25.0) -> Point2 | None:
@@ -158,6 +156,10 @@ class Army:
         if heading is not None:
             cluster = bot.scouting.enemy_army_cluster(max_age=20.0)
             toward = cluster[0] if cluster else bot.scouting.enemy_main_guess
+            if bot.natural is not None and heading.distance_to(bot.natural) < 5:
+                hold = bot.early.hold_point()
+                if hold is not None:
+                    return hold
             if heading.distance_to(toward) > 1:
                 return heading.towards(toward, 6)
             return heading
@@ -182,7 +184,7 @@ class Army:
     async def step(self) -> None:
         bot = self.bot
         self.detached = {t: r for t, r in self.detached.items() if bot.units.find_by_tag(t) is not None}
-        threats = self.threats()
+        threats = bot.early.leave_to_guards(self.threats())
         if threats and self.value(threats) > 0.8 * self.value(self.units()):
             self.outmatched_at = bot.time
         self._pickets(threats)
@@ -546,6 +548,19 @@ class Army:
         front = army.of_type({U.ZEALOT, U.IMMORTAL})
         mid = army.of_type(U.STALKER)
         back = army.of_type({U.SENTRY, U.COLOSSUS})
+        if bot.early.holding(center):
+            spots = bot.early.hold_slots({"front": front.amount, "mid": mid.amount, "back": back.amount})
+            for name, group in (("front", front), ("mid", mid), ("back", back)):
+                free = Units(group, bot)
+                for slot in spots.get(name, []):
+                    u = free.closest_to(slot)
+                    free = free.tags_not_in({u.tag})
+                    if u.distance_to(slot) > 1.2:
+                        u.move(slot)
+                for u in free:  # more units than spots: stay close
+                    if u.distance_to(center) > 5:
+                        u.move(center)
+            return
         groups = [g for g in (front, mid, back) if g]
         slots = self.formation_slots(center, enemy, [g.amount for g in groups])
         d = enemy - center
@@ -584,6 +599,12 @@ class Army:
                 self._sentry(u, army, near, target)
             else:
                 self._robo_unit(u, near, target)
+
+    def guard_attack(self, u: Unit, intruders: Units) -> None:
+        """A lone mineral line guard against a reaper, oracle or drop: the usual stalker micro."""
+        blink = self.bot.already_pending_upgrade(Up.BLINKTECH) == 1
+        near = intruders.closer_than(12, u)
+        self._stalker(u, near, intruders.closest_to(u).position, self.bot.early.spot, blink)
 
     def _robo_unit(self, u: Unit, near: Units, target: Point2) -> None:
         """Immortals and colossi: shoot what is in range, otherwise move with the army."""
