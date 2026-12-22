@@ -246,7 +246,7 @@ class Macro:
         bot = self.bot
         if not config.MIDGAME_TECH or self.under_threat() or bot.supply_left < 4:
             return None
-        if bot.army.units().amount < config.HEAVY_MIN_ARMY:
+        if not self.second_stage() or bot.scouting.incoming() is not None:
             return None
         if bot.structures(U.ROBOTICSFACILITY).ready.idle:
             unit = self.robo_unit_wanted()
@@ -256,6 +256,15 @@ class Macro:
             return U.PHOENIX
         return None
 
+    def second_stage(self) -> bool:
+        """Mineral-heavy extras (more immortals, phoenix hunters) wait for storm and for a real army.
+
+        Buying everything at once left us about 20 army supply short when the 9:00 attack came. Storm goes
+        first because it runs on gas, which sat at 300-400 unspent at 8:00, while minerals were at zero.
+        """
+        storm_done = not self.bot.midgame.templar or self.upgrade_state(Up.PSISTORMTECH) >= 1
+        return storm_done and self.bot.army.army_supply() >= config.SECOND_STAGE_ARMY
+
     def phoenixes(self) -> float:
         bot = self.bot
         return bot.units(U.PHOENIX).filter(lambda u: not u.is_hallucination).amount + bot.already_pending(U.PHOENIX)
@@ -263,7 +272,8 @@ class Macro:
     def phoenixes_wanted(self) -> int:
         """Two guards, plus the hunting group when scouting has seen something for it to hunt."""
         bot = self.bot
-        hunters = bot.midgame.hunters if bot.time > config.HUNTERS_FROM and not self.under_threat() else 0
+        ready = bot.time > config.HUNTERS_FROM and self.second_stage() and not self.under_threat()
+        hunters = bot.midgame.hunters if ready else 0
         return config.PHOENIX_GUARDS + hunters
 
     def train_robo(self) -> None:
@@ -312,6 +322,8 @@ class Macro:
         """
         bot = self.bot
         immortals_early = bot.midgame.immortals if config.MIDGAME_TECH and bot.time > config.IMMORTALS_FROM else 0
+        if not self.second_stage():
+            immortals_early = min(1, immortals_early)
         late = config.LATE_TECH and bot.time >= config.LATE_TECH_TIME and not self.under_threat()
         colossi = bot.units(U.COLOSSUS).amount + bot.already_pending(U.COLOSSUS)
         immortals = bot.units(U.IMMORTAL).amount + bot.already_pending(U.IMMORTAL)
