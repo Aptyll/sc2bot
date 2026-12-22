@@ -119,6 +119,7 @@ PICKET_FLEE_RATIO = 1.2           # a picket leaves when the enemy near it is wo
 FORMATION_SPACING = 1.7           # spacing between units in the idle formation (splash: tanks, banelings, storms)
 INCOMING_RADIUS = 45.0            # an enemy army seen this close to our bases, and closing, is a push
 
+ALARM_SECONDS = 6.0               # lookouts called home by an attack stay this long after it was last seen
 MAX_VISION_SHARE = 0.25           # at most this share of the army (but at least 2 units) is away watching
 
 # Two army groups between fights (bot/split.py): half at each of our two outermost bases.

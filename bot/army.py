@@ -114,6 +114,7 @@ class Army:
         self._seen: dict[int, tuple[Unit, float]] = {}    # enemy tag -> last look at it
         self._dps_cache: dict[tuple, float] = {}
         self.fallbacks = 0
+        self._alarm_until = -99.0         # lookouts stay with the army until then
         self.posts = Posts(self)          # two halves at our two outermost bases
         self.rovers = RoverDuty(self)     # stalkers walking the middle of the map for vision
 
@@ -267,12 +268,15 @@ class Army:
         middle = Point2((sum(u.position.x for u in body) / len(body), sum(u.position.y for u in body) / len(body))
                         ) if body else self.bot.start_location
 
+        whole = self._side(list(army), enemies)
+
         def at(p: Point2) -> float:
-            # Everyone who gets there before the enemy does fights there, not only the group that is together
-            # now: with the army in two halves, counting one half made every base look lost.
+            # With the army in two halves, counting only the half that is together made every base look lost.
+            # Where nearly everyone arrives before the enemy, the whole army fights. All or nothing on purpose:
+            # a different count per base made the gathering point jump between bases.
             s = self._static_side(p, enemies)
-            there = {**joined, **{u.tag: u for u in army if u.distance_to(p) < center.distance_to(p) + 5}}
-            side = ours if len(there) == len(joined) else self._side(list(there.values()), enemies)
+            arrive = sum(u.distance_to(p) < center.distance_to(p) + 5 for u in army)
+            side = whole if arrive >= 0.8 * army.amount else ours
             return strength_ratio(side.plus(s.dps, s.hp), theirs)
 
         # Never run through the enemy to reach a strongpoint.
@@ -402,7 +406,9 @@ class Army:
         if threats and self.value(threats) > 0.8 * self.value(self.units()):
             self.outmatched_at = bot.time
         # A raid that one half of the army handles is no reason to call the lookouts home.
-        everyone_home = threats.amount >= 4 and not self.posts.local
+        if threats.amount >= 4 and not self.posts.local:
+            self._alarm_until = bot.time + config.ALARM_SECONDS
+        everyone_home = bot.time < self._alarm_until
         self.rovers.run(everyone_home)
         self._pickets(everyone_home)
         self._vision_duty(everyone_home)
@@ -696,11 +702,14 @@ class Army:
         spots: list[Point2] = []
         if free:
             spots.append(free[0].towards(enemy_main, 3))
-        # On the road their army takes to our front. Further out once the army can spare the unit.
+        # On the road their army takes to each army post. Further out once the army can spare the unit.
         share = 0.5 if self.units().amount >= 16 else 0.35
-        road = self.posts.ground.path_to_enemy(rally)
-        path = Point2(road[int(share * (len(road) - 1))]) if road else rally.towards(enat, rally.distance_to(enat) * share)
-        spots.append(path)
+        for post in self.posts.posts or [rally]:
+            road = self.posts.ground.path_to_enemy(post)
+            path = (Point2(road[int(share * (len(road) - 1))]) if road
+                    else rally.towards(enat, rally.distance_to(enat) * share))
+            if not any(path.distance_to(p) < 10 for p in spots):
+                spots.append(path)
         if len(free) > 1:
             spots.append(free[1].towards(enemy_main, 3))
         return spots[: config.MAX_PICKETS]
