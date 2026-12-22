@@ -3,7 +3,7 @@
 Templar walk behind the army. Each looks for the spot where a Psionic Storm destroys the most enemy
 value, minus what it would do to our own units, and casts when that is worth the energy. Storms don't
 stack, so units already standing in one don't count. A templar without the energy for another storm
-is a slow unit that dies: two of those merge into an Archon.
+backs off to recharge; two of them in danger, or with gas to spare, merge into an Archon.
 
 Storm's numbers change with patches (80 damage over 3 s in the old test client, 110 over 6 s live,
 radius 1.5 against 2), so range and radius are read from the running game.
@@ -158,6 +158,10 @@ class TemplarControl:
                 return
         if near and self._feedback(u, near):
             return
+        if near and u.energy < config.STORM_ENERGY and near.closest_distance_to(u) < 10:
+            # No storm left: get out of reach and recharge.
+            u.move(u.position.towards(near.closest_to(u).position, -5))
+            return
         self._stay_behind(u, army, near, target)
 
     def _feedback(self, u: Unit, near: Units) -> bool:
@@ -190,7 +194,7 @@ class TemplarControl:
 
     # -------------------------------------------------------------- archons --
     async def merge(self) -> None:
-        """Pairs of templar without a storm left become an Archon. So do extras above MAX_TEMPLAR."""
+        """Templar without a storm left become Archons, two by two, when that is worth the gas."""
         bot = self.bot
         now = bot.time
         if not self._loaded:
@@ -205,6 +209,11 @@ class TemplarControl:
         # Before storm is done templar are saving up energy for it.
         if not self.storm_ready():
             spent = spent.filter(lambda u: False) if not fighting else spent
+        # An archon costs the 300 gas of two new templar, and gas is what we run out of. A spent templar has its
+        # next storm in about 90 s, so it recharges behind the army, unless gas is plentiful or it is about to die.
+        if bot.vespene < config.ARCHON_FLOAT_GAS:
+            enemies = bot.army.enemy_fighters()
+            spent = spent.filter(lambda u: bool(enemies.closer_than(config.ARCHON_DANGER, u)))
         extra = ready.amount - limit
         pool = list(spent)
         if extra > 0:

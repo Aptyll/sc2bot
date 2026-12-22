@@ -789,8 +789,8 @@ class Army:
         have = (army.of_type(U.HIGHTEMPLAR).amount + bot.already_pending(U.HIGHTEMPLAR)
                 + 2 * army.of_type(U.ARCHON).amount)
         fighters = army.of_type({U.STALKER, U.ZEALOT, U.IMMORTAL}).amount
-        # The core comes first: one templar per three fighters at most.
-        return have < min(config.TEMPLAR_AND_ARCHONS, fighters // 3)
+        # The core comes first.
+        return have < min(config.TEMPLAR_AND_ARCHONS, fighters // config.FIGHTERS_PER_TEMPLAR)
 
     def sentries_scheduled(self) -> int:
         """Sentries wanted by now: config.SENTRY_SCHEDULE is [(time, count), ...].
