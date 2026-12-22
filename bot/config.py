@@ -106,6 +106,7 @@ STRIKE_TURN_RATIO = 1.4           # on the way home, turn on chasers we beat thi
 STRIKE_LOSS_SHARE = 0.35          # lost this share of the group and less killed than lost: go home
 STRIKE_HOME_RATIO = 0.9           # home is weaker than this against an attack: the strike comes back
 STRIKE_RECALL_VALUE = 600.0       # smaller attacks (a few lings, a drop) never recall it
+STRIKE_INCOMING_SHARE = 0.4       # an approaching army worth this share of ours is met at home first
 STRIKE_GATHER_SECONDS = 15.0
 STRIKE_PAUSE = 25.0               # until the next strike after a good trade...
 STRIKE_PAUSE_BAD = 75.0           # ...and after a bad one

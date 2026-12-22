@@ -171,7 +171,7 @@ class Strike:
     # ---------------------------------------------------------------- launch --
     def _maybe_launch(self, threats: Units) -> None:
         bot, army = self.bot, self.army
-        if bot.time < max(config.STRIKE_FROM_GREEDY, self.next_at) or threats or bot.scouting.incoming() is not None:
+        if bot.time < max(config.STRIKE_FROM_GREEDY, self.next_at):
             return
         bases = self._bases()
         their_army = sum(s.value for s in bot.scouting.units.values()
@@ -180,14 +180,25 @@ class Strike:
         greedy = is_greedy(len(bases), bot.townhalls.ready.amount, their_army, ours)
         if bot.time < config.STRIKE_FROM and not greedy:
             return
-        target = pick_base(bases)
-        if target is None:
-            return
+        cluster = bot.scouting.enemy_army_cluster(max_age=20.0)
         group = self._spare(config.STRIKE_MIN_UNITS)
-        if not group:
-            return
-        # What we have seen of their army lately. Not seen is not a reason to stay: the group judges on contact.
-        if army.value(group) < config.STRIKE_ARMY_RATIO * their_army:
+        target = pick_base(bases)
+        # Their army unseen is no reason to stay: the group judges what it meets and can leave.
+        wait = None
+        if army.value([e for e in threats if e.type_id not in WORKERS]) >= config.STRIKE_RECALL_VALUE:
+            wait = "our bases are under attack"
+        elif cluster and cluster[1] > config.STRIKE_INCOMING_SHARE * ours and bot.scouting.incoming() is not None:
+            wait = "their army is coming"      # meet it at home, then hit back
+        elif target is None:
+            wait = "no enemy base known"
+        elif not group:
+            wait = "not enough units to spare"
+        elif army.value(group) < config.STRIKE_ARMY_RATIO * their_army:
+            wait = f"they have more army ({their_army:.0f} seen, {army.value(group):.0f} to send)"
+        if wait:
+            if bot.time - self._logged > 20:
+                self._logged = bot.time
+                log.info("[%s] strike waits: %s", bot.time_formatted, wait)
             return
         self.phase, self._since, self.target = Phase.GATHER, bot.time, target.position
         self._start_value, self._lost, self._bases_hit = army.value(group), 0.0, 0
