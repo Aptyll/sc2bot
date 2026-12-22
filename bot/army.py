@@ -1080,7 +1080,7 @@ class Army:
                 self.waiting_production += 1
                 continue
             pos = await bot.find_placement(WARP_ABILITY[t], pylon.position.random_on_distance(4), placement_step=1)
-            if pos is None:
+            if pos is None or bot.macro.is_reserved(pos):
                 continue
             wg.warp_in(t, pos)
 
