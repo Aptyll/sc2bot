@@ -60,7 +60,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   furthest from their main and army. They kill it and go on to the next; new units follow in packs of 6+. A quarter of the
   army (at least 6 units) stays home. The group leaves when the enemy on the spot is stronger, when it lost a third of its
   value without killing as much, or when home can't hold an attack. Pause: 25 s after a good trade, 75 s after a bad one.
-  `BULWARK_STRIKE=0` turns it off, `1` allows one base per trip.
+  `BULWARK_STRIKE=0` turns it off, `1` allows one base per trip. With strikes on, the whole army no longer attacks an army
+  bigger than ours just because we are maxed and rich. Results: [research/mid-game-strikes.md](research/mid-game-strikes.md).
 
 ## The bot-only tricks
 

@@ -18,7 +18,7 @@ window.IDEAS = [
     bars: [["Probes at 6:00, before", 51, ""], ["Chrono until we have enough", 56, ""]],
     result: "Ahead in 8 of 9 test pairs, with no smaller army." },
   { title: "Punish greedy opponents at 10 minutes", verdict: "testing", clip: "finish",
-    result: "Strikes on their outer bases from 10 minutes, then steady pressure. Being measured." },
+    result: "In the bot. We kill 2.5 for every 1 lost, up from 1.5, but wins barely moved in 9 test games." },
   { title: "Split the army across the outer bases", verdict: "new", image: "images/t-420.jpg",
     result: "Guard the two outermost bases, with one or two stalkers scouting the middle." },
   { title: "Fight wide, with flanks and blink-ins", verdict: "new", image: "images/t-745.jpg",

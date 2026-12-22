@@ -15,13 +15,23 @@ attacks at a set time. Ratio = resources killed / lost over all games in the row
 | Macro on Thunderbird, Timing on Pylon, also with Blink stalkers first | off | 6 | 4 | 1 | 1 | 2.67 |
 | | on | 6 | 3 | 1 | 2 | 1.60 |
 
-**Total: strikes on 8 won, 3 lost, 13 undecided; off 5 won, 3 lost, 16 undecided.** That leans towards strikes but is not
-proof: with 24 games a side, luck alone can do this. In the newest version, strikes made no visible difference.
+These 48 games ran with the army protection of `research/army-losses.md` switched on. It ships switched off, so the
+deciding test was a new one, on the code that ships: the same 9 matchups (Macro on Ley Lines and Acropolis, Timing on Pylon).
 
-- All three losses with strikes on were decided at home: two at about 10:45 against a full enemy army, one before any strike left.
-- The strikes themselves: 72 trips destroyed 35 bases. While they were out we killed 123,000 and the strike groups lost
-  34,000. The first number includes kills at home, so the true ratio is lower.
+| Version | Won | Lost | Undecided | Killed / lost |
+| --- | --- | --- | --- | --- |
+| No strikes | 3 | 2 | 4 | 1.49 |
+| Strikes, plus the old whole-army attack when maxed | 3 | 2 | 4 | 1.83 |
+| **Strikes, no whole-army attack into a bigger army (ships)** | **4** | **2** | **3** | **2.53** |
+
+Wins are too few to tell the versions apart. The trades point the same way in most tests, so that is the better evidence.
+All three versions lost the same two matchups: Terran on Ley Lines, and a Zerg timing attack that wins before 10:00.
+Neither loss of the shipping version had a strike in it: strikes don't fix those, and don't cause them.
+
+- The whole-army attack: in one Protoss game it lost 11,000 and killed 6,000 in a single trip at 17:11, after strikes had
+  traded about even or better for seven minutes. `BULWARK_STRIKE_HOLD=0` brings it back for comparing.
 - Only the full version (`BULWARK_STRIKE=2`) was measured. One base per trip (`1`) was not tested on its own.
+- Built-in AI only. The ladder is the real test.
 
 What went wrong on the way, so nobody tries it again:
 
@@ -30,5 +40,4 @@ What went wrong on the way, so nobody tries it again:
 - Coming home only once our buildings were hit: their army arrived long before the strike did. Now a big army on its way
   to us is enough.
 
-Open: when strikes are on, the bot still sends the whole army when it is maxed with a big bank, even into a bigger enemy.
-Several of the most expensive fights started that way. Try holding that attack back and hitting bases away from their army.
+Open: the Terran loss on Ley Lines, where a full enemy army beats ours at home around 10:30 to 12:00.
