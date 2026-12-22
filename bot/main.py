@@ -20,6 +20,7 @@ from sc2.data import Result
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.unit import Unit
 
+from bot import config
 from bot.army import Army
 from bot.build_read import WORKERS
 from bot.compat import harden_game_data
@@ -30,7 +31,7 @@ from bot.prism import PrismLogistics
 from bot.recon import GUARD_TARGETS, Recon
 from bot.scouting import Scouting
 from bot.third_base import ThirdBaseTaker
-from bot.wall_planner import natural_wall_plan, our_natural
+from bot.wall_planner import main_layout_plan, natural_wall_plan, our_natural
 
 log = logging.getLogger(__name__)
 
@@ -59,6 +60,7 @@ class BulwarkBot(BotAI):
         self._next_stats = 60.0
         self.wall = None          # bot/wall.py WallPlan for our natural, computed at game start
         self.natural = None
+        self.layout = None        # bot/layout.py Layout of our main, computed at game start
 
     async def on_start(self) -> None:
         self.client.game_step = 2  # act every 2 game frames (~11 times per game second)
@@ -78,6 +80,15 @@ class BulwarkBot(BotAI):
             self.third_base.on_start()
         except Exception:
             log.exception("third base planning failed; taking the closest base instead")
+        try:
+            t0 = time.perf_counter()
+            self.layout = main_layout_plan(self)
+            log.info("main layout: %s (%.0f ms)", "none" if self.layout is None else
+                     f"{len(self.layout.buildings)} building spots in {len(self.layout.blocks)} blocks",
+                     (time.perf_counter() - t0) * 1000)
+        except Exception:
+            log.exception("layout planning failed; placing buildings one by one")
+            self.layout = None
         self.defense.on_start()
         log.info("Bulwark starting on %s vs %s", self.game_info.map_name, self.enemy_race)
 
@@ -159,6 +170,12 @@ class BulwarkBot(BotAI):
             "mode": self.army.mode.value,
             "hallucinations": self.recon.casts,
             "scout_coverage": None if self.recon.coverage() is None else round(self.recon.coverage(), 2),
+            "scout_enemy_half": round(self.recon.scout_enemy_half / self.recon.scout_samples, 2) if self.recon.scout_samples else None,
+            "fresh_bases_60s": round(self.recon.fresh_bases / self.recon.fresh_samples, 2) if self.recon.fresh_samples else None,
+            "fresh_army_30s": round(self.recon.fresh_army / self.recon.fresh_samples, 2) if self.recon.fresh_samples else None,
+            "static_defense": config.STATIC_DEFENSE,
+            "sentries": self.units(U.SENTRY).filter(lambda u: not u.is_hallucination).amount,
+            "scout_targets": dict(self.recon.target_kinds),
             "phoenixes": self.recon.guards().amount,
             "guard_kills": self.recon.guard_kills,
             "army_mix": {t.name.lower(): n for t, n in sorted(Counter(u.type_id for u in self.army.units()).items(), key=lambda kv: kv[0].name)},

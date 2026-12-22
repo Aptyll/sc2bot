@@ -1,4 +1,4 @@
-"""Glue between the game and bot/wall.py: grids, our natural, the enemy, resource footprints."""
+"""Glue between the game and bot/wall.py and bot/layout.py: grids, our natural, the enemy, resource footprints."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ import numpy as np
 
 from sc2.position import Point2
 
+from bot.layout import Layout, plan_layout
 from bot.openings import GroundMap, Opening, rank_third_bases
 from bot.wall import WallPlan, _footprint, bfs, nearest_walkable, plan_gateway
 
@@ -53,7 +54,7 @@ def _walk_grid(bot: BotAI):
 
 
 def _grids(bot: BotAI):
-    """(walk, place, blocked): the start-of-game grids with minerals and geysers closed."""
+    """Pathing and placement grids for planning at the start of the game, and the cells under resources."""
     walk = _walk_grid(bot)
     place = bot.game_info.placement_grid.data_numpy.astype(bool).copy()
     # The start-of-game pathing grid can show resources as walkable: mark them blocked for both.
@@ -72,6 +73,21 @@ def _grids(bot: BotAI):
 def _mineral_cells(p: Point2) -> list[tuple[int, int]]:
     x, y = int(p.x), int(p.y)
     return [(x - 1, y), (x, y)]
+
+
+def main_layout_plan(bot: BotAI) -> Layout | None:
+    """Where the buildings of the main go (bot/layout.py)."""
+    start = bot.start_location
+    natural = our_natural(bot)
+    if natural is None:
+        return None
+    walk, place, blocked = _grids(bot)
+    return plan_layout(
+        walk, place, (start.x, start.y), (natural.x, natural.y),
+        [(m.position.x, m.position.y) for m in bot.mineral_field.closer_than(12, start)],
+        [(g.position.x, g.position.y) for g in bot.vespene_geyser.closer_than(12, start)],
+        blocked=blocked,
+    )
 
 
 def natural_wall_plan(bot: BotAI) -> tuple[WallPlan | None, Point2 | None]:
@@ -168,4 +184,4 @@ def to_point(p: tuple[float, float] | None) -> Point2 | None:
     return None if p is None else Point2(p)
 
 
-__all__ = ["ThirdBase", "natural_wall_plan", "our_natural", "third_base_plan", "to_point"]
+__all__ = ["ThirdBase", "main_layout_plan", "natural_wall_plan", "our_natural", "third_base_plan", "to_point"]

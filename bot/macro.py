@@ -22,6 +22,7 @@ from sc2.unit import Unit
 
 from bot import config
 from bot.geometry import away_from_minerals
+from bot.wall import _footprint
 
 if TYPE_CHECKING:
     from bot.main import BulwarkBot
@@ -52,7 +53,9 @@ class Macro:
         self._last_structure_order = -99.0
         self._observers_wanted = 1
         self.saving_for: U | None = None
-        self._production_spots: list[Point2] | None = None
+        # Spots a probe is walking to: when it was sent, and the size of the building.
+        self._spot_ordered: dict[tuple[float, float], tuple[float, int]] = {}
+        self._next_outside_search = 0.0
         self._wall_pylon_ordered = -99.0
         self._wall_failures = 0
         self._wall_slot_ordered: dict[tuple[float, float], float] = {}
@@ -442,58 +445,92 @@ class Macro:
         return False
 
     # ------------------------------------------------------------ placement --
-    def production_spots(self) -> list[Point2]:
-        """Pylon spots for a tidy production block in the main, computed once.
+    PLANNED_TYPES = (U.GATEWAY, U.CYBERNETICSCORE, U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY, U.ROBOTICSBAY,
+                     U.STARGATE)
+    SMALL_TYPES = (U.PYLON, U.PHOTONCANNON, U.SHIELDBATTERY)  # 2x2, the rest is 3x3
 
-        A grid (7 apart, room for a pylon plus gateways around it) on the main's high ground,
-        away from the mineral line, the geysers and the ramp, nearest the ramp side first.
-        """
-        if self._production_spots is not None:
-            return self._production_spots
+    def _spot_taken(self, spot: tuple[float, float]) -> bool:
+        """Something stands on this layout spot, or a probe is on its way to build there."""
         bot = self.bot
-        start = bot.start_location
-        height = bot.get_terrain_height(start)
-        minerals = bot.mineral_field.closer_than(10, start)
-        mineral_center = minerals.center if minerals else start
-        geysers = bot.vespene_geyser.closer_than(10, start)
-        ramp = bot.main_base_ramp.top_center
-        anchor = start.towards(ramp, 9)
-        spots = []
-        for dx in range(-21, 22, 7):
-            for dy in range(-21, 22, 7):
-                p = Point2((start.x + dx, start.y + dy))
-                if not bot.in_map_bounds(p) or p.distance_to(start) < 7 or p.distance_to(start) > 22:
-                    continue
-                if abs(bot.get_terrain_height(p) - height) > 2 or not bot.in_placement_grid(p):
-                    continue
-                if p.distance_to(mineral_center) < p.distance_to(start) or p.distance_to(mineral_center) < 7:
-                    continue  # mineral side of the nexus
-                if any(p.distance_to(g) < 5 for g in geysers) or p.distance_to(ramp) < 6:
-                    continue
-                spots.append(p)
-        spots.sort(key=lambda p: p.distance_to(anchor))
-        self._production_spots = spots
-        return spots
+        return (bot.time - self._spot_ordered.get(spot, (-99, 0))[0] < 15
+                or bool(bot.structures.closer_than(1.0, Point2(spot))))
+
+    def _powered(self, spot: tuple[float, float]) -> bool:
+        return self.bot.state.psionic_matrix.covers(Point2(spot))
+
+    def is_reserved(self, pos: Point2) -> bool:
+        """Ground in the main no unit should be warped in on: a spot kept for a building, or a corner units can't leave."""
+        layout = self.bot.layout
+        return layout is not None and (int(pos.x), int(pos.y)) in layout.reserved
+
+    def _built_cells(self) -> set[tuple[int, int]]:
+        """Cells under our buildings, and under the ones probes are on their way to build."""
+        bot = self.bot
+        cells = {c for (x, y), (t, size) in self._spot_ordered.items() if bot.time - t < 15 for c in _footprint((x, y), size)}
+        for s in bot.structures:
+            size = 5 if s.type_id == U.NEXUS else 2 if s.type_id in self.SMALL_TYPES else 3
+            cells.update(_footprint((s.position.x, s.position.y), size))
+        return cells
+
+    async def _order_at(self, type_id: U, spot: tuple[float, float]) -> bool:
+        bot = self.bot
+        pos = Point2(spot)
+        size = 2 if type_id in self.SMALL_TYPES else 3
+        if bot.layout is not None and bot.layout.boxes_in(self._built_cells(), set(_footprint(spot, size))):
+            return False
+        if not await bot.can_place_single(type_id, pos):
+            return False
+        worker = bot.economy.pick_worker(pos)
+        if worker is None:
+            return False
+        worker.build(type_id, pos)
+        self._spot_ordered[spot] = (bot.time, size)
+        where = "in the main" if bot.layout is not None and (int(pos.x), int(pos.y)) in bot.layout.main else "at another base"
+        log.info("[%s] build %s %s at %s", bot.time_formatted, type_id.name, where, spot)
+        return True
+
+    def _pylons_to_open(self) -> list[tuple[float, float]]:
+        """The middle pylon of every block that has none yet, in building order."""
+        if self.bot.layout is None:
+            return []
+        return [b.pylons[0] for b in self.bot.layout.blocks if not self._spot_taken(b.pylons[0])]
+
+    def _open_spots(self) -> int:
+        """Free building spots in blocks whose middle pylon stands or is on its way."""
+        if self.bot.layout is None:
+            return 0
+        return sum(not self._spot_taken(s) for b in self.bot.layout.blocks if self._spot_taken(b.pylons[0])
+                   for s in b.buildings)
 
     async def build_pylon(self) -> bool:
+        """A pylon where it is most useful: next building block, then a base without one, then second and
+        third pylons in blocks that are in use (they keep the block powered if one dies)."""
         bot = self.bot
         if not bot.can_afford(U.PYLON):
             return False
-        # Production pylons first: about one per two production buildings, in the main's grid.
-        pylons = bot.structures(U.PYLON)
-        production = bot.structures({U.GATEWAY, U.WARPGATE, U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY, U.CYBERNETICSCORE})
-        want_production_pylon = pylons.closer_than(22, bot.start_location).amount <= 1 + production.amount // 2
-        for spot in self.production_spots() if want_production_pylon else []:
-            if pylons.closer_than(3, spot):
-                continue
-            if await self.place(U.PYLON, spot, max_distance=3):
-                return True
-        nexuses = bot.townhalls.ready or bot.townhalls
+        to_open = self._pylons_to_open()
+        if to_open and self._open_spots() < 3:
+            for spot in to_open:
+                if await self._order_at(U.PYLON, spot):
+                    return True
+        others = bot.townhalls.ready.filter(lambda n: n.distance_to(bot.start_location) > 5)
+        thin = others.filter(lambda n: bot.structures(U.PYLON).closer_than(12, n).amount < 2)
+        if thin and await self._pylon_at_base(thin.first):
+            return True
+        if bot.layout is not None:
+            backups = [p for b in bot.layout.blocks if any(self._spot_taken(s) for s in b.buildings)
+                       for p in bot.layout.pylon_order(b) if not self._spot_taken(p)]
+            for spot in backups + to_open:
+                if await self._order_at(U.PYLON, spot):
+                    return True
+        # The main is full (or has no plan): behind the nexus with the fewest pylons.
+        nexuses = others or bot.townhalls
         if not nexuses:
             return False
-        # Spread pylons: behind the nexus with the fewest pylons around it.
-        nexus = min(nexuses, key=lambda n: bot.structures(U.PYLON).closer_than(12, n).amount)
-        minerals = bot.mineral_field.closer_than(10, nexus)
+        return await self._pylon_at_base(min(nexuses, key=lambda n: bot.structures(U.PYLON).closer_than(12, n).amount))
+
+    async def _pylon_at_base(self, nexus: Unit) -> bool:
+        minerals = self.bot.mineral_field.closer_than(10, nexus)
         spot = away_from_minerals(nexus.position, minerals.center, 7) if minerals else nexus.position
         return await self.place(U.PYLON, spot, max_distance=10)
 
@@ -610,22 +647,65 @@ class Macro:
                 return True
         elif self.wall_slot_soon(type_id):
             return False
-        # Around the production-grid pylon with the fewest buildings next to it, so blocks fill up neatly.
-        pylons = bot.structures(U.PYLON).ready
-        grid = [p for p in pylons if any(p.distance_to(s) < 3 for s in self.production_spots())]
-        main_pylons = grid or list(pylons.closer_than(20, bot.start_location)) or list(pylons)
-        if not main_pylons:
-            return False
+        # Units walk out of a robo, and out of gateways until they are warpgates: only spots with a clear exit.
+        needs_exit = type_id == U.ROBOTICSFACILITY or (type_id == U.GATEWAY and not self.warpgate_done)
+        layout = bot.layout
+        if layout is not None and type_id in self.PLANNED_TYPES:
+            for spot in layout.buildings:
+                if (needs_exit and spot not in layout.exits) or self._spot_taken(spot) or not self._powered(spot):
+                    continue
+                if await self._order_at(type_id, spot):
+                    return True
+            # Every powered spot is used: open the next block, unless its pylon is already on the way.
+            if any(self._spot_taken(b.pylons[0]) and not self._powered(b.pylons[0]) for b in layout.blocks):
+                return False
+            for spot in self._pylons_to_open():
+                if await self._order_at(U.PYLON, spot):
+                    return True
+        return await self.build_outside_plan(type_id)
+
+    async def build_outside_plan(self, type_id: U) -> bool:
+        """The main is full, or has no plan: a spot next to a pylon with room to walk all the way around it."""
+        bot = self.bot
+        if bot.time < self._next_outside_search:
+            return False  # nothing fit a moment ago; searching every pylon isn't free
+        pylons = list(bot.structures(U.PYLON).ready)
+        if bot.layout is not None:
+            pylons = [p for p in pylons if (int(p.position.x), int(p.position.y)) not in bot.layout.main]
         crowd = bot.structures.exclude_type({U.PYLON})
-        main_pylons.sort(key=lambda p: (crowd.closer_than(6, p).amount, p.distance_to(bot.start_location)))
-        for pylon in main_pylons[:3]:
-            pos = await bot.find_placement(type_id, pylon.position, max_distance=6, placement_step=1)
-            if pos is None or not bot.state.psionic_matrix.covers(pos):
-                continue
-            if pos.distance_to(bot.main_base_ramp.top_center) < 5:
-                continue  # keep the ramp open
-            return await self.place(type_id, pos, max_distance=1)
+        pylons.sort(key=lambda p: (crowd.closer_than(6, p).amount, p.distance_to(bot.start_location)))
+        for pylon in pylons:
+            cx, cy = int(pylon.position.x), int(pylon.position.y)
+            spots = [Point2((cx + dx + 0.5, cy + dy + 0.5)) for dx in range(-6, 6) for dy in range(-6, 6)]
+            spots = [p for p in spots if p.distance_to(pylon) < 6.5 and self._roomy(p)]
+            spots.sort(key=lambda p: p.distance_to(pylon))
+            for spot in spots[:5]:
+                if await self._order_at(type_id, (spot.x, spot.y)):
+                    return True
+        self._next_outside_search = bot.time + 5
         return False
+
+    def _roomy(self, spot: Point2) -> bool:
+        """A 3x3 building here leaves two walkable cells on every side and stays off the mining lanes,
+        the natural's choke and the ramp."""
+        bot = self.bot
+        if spot.distance_to(bot.main_base_ramp.top_center) < 6 or spot.distance_to(bot.main_base_ramp.bottom_center) < 6:
+            return False
+        if bot.wall is not None and any(spot.distance_to(Point2(c)) < 5 for c in bot.wall.line):
+            return False
+        for base in bot.expansion_locations_list:
+            if spot.distance_to(base) < 7:
+                return False  # a nexus stands here, or will
+        resources = bot.mineral_field.closer_than(6, spot) + bot.vespene_geyser.closer_than(6, spot)
+        if resources:
+            return False
+        x, y = int(spot.x), int(spot.y)
+        for dx in range(-3, 4):
+            for dy in range(-3, 4):
+                p = Point2((x + dx + 0.5, y + dy + 0.5))
+                if not bot.in_map_bounds(p) or not bot.in_pathing_grid(p):
+                    return False
+        return True
 
     async def place(self, type_id: U, near: Point2, max_distance: int = 15) -> bool:
         bot = self.bot
@@ -642,5 +722,5 @@ class Macro:
         if worker is None:
             return False
         worker.build(type_id, pos)
-        log.info("[%s] build %s", bot.time_formatted, type_id.name)
+        log.info("[%s] build %s at %s", bot.time_formatted, type_id.name, pos.rounded)
         return True
