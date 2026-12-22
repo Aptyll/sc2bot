@@ -145,13 +145,14 @@ MIDGAME_TECH = bool(os.environ.get("BULWARK_TECH"))
 IMMORTALS_FROM = 330              # as soon as the robotics facility stands
 ARMORED_PER_IMMORTAL = 900        # one more immortal for this much armored army seen
 EXTRA_TECH_ARMY = 96              # army supply before any extra tech is bought...
-SPARE_GAS = 600                   # ...and only from gas the stalkers leave over
+SPARE_GAS = 300                   # ...and only from gas the stalkers leave over
 TEMPLAR_TIME = 6 * 60 + 10        # Templar Archives not before this
 STORM_MIN_EVIDENCE = 700
 MAX_TEMPLAR = 6                   # more than this merge into archons
 IMMORTALS_WITH_TEMPLAR = 2
 FIGHTERS_PER_TEMPLAR = 7          # gas after a lost fight goes to stalkers first
-TEMPLAR_AND_ARCHONS = 8           # templar bought in total at one time, an archon counting as two
+TEMPLAR_AND_ARCHONS = 8           # templar bought in total at one time, an archon counting as two. This much supply is
+                                  # kept free for them near 200 (Army.held_supply)
 HUNT_MIN_EVIDENCE = 400           # two medivacs, or a raven and a starport...
 MIN_PHOENIX_HUNTERS = 3
 MAX_PHOENIX_HUNTERS = 3

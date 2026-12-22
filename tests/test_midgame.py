@@ -84,3 +84,22 @@ def test_prey_choice_skips_well_covered_targets():
     assert choose_prey([(10, 10, 2000), (8, 20, 100)], 1000) == 1
     assert choose_prey([(10, 10, 2000)], 1000) is None
     assert choose_prey([(1, 5, 0), (10, 15, 0)], 1000) == 1
+
+
+def test_stalkers_leave_supply_for_templar_near_the_cap():
+    from types import SimpleNamespace
+
+    from sc2.ids.unit_typeid import UnitTypeId as U
+
+    from bot.army import Army
+
+    army = Army.__new__(Army)
+    army.bot = SimpleNamespace(supply_used=190, midgame=SimpleNamespace(templar=True), structures=lambda t: [1])
+    army.templar_missing = lambda: 6
+    assert not army._leaves_room(U.STALKER)
+    assert army._leaves_room(U.HIGHTEMPLAR)
+    army.bot.supply_used = 180
+    assert army._leaves_room(U.STALKER)
+    army.bot.midgame.templar = False
+    army.bot.supply_used = 196
+    assert army._leaves_room(U.STALKER)
