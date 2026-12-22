@@ -22,11 +22,11 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def play(map_name: str, race: str, difficulty: str, out: str, time_limit: int, log_dir: Path, idx: int,
-         extra_env: dict | None = None) -> str:
+         extra_env: dict | None = None, ai_build: str = "RandomBuild") -> str:
     env = dict(os.environ, BULWARK_STATS=out, **(extra_env or {}))
     log = log_dir / f"{idx:03d}-{map_name}-{race}.log"
     cmd = [sys.executable, "run.py", "--map", map_name, "--race", race, "--difficulty", difficulty,
-           "--time-limit", str(time_limit), "--debug"]
+           "--time-limit", str(time_limit), "--ai-build", ai_build, "--debug"]
     with open(log, "w") as f:
         proc = subprocess.run(cmd, cwd=ROOT, env=env, stdout=f, stderr=subprocess.STDOUT, timeout=time_limit + 900)
     return f"{map_name} vs {race}: exit {proc.returncode} ({log.name})"
@@ -53,6 +53,7 @@ def main() -> int:
     ap.add_argument("--maps", nargs="+", default=["AcropolisLE"])
     ap.add_argument("--races", nargs="+", default=["zerg", "terran", "protoss"])
     ap.add_argument("--difficulty", default="VeryHard", help="VeryHard is the in-game Elite AI")
+    ap.add_argument("--ai-build", default="RandomBuild", help="RandomBuild, Macro (greedy), Rush, Timing, Power or Air")
     ap.add_argument("--games", type=int, default=1, help="games per map/race pair")
     ap.add_argument("--parallel", type=int, default=3)
     ap.add_argument("--time-limit", type=int, default=30 * 60)
@@ -67,7 +68,7 @@ def main() -> int:
         log_dir.mkdir(parents=True, exist_ok=True)
         jobs = list(itertools.product(args.maps, args.races, range(args.games)))
         with ThreadPoolExecutor(args.parallel) as pool:
-            futures = [pool.submit(play, m, r, args.difficulty, str(ROOT / args.out), args.time_limit, log_dir, i, extra_env)
+            futures = [pool.submit(play, m, r, args.difficulty, str(ROOT / args.out), args.time_limit, log_dir, i, extra_env, args.ai_build)
                        for i, (m, r, _) in enumerate(jobs)]
             for fut in futures:
                 print(fut.result(), flush=True)
