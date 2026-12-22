@@ -156,6 +156,24 @@ BLINK_COOLDOWN = 7.0              # Liquipedia (checked 2026-12-20)
 BLINK_RANGE = 8.0
 STALKER_AIM_SECONDS = 0.6         # keep one target this long while the shot winds up
 STALKER_VOLLEY_SECONDS = 0.35     # shots fired within this time count together, so they don't overkill one target
+
+# Taking a fight as a group (bot/engage.py). Each part has a switch, to compare them in full games.
+ENGAGE_GATHER = _flag("BULWARK_ENGAGE_GATHER", True)
+DIVES = _flag("BULWARK_DIVES", True)
+CONCAVE = _flag("BULWARK_CONCAVE", False)  # better in staged fights, no better in full games vs Terran
+ENGAGE_DISTANCE = 16.0            # enemies this close to our closest stalker are the ones we fight
+ENGAGE_MIN_STALKERS = 6
+ENGAGE_GATHER_SHARE = 0.7         # attacking: this share of the stalkers must have arrived before going in
+ENGAGE_GATHER_DISTANCE = 20.0     # they wait this far from the enemy (sieged tanks reach 13)
+ENGAGE_GATHER_SECONDS = 10.0
+ENGAGE_MIN_VALUE = 400            # resources of enemy units worth spreading out for; a lone scout is not
+CONCAVE_RADIUS = 5.0              # arc distance from the edge of the enemy group (stalker range is 6)
+CONCAVE_SPACING = 1.3
+CONCAVE_MAX_ANGLE = 80            # degrees to each side; more would surround them and split us
+FORMING_SECONDS = 2.5             # at most this long to spread out before going in
+DIVE_RATIO = 1.2                  # blink onto siege units only when we are this much stronger
+DIVE_GROUP = 5                    # stalkers per tank: two volleys kill it
+DIVE_MIN_GROUP = 4
 MAX_SENTRIES = 5
 EARLY_ZEALOTS = 2                 # at most this many zealots before EARLY_ZEALOT_UNTIL (none before the core)
 EARLY_ZEALOT_UNTIL = 6 * 60

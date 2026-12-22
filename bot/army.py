@@ -37,6 +37,7 @@ from sc2.units import Units
 from bot import config
 from bot.build_read import WORKERS
 from bot.combat import Side, Stance, battery_hp, choose_point, decide, probes_needed, sentry_cap, strength_ratio
+from bot.engage import DIVE_TARGETS, Engage
 from bot.strike import Strike
 
 if TYPE_CHECKING:
@@ -94,6 +95,7 @@ class Army:
         self._blink_ready: dict[int, float] = {}
         self._stalker_aim: dict[int, tuple[int, float]] = {}  # stalker tag -> (target tag, since when)
         self._shield_cast_at = -99.0
+        self.engage = Engage(self)
         self._volley_at = -99.0
         self._volley_damage: dict[int, float] = {}    # enemy tag -> damage of stalker shots already on the way
         self.worker_defenders: set[int] = set()
@@ -841,6 +843,9 @@ class Army:
                     u.move(slot)
 
     # ---------------------------------------------------------------- micro --
+    def attacking(self) -> bool:
+        return self.mode is Mode.ATTACK
+
     def _micro(self, army: Units, target: Point2, rally: Point2, away: bool = False) -> None:
         """away: a strike group out on the map. The stance and leash of the home defence don't apply to it."""
         bot = self.bot
@@ -861,7 +866,12 @@ class Army:
         if leash is not None and self.stance is Stance.HOLD and not enemies.closer_than(config.STRONGPOINT_REACH + 3, leash):
             self._formation(army, leash)
             return
+        self.engage.plan(army, enemies, target, blink and leash is None)
+        gather = self.engage.gather
         for u in army:
+            if gather is not None:
+                u.move(gather)
+                continue
             near = enemies.closer_than(12, u)
             if leash is not None:
                 near = near.filter(lambda e: e.distance_to(leash) < config.STRONGPOINT_REACH or u.target_in_range(e))
@@ -941,7 +951,7 @@ class Army:
 
     def _stalker(self, u: Unit, near: Units, target: Point2, rally: Point2, blink: bool) -> None:
         bot = self.bot
-        blink_ready = blink and bot.time >= self._blink_ready.get(u.tag, 0)
+        blink_ready = blink and self.blink_ready(u)
         hurt = (u.shield <= u.shield_max * config.STALKER_BLINK_SHIELD_FRACTION
                 and u.health <= u.health_max * config.STALKER_BLINK_HP_FRACTION)
         if hurt and blink_ready and near.filter(lambda e: _can_hit(e, u, 1.5)):
@@ -949,6 +959,15 @@ class Army:
             if spot is not None:
                 u(AbilityId.EFFECT_BLINK_STALKER, spot)
                 self._blink_ready[u.tag] = bot.time + config.BLINK_COOLDOWN
+                return
+        prey = self.bot.enemy_units.find_by_tag(self.engage.dives.get(u.tag, 0))
+        if prey is not None:
+            spot = self.engage.dive_spot(u, prey)
+            if spot is not None:
+                u(AbilityId.EFFECT_BLINK_STALKER, spot)
+                u.attack(prey, queue=True)
+                self._blink_ready[u.tag] = bot.time + config.BLINK_COOLDOWN
+                self.engage.dive_count += 1
                 return
         if self._to_battery(u, near):
             return
@@ -963,7 +982,14 @@ class Army:
             if their_range < u.ground_range:
                 u.move(u.position.towards(closest.position, -2))
                 return
+        slot = self.engage.slots.get(u.tag)
+        if slot is not None and not in_range and (self.engage.forming or u.distance_to(slot) > 1.5):
+            u.move(slot)
+            return
         u.attack(target)
+
+    def blink_ready(self, u: Unit) -> bool:
+        return self.bot.time >= self._blink_ready.get(u.tag, 0)
 
     def _blink_escape(self, u: Unit, near: Units) -> Point2 | None:
         """Where a hurt stalker blinks to: walkable ground, as far from everything that can shoot it as possible.
@@ -996,6 +1022,7 @@ class Army:
         if now - self._volley_at > config.STALKER_VOLLEY_SECONDS:
             self._volley_at = now
             self._volley_damage = {}
+        in_range = in_range.of_type(DIVE_TARGETS) or in_range
         alive = in_range.filter(lambda e: self._volley_damage.get(e.tag, 0.0) < e.health + e.shield)
         pick = min(alive or in_range, key=lambda e: e.health + e.shield - self._volley_damage.get(e.tag, 0.0))
         damage = u.calculate_damage_vs_target(pick)[0]
