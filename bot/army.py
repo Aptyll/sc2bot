@@ -55,6 +55,9 @@ DANGEROUS_NO_WEAPON = {
     U.RAVEN, U.VIPER, U.SWARMHOSTMP, U.CARRIER, U.BATTLECRUISER, U.LURKERMPBURROWED,
 }
 PROXY_TARGETS = {U.PYLON, U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.GATEWAY, U.BARRACKS}
+# Pickets watch a future base from this far off its centre: a unit standing where the nexus goes blocks it
+# (Ley Lines: every try at the 4th base failed with "location invalid" while a stalker stood 3 cells off).
+PICKET_OFFSET = 7
 
 
 class Mode(Enum):
@@ -463,11 +466,11 @@ class Army:
         free.sort(key=lambda loc: loc.distance_to(bot.start_location))
         spots: list[Point2] = []
         if free:
-            spots.append(free[0].towards(enemy_main, 3))
+            spots.append(free[0].towards(enemy_main, PICKET_OFFSET))
         path = rally.towards(enat, rally.distance_to(enat) * 0.35)
         spots.append(path)
         if len(free) > 1:
-            spots.append(free[1].towards(enemy_main, 3))
+            spots.append(free[1].towards(enemy_main, PICKET_OFFSET))
         return spots[: config.MAX_PICKETS]
 
     def _release_pickets(self, to: Point2 | None = None) -> None:
@@ -793,11 +796,21 @@ class Army:
         return best
 
     def sentries_scheduled(self) -> int:
-        """Sentries wanted by now: config.SENTRY_SCHEDULE is [(time, count), ...]."""
+        """Sentries wanted by now: config.SENTRY_SCHEDULE is [(time, count), ...].
+
+        Past config.SCOUT_SENTRIES only while the fighting army is healthy: not rebuilding or under threat,
+        and at least 6 other units per sentry. A ladder review found 30% of lost units were sentries because
+        a wiped army was replaced with sentries first.
+        """
+        bot = self.bot
         n = 0
         for t, count in config.SENTRY_SCHEDULE:
-            if self.bot.time >= t:
+            if bot.time >= t:
                 n = count
+        if n > config.SCOUT_SENTRIES:
+            others = self.units().exclude_type(U.SENTRY).amount
+            if bot.macro.under_threat() or others < 6 * n:
+                n = config.SCOUT_SENTRIES
         return n
 
     def early_zealot_cap(self) -> int | None:
@@ -850,7 +863,7 @@ class Army:
                 self.waiting_production += 1
                 continue
             pos = await bot.find_placement(WARP_ABILITY[t], pylon.position.random_on_distance(4), placement_step=1)
-            if pos is None:
+            if pos is None or bot.macro.is_reserved(pos):
                 continue
             wg.warp_in(t, pos)
 

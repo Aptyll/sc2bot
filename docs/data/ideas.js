@@ -11,6 +11,12 @@
 // result:   one short sentence with the number that decided it.
 
 window.IDEAS = [
+  { title: "Extra Nexus at the second base for more probes", verdict: "dropped",
+    bars: [["Minerals by 10:00, chrono only", 25444, ""], ["With the extra Nexus too", 25121, ""]],
+    result: "It never earned back its 400 minerals: we hit the probe limit about a minute after it finishes." },
+  { title: "Chrono boost on probes for longer", verdict: "works",
+    bars: [["Probes at 6:00, before", 51, ""], ["Chrono until we have enough", 56, ""]],
+    result: "Ahead in 8 of 9 test pairs, with no smaller army." },
   { title: "Punish greedy opponents at 10 minutes", verdict: "new", clip: "finish",
     result: "Attack at 10 to 11 minutes when they expand too fast." },
   { title: "Split the army across the outer bases", verdict: "new", image: "images/t-420.jpg",

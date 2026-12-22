@@ -12,7 +12,9 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
 | `bot/recon.py` | **Hallucinated phoenix rotation** (sentries cast as energy allows, staggered, so one scout is always up from ~7:00) and **two real phoenix guards** over our mineral lines and drop paths. |
 | `bot/build_read.py` | Turns sightings into a read of the opponent's plan (proxy, 12 pool, one base, timing attack, air, cloak, banelings, greed, worker rush) and a response. |
 | `bot/macro.py` | Probes to 70, supply ahead of production, gas, expansions, gateways, forge/twilight/robo, upgrades, chrono boost. |
-| `bot/wall.py`, `bot/wall_planner.py` | **Natural wall from terrain, any map:** finds the natural's choke as a minimum cut of the ground grid, plans gateways/forge across it with a gap, a pylon behind them and a battery between wall and nexus. Tested on 15 maps (`tests/test_wall.py`, `tools/wall_preview.py`). |
+| `bot/wall.py`, `bot/wall_planner.py` | **Natural wall from terrain, any map:** finds the natural's choke as a minimum cut of the ground grid, then puts one gateway and its pylon where they narrow the way in the most, leaving at least 3.5 cells. Tested on 15 maps (`tests/test_wall.py`, `tools/wall_preview.py`). |
+| `bot/openings.py`, `bot/third_base.py` | **Ways in:** every opening ground armies can use into a set of bases, with its width. Picks the third base that leaves the least to defend, and has probes mine away a mineral wall in front of it (Torches). |
+| `bot/layout.py` | **Main base layout from terrain, any map:** blocks of four buildings around a column of three pylons, 3-cell lanes between them, a wide road to the ramp, mining lanes free. Before each order it checks that nothing gets sealed in. Tested on 24 starting positions in random build orders (`tests/test_layout.py`, `tools/layout_preview.py` draws them). |
 | `bot/defense.py` | Pylon + shield batteries + cannons at each base facing the enemy, extra cannons by the mineral lines vs air/cloak, Battery Overcharge in fights. |
 | `bot/army.py` | Gateway production by target mix, warp-ins at the front, defend/attack modes, stalker kiting/focus/blink, zealots, sentries (Guardian Shield), observers, probe pulls vs early rushes and proxies. |
 | `bot/early_positions.py` | Where the first units stand until 6:30: an arc behind the natural's opening, plus a stalker by the main minerals against reapers, oracles and drops. Predicts where a reaper enters. See research/early-attacks.md. |
@@ -27,13 +29,18 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
 - **Mid game (herO's skeleton, see `research/pro-study/hero.md`):** third nexus ~3:45-4:00,
   twilight (blink first; charge first vs Zerg), forge and +1 weapons ~4:30, gateways scale with
   probes to ~10, robo ~5:30 for an observer and the logistics prism, fourth ~7:00, second forge.
-- **Natural wall (herO style):** pylon behind the natural's choke when the nexus goes down (~1:50),
-  first battery there (~2:25), then gateways 2-3 and the forge fill the wall slots. The army waits
-  just behind the wall inside the battery's reach while the natural is the front.
+- **Natural wall:** pylon at the natural's choke when the nexus goes down (~1:50), the second gateway beside
+  it (~2:20). Together they leave a way in about 4-5 cells wide. The army waits just behind that gap while
+  the natural is the front.
+- **Third base:** the one with the fewest and narrowest ways in, counted together with the natural, not
+  simply the closest one.
+- **Main base:** each block opens with its middle pylon, which powers all four buildings; the other two pylons
+  come later as supply, so one lost pylon doesn't switch gateways off. Robos and gateways that still train units
+  only go where units can walk out. Mains hold 13 to 21 buildings; later ones go next to pylons at other bases.
 - **Upgrades:** first forge ~4:40 (weapons), second forge at 6:00 (armor) so both run together.
-- **Static defense:** natural 2 batteries + 1 cannon, other new bases 1 + 1. A read of danger adds
+- **No static defense** (Noah, 2026-12-22): no batteries or cannons; vision instead. `BULWARK_STATIC_DEFENSE=1` brings the old natural 2 batteries + 1 cannon, other bases 1 + 1 back for A/B tests. A read of danger adds
   batteries/cannons at the natural, holds the next expansion and adds gateways.
-- **Sentries:** 1 with the core, 2 by 4:30, 3 by ~5:45, so from ~7:00 a hallucinated phoenix is always scouting.
+- **Sentries:** 1 with the core, 2 by 4:30, 3 by ~5:45, so from ~7:00 a hallucinated phoenix is always scouting the enemy half. A 4th and 5th (7:00, 8:20) only while the army is healthy (6 other units per sentry, not under threat); their phoenixes watch the counterattack routes. From 2 sentries on one always keeps 75 energy for Guardian Shield.
 - **Stargate ~5:00** (4:00 if air or drop units are seen) for 2 phoenix guards.
 - **Army:** on two bases it waits in an arc behind the natural's opening, with one stalker by the main
   minerals against reapers and air harass (until 6:30). Later in front of the newest base (or on a nexus
@@ -86,7 +93,7 @@ Results up to 2026-12-22. Samples are small.
   scout coverage from 7:00 to 9:00, battery energy spent, upgrade timings. Details in
   [research/early-game.md](research/early-game.md) and the pull requests.
 - **Unit tests** (`python -m pytest`): mining and prism geometry, build-read rules, formation and scout geometry,
-  and the wall planner on 24 starting positions. They don't start the game.
+  and the wall and main base planners on 24 starting positions. They don't start the game.
 - **Not tested:** a recorded game against a human; the newest version (wall, second forge, constant
   scouting) against CheatInsane; phoenix guards against real drops; most early rushes; how much warp prism transfers save.
 - **Patch numbers** were checked on Liquipedia (2026-12-20). The bot asks the game which building offers
@@ -95,7 +102,7 @@ Results up to 2026-12-22. Samples are small.
 
 ## Known gaps / next ideas
 
-- No forcefields. The natural wall is partial (2-3 cells left open) on purpose: the army has to get out.
+- No forcefields. The natural wall is partial (at least 3.5 cells left open) on purpose: the army has to get out.
 - Shield batteries autocast (measured: battery energy spent is in the stats); when a fight at home is
   not winnable the army falls back into battery range, and stalkers with no shields step back to one.
 - The prism is only used for logistics; warp-ins happen at the pylon nearest the front.

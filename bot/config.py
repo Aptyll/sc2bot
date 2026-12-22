@@ -5,6 +5,14 @@ checked against the current patch or measured in our own games yet. Check them
 on Liquipedia / in a replay before trusting them, then remove the mark.
 """
 
+import os
+
+
+def _flag(name: str, default: bool) -> bool:
+    """A switch that tools/batch.py --env can flip, to compare variants (NAME=0 or NAME=1)."""
+    return os.environ.get(name, "1" if default else "0") == "1"
+
+
 # ---------------------------------------------------------------- economy ---
 
 # Speed mining. A worker is told to MOVE to a point just in front of its patch
@@ -22,6 +30,10 @@ WORKERS_PER_PATCH = 2             # 3rd worker on a patch gives much less
 WORKERS_PER_GAS = 3
 MAX_WORKERS = 70                  # 80 left only ~108 army supply when maxed
 EXTRA_WORKERS_AHEAD = 4           # keep building a few probes for the next base
+
+# Chrono boost goes to the nexuses first while we still want more probes (False: only before 4:00).
+# An extra nexus beside the natural for more probes was tried too and did not pay: research/early-game.md.
+CHRONO_PROBES_FIRST = _flag("BULWARK_CHRONO_PROBES", True)
 
 # --------------------------------------------------------------- prism ------
 
@@ -46,7 +58,11 @@ HALLUCINATION_FIRST_TIME = 3 * 60
 HALLUCINATION_DURATION = 43.0     # measured in our games: 42.8 s (log line "hallucination lived")
 SENTRY_ENERGY_REGEN = 0.7875      # energy per game second (standard caster regen)
 HALLUCINATION_MIN_GAP = 8.0       # never two casts closer than this
-SENTRY_SCHEDULE = [(150, 1), (270, 2), (345, 3)]  # (game time, sentries wanted): 3 with energy by ~7:00
+# (game time, sentries wanted): 3 with energy by ~7:00 for the enemy-side scouts, then 2 more (Noah, 2026-12-22:
+# vision instead of batteries and cannons) whose phoenixes watch the counterattack routes. The extra two only
+# while the fighting army is healthy (see Army.sentries_scheduled): after a lost fight, stalkers come first.
+SENTRY_SCHEDULE = [(150, 1), (270, 2), (345, 3), (420, 4), (500, 5)]
+SCOUT_SENTRIES = 3                # sentries always kept for scouting; more only with a healthy army
 SCOUT_TARGET_TIMEOUT = 18.0       # give up on a scouting target after this long and pick the next one
 SCOUT_RETREAT_SECONDS = 2.5       # after taking fire, back out of range this long before going in again
 SCOUT_CAREFUL_HP = 0.5            # below this share of hp+shields the scout no longer dips into fire
@@ -60,6 +76,10 @@ ENEMY_UNIT_MEMORY_SECONDS = 60.0  # forget an unseen enemy unit after this long
 # --------------------------------------------------------------- defense ----
 
 SECOND_FORGE_TIME = 6 * 60        # 2nd forge: weapons and armor at the same time
+
+# Static defense (shield batteries, photon cannons). Off since 2026-12-22 (Noah: vision on the field instead of
+# static defense; the money goes into sentries). BULWARK_STATIC_DEFENSE=1 turns it back on for A/B tests.
+STATIC_DEFENSE = os.environ.get("BULWARK_STATIC_DEFENSE", "0") == "1"
 
 # Static defense per base, as (cannons, batteries). The natural gets more
 # because that is where early attacks land. Build reads add more on top.
@@ -79,7 +99,7 @@ ATTACK_ARMY_RATIO = 2.0           # ...or with this big an army lead on known en
 STALKER_BLINK_SHIELD_FRACTION = 0.1
 STALKER_BLINK_HP_FRACTION = 0.5
 BLINK_COOLDOWN = 7.0              # Liquipedia (checked 2026-12-20)
-MAX_SENTRIES = 4
+MAX_SENTRIES = 5
 EARLY_ZEALOTS = 2                 # at most this many zealots before EARLY_ZEALOT_UNTIL (none before the core)
 EARLY_ZEALOT_UNTIL = 6 * 60
 
@@ -113,3 +133,9 @@ ORACLE_GUARD_FROM = 3 * 60 + 15   # a proxied oracle can arrive from about 3:30
 GUARD_ALONE_RATIO = 1.3           # guards take on intruders worth up to this much more than themselves
 GUARD_ALONE_FROM_ARMY = 4         # with fewer other units, they help the guard
 GUARD_JOINS_VALUE = 250           # an attack elsewhere worth more than this: guards fight with the army
+
+# Third base: the one with the fewest and narrowest ways in (bot/third_base.py).
+CHOOSE_THIRD_BASE = _flag("BULWARK_CHOOSE_THIRD", True)
+MINERAL_WALL_TIME = 175      # start opening a mineral wall in front of it (the nexus is wanted at 200-225 s)
+MINERAL_WALL_TIMEOUT = 75    # give up on it after this long
+MINERAL_WALL_PROBES = 8
