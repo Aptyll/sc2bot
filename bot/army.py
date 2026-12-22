@@ -12,7 +12,7 @@ Micro:
 - Sentries stay behind the army, cast Guardian Shield against ranged armies,
   and keep energy for hallucinated phoenix scouts when idle.
 - When our bases are attacked the whole army makes one choice (bot/combat.py):
-  fight, or stand together at batteries that can hold. New units gather there too.
+  fight, or stand together at one of our bases. New units gather there too.
 - Early on, probes are pulled against worker rushes, small ling/zealot
   pokes and proxy cannons/pylons near our bases.
 """
@@ -266,7 +266,10 @@ class Army:
         theirs = self._side(enemies, list(joined.values()))
         open_ratio = strength_ratio(ours, theirs)
         if biggest:
-            open_ratio = self._smooth(open_ratio)
+            now = open_ratio
+            open_ratio = self._smooth(now)
+            if self.stance is not Stance.FIGHT:
+                open_ratio = min(now, open_ratio)    # an army walking into sight looks small at first: don't go out on old news
         middle = Point2((sum(u.position.x for u in body) / len(body), sum(u.position.y for u in body) / len(body))
                         ) if body else self.bot.start_location
 
@@ -331,7 +334,7 @@ class Army:
         # A nexus being built is the most exposed thing we own: stand on it until it finishes,
         # so units sent to snipe it meet the army instead of a lone building.
         building = bot.townhalls.not_ready
-        # A small army stays at the batteries instead: they are what makes an early fight winnable.
+        # A small army stays at the finished bases instead: alone at a new nexus it was beaten piece by piece.
         if (building and bot.townhalls.ready.amount >= 2
                 and self.army_supply() >= config.NEXUS_GUARD_SUPPLY):
             nexus = building.closest_to(enemy)
