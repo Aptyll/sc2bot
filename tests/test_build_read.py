@@ -47,6 +47,16 @@ def test_cloak_needs_detection():
     assert r.response.extra_cannons_per_base >= 1
 
 
+def test_stalkers_are_the_core_and_early_pool_zealots_end():
+    from bot import config
+
+    assert config.DEFAULT_MIX["stalker"] >= 0.75
+    early = snap(race="Zerg", time=170, bases=1, first_seen={U.SPAWNINGPOOL: 50})
+    late = snap(race="Zerg", time=400, bases=1, first_seen={U.SPAWNINGPOOL: 50})
+    assert read_build(early).response.mix["zealot"] > read_build(early).response.mix["stalker"]
+    assert read_build(late).response.mix["stalker"] >= 0.75
+
+
 def test_air_shifts_to_stalkers():
     s = snap(race="Protoss", structures=Counter({U.NEXUS: 2, U.STARGATE: 1}), units=Counter({U.ORACLE: 1}))
     r = read_build(s)
