@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
 # Signals that stay on once read. Rush reads (proxy, early pool, one base) are left out on purpose:
 # they hold the expansion, which must end once the rush is over.
-STICKY_SIGNALS = {Signal.TIMING_ATTACK, Signal.AIR, Signal.CLOAK, Signal.BANELINGS}
+STICKY_SIGNALS = {Signal.EARLY_POOL, Signal.TIMING_ATTACK, Signal.AIR, Signal.CLOAK, Signal.BANELINGS}
 
 log = logging.getLogger(__name__)
 
@@ -56,12 +56,35 @@ class Sighting:
     value: float
 
 
+def mirrored_base(our_main: Point2, our_base: Point2, their_main: Point2, bases: list[Point2]) -> Point2 | None:
+    """The enemy's version of one of our bases. Maps are symmetric: turned by 180 degrees, or flipped along an axis.
+
+    None if no base lies where any of those would put it (four-player maps can be turned by 90 degrees).
+    """
+    dx, dy = our_base.x - our_main.x, our_base.y - our_main.y
+    turned, flipped_x, flipped_y = (-dx, -dy), (-dx, dy), (dx, -dy)
+    if abs(our_main.x - their_main.x) < 3:
+        order = [flipped_y, turned]
+    elif abs(our_main.y - their_main.y) < 3:
+        order = [flipped_x, turned]
+    else:
+        order = [turned]
+    for ox, oy in order:
+        spot = Point2((their_main.x + ox, their_main.y + oy))
+        hit = [b for b in bases if b.distance_to(spot) < 3]
+        if hit:
+            return min(hit, key=lambda b: b.distance_to(spot))
+    return None
+
+
 class Scouting:
     def __init__(self, bot: BulwarkBot) -> None:
         self.bot = bot
         self.units: dict[int, Sighting] = {}
         self.structures: dict[int, Sighting] = {}
         self.first_seen: dict[U, float] = {}
+        self._naturals: dict[Point2, Point2 | None] = {}
+        self.started: dict[U, float] = {}           # building type -> when the first one we saw was started, at the latest
         self.read = BuildRead()
         self._remembered: set = set()
         self.enemy_main: Point2 | None = None
@@ -93,8 +116,13 @@ class Scouting:
 
     def enemy_natural(self) -> Point2 | None:
         main = self.enemy_main_guess
-        options = [p for p in self.bot.expansion_locations_list if p.distance_to(main) > 5]
-        return min(options, key=lambda p: p.distance_to(main)) if options else None
+        if main not in self._naturals:
+            options = [p for p in self.bot.expansion_locations_list if p.distance_to(main) > 5]
+            ours = getattr(self.bot, "natural", None)
+            found = None if ours is None else mirrored_base(self.bot.start_location, ours, main, options)
+            # The closest base in a straight line can lie behind a cliff: on Torches the scout got stuck looking for it.
+            self._naturals[main] = found or (min(options, key=lambda p: p.distance_to(main)) if options else None)
+        return self._naturals[main]
 
     # ----------------------------------------------------------------- memory --
     def on_unit_destroyed(self, tag: int) -> None:
@@ -116,6 +144,7 @@ class Scouting:
                 # Build progress at first sight dates the start: early-game timing research.
                 log.info("[%s] first saw enemy %s (progress %.2f)", bot.time_formatted, s.type_id.name, s.build_progress)
             self.first_seen.setdefault(s.type_id, now)
+            self.started.setdefault(s.type_id, now - s.build_progress * self._build_time(s.type_id))
             if s.tag not in self.structures:
                 # Same building seen again under a new tag (snapshot, morph): drop the old entry.
                 for tag in [t for t, o in self.structures.items() if o.position.distance_to(s.position) < 1.0]:
@@ -166,6 +195,11 @@ class Scouting:
             log.info("[%s] build read: %s (%s)", bot.time_formatted, summary, "; ".join(self.read.reasons))
             self._last_summary = summary
 
+    def _build_time(self, type_id: U) -> float:
+        """Seconds this building takes, from the game's own data."""
+        data = self.bot.game_data.units.get(type_id.value)
+        return (data.cost.time or 0) / 22.4 if data is not None else 0.0
+
     def _value(self, type_id: U) -> float:
         try:
             cost = self.bot.calculate_unit_value(type_id)
@@ -198,6 +232,7 @@ class Scouting:
             structures=structures,
             units=units,
             first_seen=dict(self.first_seen),
+            started=dict(self.started),
             bases=sum(1 for s in self.structures.values() if s.type_id in TOWNHALLS),
             seen_main=self.seen_main,
             natural_seen_at=self.natural_seen_at,
@@ -265,8 +300,13 @@ class Scouting:
             self.scout_route = [p for p in self.scout_route if not self._is_other_start(p)]
         while self.scout_route and scout.distance_to(self.scout_route[0]) < 3:
             self.scout_route.pop(0)
+        nat = self.enemy_natural()
+        if (nat is not None and self.seen_main
+                and config.ONE_BASE_FROM - 15 < bot.time < config.ONE_BASE_FROM + 5 and self.enemy_natural_at is None):
+            scout.move(nat)  # look at it at the right moment: a missing second base is the earliest sign of a rush
+            return
         if not self.scout_route:
-            self.scout_route = self._circle(self.enemy_main_guess, 7)
+            self.scout_route = self._circle(self.enemy_main_guess, 7) + ([nat] if nat is not None else [])
         scout.move(self.scout_route[0])
 
     def _is_other_start(self, p: Point2) -> bool:
