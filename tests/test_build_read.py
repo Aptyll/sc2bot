@@ -32,7 +32,7 @@ def test_proxy_structure_near_us():
 
 
 def test_early_pool_shifts_to_zealots():
-    s = snap(race="Zerg", time=100, bases=1, first_seen={U.SPAWNINGPOOL: 60},
+    s = snap(race="Zerg", time=100, bases=1, started={U.SPAWNINGPOOL: 35},
              structures=Counter({U.HATCHERY: 1, U.SPAWNINGPOOL: 1}))
     r = read_build(s)
     assert r.has(Signal.EARLY_POOL)
@@ -51,8 +51,8 @@ def test_stalkers_are_the_core_and_early_pool_zealots_end():
     from bot import config
 
     assert config.DEFAULT_MIX["stalker"] >= 0.75
-    early = snap(race="Zerg", time=170, bases=1, first_seen={U.SPAWNINGPOOL: 50})
-    late = snap(race="Zerg", time=400, bases=1, first_seen={U.SPAWNINGPOOL: 50})
+    early = snap(race="Zerg", time=170, bases=1, started={U.SPAWNINGPOOL: 35})
+    late = snap(race="Zerg", time=400, bases=1, started={U.SPAWNINGPOOL: 35})
     assert read_build(early).response.mix["zealot"] > read_build(early).response.mix["stalker"]
     assert read_build(late).response.mix["stalker"] >= 0.75
 
@@ -72,7 +72,7 @@ def test_greedy_lets_us_expand_earlier():
 
 
 def test_mix_always_sums_to_one():
-    s = snap(race="Zerg", time=100, bases=1, first_seen={U.SPAWNINGPOOL: 60},
+    s = snap(race="Zerg", time=100, bases=1, started={U.SPAWNINGPOOL: 35},
              structures=Counter({U.BANELINGNEST: 1, U.SPIRE: 1}), units=Counter({U.ZERGLING: 10}))
     mix = read_build(s).response.mix
     assert abs(sum(mix.values()) - 1) < 1e-9

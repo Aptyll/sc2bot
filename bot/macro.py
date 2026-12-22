@@ -101,9 +101,11 @@ class Macro:
         eco = bot.economy
         # Gas sat at 600-1,000 through every CheatInsane mid-game while minerals were at zero:
         # those probes are worth more on minerals. Step down early, step back up only once gas runs low.
-        if bot.minerals < 400 and bot.vespene > 450:
+        if bot.scouting.read.response.rushed and bot.time < config.RUSH_LOW_GAS_UNTIL and bot.vespene > 100:
+            eco.gas_workers_wanted = 1  # zealots cost no gas
+        elif bot.minerals < 400 and bot.vespene > (config.EARLY_GAS_BANK if self.under_threat() else 450):
             eco.gas_workers_wanted = 1 if bot.vespene > 900 else 2
-        elif bot.vespene < 200:
+        elif bot.vespene < 200 and not (bot.scouting.read.response.rushed and bot.time < config.RUSH_LOW_GAS_UNTIL):
             eco.gas_workers_wanted = config.WORKERS_PER_GAS
 
     # --------------------------------------------------------------- probes --
@@ -120,6 +122,11 @@ class Macro:
         if bot.time - bot.army.outmatched_at < 45 and bot.time < 10 * 60:
             return True
         return self.rebuilding()
+
+    def losing_early(self) -> bool:
+        """An early attack is here that our first units don't clearly beat: all money into gateways and units."""
+        bot = self.bot
+        return bot.time < 6 * 60 and (bot.scouting.read.response.rushed or bot.time - bot.army.outmatched_at < 20)
 
     def rebuilding(self) -> bool:
         """Our army was mostly wiped out: put everything into units until it is back.
@@ -235,12 +242,7 @@ class Macro:
 
     def blink_wanted(self) -> bool:
         """Blink not started yet, and enough army standing to spend 300/250 on it."""
-        if self.upgrade_state(Up.BLINKTECH) > 0:
-            return False
-        if self.bot.army.army_supply() >= config.BLINK_MIN_ARMY:
-            return True
-        # Zerg can hit at 3:40 with 20 zerglings: a tiny army gets the money there even before a threat is read.
-        return not self.under_threat() and self.enemy_race() != Race.Zerg
+        return self.upgrade_state(Up.BLINKTECH) == 0 and self.bot.army.army_supply() >= config.BLINK_MIN_ARMY
 
     def morph_warpgates(self) -> None:
         if not self.warpgate_done:
@@ -347,7 +349,9 @@ class Macro:
     # ----------------------------------------------------------- structures --
     def gas_target(self) -> int:
         bot = self.bot
-        if self.bases < 2 or bot.time < 150:
+        if bot.scouting.read.response.rushed and bot.time < config.RUSH_LOW_GAS_UNTIL:
+            return 1
+        if self.bases < 2 or bot.time < config.THIRD_GAS_TIME:
             return 1 if bot.supply_used < 20 else 2
         if bot.time < 270:
             return 3  # 4 gases this early floated 400+ gas while minerals sat near zero
@@ -369,7 +373,15 @@ class Macro:
             base = 5
         else:
             base = max(6, min(14, bot.workers.amount // 6))
-        return base + resp.extra_gateways
+        base += resp.extra_gateways
+        # Every gateway is busy and money still piles up: we can use another one. In rush games 300-470 minerals
+        # sat unused from 3:36 to 4:30 while the army died in ones and twos.
+        have = self.count(U.GATEWAY)
+        building = have - bot.structures({U.GATEWAY, U.WARPGATE}).ready.amount
+        if (t < 330 and self.under_threat() and bot.minerals >= 250 + 150 * building
+                and not bot.army.waiting_production):
+            base = max(base, min(have + 1, 8))
+        return base
 
     def want_nexus(self) -> bool:
         bot = self.bot
@@ -379,16 +391,19 @@ class Macro:
         n = self.bases
         army = bot.army.army_supply()
         # Being beaten at home: units first. In restaged ladder losses we kept re-buying a nexus while it burned.
-        if self.bases >= 2 and bot.army.giving_ground:
+        if self.bases >= 2 and (bot.army.giving_ground or self.losing_early()):
             return False
         if bot.already_pending(U.NEXUS) or bot.worker_en_route_to_build(U.NEXUS):
             return False
         if n == 1:
             if resp.hold_expansion:
                 return bot.time > 210 and army >= 8
-            # Gateway -> Cybernetics Core -> nexus (~1:35): the core goes down the moment the gateway
-            # finishes, so stalkers, sentries and warpgate start ~15 s sooner than gateway-nexus-core.
-            return bot.supply_used >= 19 and self.count(U.GATEWAY) >= 1 and self.count(U.CYBERNETICSCORE) >= 1
+            # Gateway -> nexus (~1:15) -> Cybernetics Core (~1:35). Nothing else can be bought while the first
+            # gateway builds: core first left 450 minerals unused at 1:24 and the nexus 20 s later.
+            # A few seconds' wait for the scout: against an early pool the 400 goes into gateways and zealots.
+            if self.enemy_race() in (Race.Zerg, None) and not bot.scouting.seen_main and bot.time < 90:
+                return False
+            return bot.supply_used >= 17 and self.count(U.GATEWAY) >= 1
         if n == 2:
             earliest = 200 if resp.expand_earlier else 225
             return bot.time > earliest and army >= 8 and not resp.hold_expansion
@@ -403,7 +418,9 @@ class Macro:
         resp = bot.scouting.read.response
         t = bot.time
 
-        if await self.pylons():
+        if self._core_due() and bot.supply_left >= 1:
+            pass  # the core before the next pylon: every unit waits for it
+        elif await self.pylons():
             return True
         if not bot.structures(U.PYLON).ready:
             return False
@@ -411,15 +428,21 @@ class Macro:
         # Order matters: earlier entries get the money first.
         if self.count(U.GATEWAY) < 1 and bot.supply_used >= 15:
             return await self.build_near_pylon(U.GATEWAY)
-        # Cybernetics Core the moment the first gateway finishes, ahead of the nexus: stalkers, sentries
-        # (hallucination scouting) and warpgate all wait on it. Early zealots instead were wasted money.
-        if bot.structures(U.GATEWAY).ready and self.count(U.CYBERNETICSCORE) < 1:
+        # An early pool: more gateways at once, without waiting for the core.
+        early_gates = 1 if not resp.rushed else 3 if bot.minerals >= 350 else 2
+        if self.count(U.GATEWAY) < early_gates and bot.can_afford(U.GATEWAY):
+            return await self.build_near_pylon(U.GATEWAY)
+        # Cybernetics Core the moment the first gateway finishes: stalkers, sentries (hallucination scouting)
+        # and warpgate all wait on it. Only against an early pool one zealot goes first.
+        zealot_first = resp.rushed and not bot.units(U.ZEALOT) and not bot.already_pending(U.ZEALOT)
+        if bot.structures(U.GATEWAY).ready and self.count(U.CYBERNETICSCORE) < 1 and not zealot_first:
             if bot.can_afford(U.CYBERNETICSCORE):
                 return await self.build_near_pylon(U.CYBERNETICSCORE)
             self.saving_for = U.CYBERNETICSCORE
             return True
         # Save for Blink: production used to eat the money and it finished as late as 10:00.
-        if self.blink_wanted() and bot.structures(U.TWILIGHTCOUNCIL).ready and not bot.can_afford(Up.BLINKTECH):
+        if (self.blink_wanted() and not self.losing_early() and bot.structures(U.TWILIGHTCOUNCIL).ready
+                and not bot.can_afford(Up.BLINKTECH)):
             self.saving_for = Up.BLINKTECH
             return False
         if self.want_nexus():
@@ -433,13 +456,18 @@ class Macro:
             return True
         core_ready = bool(bot.structures(U.CYBERNETICSCORE).ready)
         if not core_ready:
+            # Second gateway while the core builds, so two stalkers start together.
+            if (self.bases >= 2 and self.count(U.CYBERNETICSCORE) >= 1 and self.count(U.GATEWAY) < 2
+                    and bot.can_afford(U.GATEWAY)):
+                return await self.build_near_pylon(U.GATEWAY)
             return False
-        danger = resp.hold_expansion or resp.extra_cannons_natural > 0
+        # A forge this early is only for cannons.
+        danger = config.STATIC_DEFENSE and (resp.hold_expansion or resp.extra_cannons_natural > 0)
         gates = self.gateway_target()
         # (structure, how many we want now), highest priority first. The first unmet entry gets the
         # money: if we can't afford it yet we save for it instead of spending on something lower.
         wants: list[tuple[U, int]] = [(U.GATEWAY, gates if self.under_threat() else min(gates, 3))]
-        if t > config.TWILIGHT_TIME and self.blink_wanted():
+        if t > config.TWILIGHT_TIME and self.blink_wanted() and not self.losing_early():
             wants.append((U.TWILIGHTCOUNCIL, 1))
         if t > 270 or (danger and t > 150) or resp.need_detection:
             wants.append((U.FORGE, 1))
@@ -480,6 +508,11 @@ class Macro:
                 return False
             return await self.build_near_pylon(type_id)
         return False
+
+    def _core_due(self) -> bool:
+        """The first gateway is (almost) done and the core is next."""
+        gates = self.bot.structures(U.GATEWAY)
+        return (self.count(U.CYBERNETICSCORE) < 1 and bool(gates) and max(g.build_progress for g in gates) > 0.75)
 
     async def pylons(self) -> bool:
         bot = self.bot
@@ -606,6 +639,8 @@ class Macro:
             return False
         if not bot.can_afford(U.ASSIMILATOR):
             return False
+        if bot.time < 300 and bot.gas_buildings and bot.vespene > config.EARLY_GAS_BANK:
+            return False  # minerals are what the first units are short of
         for nexus in bot.townhalls.ready:
             for geyser in bot.vespene_geyser.closer_than(10, nexus):
                 if bot.gas_buildings.closer_than(1, geyser):
@@ -640,10 +675,12 @@ class Macro:
         return sum(1 for b in wall.buildings if self.bot.structures.closer_than(1.0, Point2(b)))
 
     async def wall_pylon(self) -> bool:
-        """The pylon of the natural wall, as soon as the natural nexus is down: gateway 2 goes into the wall,
+        """The pylon of the natural gateway, once the gateways in the main are down: the next one goes there,
         so it has to be powered by then."""
         bot = self.bot
         wall = bot.wall
+        if self.count(U.GATEWAY) < config.GATES_BEFORE_WALL:
+            return False  # its 100 minerals would delay the 2nd gateway
         if wall is None or wall.pylon is None or bot.townhalls.amount < 2 or bot.time - self._wall_pylon_ordered < 20:
             return False
         spot = Point2(wall.pylon)
@@ -703,7 +740,8 @@ class Macro:
             return False
         if bot.tech_requirement_progress(type_id) < 1:
             return False
-        slot = await self.wall_slot(type_id)
+        in_main = type_id == U.GATEWAY and self.count(U.GATEWAY) < config.GATES_BEFORE_WALL
+        slot = None if in_main else await self.wall_slot(type_id)
         if slot is not None:
             worker = bot.economy.pick_worker(slot)
             if worker is not None:
@@ -711,7 +749,7 @@ class Macro:
                 self._wall_slot_ordered[(slot.x, slot.y)] = bot.time
                 log.info("[%s] build %s in the natural wall at %s", bot.time_formatted, type_id.name, slot.rounded)
                 return True
-        elif self.wall_slot_soon(type_id):
+        elif not in_main and self.wall_slot_soon(type_id):
             return False
         # Units walk out of a robo, and out of gateways until they are warpgates: only spots with a clear exit.
         needs_exit = type_id == U.ROBOTICSFACILITY or (type_id == U.GATEWAY and not self.warpgate_done)
