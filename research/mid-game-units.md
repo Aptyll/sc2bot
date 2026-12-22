@@ -1,8 +1,8 @@
 # Mid-game units next to the Blink stalkers
 
-2026-12-22. High Templar with Storm, Archons, more Immortals and a phoenix hunting group are written and work, but are
-**switched off**: in full games the plain Blink stalker army traded better. Turn them on with `BULWARK_TECH=auto`
-(`python tools/batch.py --env BULWARK_TECH=auto ...`).
+2026-12-22. High Templar with Storm, Archons, more Immortals and a phoenix hunting group join the stalkers **against Terran and
+Zerg**. Against Protoss the bot stays on plain Blink stalkers. `config.MIDGAME_RACES` sets this; `BULWARK_TECH=auto` turns the units on
+against everyone, `BULWARK_TECH=none` turns them off.
 
 ## What each one does
 
@@ -11,7 +11,7 @@
 | High Templar | `bot/templar.py` | marines, hydras, lings, mutalisks and other clumps |
 | Archon | `bot/templar.py` | two templar without a storm left, in danger or with 500+ gas banked |
 | Immortal | `bot/macro.py` | roaches, marauders, stalkers, tanks |
-| Phoenix hunters, 3 to 5 | `bot/hunters.py` | Medivacs, Ravens, Liberators, tanks. The two guards stay home |
+| Phoenix hunters, 3 | `bot/hunters.py` | Medivacs, Ravens, Liberators, tanks. The two guards stay home |
 
 The choice is made in `bot/midgame.py`.
 
@@ -28,26 +28,41 @@ fights each, so rough:
 | Marines, tanks, Medivacs, Raven | 0% | 5% | 4 phoenixes 29%, but only the phoenixes lived |
 | Roaches | 43% | | 3 immortals 46% |
 
-## Full games: worse
+## Full games: ahead against Zerg and Terran, behind against Protoss
 
-CheatInsane, Acropolis and Thunderbird, one game per race and map, capped at 15:00. Killed value divided by lost value after 8:00:
+CheatInsane, six games per race and version (Acropolis and Thunderbird, seeds 1 to 6), capped at 15:00. Killed value divided by lost value:
 
-| | Protoss | Terran | Zerg | All six |
-| --- | ---: | ---: | ---: | ---: |
-| Blink stalkers only (live) | 2.12 | 1.81 | 2.58 | 2.12 |
-| With the extra units, from spare money only | 1.12 | 1.36 | 2.22 | 1.50 |
+| | Zerg | Terran | Protoss |
+| --- | ---: | ---: | ---: |
+| Blink stalkers only | 2.05 | 1.86 | 1.47 |
+| With the new units | 2.66 | 2.19 | 1.29 |
+| Only the gas fix, no new units | | 1.69 | not finished |
+| Wins, stalkers only / new units | 0 / 1 | 2 / 3 | 0 / 0 |
+| Losses, stalkers only / new units | 0 / 0 | 0 / 0 | 0 / 1 |
 
-One Protoss game with the extra units was already in trouble at 8:00, before any of them existed. Six games per version is a small
-sample, but an earlier variant that bought the tech sooner also trailed on the three games it played.
+The other games were still going at 15:00. **This is a lean, not proof.** One big fight decides most of a game's score: with the same seed and
+nearly the same army, one version killed 3.1 times what it lost and another 0.7 times. The Protoss loss came from a push at 10:00, while supply and
+money were being saved for templar.
 
-## Why, as far as we can tell
+## What was wrong the first time
 
-- **Gas.** One templar costs the gas of three stalkers. Versions that bought tech early met the first big fight (9:00 to 10:00) with 33 to 42
-  stalkers instead of 47.
-- **After a lost fight** the gas went into new templar and the army came back as zealots. Recharging spent templar helped.
-- **Position.** The arena starts with both armies face to face. In games the slow templar trail behind an army that attacks.
+The first version scored 1.50 against 2.12 for stalkers, and we blamed gas. Mostly the new units never arrived:
 
-## Before switching it on
+- **No supply.** Stalkers filled 200 supply around 11:00. Now up to 16 supply stays free for templar (`Army.held_supply`).
+- **No building spot.** Gateways filled the main by about 6:10, so the Templar Archives could not be placed, with 1,000+ gas banked. One spot is now
+  kept, and tech that still doesn't fit gets a pylon at another base.
+- **Understaffed geysers.** Probes taken off gas around 7:00 were never sent back. Refilling them raised gas income at 10:00 from about 1,000 to
+  as much as 1,390 a minute.
+
+Three games per version told us nothing: one batch made the phoenix hunters look terrible, but the big losses came before the first
+hunter existed.
+
+## Testing with seeds
+
+`tools/batch.py --seed 1` makes games repeat exactly, so two versions play the same game until they first differ. After the first big fight
+they drift apart, so several seeds are still needed.
+
+## Still open
 
 - The test client is 4.10: storm does 80 over about 3 s in radius 1.5. The live patch (5.0.17) does 110 over 6 s in radius 2, so units
   can walk out of more of it. The bot reads range and radius from the game, but storm has not been tested on the live patch.
