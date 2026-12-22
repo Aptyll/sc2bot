@@ -180,6 +180,7 @@ class BulwarkBot(BotAI):
             "army_supply": self.army.army_supply(),
             "income_m": round(sc.collection_rate_minerals),
             "income_g": round(sc.collection_rate_vespene),
+            "gas_probes": [len(self.economy.gas_of), self.macro.live_gases()],
             "collected": round(sc.collected_minerals + sc.collected_vespene),
             "killed": round(sc.killed_value_units + sc.killed_value_structures),
             "lost": round(sc.lost_minerals_army + sc.lost_vespene_army + sc.lost_minerals_economy + sc.lost_vespene_economy),

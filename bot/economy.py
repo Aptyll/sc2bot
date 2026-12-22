@@ -202,6 +202,30 @@ class Economy:
                 unit = self.bot.workers.find_by_tag(w)
                 if unit is not None and not unit.is_carrying_vespene:
                     unit.stop()
+        if self.bot.time >= config.REFILL_GAS_FROM:
+            self._refill_gas(gas)
+
+    def _refill_gas(self, gas: dict[int, Unit]) -> None:
+        """Bring mineral probes to geysers that are short.
+
+        Idle and new probes were the only ones sent to gas, so once the probe count was full, geysers that had
+        been stepped down (Macro.balance_gas) or built late stayed short for the rest of the game.
+        """
+        counts: dict[int, int] = defaultdict(int)
+        for g in self.gas_of.values():
+            counts[g] += 1
+        short = [g for t, g in gas.items() if counts[t] < self.gas_workers_wanted]
+        if not short:
+            return
+        free = self.bot.workers.filter(lambda w: w.tag in self.patch_of and not w.is_carrying_resource
+                                       and w.tag not in self.bot.reserved_workers and order_id(w) == GATHER)
+        for g in short:  # one probe per geyser and step is plenty
+            near = free.closer_than(12, g)
+            if near:
+                w = near.closest_to(g)
+                free = free.filter(lambda u: u.tag != w.tag)
+                del self.patch_of[w.tag]
+                self.gas_of[w.tag] = g.tag
 
     def _rebalance_oversaturation(self) -> None:
         """Move a 3rd-per-patch worker to a base that still has a free 2-per-patch slot."""

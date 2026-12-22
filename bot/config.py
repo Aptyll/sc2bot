@@ -29,6 +29,7 @@ RETURN_WINDOW = (0.75, 2.0)
 
 WORKERS_PER_PATCH = 2             # 3rd worker on a patch gives much less
 WORKERS_PER_GAS = 3
+REFILL_GAS_FROM = 330              # from here mineral probes move to geysers that are short (before, new probes fill them)
 MORE_GAS_FROM = 540                # from here extra geysers are taken while minerals pile up and gas is short...
 MORE_GAS_MINERALS = 800            # ...with at least this many minerals banked
 MAX_GASES = 12
