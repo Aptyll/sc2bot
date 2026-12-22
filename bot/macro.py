@@ -51,7 +51,7 @@ class Macro:
         self._warpgate_started = False
         self._last_structure_order = -99.0
         self._observers_wanted = 1
-        self.saving_for: U | None = None
+        self.saving_for: U | Up | None = None
         self._production_spots: list[Point2] | None = None
         self._wall_pylon_ordered = -99.0
         self._wall_failures = 0
@@ -153,6 +153,8 @@ class Macro:
         targets: list[Unit] = []
         if self.under_threat():
             targets += [g for g in bot.structures({U.WARPGATE, U.GATEWAY}).ready if not g.is_idle or g.type_id == U.WARPGATE]
+        targets += [s for s in bot.structures(U.TWILIGHTCOUNCIL).ready
+                    if self._is_researching(s) and self.upgrade_state(Up.CHARGE) == 0]  # Blink
         if bot.time < 240:
             targets += [n for n in bot.townhalls.ready if not n.is_idle]
         for t in (U.CYBERNETICSCORE, U.GATEWAY, U.FORGE, U.TWILIGHTCOUNCIL):
@@ -200,12 +202,12 @@ class Macro:
     def upgrades(self) -> None:
         bot = self.bot
         if bot.structures(U.TWILIGHTCOUNCIL).ready:
-            first, second = (Up.CHARGE, Up.BLINKTECH) if self.enemy_race() == Race.Zerg else (Up.BLINKTECH, Up.CHARGE)
-            for up in (first, second):
-                if self.upgrade_state(up) == 0:
-                    if bot.can_afford(up):
-                        bot.research(up)
-                    break
+            # Blink first against every race: stalkers are the core of the army.
+            if self.upgrade_state(Up.BLINKTECH) == 0:
+                if bot.can_afford(Up.BLINKTECH):
+                    bot.research(Up.BLINKTECH)
+            elif bot.time > config.CHARGE_TIME and self.upgrade_state(Up.CHARGE) == 0 and bot.can_afford(Up.CHARGE):
+                bot.research(Up.CHARGE)
         ordered: set[Up] = set()
         for _ in bot.structures(U.FORGE).ready.idle:
             for up in FORGE_UPGRADES:
@@ -220,6 +222,12 @@ class Macro:
                 if bot.research(up):
                     ordered.add(up)
                     break
+
+    def blink_wanted(self) -> bool:
+        """Blink not started yet, and enough army standing to spend 300/250 on it."""
+        if self.upgrade_state(Up.BLINKTECH) > 0:
+            return False
+        return not self.under_threat() or self.bot.army.army_supply() >= config.BLINK_MIN_ARMY
 
     def morph_warpgates(self) -> None:
         if not self.warpgate_done:
@@ -367,6 +375,10 @@ class Macro:
                 return await self.build_near_pylon(U.CYBERNETICSCORE)
             self.saving_for = U.CYBERNETICSCORE
             return True
+        # Save for Blink: production used to eat the money and it finished as late as 10:00.
+        if self.blink_wanted() and bot.structures(U.TWILIGHTCOUNCIL).ready and not bot.can_afford(Up.BLINKTECH):
+            self.saving_for = Up.BLINKTECH
+            return False
         if self.want_nexus():
             if bot.can_afford(U.NEXUS):
                 return await self.expand()
@@ -384,10 +396,10 @@ class Macro:
         # (structure, how many we want now), highest priority first. The first unmet entry gets the
         # money: if we can't afford it yet we save for it instead of spending on something lower.
         wants: list[tuple[U, int]] = [(U.GATEWAY, gates if self.under_threat() else min(gates, 3))]
+        if t > config.TWILIGHT_TIME and self.blink_wanted():
+            wants.append((U.TWILIGHTCOUNCIL, 1))
         if t > 270 or (danger and t > 150) or resp.need_detection:
             wants.append((U.FORGE, 1))
-        if t > (180 if self.enemy_race() != Race.Zerg else 260):
-            wants.append((U.TWILIGHTCOUNCIL, 1))
         if config.PHOENIX_GUARDS and t > self.stargate_time():
             wants.append((U.STARGATE, 1))
         if t > 330 or resp.need_detection:
@@ -410,7 +422,8 @@ class Macro:
             first_tech = (type_id in (U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY, U.ROBOTICSBAY, U.STARGATE)
                           and self.count(type_id) < (2 if type_id == U.FORGE else 1))
             early_gate = type_id == U.GATEWAY and self.count(U.GATEWAY) < 2
-            if bot.army.production_starved() and not early_gate and not (first_tech and not self.under_threat()):
+            if bot.army.production_starved() and not early_gate and not (
+                    first_tech and (type_id == U.TWILIGHTCOUNCIL or not self.under_threat())):
                 continue
             if not bot.can_afford(type_id):
                 # Army production and static defense leave this much money alone. Gateways save too:
