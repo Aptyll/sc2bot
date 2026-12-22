@@ -31,6 +31,7 @@ from sc2.units import Units
 
 from bot import config
 from bot.build_read import TOWNHALLS as TOWNHALLS_SET
+from bot.scouting import SIEGE_UNITS as SIEGE_TYPES
 
 if TYPE_CHECKING:
     from bot.main import BulwarkBot
@@ -60,6 +61,7 @@ class Recon:
         self.bot = bot
         self.born: dict[int, float] = {}            # hallucination tag -> time first seen
         self.jobs: dict[int, ScoutJob] = {}
+        self.role: dict[int, str] = {}              # hallucination tag -> 'recon' (their side) or 'watch' (routes)
         self.last_hp: dict[int, float] = {}
         self.hurt_until: dict[int, float] = {}
         self.poi_seen: dict[tuple[int, int], float] = {}
@@ -68,6 +70,10 @@ class Recon:
         self.lifetimes: list[float] = []
         self.coverage_samples = 0                    # steps after the first cast...
         self.covered_samples = 0                     # ...with at least one scout alive
+        self.scout_samples = 0                       # scout-steps, and how many of them over the enemy half
+        self.scout_enemy_half = 0
+        self.target_kinds: dict[str, int] = {}
+        self.fresh_samples = self.fresh_bases = self.fresh_army = 0
         # Guards
         self.guard_route: dict[int, list[Point2]] = {}
         self.guard_kills = 0
@@ -90,6 +96,7 @@ class Recon:
 
     def on_unit_destroyed(self, tag: int) -> None:
         self.jobs.pop(tag, None)
+        self.role.pop(tag, None)
         self.last_hp.pop(tag, None)
         self.hurt_until.pop(tag, None)
         self.guard_route.pop(tag, None)
@@ -98,7 +105,13 @@ class Recon:
         scouts = self.hallucinations()
         now = self.bot.time
         for ph in scouts:
-            self.born.setdefault(ph.tag, now)
+            if ph.tag not in self.born:
+                self.born[ph.tag] = now
+                # With a recon scout already up, the next one watches the counterattack routes.
+                others = [t for t in scouts.tags if t != ph.tag]
+                recon_up = any(self.role.get(t) == "recon" for t in others)
+                watch_up = any(self.role.get(t) == "watch" for t in others)
+                self.role[ph.tag] = "watch" if recon_up and not watch_up else "recon"
         # Hallucinations that time out may not raise a death event: notice them by absence.
         for tag in [t for t in self.born if t not in scouts.tags]:
             life = now - self.born.pop(tag)
@@ -108,10 +121,29 @@ class Recon:
         if self.casts:
             self.coverage_samples += 1
             self.covered_samples += 1 if scouts else 0
+        for ph in scouts:
+            self.scout_samples += 1
+            self.scout_enemy_half += 1 if self.enemy_side(ph.position) else 0
+        self._freshness()
         self._cast(scouts)
         for ph in scouts:
             self._scout(ph)
         self._guard()
+
+    def _freshness(self) -> None:
+        """From 9:00, once a second: is every known enemy base seen within 60 s and their army within 30 s?
+        (What bot/strike.py needs before it launches.)"""
+        bot = self.bot
+        if bot.time < 540 or bot.state.game_loop % 22:
+            return
+        now = bot.time
+        halls = [s for s in bot.scouting.structures.values() if s.type_id in TOWNHALLS_SET]
+        self.fresh_samples += 1
+        if halls and all(now - s.last_seen <= 60 for s in halls):
+            self.fresh_bases += 1
+        cluster = bot.scouting.enemy_army_cluster(max_age=600.0)
+        if cluster is not None and now - cluster[2] <= 30:
+            self.fresh_army += 1
 
     # -------------------------------------------------------------- casting --
     def _cast(self, scouts: Units) -> None:
@@ -132,9 +164,17 @@ class Recon:
             return
         if since < config.HALLUCINATION_MIN_GAP:
             return
-        # In a fight a sentry keeps energy for Guardian Shield.
+        # Energy split with Guardian Shield: from 2 sentries on, a cast only happens if another sentry still
+        # holds 75 energy (or the caster keeps 75 after casting), so a fight always finds one shield ready.
+        # In steady state this costs no scouting: the reserve is built once, then regen pays for the casts.
+        # In a fight the caster itself also keeps 75.
         reserve = config.GUARDIAN_SHIELD_ENERGY if bot.army.in_combat else 0
         ready = sentries.filter(lambda s: s.energy >= config.HALLUCINATION_ENERGY + reserve)
+        if sentries.amount >= 2:
+            ready = ready.filter(
+                lambda c: c.energy >= config.HALLUCINATION_ENERGY + config.GUARDIAN_SHIELD_ENERGY
+                or any(o.tag != c.tag and o.energy >= config.GUARDIAN_SHIELD_ENERGY for o in sentries)
+            )
         if not ready:
             return
         # The sentry furthest from any fight casts; ties to the one with the most energy.
@@ -150,47 +190,64 @@ class Recon:
     def _poi_key(self, p: Point2) -> tuple[int, int]:
         return (int(p.x // 4), int(p.y // 4))
 
+    def enemy_side(self, p: Point2) -> bool:
+        """Past the halfway line: closer to their main than to ours. Our own half is watched by the
+        stalker pickets and the army, so a hallucination's 43 s are spent only over there (Noah, 2026-12-22)."""
+        return p.distance_to(self.bot.scouting.enemy_main_guess) <= p.distance_to(self.bot.start_location)
+
     def points_of_interest(self) -> list[tuple[Point2, str, float]]:
-        """(place, kind, weight) for every place worth looking at. Higher weight = look more often."""
+        """(place, kind, weight) for every place worth looking at, all on the enemy half of the map.
+        Higher weight = look more often."""
         bot = self.bot
         sc = bot.scouting
         main = sc.enemy_main_guess
+        enat = sc.enemy_natural() or main
         pois: list[tuple[Point2, str, float]] = []
-        our_bases = list(bot.townhalls) or []
-        # Their army: where it was last seen, or the halfway point of the attack path if never seen.
+        # Their army: where it was last seen on their half. If it was last seen on ours (or never), look
+        # where it gathers before moving out: in front of their natural, and further along the attack path.
         cluster = sc.enemy_army_cluster(max_age=90.0)
         front = bot.army.rally_point()
-        if cluster is not None:
+        if cluster is not None and self.enemy_side(cluster[0]):
             pois.append((cluster[0], "army", 2.2))
-        else:
-            pois.append((front.towards(main, front.distance_to(main) * 0.5), "army", 1.6))
-        # Siege / contain spots: about tank range outside each of our bases, facing the enemy and to the sides.
-        for th in our_bases:
-            to_enemy = th.position.towards(main, 14)
-            pois.append((to_enemy, "siege", 1.5))
-            d = to_enemy - th.position
-            for sign in (1, -1):
-                side = Point2((th.position.x - sign * d.y * 0.8 + d.x * 0.5, th.position.y + sign * d.x * 0.8 + d.y * 0.5))
-                if bot.in_map_bounds(side):
-                    pois.append((side, "siege", 1.0))
-        # Bases: theirs (known or likely next), and empty ones near us where a hidden base or proxy would be.
+        pois.append((enat.towards(front, 12), "staging", 1.7))
+        pois.append((front.towards(main, front.distance_to(main) * 0.6), "path", 1.3))
+        # Bases on their half: known ones, and the ones they are likely to take next.
         enemy_halls = [s.position for s in sc.structures.values() if s.type_id in TOWNHALLS_SET]
         for loc in bot.expansion_locations_list:
-            if any(th.distance_to(loc) < 4 for th in our_bases):
+            if not self.enemy_side(loc) or any(th.distance_to(loc) < 4 for th in bot.townhalls):
                 continue
             theirs = any(p.distance_to(loc) < 4 for p in enemy_halls)
-            near_them = loc.distance_to(main) < loc.distance_to(bot.start_location)
-            weight = 1.4 if theirs else (1.2 if near_them else 0.8)
+            weight = 1.5 if theirs else 1.2
             pois.append((loc, "base", weight))
-        pois.append((main, "main", 0.9))
-        return pois
+        # Tanks and other siege units they have shown us: where they sit now.
+        for sight in sc.units.values():
+            if sight.type_id in SIEGE_TYPES and self.enemy_side(sight.position):
+                pois.append((sight.position, "siege", 1.4))
+        pois.append((main, "main", 1.0))
+        return [poi for poi in pois if self.enemy_side(poi[0])]
+
+    def watch_points(self) -> list[tuple[Point2, str, float]]:
+        """Counterattack watch: just past the halfway line on the way from their side to each of our bases,
+        so a push or a counterattack is seen ~20 s before it arrives, while our army may be away."""
+        bot = self.bot
+        enat = bot.scouting.enemy_natural() or bot.scouting.enemy_main_guess
+        pts: list[tuple[Point2, str, float]] = []
+        for th in bot.townhalls:
+            d = th.distance_to(enat)
+            if d > 20:
+                pts.append((th.position.towards(enat, d * 0.55), "route", 1.0))
+        cluster = bot.scouting.enemy_army_cluster(max_age=60.0)
+        if cluster is not None and self.enemy_side(cluster[0]):
+            pts.append((cluster[0], "army", 1.6))  # their army itself is the best counterattack warning
+        return [p for p in pts if self.enemy_side(p[0])] or [(enat, "staging", 1.0)]
 
     def _pick_target(self, ph: Unit) -> ScoutJob:
         bot = self.bot
         now = bot.time
         taken = {self._poi_key(j.target) for t, j in self.jobs.items() if t != ph.tag}
         best, best_score = None, -math.inf
-        for p, kind, weight in self.points_of_interest():
+        pois = self.watch_points() if self.role.get(ph.tag) == "watch" else self.points_of_interest()
+        for p, kind, weight in pois:
             key = self._poi_key(p)
             if key in taken:
                 continue
@@ -246,6 +303,7 @@ class Recon:
                 self._mark_seen(job.target)
             job = self._pick_target(ph)
             self.jobs[ph.tag] = job
+            self.target_kinds[job.kind] = self.target_kinds.get(job.kind, 0) + 1
         threats = self.air_threats()
         careful = hp < config.SCOUT_CAREFUL_HP * (ph.health_max + ph.shield_max)
         retreating = now < self.hurt_until.get(ph.tag, -1.0)

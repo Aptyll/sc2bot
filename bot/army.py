@@ -785,11 +785,21 @@ class Army:
         return have < min(config.TEMPLAR_AND_ARCHONS, fighters // 3)
 
     def sentries_scheduled(self) -> int:
-        """Sentries wanted by now: config.SENTRY_SCHEDULE is [(time, count), ...]."""
+        """Sentries wanted by now: config.SENTRY_SCHEDULE is [(time, count), ...].
+
+        Past config.SCOUT_SENTRIES only while the fighting army is healthy: not rebuilding or under threat,
+        and at least 6 other units per sentry. A ladder review found 30% of lost units were sentries because
+        a wiped army was replaced with sentries first.
+        """
+        bot = self.bot
         n = 0
         for t, count in config.SENTRY_SCHEDULE:
-            if self.bot.time >= t:
+            if bot.time >= t:
                 n = count
+        if n > config.SCOUT_SENTRIES:
+            others = self.units().exclude_type(U.SENTRY).amount
+            if bot.macro.under_threat() or others < 6 * n:
+                n = config.SCOUT_SENTRIES
         return n
 
     def early_zealot_cap(self) -> int | None:
@@ -842,7 +852,7 @@ class Army:
                 self.waiting_production += 1
                 continue
             pos = await bot.find_placement(WARP_ABILITY[t], pylon.position.random_on_distance(4), placement_step=1)
-            if pos is None:
+            if pos is None or bot.macro.is_reserved(pos):
                 continue
             wg.warp_in(t, pos)
 
