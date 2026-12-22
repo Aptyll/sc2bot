@@ -381,7 +381,7 @@ class Army:
             if heading.distance_to(toward) > 1:
                 return heading.towards(toward, 6)
             return heading
-        return self.rally_point()
+        return self.posts.middle or self.rally_point()
 
     def threats(self) -> Units:
         bot = self.bot

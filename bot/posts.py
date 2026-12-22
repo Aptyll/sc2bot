@@ -45,6 +45,9 @@ class Posts:
         self.posts: list[Point2] = []
         self.facing: list[Point2] = []
         self.active = False
+        self.middle: Point2 | None = None    # not split: where the whole army waits, between the two bases
+        self._middle_key: tuple | None = None
+        self._middle: Point2 | None = None
         self.local = False                   # a raid is being handled by one half
         self._together_until = -99.0
         self.joins = 0                       # times a big attack brought both halves together
@@ -83,10 +86,15 @@ class Posts:
 
     def refresh(self, army: Units) -> None:
         bot = self.bot
+        self.middle = None
         floor = 2 * config.SPLIT_MIN_GROUP - (3 if self.active else 0)
         outer = self.outer() if bot.townhalls.amount >= config.SPLIT_MIN_BASES else []
-        on = (config.SPLIT_ARMY and bot.time >= config.SPLIT_FROM and self.army.mode.value == "defend"
-              and len(outer) == 2 and army.amount >= floor)
+        home = (config.SPLIT_ARMY and bot.time >= config.SPLIT_FROM and self.army.mode.value == "defend"
+                and len(outer) == 2)
+        lead = config.SPLIT_KEEP_LEAD if self.active else config.SPLIT_LEAD
+        on = home and army.amount >= floor and self.army.value(army) >= lead * self.enemy_estimate()
+        if home and not on:
+            self.middle = self._between(outer)
         if on != self.active:
             log.info("[%s] army split %s (%d units, %d bases)", bot.time_formatted, "on" if on else "off",
                      army.amount, bot.townhalls.amount)
@@ -105,10 +113,29 @@ class Posts:
         current = {t: g for t, g in self.group.items() if t in tags}
         self.group = divide([(u.tag, u.type_id.name, u.position) for u in army], posts, current)
 
+    def enemy_estimate(self) -> float:
+        """Value of their army: what we saw in the last minute, most of the biggest we ever saw, or what is
+        normal for the time, whichever is most."""
+        sc = self.bot.scouting
+        expected = config.SPLIT_EXPECTED_PER_MINUTE * max(0.0, self.bot.time / 60 - 3)
+        return max(sc.enemy_army_value(), 0.7 * sc.peak_enemy_army_value, expected)
+
+    def _between(self, outer: list[Unit]) -> Point2 | None:
+        key = tuple(b.tag for b in outer)
+        if key != self._middle_key:
+            self._middle_key = key
+            a, b = self._post(outer[0])[0], self._post(outer[1])[0]
+            path = self.ground.walk_between(a, b)
+            self._middle = Point2(path[len(path) // 2]) if path else None
+            if self._middle is not None:
+                log.info("[%s] army waits between the outer bases at (%.0f, %.0f), %d from each",
+                         self.bot.time_formatted, *self._middle, len(path) // 2)
+        return self._middle
+
     def reinforce_point(self) -> Point2 | None:
         """New units warp in at the smaller half."""
         if not self.active or not self.posts:
-            return None
+            return self.middle
         ones = sum(self.group.values())
         return self.posts[1 if ones * 2 < len(self.group) else 0]
 

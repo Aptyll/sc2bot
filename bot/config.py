@@ -127,6 +127,11 @@ SPLIT_ARMY = os.environ.get("BULWARK_SPLIT", "1") == "1"      # off switches for
 SPLIT_FROM = 5 * 60
 SPLIT_MIN_BASES = 3
 SPLIT_MIN_GROUP = 6               # units per half; a smaller army stays together
+# Split only with an army lead: against an equal army, fighting with half of ours while the other half walks over
+# lost full games. Without the lead the army stays together, between the two outermost bases.
+SPLIT_LEAD = 1.3                  # our army value against our best guess of theirs to split...
+SPLIT_KEEP_LEAD = 1.1             # ...and to stay split
+SPLIT_EXPECTED_PER_MINUTE = 800   # their army is worth at least this per minute after 3:00, seen or not
 SPLIT_COVER_RADIUS = 14.0         # a base whose attack path passes this close to the front base is covered by it
 SPLIT_WIN_RATIO = 1.5             # one half handles a raid alone when this much stronger...
 SPLIT_KEEP_RATIO = 1.1            # ...and calls the other half when it drops below this

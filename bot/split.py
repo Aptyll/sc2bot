@@ -3,8 +3,9 @@
 Before this, the whole army stood at the newest base, so with four bases the other side of our territory was
 open (Noah, 2026-12-22). Now:
 
-- Nothing going on: half the army at each of the two outermost bases, from SPLIT_FROM on, with SPLIT_MIN_BASES
-  bases and at least SPLIT_MIN_GROUP units per half. Smaller armies stay together: two weak halves lose twice.
+- Nothing going on and we have the bigger army: half of it at each of the two outermost bases, from SPLIT_FROM on,
+  with SPLIT_MIN_BASES bases and at least SPLIT_MIN_GROUP units per half.
+- No army lead: everyone together, but between those two bases instead of at the newest one, so both are close.
 - A raid that one half clearly beats: only that half goes, the other keeps its post.
 - Anything bigger: both halves join and Army._defend() decides, as for an undivided army.
 
@@ -86,6 +87,12 @@ class Ground:
                 break
             cells.append((x, y))
         return self._straighten(cells)
+
+    def walk_between(self, a: Pos, b: Pos) -> list[Pos]:
+        """The walk from a to b inside our half (one search per call: cache the result)."""
+        g = Ground.__new__(Ground)
+        g.walk, g.from_enemy = self.walk, walk_distance(self.walk, b)
+        return g.path_to_enemy(a)
 
     def _straighten(self, cells: list[Cell]) -> list[Pos]:
         """Grid paths run diagonal first, then straight. Pull them tight, like a unit walks."""
