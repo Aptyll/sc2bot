@@ -10,14 +10,16 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
 | `bot/prism.py` | **Warp prism worker transfers** to each new base. |
 | `bot/scouting.py` | Remembers every enemy unit/structure seen, probe scout at ~15 supply, finds their army (biggest recent group), an incoming push, and siege units near our bases. |
 | `bot/recon.py` | **Hallucinated phoenix rotation** (sentries cast as energy allows, staggered, so one scout is always up from ~7:00) and **two real phoenix guards** over our mineral lines and drop paths. |
+| `bot/midgame.py`, `bot/templar.py`, `bot/hunters.py` | **Off by default** (`BULWARK_TECH=auto` turns them on): High Templar with Storm, Archons, extra immortals and a phoenix hunting group, chosen by scouting. They traded worse than plain Blink stalkers in full games, see `research/mid-game-units.md`. |
 | `bot/build_read.py` | Turns sightings into a read of the opponent's plan (proxy, 12 pool, one base, timing attack, air, cloak, banelings, greed, worker rush) and a response. |
 | `bot/macro.py` | Probes to 70, supply ahead of production, gas, expansions, gateways, forge/twilight/robo, upgrades, chrono boost. |
 | `bot/wall.py`, `bot/wall_planner.py` | **Natural wall from terrain, any map:** finds the natural's choke as a minimum cut of the ground grid, then puts one gateway and its pylon where they narrow the way in the most, leaving at least 3.5 cells. Tested on 15 maps (`tests/test_wall.py`, `tools/wall_preview.py`). |
 | `bot/openings.py`, `bot/third_base.py` | **Ways in:** every opening ground armies can use into a set of bases, with its width. Picks the third base that leaves the least to defend, and has probes mine away a mineral wall in front of it (Torches). |
 | `bot/layout.py` | **Main base layout from terrain, any map:** blocks of four buildings around a column of three pylons, 3-cell lanes between them, a wide road to the ramp, mining lanes free. Before each order it checks that nothing gets sealed in. Tested on 24 starting positions in random build orders (`tests/test_layout.py`, `tools/layout_preview.py` draws them). |
 | `bot/defense.py` | Pylon + shield batteries + cannons at each base facing the enemy, extra cannons by the mineral lines vs air/cloak, Battery Overcharge in fights. |
-| `bot/engage.py` | **Group fights:** the concave with flanks, when to step back, blinking onto siege units. |
+| `bot/engage.py` | **Group fights:** gather before attacking, blink onto siege units, wide arc with flanks (off by default). |
 | `bot/army.py` | Gateway production by target mix, warp-ins at the front, defend/attack modes, stalker kiting/focus/blink, zealots, sentries (Guardian Shield), observers, probe pulls vs early rushes and proxies. |
+| `bot/early_positions.py` | Where the first units stand until 6:30: an arc behind the natural's opening, plus a stalker by the main minerals against reapers, oracles and drops. Predicts where a reaper enters. See research/early-attacks.md. |
 
 ## Game plan
 
@@ -45,12 +47,13 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
 - **Stalkers with Blink are the core of the army** (Noah, 2026-12-22): 80% of gateway units, 10% zealots, 10% sentries.
   Zealots fill in when gas runs out, and lead only against an early pool until 5:00. Sentries walk and fight behind the
   middle of the stalkers and cast Guardian Shield when three or more ranged enemies are about to hit them.
-- **Taking a fight** (`bot/engage.py`): six or more stalkers spread over a wide arc around the enemy (up to 80 degrees to
-  each side) before contact and go in together. Stalkers without a target walk to the flanks, and the front row steps in
-  while it reloads to make room. They step back only when that gets them out of fire. When clearly stronger, groups of
-  4-5 blink next to siege tanks, colossi, disruptors and lurkers. Siege units skip the forming up.
-- **Army:** waits in front of the newest base (or on a nexus under construction), spread in rows
-  (zealots front, stalkers, then sentries) facing the enemy. From 3:30 up to 3 stalkers stand
+- **Taking a fight** (`bot/engage.py`): when attacking, the first stalkers to arrive wait out of siege range (at most 10
+  seconds) until 70% are there, instead of running in one by one. When clearly stronger, groups of 4-5 blink next to
+  siege tanks, colossi, disruptors and lurkers. `BULWARK_CONCAVE=1` adds a wide arc with flanks. It wins staged fights
+  but did not help in full games, so it is off.
+- **Army:** on two bases it waits in an arc behind the natural's opening, with one stalker by the main
+  minerals against reapers and air harass (until 6:30). Later in front of the newest base (or on a nexus
+  under construction), spread in rows (zealots front, stalkers, then sentries) facing the enemy. From 3:30 up to 3 stalkers stand
   picket: on our next expansion, a third of the way down the attack path, and the base after next;
   they fall back when outnumbered and all come home when the scouts see a push closing in. Siege
   units near our bases are attacked while the army can win that fight. Fights threats near our buildings; away from home it

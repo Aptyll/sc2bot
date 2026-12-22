@@ -1,17 +1,20 @@
-"""How a group of stalkers takes a fight: spread wide, get everyone shooting, blink onto siege tanks.
+"""How a group of stalkers takes a fight: gather first, blink onto siege tanks, optionally spread wide.
 
 Noah saw it in a ladder game (Voltron, 12:45): 27 stalkers met a Terran army in a clump, one in five had a
 target in range and they fired a quarter of the shots they could have. tools/fight_report.py measures that
 in a replay, tools/micro_arena.py in staged fights.
 
-`Engage.plan` runs once per step, before the single units act, and works out four things:
+`Engage.plan` runs once per step, before the single units act, and works out:
 
-- **Slots**: a place for every stalker on an arc around the enemy, so the ones at the back walk around to
-  the flanks instead of queueing behind the front row.
 - **Gathering**: on an attack, the first to arrive wait out of reach until most of the army is there.
-- **Forming**: before contact the group first takes that shape, then goes in together.
 - **Dives**: when we are clearly stronger, groups of stalkers blink next to siege tanks and other
   long-range units. One stalker alone never goes.
+- **Slots and forming** (config.CONCAVE, off): a place for every stalker on an arc around the enemy, so the
+  ones at the back walk to the flanks, taken up before contact.
+
+Tried and dropped: stepping forward while reloading to make room, and not stepping back from marines. More
+stalkers fired (about 70-90% of possible shots instead of a quarter), but in 16 full games against Terran it
+traded 0.46 against 1.58 without it: stalkers lose close fights with marauders and tanks.
 
 bot/army.py (`_stalker`) asks for the result and still decides about each shot and each escape.
 """
@@ -46,43 +49,43 @@ class Engage:
         self.dives: dict[int, int] = {}      # stalker tag -> tag of the unit it blinks to
         self.gather: Point2 | None = None    # attacking, but most of us are still on the way: wait here
         self._gather_since = -99.0
-        self.waiting: set[int] = set()       # stalkers in the fight with nothing in range
         self._forming_since = -99.0
         self._last_contact = -99.0
         self.dive_count = 0
 
     def plan(self, units: Units, enemies: Units, target: Point2, blink: bool) -> None:
-        self.slots, self.dives, self.waiting, self.gather = {}, {}, set(), None
-        bot = self.bot
+        was_forming = self.forming
+        self.slots, self.dives, self.gather, self.forming = {}, {}, None, False
         stalkers = units.of_type(U.STALKER)
-        if stalkers.amount < config.CONCAVE_MIN_STALKERS or not enemies:
-            self.forming = False
+        if stalkers.amount < config.ENGAGE_MIN_STALKERS or not enemies:
             return
         foes = enemies.closer_than(config.ENGAGE_DISTANCE, stalkers.closest_to(enemies.center))
         if not foes:
-            self.forming = False
             return
         center = foes.center
         # Only when the army was sent at them. Falling back to a battery or the rally point stays a fall back.
         if self.army.value(foes) < config.ENGAGE_MIN_VALUE or center.distance_to(target) > config.ENGAGE_DISTANCE + 4:
-            self.forming = False
             return
         group = stalkers.closer_than(config.ENGAGE_DISTANCE + 6, center)
-        self.gather = self._gather_point(stalkers, group, foes, center)
-        if self.gather is not None:
-            self.forming = False
+        if config.GATHER:
+            self.gather = self._gather_point(stalkers, group, center)
+        if self.gather is not None or group.amount < config.ENGAGE_MIN_STALKERS:
             return
-        if group.amount < config.CONCAVE_MIN_STALKERS:
-            self.forming = False
-            return
-        ratio = self.army.value(units.closer_than(config.ENGAGE_DISTANCE + 6, center)) / max(self.army.value(foes), 1.0)
+        if config.CONCAVE:
+            self._spread(group, foes, was_forming)
+        if config.DIVES and blink:
+            ours = self.army.value(units.closer_than(config.ENGAGE_DISTANCE + 6, center))
+            if ours >= config.DIVE_RATIO * self.army.value(foes):
+                self._plan_dives(group, foes)
 
-        self.waiting = {s.tag for s in group if not any(s.target_in_range(e) for e in foes)}
-        gap = min(foes.closest_distance_to(s) for s in group)
-        contact = gap < 7.5 or len(self.waiting) < group.amount
+    def _spread(self, group: Units, foes: Units, was_forming: bool) -> None:
+        bot = self.bot
+        center = foes.center
+        contact = (min(foes.closest_distance_to(s) for s in group) < 7.5
+                   or any(s.target_in_range(e) for s in group for e in foes))
         if contact:
             self._last_contact = bot.time
-        self.forming = self._form(foes, contact)
+        self.forming = self._form(foes, contact, was_forming)
         ground = foes.filter(lambda e: not e.is_flying) or foes
         spread = min(6.0, sum(e.distance_to(center) for e in ground) / ground.amount)
         radius = spread + config.CONCAVE_RADIUS + (4.5 if self.forming else 0.0)
@@ -92,10 +95,8 @@ class Engage:
         for (tag, _), p in zip(ordered, points):
             if bot.in_map_bounds(p) and bot.in_pathing_grid(p) and abs(bot.get_terrain_height(p) - height) < 1.0:
                 self.slots[tag] = p
-        if blink and ratio >= config.DIVE_RATIO:
-            self._plan_dives(group, foes)
 
-    def _gather_point(self, stalkers: Units, group: Units, foes: Units, center: Point2) -> Point2 | None:
+    def _gather_point(self, stalkers: Units, group: Units, center: Point2) -> Point2 | None:
         """Attacking in a long column feeds the enemy one handful at a time (lost 6,000 resources that way at
         9:15 in a test game). Hold the head of the column outside siege range until the rest is there."""
         bot = self.bot
@@ -108,12 +109,12 @@ class Engage:
         rest = stalkers.tags_not_in(group.tags)
         return center.towards(rest.center, config.GATHER_DISTANCE)
 
-    def _form(self, foes: Units, contact: bool) -> bool:
+    def _form(self, foes: Units, contact: bool, was_forming: bool) -> bool:
         """Take the shape first, but only before contact, not under siege fire, and not for long."""
         now = self.bot.time
         if contact or now - self._last_contact < 6 or foes.of_type(SIEGE):
             return False
-        if not self.forming:
+        if not was_forming:
             if now - self._forming_since < 15:
                 return False  # formed up a moment ago: go
             self._forming_since = now
@@ -138,23 +139,6 @@ class Engage:
             if self.bot.in_pathing_grid(p):
                 return p
         return None
-
-    def should_step_back(self, u: Unit, near: Units) -> bool:
-        """Stepping back while the weapon reloads: only when it gets us out of fire.
-
-        It works against melee and short range (zerglings, zealots, roaches). Against anything with our range
-        or more it saves nothing. And it must not block stalkers waiting behind us for a free spot.
-        """
-        closest = near.closest_to(u)
-        if closest.ground_range >= u.ground_range:
-            return False
-        long_range = near.filter(lambda e: e.ground_range >= u.ground_range
-                                 and e.distance_to(u) <= e.ground_range + e.radius + u.radius)
-        if closest.ground_range <= config.KITE_FREELY_RANGE:
-            return closest.ground_range <= 2 or not long_range
-        if len(self.waiting) >= config.PRESS_WAITING_SHARE * max(1, len(self.slots)):
-            return False
-        return not long_range
 
 
 def sort_by_angle(units: list[tuple[int, Point2]], center: Point2, toward: Point2) -> list[tuple[int, Point2]]:

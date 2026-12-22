@@ -40,11 +40,12 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-ARMY_TYPES = {U.ZEALOT, U.STALKER, U.SENTRY, U.IMMORTAL, U.COLOSSUS}
+ARMY_TYPES = {U.ZEALOT, U.STALKER, U.SENTRY, U.IMMORTAL, U.COLOSSUS, U.HIGHTEMPLAR, U.ARCHON}
 WARP_ABILITY = {
     U.ZEALOT: AbilityId.WARPGATETRAIN_ZEALOT,
     U.STALKER: AbilityId.WARPGATETRAIN_STALKER,
     U.SENTRY: AbilityId.WARPGATETRAIN_SENTRY,
+    U.HIGHTEMPLAR: AbilityId.WARPGATETRAIN_HIGHTEMPLAR,
 }
 MIX_KEYS = {"zealot": U.ZEALOT, "stalker": U.STALKER, "sentry": U.SENTRY}
 HARMLESS = {
@@ -134,15 +135,15 @@ class Army:
         bases = bot.townhalls.ready or bot.townhalls
         if bases.amount <= 1:
             if building:
-                return building.first.position.towards(enemy, 4)
+                hold = bot.early.hold_point() if building.first.distance_to(bot.natural or enemy) < 5 else None
+                return hold or building.first.position.towards(enemy, 4)
             return bot.main_base_ramp.top_center.towards(bot.start_location, 2)
-        front = bases.closest_to(enemy)
-        wall = bot.wall
-        if wall is not None and bot.natural is not None and front.distance_to(bot.natural) < 5:
-            # Natural is the front: wait just behind the gap the wall leaves, not back at the nexus.
-            cells = wall.gap or wall.line
-            gap = Point2((sum(x for x, _ in cells) / len(cells) + 0.5, sum(y for _, y in cells) / len(cells) + 0.5))
-            return gap.towards(bot.natural, min(4.0, gap.distance_to(bot.natural)))
+        front = bot.early.front_base(bases)
+        if bot.natural is not None and front.distance_to(bot.natural) < 5:
+            # Natural is the front: an arc just behind its opening.
+            hold = bot.early.hold_point()
+            if hold is not None:
+                return hold
         return front.position.towards(enemy, 7)
 
     def battery_point(self, near: Point2, max_distance: float = 25.0) -> Point2 | None:
@@ -166,6 +167,10 @@ class Army:
         if heading is not None:
             cluster = bot.scouting.enemy_army_cluster(max_age=20.0)
             toward = cluster[0] if cluster else bot.scouting.enemy_main_guess
+            if bot.natural is not None and heading.distance_to(bot.natural) < 5:
+                hold = bot.early.hold_point()
+                if hold is not None:
+                    return hold
             if heading.distance_to(toward) > 1:
                 return heading.towards(toward, 6)
             return heading
@@ -190,7 +195,7 @@ class Army:
     async def step(self) -> None:
         bot = self.bot
         self.detached = {t: r for t, r in self.detached.items() if bot.units.find_by_tag(t) is not None}
-        threats = self.threats()
+        threats = bot.early.leave_to_guards(self.threats())
         if threats and self.value(threats) > 0.8 * self.value(self.units()):
             self.outmatched_at = bot.time
         self._pickets(threats)
@@ -323,7 +328,8 @@ class Army:
             return
         if self.mode is Mode.ATTACK or bot.time < 6 * 60 + 30 or bot.time < self._attack_cooldown_until:
             return
-        our_value = self.value(army)
+        # Templar are worth their storms, not a fight: without them 6,974 against 5,740 looked like a winning attack.
+        our_value = self.value(army.exclude_type(U.HIGHTEMPLAR))
         # What we saw recently can be a small part of their army: also use the biggest army we have ever seen.
         # Scouting rarely sees a whole army, so also assume a typical army for the game time
         # (about 1,000 resources per minute after 3:00). Lost to an unseen Terran army without this.
@@ -551,9 +557,22 @@ class Army:
             return
         self._formation_at = bot.time
         enemy = bot.scouting.enemy_main_guess
-        front = army.of_type({U.ZEALOT, U.IMMORTAL})
+        front = army.of_type({U.ZEALOT, U.IMMORTAL, U.ARCHON})
         mid = army.of_type(U.STALKER)
-        back = army.of_type({U.SENTRY, U.COLOSSUS})
+        back = army.of_type({U.SENTRY, U.COLOSSUS, U.HIGHTEMPLAR})
+        if bot.early.holding(center):
+            spots = bot.early.hold_slots({"front": front.amount, "mid": mid.amount, "back": back.amount})
+            for name, group in (("front", front), ("mid", mid), ("back", back)):
+                free = Units(group, bot)
+                for slot in spots.get(name, []):
+                    u = free.closest_to(slot)
+                    free = free.tags_not_in({u.tag})
+                    if u.distance_to(slot) > 1.2:
+                        u.move(slot)
+                for u in free:  # more units than spots: stay close
+                    if u.distance_to(center) > 5:
+                        u.move(center)
+            return
         groups = [g for g in (front, mid, back) if g]
         slots = self.formation_slots(center, enemy, [g.amount for g in groups])
         d = enemy - center
@@ -598,8 +617,28 @@ class Army:
                     u.attack(target)
             elif u.type_id == U.SENTRY:
                 self._sentry(u, army, near, target)
+            elif u.type_id == U.HIGHTEMPLAR:
+                bot.templar.templar(u, army, near, target)
+            elif u.type_id == U.ARCHON:
+                # Splash, tanky, short range: walks at whatever is closest, air included.
+                u.attack(near.closest_to(u) if near else target)
             else:
                 self._robo_unit(u, near, target)
+
+    def guard_attack(self, u: Unit, intruders: Units) -> None:
+        """A lone mineral line guard against a reaper, oracle or drop: press forward instead of kiting back.
+
+        Stepping back between shots, the army habit, let staged reapers trade with the probes and leave alive.
+        """
+        if u.shield <= 0.25 * u.shield_max:
+            blink = self.bot.already_pending_upgrade(Up.BLINKTECH) == 1
+            self._stalker(u, intruders.closer_than(12, u), intruders.closest_to(u).position, self.bot.early.spot, blink)
+            return
+        in_range = intruders.filter(lambda e: u.target_in_range(e))
+        if u.weapon_cooldown == 0:
+            u.attack(min(in_range, key=lambda e: e.health + e.shield) if in_range else intruders.closest_to(u))
+        else:
+            u.move(intruders.closest_to(u).position)
 
     def _robo_unit(self, u: Unit, near: Units, target: Point2) -> None:
         """Immortals and colossi: shoot what is in range, otherwise move with the army."""
@@ -655,13 +694,10 @@ class Army:
             return
         if near and u.weapon_cooldown > 0:
             closest = near.closest_to(u)
-            if self.engage.should_step_back(u, near):
+            # Step back from units that are shorter-ranged than us; otherwise hold ground.
+            their_range = closest.ground_range if not u.is_flying else closest.air_range
+            if their_range < u.ground_range:
                 u.move(u.position.towards(closest.position, -2))
-                return
-            # Reloading at the edge of our range: a step in makes room for the stalkers behind us.
-            reach = u.ground_range + u.radius + closest.radius
-            if self.engage.waiting and in_range and closest.distance_to(u) > reach - config.PRESS_DEPTH:
-                u.move(closest.position)
                 return
         slot = self.engage.slots.get(u.tag)
         if slot is not None and not in_range and (self.engage.forming or u.distance_to(slot) > 1.5):
@@ -833,6 +869,8 @@ class Army:
         sentry_cap = min(config.MAX_SENTRIES, max(self.sentries_scheduled(), 1 + int(self.army_supply() // 30)))
         zealots = army.of_type(U.ZEALOT).amount + bot.already_pending(U.ZEALOT)
         early_zealot_cap = self.early_zealot_cap()
+        if self.wants_templar():
+            return U.HIGHTEMPLAR
         best, best_gap = None, -1.0
         for key, frac in mix.items():
             t = MIX_KEYS[key]
@@ -853,10 +891,28 @@ class Army:
         zealot_ok = early_zealot_cap is None or zealots < early_zealot_cap
         if best in (U.STALKER, U.SENTRY) and bot.vespene < 50 and bot.minerals > 300 and zealot_ok:
             best = U.ZEALOT
+        # Gas is short or held back for templar tech, an immortal or a phoenix: don't let minerals pile up.
+        if (config.MIDGAME_TECH and best in (U.STALKER, U.SENTRY) and zealot_ok and bot.minerals - bot.reserve_minerals > 400
+                and not bot.can_spend(best)):
+            best = U.ZEALOT
         # Gas piling up: spend it on stalkers instead of zealots.
         if best == U.ZEALOT and core and bot.vespene > 400:
             best = U.STALKER
         return best
+
+    def wants_templar(self) -> bool:
+        """High Templar once the archives stand and storm is far enough along that they arrive with energy."""
+        bot = self.bot
+        if not bot.midgame.templar or not bot.structures(U.TEMPLARARCHIVE).ready:
+            return False
+        if bot.already_pending_upgrade(Up.PSISTORMTECH) < 0.5 or bot.vespene < config.SPARE_GAS:
+            return False
+        army = self.units()
+        have = (army.of_type(U.HIGHTEMPLAR).amount + bot.already_pending(U.HIGHTEMPLAR)
+                + 2 * army.of_type(U.ARCHON).amount)
+        fighters = army.of_type({U.STALKER, U.ZEALOT, U.IMMORTAL}).amount
+        # The core comes first.
+        return have < min(config.TEMPLAR_AND_ARCHONS, fighters // config.FIGHTERS_PER_TEMPLAR)
 
     def sentries_scheduled(self) -> int:
         """Sentries wanted by now: config.SENTRY_SCHEDULE is [(time, count), ...].
