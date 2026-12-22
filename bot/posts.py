@@ -40,6 +40,7 @@ class Posts:
         self.bot = army.bot
         self._ground: Ground | None = None
         self._key: frozenset | None = None
+        self.bases = 0
         self._outer: list[int] = []           # nexus tags
         self.group: dict[int, int] = {}      # unit tag -> 0 or 1
         self.posts: list[Point2] = []
@@ -61,8 +62,11 @@ class Posts:
         return self._ground
 
     def outer(self) -> list[Unit]:
-        """Our two outermost bases, most exposed first. A nexus being built counts: it is the easiest one to snipe."""
-        halls = list(self.bot.townhalls)
+        """Our two outermost bases, most exposed first. A nexus being built counts (the easiest one to snipe) once the
+        army is big enough to guard it."""
+        guard = self.army.army_supply() >= config.NEXUS_GUARD_SUPPLY
+        halls = [h for h in self.bot.townhalls if h.is_ready or guard]
+        self.bases = len(halls)
         key = frozenset(h.tag for h in halls)
         if key != self._key:
             picks = outer_bases([h.position for h in halls], self.ground, config.SPLIT_COVER_RADIUS)
@@ -88,9 +92,9 @@ class Posts:
         bot = self.bot
         self.middle = None
         floor = 2 * config.SPLIT_MIN_GROUP - (3 if self.active else 0)
-        outer = self.outer() if bot.townhalls.amount >= config.SPLIT_MIN_BASES else []
+        outer = self.outer()
         home = (config.SPLIT_ARMY and bot.time >= config.SPLIT_FROM and self.army.mode.value == "defend"
-                and len(outer) == 2)
+                and len(outer) == 2 and self.bases >= config.SPLIT_MIN_BASES)
         lead = config.SPLIT_KEEP_LEAD if self.active else config.SPLIT_LEAD
         on = home and army.amount >= floor and self.army.value(army) >= lead * self.enemy_estimate()
         if home and not on:

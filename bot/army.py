@@ -71,6 +71,9 @@ FLAT_DPS = {
 OUTRANGES_US = {U.SIEGETANK, U.SIEGETANKSIEGED, U.LURKERMPBURROWED, U.COLOSSUS, U.DISRUPTOR, U.TEMPEST, U.BROODLORD}
 ARMED_STRUCTURES = {U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.PLANETARYFORTRESS}
 PROXY_TARGETS = {U.PYLON, U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.GATEWAY, U.BARRACKS}
+# Pickets watch a future base from this far off its centre: a unit standing where the nexus goes blocks it
+# (Ley Lines: every try at the 4th base failed with "location invalid" while a stalker stood 3 cells off).
+PICKET_OFFSET = 7
 
 
 class Mode(Enum):
@@ -230,6 +233,9 @@ class Army:
         if self.strongpoint is None or point.distance_to(self.strongpoint) > 4:
             self._point_at = bot.time
         self.strongpoint = point
+        if open_ratio < config.PROBES_LEAVE_RATIO:
+            # Losing or close, right at a base: its probes work elsewhere until the enemy is gone.
+            bot.economy.unsafe_bases |= {n.tag for n in bot.townhalls.ready if min(e.distance_to(n) for e in group) < 11}
         if stance is not Stance.FIGHT:
             if open_ratio < 1:
                 self.outmatched_at = bot.time    # macro: army before probes and tech
@@ -259,7 +265,8 @@ class Army:
         known.update({e.tag: e for e in group})
         enemies = list(known.values())
         joined = {u.tag: u for u in body}
-        joined.update({u.tag: u for u in army if u.distance_to(center) < 13})
+        # Units a few steps behind count too: they arrive while the fight is still going.
+        joined.update({u.tag: u for u in army if u.distance_to(center) < 25})
         ours = self._side(list(joined.values()), enemies)
         theirs = self._side(enemies, list(joined.values()))
         open_ratio = strength_ratio(ours, theirs)
@@ -298,7 +305,7 @@ class Army:
             stance = Stance.FIGHT    # too far from help to get away
         else:
             self._at_point = middle.distance_to(point) < (10 if self._at_point else 6)
-            stance = decide(self.stance, open_ratio, in_reach, self._at_point)
+            stance = decide(self.stance, open_ratio, in_reach, self._at_point, contact)
             first_look = self.bot.time - self._attack_started < config.FIRST_LOOK_SECONDS
             if stance is Stance.FIGHT and first_look and not in_reach and not contact:
                 stance = Stance.HOLD if self._at_point else Stance.FALL_BACK
@@ -348,13 +355,11 @@ class Army:
             return bot.main_base_ramp.top_center.towards(bot.start_location, 2)
         front = bases.closest_to(enemy)
         wall = bot.wall
-        if (wall is not None and wall.battery is not None and bot.natural is not None
-                and front.distance_to(bot.natural) < 5):
-            # Natural is the front: wait just behind the wall, inside the battery's reach.
-            line_mid = Point2((sum(x for x, _ in wall.line) / len(wall.line) + 0.5,
-                               sum(y for _, y in wall.line) / len(wall.line) + 0.5))
-            battery = Point2(wall.battery)
-            return battery.towards(line_mid, min(3.0, battery.distance_to(line_mid)))
+        if wall is not None and bot.natural is not None and front.distance_to(bot.natural) < 5:
+            # Natural is the front: wait just behind the gap the wall leaves, not back at the nexus.
+            cells = wall.gap or wall.line
+            gap = Point2((sum(x for x, _ in cells) / len(cells) + 0.5, sum(y for _, y in cells) / len(cells) + 0.5))
+            return gap.towards(bot.natural, min(4.0, gap.distance_to(bot.natural)))
         return front.position.towards(enemy, 7)
 
     def battery_point(self, near: Point2, max_distance: float = 25.0) -> Point2 | None:
@@ -701,7 +706,7 @@ class Army:
         free.sort(key=lambda loc: loc.distance_to(bot.start_location))
         spots: list[Point2] = []
         if free:
-            spots.append(free[0].towards(enemy_main, 3))
+            spots.append(free[0].towards(enemy_main, PICKET_OFFSET))
         # On the road their army takes to each army post. Further out once the army can spare the unit.
         share = 0.5 if self.units().amount >= 16 else 0.35
         for post in self.posts.posts or [rally]:
@@ -711,7 +716,7 @@ class Army:
             if not any(path.distance_to(p) < 10 for p in spots):
                 spots.append(path)
         if len(free) > 1:
-            spots.append(free[1].towards(enemy_main, 3))
+            spots.append(free[1].towards(enemy_main, PICKET_OFFSET))
         return spots[: config.MAX_PICKETS]
 
     def _release_pickets(self, to: Point2 | None = None) -> None:
@@ -1108,7 +1113,7 @@ class Army:
                 self.waiting_production += 1
                 continue
             pos = await bot.find_placement(WARP_ABILITY[t], pylon.position.random_on_distance(4), placement_step=1)
-            if pos is None:
+            if pos is None or bot.macro.is_reserved(pos):
                 continue
             wg.warp_in(t, pos)
 

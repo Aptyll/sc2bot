@@ -8,6 +8,11 @@ on Liquipedia / in a replay before trusting them, then remove the mark.
 import os
 
 
+def _flag(name: str, default: bool) -> bool:
+    """A switch that tools/batch.py --env can flip, to compare variants (NAME=0 or NAME=1)."""
+    return os.environ.get(name, "1" if default else "0") == "1"
+
+
 # ---------------------------------------------------------------- economy ---
 
 # Speed mining. A worker is told to MOVE to a point just in front of its patch
@@ -25,6 +30,10 @@ WORKERS_PER_PATCH = 2             # 3rd worker on a patch gives much less
 WORKERS_PER_GAS = 3
 MAX_WORKERS = 70                  # 80 left only ~108 army supply when maxed
 EXTRA_WORKERS_AHEAD = 4           # keep building a few probes for the next base
+
+# Chrono boost goes to the nexuses first while we still want more probes (False: only before 4:00).
+# An extra nexus beside the natural for more probes was tried too and did not pay: research/early-game.md.
+CHRONO_PROBES_FIRST = _flag("BULWARK_CHRONO_PROBES", True)
 
 # --------------------------------------------------------------- prism ------
 
@@ -88,15 +97,16 @@ RETREAT_RATIO = 0.8               # leave a fight away from home below this rati
 ATTACK_SUPPLY = 185               # push out only when (nearly) maxed...
 ATTACK_ARMY_RATIO = 2.0           # ...or with this big an army lead on known enemy units
 # Army preservation (bot/combat.py). Ratios are army sizes: 1.0 is an even fight, 2.0 is twice their army.
-OPEN_FIGHT_RATIO = 1.2            # go out and fight an attack away from our batteries above this...
-OPEN_STAY_RATIO = 0.8             # ...and once fighting, only leave below this
-HOME_FIGHT_RATIO = 0.9            # the same next to our batteries and cannons (they are counted in)
-HOME_STAY_RATIO = 0.65
+OPEN_FIGHT_RATIO = 0.9            # go out and fight an attack away from our batteries above this...
+OPEN_STAY_RATIO = 0.5             # ...and once fighting, only leave below this
+HOME_FIGHT_RATIO = 0.75            # the same next to our batteries and cannons (they are counted in)
+HOME_STAY_RATIO = 0.5
 ATTACK_RETREAT_RATIO = 0.7        # an attack of ours turns around below this
 STRONGPOINT_REACH = 11.0          # an enemy this close to where we gathered has come to us: fight
 FALLBACK_MAX_DISTANCE = 40.0      # already in contact and further than this from help: fight on instead
 BATTERY_SHIELDS_PER_ENERGY = 3.0
 BATTERY_MAX_SHIELDS = 250.0       # what one battery restores in a ~10 s fight
+PROBES_LEAVE_RATIO = 0.5          # below this, probes leave a base the enemy has reached
 FIRST_LOOK_SECONDS = 4.0          # the first units we see are rarely all of them: gather this long before going out
 NEXUS_GUARD_SUPPLY = 30           # stand at a nexus under construction only with at least this much army
 STANCE_MIN_SECONDS = 3.0          # keep a choice at least this long: turning around costs free hits
@@ -160,3 +170,9 @@ CLOSEOUT_START_ARMY = 60          # army supply to start
 CLOSEOUT_MIN_ARMY = 30            # below this, back to normal attack/defend decisions
 CLOSEOUT_KILL_RATIO = 2.0         # killed value >= this x lost value
 HUNTERS = 4                       # units sweeping for hidden buildings
+
+# Third base: the one with the fewest and narrowest ways in (bot/third_base.py).
+CHOOSE_THIRD_BASE = _flag("BULWARK_CHOOSE_THIRD", True)
+MINERAL_WALL_TIME = 175      # start opening a mineral wall in front of it (the nexus is wanted at 200-225 s)
+MINERAL_WALL_TIMEOUT = 75    # give up on it after this long
+MINERAL_WALL_PROBES = 8
