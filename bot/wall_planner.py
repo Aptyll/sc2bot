@@ -1,4 +1,4 @@
-"""Glue between the game and bot/wall.py: grids, our natural, the enemy, resource footprints."""
+"""Glue between the game and bot/wall.py and bot/layout.py: grids, our natural, the enemy, resource footprints."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import numpy as np
 
 from sc2.position import Point2
 
+from bot.layout import Layout, plan_layout
 from bot.wall import WallPlan, _footprint, bfs, nearest_walkable, plan_wall
 
 if TYPE_CHECKING:
@@ -50,10 +51,8 @@ def _walk_grid(bot: BotAI):
     return walk
 
 
-def natural_wall_plan(bot: BotAI, buildings: int = 3) -> tuple[WallPlan | None, Point2 | None]:
-    natural = our_natural(bot)
-    if natural is None:
-        return None, None
+def _grids(bot: BotAI):
+    """Pathing and placement grids for planning at the start of the game, and the cells under resources."""
     walk = _walk_grid(bot)
     place = bot.game_info.placement_grid.data_numpy.astype(bool).copy()
     # The start-of-game pathing grid can show resources as walkable: mark them blocked for both.
@@ -68,6 +67,29 @@ def natural_wall_plan(bot: BotAI, buildings: int = 3) -> tuple[WallPlan | None, 
         if 0 <= y < walk.shape[0] and 0 <= x < walk.shape[1]:
             walk[y, x] = False
             place[y, x] = False
+    return walk, place, blocked
+
+
+def main_layout_plan(bot: BotAI) -> Layout | None:
+    """Where the buildings of the main go (bot/layout.py)."""
+    start = bot.start_location
+    natural = our_natural(bot)
+    if natural is None:
+        return None
+    walk, place, blocked = _grids(bot)
+    return plan_layout(
+        walk, place, (start.x, start.y), (natural.x, natural.y),
+        [(m.position.x, m.position.y) for m in bot.mineral_field.closer_than(12, start)],
+        [(g.position.x, g.position.y) for g in bot.vespene_geyser.closer_than(12, start)],
+        blocked=blocked,
+    )
+
+
+def natural_wall_plan(bot: BotAI, buildings: int = 3) -> tuple[WallPlan | None, Point2 | None]:
+    natural = our_natural(bot)
+    if natural is None:
+        return None, None
+    walk, place, blocked = _grids(bot)
     # The main nexus footprint is unwalkable in the grid; the natural is empty at game start.
     enemy = bot.enemy_start_locations[0]
     dump = os.environ.get("BULWARK_WALL_DUMP")
@@ -87,4 +109,4 @@ def to_point(p: tuple[float, float] | None) -> Point2 | None:
     return None if p is None else Point2(p)
 
 
-__all__ = ["natural_wall_plan", "our_natural", "to_point"]
+__all__ = ["main_layout_plan", "natural_wall_plan", "our_natural", "to_point"]
