@@ -49,6 +49,7 @@ class Economy:
         self.patch_of: dict[int, int] = {}     # worker tag -> mineral field tag
         self.gas_of: dict[int, int] = {}       # worker tag -> assimilator tag
         self.speed_mining = True
+        self.unsafe_bases: set[int] = set()    # nexus tags the army is not holding: probes work elsewhere
         self.gas_workers_wanted = config.WORKERS_PER_GAS
         self.speed_mine_commands = 0           # for measuring "worker APM"
 
@@ -104,6 +105,9 @@ class Economy:
     def step(self) -> None:
         bot = self.bot
         nexuses = bot.townhalls.ready
+        safe = nexuses.tags_not_in(self.unsafe_bases)
+        given_up = nexuses.tags_in(self.unsafe_bases) if safe else nexuses.tags_in(set())
+        nexuses = safe or nexuses
         self._minerals = {m.tag: m for m in bot.mineral_field}
         self._base_of_patch = {}
         for m in bot.mineral_field:
@@ -125,7 +129,8 @@ class Economy:
         for w, p in list(self.patch_of.items()):
             if p not in self._base_of_patch:
                 del self.patch_of[w]
-        gas = {g.tag: g for g in bot.gas_buildings.ready if g.vespene_contents > 0}
+        gas = {g.tag: g for g in bot.gas_buildings.ready if g.vespene_contents > 0
+               and not (given_up and given_up.closest_distance_to(g) < 10)}
         for w, g in list(self.gas_of.items()):
             if g not in gas:
                 del self.gas_of[w]
@@ -181,7 +186,8 @@ class Economy:
         if not self._base_of_patch:
             return None
         counts = self._patch_counts()
-        for limit in (config.WORKERS_PER_PATCH, config.WORKERS_PER_PATCH + 1):
+        crowded = (config.WORKERS_PER_PATCH + 3,) if self.unsafe_bases else ()  # crowded beats dead
+        for limit in (config.WORKERS_PER_PATCH, config.WORKERS_PER_PATCH + 1, *crowded):
             free = [t for t in self._base_of_patch if counts.get(t, 0) < limit]
             if not free:
                 continue

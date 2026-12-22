@@ -388,6 +388,9 @@ class Macro:
         resp = bot.scouting.read.response
         n = self.bases
         army = bot.army.army_supply()
+        # Being beaten at home: units first. In restaged ladder losses we kept re-buying a nexus while it burned.
+        if self.bases >= 2 and bot.army.giving_ground:
+            return False
         if bot.already_pending(U.NEXUS) or bot.worker_en_route_to_build(U.NEXUS):
             return False
         if n == 1:
@@ -501,9 +504,20 @@ class Macro:
         gates = bot.structures({U.GATEWAY, U.WARPGATE}).ready.amount
         robos = bot.structures(U.ROBOTICSFACILITY).ready.amount
         burn = bot.townhalls.ready.amount * 1 + gates * 2 + robos * 2 + 2
-        if bot.supply_left + pending * 8 < burn and pending < 1 + bot.supply_cap // 60:
+        # Supply at a base the army is not holding is about to die. Replace it now: waiting for it cost us 40 s
+        # without a single new unit, in the middle of the fight we were regrouping for.
+        at_risk = self.supply_at_risk()
+        limit = 1 + bot.supply_cap // 60 + min(3, at_risk // 8)
+        if bot.supply_left - at_risk + pending * 8 < burn and pending < limit:
             return await self.build_pylon()
         return False
+
+    def supply_at_risk(self) -> int:
+        """Supply from the nexuses and pylons at bases the army has given up for now."""
+        bot = self.bot
+        lost = bot.townhalls.ready.tags_in(bot.economy.unsafe_bases)
+        pylons = bot.structures(U.PYLON).ready
+        return sum(15 + 8 * pylons.closer_than(12, nexus).amount for nexus in lost)
 
     # ------------------------------------------------------------ placement --
     PLANNED_TYPES = (U.GATEWAY, U.CYBERNETICSCORE, U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY, U.ROBOTICSBAY,
@@ -575,6 +589,7 @@ class Macro:
                 if await self._order_at(U.PYLON, spot):
                     return True
         others = bot.townhalls.ready.filter(lambda n: n.distance_to(bot.start_location) > 5)
+        others = others.tags_not_in(bot.economy.unsafe_bases)  # not where the army has given up for now
         thin = others.filter(lambda n: bot.structures(U.PYLON).closer_than(12, n).amount < 2)
         if thin and await self._pylon_at_base(thin.first):
             return True

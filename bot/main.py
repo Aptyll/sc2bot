@@ -217,6 +217,7 @@ class BulwarkBot(BotAI):
             "army_mix": {t.name.lower(): n for t, n in sorted(Counter(u.type_id for u in self.army.units()).items(), key=lambda kv: kv[0].name)},
             "wall_built": self.macro.wall_built(),
             "battery_energy_used": round(self.defense.battery_energy_used),
+            "fallbacks": self.army.fallbacks,
             "forges": self.structures(U.FORGE).amount,
             "pickets": sum(1 for r in self.army.detached.values() if r == "picket"),
         }
@@ -238,7 +239,7 @@ class BulwarkBot(BotAI):
         if unit_tag in self._my_worker_tags:
             self.probes_lost += 1
         self.reserved_workers.discard(unit_tag)
-        self.army.worker_defenders.discard(unit_tag)
+        self.army.on_unit_destroyed(unit_tag)
         self.economy.on_unit_destroyed(unit_tag)
         self.scouting.on_unit_destroyed(unit_tag)
         self.recon.on_unit_destroyed(unit_tag)
