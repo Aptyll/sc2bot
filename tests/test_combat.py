@@ -14,40 +14,51 @@ def test_no_enemy_is_a_won_fight_and_no_army_a_lost_one():
 
 def test_batteries_turn_a_losing_fight_into_a_holdable_one():
     ours, theirs = Side(130, 2400), Side(180, 3000)
-    assert strength_ratio(ours, theirs) < config.OPEN_FIGHT_RATIO
+    assert strength_ratio(ours, theirs) < 1
     helped = ours.plus(hp=battery_hp([100, 100, 100]))
     assert strength_ratio(helped, theirs) > strength_ratio(ours, theirs)
     assert battery_hp([0, 5]) == 15  # empty batteries are worth almost nothing
 
 
 def test_picks_the_most_forward_point_that_holds():
-    assert choose_point([1.0, 1.3, 1.5], [10, 40, 80]) == 0
-    assert choose_point([0.7, 1.3, 1.5], [10, 40, 80]) == 1
+    good, bad = config.HOME_FIGHT_RATIO + 0.1, config.HOME_FIGHT_RATIO - 0.1
+    assert choose_point([good, 1.3, 1.5], [10, 40, 80]) == 0
+    assert choose_point([bad, 1.3, 1.5], [10, 40, 80]) == 1
 
 
 def test_keeps_the_current_point_while_it_holds():
     assert choose_point([1.0, 1.3], [10, 40], current=1) == 1
-    assert choose_point([1.0, 0.5], [10, 40], current=1) == 0
+    assert choose_point([1.0, config.HOME_FIGHT_RATIO - 0.2], [10, 40], current=1) == 0
 
 
 def test_best_point_when_none_holds_and_furthest_when_hopeless():
-    assert choose_point([0.70, 0.75, 0.70], [10, 40, 80]) == 1
-    assert choose_point([0.30, 0.35, 0.30], [10, 40, 80]) == 2
+    fight, stay = config.HOME_FIGHT_RATIO, config.HOME_STAY_RATIO
+    assert choose_point([fight - 0.2, fight - 0.05, fight - 0.2], [10, 40, 80]) == 1
+    assert choose_point([stay - 0.2, stay - 0.1, stay - 0.2], [10, 40, 80]) == 2
+
+
+def test_without_batteries_gathers_further_back():
+    tie = config.HOME_FIGHT_RATIO - 0.1
+    assert choose_point([tie, tie, tie], [10, 40, 80]) == 2
+
+
+FIGHT, STAY = config.OPEN_FIGHT_RATIO, config.OPEN_STAY_RATIO
 
 
 def test_does_not_walk_out_to_a_bigger_army():
-    assert decide(Stance.HOLD, 0.9, in_reach=False, at_point=True) is Stance.HOLD
-    assert decide(Stance.HOLD, 0.9, in_reach=False, at_point=False) is Stance.FALL_BACK
+    assert decide(Stance.HOLD, FIGHT - 0.1, in_reach=False, at_point=True) is Stance.HOLD
+    assert decide(Stance.HOLD, FIGHT - 0.1, in_reach=False, at_point=False) is Stance.FALL_BACK
     assert decide(Stance.HOLD, 1.5, in_reach=False, at_point=True) is Stance.FIGHT
 
 
 def test_stays_in_a_close_fight_instead_of_flapping():
-    assert decide(Stance.FIGHT, 0.9, in_reach=False, at_point=False) is Stance.FIGHT
-    assert decide(Stance.FIGHT, 0.6, in_reach=False, at_point=False) is Stance.FALL_BACK
+    assert STAY < FIGHT
+    assert decide(Stance.FIGHT, FIGHT - 0.1, in_reach=False, at_point=False) is Stance.FIGHT
+    assert decide(Stance.FIGHT, STAY - 0.1, in_reach=False, at_point=False) is Stance.FALL_BACK
 
 
 def test_fights_at_the_batteries():
-    assert decide(Stance.HOLD, 0.7, in_reach=True, at_point=True) is Stance.FIGHT
+    assert decide(Stance.HOLD, STAY - 0.1, in_reach=True, at_point=True) is Stance.FIGHT
 
 
 def test_sentries_never_replace_a_dead_army():
@@ -58,5 +69,5 @@ def test_sentries_never_replace_a_dead_army():
 
 
 def test_does_not_back_off_once_shooting_at_home():
-    assert decide(Stance.HOLD, 0.5, in_reach=False, at_point=True, contact=True) is Stance.FIGHT
-    assert decide(Stance.FIGHT, 0.5, in_reach=False, at_point=False, contact=True) is Stance.FALL_BACK
+    assert decide(Stance.HOLD, STAY - 0.1, in_reach=False, at_point=True, contact=True) is Stance.FIGHT
+    assert decide(Stance.FIGHT, STAY - 0.1, in_reach=False, at_point=False, contact=True) is Stance.FALL_BACK
