@@ -17,7 +17,7 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
 | `bot/openings.py`, `bot/third_base.py` | **Ways in:** every opening ground armies can use into a set of bases, with its width. Picks the third base that leaves the least to defend, and has probes mine away a mineral wall in front of it (Torches). |
 | `bot/layout.py` | **Main base layout from terrain, any map:** blocks of four buildings around a column of three pylons, 3-cell lanes between them, a wide road to the ramp, mining lanes free. Before each order it checks that nothing gets sealed in. Tested on 24 starting positions in random build orders (`tests/test_layout.py`, `tools/layout_preview.py` draws them). |
 | `bot/defense.py` | Pylon + shield batteries + cannons at each base facing the enemy, extra cannons by the mineral lines vs air/cloak, Battery Overcharge in fights. |
-| `bot/combat.py` | Judges a fight from damage and hit points, and picks one answer for the whole army: fight, hold, or fall back together. |
+| `bot/combat.py` | Judges a fight from damage and hit points, and picks one answer for the whole army: fight, hold, or fall back together. Off by default (`BULWARK_GATHER=1`): no gain in tests. |
 | `bot/army.py` | Gateway production by target mix, warp-ins at the front, defend/attack modes, stalker kiting/focus/blink, zealots, sentries (Guardian Shield), observers, probe pulls vs early rushes and proxies. |
 | `bot/early_positions.py` | Where the first units stand until 6:30: an arc behind the natural's opening, plus a stalker by the main minerals against reapers, oracles and drops. Predicts where a reaper enters. See research/early-attacks.md. |
 
@@ -52,8 +52,7 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
   under construction), spread in rows (zealots front, stalkers, then sentries) facing the enemy. From 3:30 up to 3 stalkers stand
   picket: on our next expansion, a third of the way down the attack path, and the base after next;
   they fall back when outnumbered and all come home when the scouts see a push closing in. Siege
-  units near our bases are attacked while the army can win that fight. When a base is attacked the whole
-  army makes one choice (fight, hold or fall back together), see [research/army-losses.md](research/army-losses.md); away from home it
+  units near our bases are attacked while the army can win that fight. Fights threats near our buildings; away from home it
   only engages when clearly stronger and leaves when a fight turns. Moves out at 185 supply, or with
   a 2x army value lead on known enemy units after 6:30, and turns back if half the army is lost.
 
@@ -112,5 +111,6 @@ Results up to 2026-12-22. Samples are small.
 - The prism is only used for logistics; warp-ins happen at the pylon nearest the front.
 - The build read shifts the gateway mix and static defense. Tech is fixed: phoenix guards at ~5:00, immortals and
   colossi (vs Terran and Zerg) from 8:00.
-- Fights are judged by total damage and hit points. Position, range and spells are ignored, so a fight in a ramp mouth looks as good as one in the open.
+- Fights are judged by comparing army value. A judge based on damage and hit points exists (`BULWARK_GATHER=1`) but did not win more;
+  neither looks at position. See [research/army-losses.md](research/army-losses.md).
 - No resign logic; the bot plays every game out.

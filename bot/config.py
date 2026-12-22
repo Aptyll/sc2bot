@@ -101,7 +101,7 @@ RETREAT_RATIO = 0.8               # leave a fight away from home below this rati
 ATTACK_SUPPLY = 185               # push out only when (nearly) maxed...
 ATTACK_ARMY_RATIO = 2.0           # ...or with this big an army lead on known enemy units
 # Army preservation (bot/combat.py). Ratios are army sizes: 1.0 is an even fight, 2.0 is twice their army.
-GATHER = _flag("BULWARK_GATHER", True)    # False: everything below behaves as before 2026-12-22, for A/B tests
+GATHER = _flag("BULWARK_GATHER", False)   # off: 18 full games each way showed no gain, see research/army-losses.md
 OPEN_FIGHT_RATIO = 0.9            # go out and fight an attack away from our batteries above this...
 OPEN_STAY_RATIO = 0.5             # ...and once fighting, only leave below this
 HOME_FIGHT_RATIO = 0.75            # the same next to our batteries and cannons (they are counted in)

@@ -35,7 +35,7 @@ Stepping through the replays from Bulwark's own point of view, for the 198 army 
 4. **Sentries replaced the dead army.** The scouting schedule wanted 3 sentries at all times, so the first 3 units after every wipe were sentries.
 5. **Batteries were spread thin.** The front base got one battery, while the ones further back never fired.
 
-## The process now (`bot/combat.py`, `Army._defend`)
+## The process we tried (`bot/combat.py`, `Army._defend`): off by default
 
 It runs only while our own bases are attacked. Attacks of ours and the idle formation work as before.
 There are no batteries or cannons in the plan (Noah, 2026-12-22), so a strongpoint is a place to stand together, in front of a nexus.
@@ -47,7 +47,35 @@ There are no batteries or cannons in the plan (Noah, 2026-12-22), so a strongpoi
 3. **Take a look first.** For the first 4 seconds the army gathers instead of walking out: the first units we see are rarely all of them.
 4. **Gather.** New units warp in at the strongpoint. Nobody leaves until the army there is strong enough together.
 5. **Save the probes** at a base the army is not holding: they mine elsewhere until it is safe.
-6. **Rebuild with fighters.** At most one sentry per 6 other units, and none extra under threat. No new nexus for 20 seconds after
-   we were outmatched.
+6. **Rebuild with fighters.** At most one sentry per 6 other units, and none extra under threat. No new nexus while the army is
+   holding or falling back.
 
-RESULTS
+Before 4:30 an army under 14 supply skips all this and just defends: walking the first units back to the main handed over the natural.
+`BULWARK_GATHER=1` switches the whole process on.
+
+## Does it help?
+
+**Not measurably, so it is off.** Tested on 2026-12-22 against the main version of the same afternoon.
+
+Full games against the hardest built-in AI (CheatInsane, Timing build, 3 maps, 18 games per version, stopped at 12:00; seeds not fixed):
+
+| | With the process | Main (PR 28) |
+| --- | ---: | ---: |
+| Collapsed before 12:00 | 3 | 1 |
+| Average killed | 12,168 | 12,190 |
+| Average lost | 8,300 | 7,155 |
+| Average lost, Terran games | 12,100 | 12,995 |
+| Average lost, Zerg games | 6,495 | 3,241 |
+
+3 against 1 collapse is well within luck. The Zerg gap comes from six games each and is a hint: roaches and zerglings catch a retreating army,
+so walking away gives them free hits. In the lost Zerg game 16 units turned around at 8:30 and about half were gone seven seconds later.
+
+Restaged ladder attacks (the enemy army from a real loss, spawned at the real time; it attacks without micro):
+
+- Neonka's marines at 4:35, an earlier version of the process against main before PRs 27 and 28: beaten in 7 of 8, main in 5 of 8, with 26% less army lost.
+- The same attack against main with PRs 27 and 28: 3 of 4, main 4 of 4. Blink stalkers and the early positions fixed most of what this was for.
+- The 7:00 Protoss and Zerg attacks: both versions beat them, with about the same losses.
+- An early version sent the first units back to the main and collapsed in 3 of 3 rush games. The restaged fights had not shown that:
+  always play full games too.
+
+Next to try: fall back only from slower armies, and count position (ramps, a wide arc), which the fight judge ignores.

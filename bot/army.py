@@ -12,8 +12,8 @@ Micro:
 - Sentries stay behind the stalkers, on the way to a fight and in it, and cast
   Guardian Shield over them against ranged armies. One sentry always keeps the
   energy for that; the others cast hallucinated phoenix scouts (bot/recon.py).
-- When our bases are attacked the whole army makes one choice (bot/combat.py):
-  fight, or stand together at one of our bases. New units gather there too.
+- With BULWARK_GATHER=1 the whole army makes one choice when our bases are attacked
+  (bot/combat.py): fight, or stand together at one of our bases. New units gather there too.
 - Early on, probes are pulled against worker rushes, small ling/zealot
   pokes and proxy cannons/pylons near our bases.
 """
@@ -454,7 +454,11 @@ class Army:
                 home = bot.townhalls.center if bot.townhalls else bot.start_location
                 spot = threats.closest_to(home).position
                 close = bot.structures.closest_distance_to(spot) <= 8
-                target = spot if close or self._can_take_fight(army, spot) else rally
+                target = spot
+                if not close and not self._can_take_fight(army, spot):
+                    # Fall back into battery range, if there is any, and make them come to us; else to the rally point.
+                    fallback = self.battery_point(spot)
+                    target = fallback.towards(spot, 2) if fallback is not None else rally
             else:
                 target, rally = self._defend(army, threats, rally)
         else:
@@ -1247,7 +1251,7 @@ class Army:
         rally = self.strongpoint or self.rally_point()
         # Avoid warping into an ongoing fight unless that is all we have.
         fighters = self.enemy_fighters()
-        safe = pylons.filter(lambda p: not fighters.closer_than(10, p))
+        safe = pylons.filter(lambda p: not fighters.closer_than(10 if config.GATHER else 8, p))
         return (safe or pylons).closest_to(rally)
 
 
