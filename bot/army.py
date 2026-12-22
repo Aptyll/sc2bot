@@ -42,11 +42,12 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-ARMY_TYPES = {U.ZEALOT, U.STALKER, U.SENTRY, U.IMMORTAL, U.COLOSSUS}
+ARMY_TYPES = {U.ZEALOT, U.STALKER, U.SENTRY, U.IMMORTAL, U.COLOSSUS, U.HIGHTEMPLAR, U.ARCHON}
 WARP_ABILITY = {
     U.ZEALOT: AbilityId.WARPGATETRAIN_ZEALOT,
     U.STALKER: AbilityId.WARPGATETRAIN_STALKER,
     U.SENTRY: AbilityId.WARPGATETRAIN_SENTRY,
+    U.HIGHTEMPLAR: AbilityId.WARPGATETRAIN_HIGHTEMPLAR,
 }
 MIX_KEYS = {"zealot": U.ZEALOT, "stalker": U.STALKER, "sentry": U.SENTRY}
 HARMLESS = {
@@ -553,7 +554,8 @@ class Army:
             return
         if self.mode is Mode.ATTACK or bot.time < 6 * 60 + 30 or bot.time < self._attack_cooldown_until:
             return
-        our_value = self.value(army)
+        # Templar are worth their storms, not a fight: without them 6,974 against 5,740 looked like a winning attack.
+        our_value = self.value(army.exclude_type(U.HIGHTEMPLAR))
         # What we saw recently can be a small part of their army: also use the biggest army we have ever seen.
         # Scouting rarely sees a whole army, so also assume a typical army for the game time
         # (about 1,000 resources per minute after 3:00). Lost to an unseen Terran army without this.
@@ -786,9 +788,9 @@ class Army:
             return
         self._formation_at = bot.time
         enemy = bot.scouting.enemy_main_guess
-        front = army.of_type({U.ZEALOT, U.IMMORTAL})
+        front = army.of_type({U.ZEALOT, U.IMMORTAL, U.ARCHON})
         mid = army.of_type(U.STALKER)
-        back = army.of_type({U.SENTRY, U.COLOSSUS})
+        back = army.of_type({U.SENTRY, U.COLOSSUS, U.HIGHTEMPLAR})
         if bot.early.holding(center):
             spots = bot.early.hold_slots({"front": front.amount, "mid": mid.amount, "back": back.amount})
             for name, group in (("front", front), ("mid", mid), ("back", back)):
@@ -851,6 +853,11 @@ class Army:
                     u.attack(target)
             elif u.type_id == U.SENTRY:
                 self._sentry(u, army, near, target)
+            elif u.type_id == U.HIGHTEMPLAR:
+                bot.templar.templar(u, army, near, target)
+            elif u.type_id == U.ARCHON:
+                # Splash, tanky, short range: walks at whatever is closest, air included.
+                u.attack(near.closest_to(u) if near else target)
             else:
                 self._robo_unit(u, near, target)
 
@@ -1097,6 +1104,8 @@ class Army:
                          bot.macro.under_threat(), config.MAX_SENTRIES)
         zealots = army.of_type(U.ZEALOT).amount + bot.already_pending(U.ZEALOT)
         early_zealot_cap = self.early_zealot_cap()
+        if self.wants_templar():
+            return U.HIGHTEMPLAR
         best, best_gap = None, -1.0
         for key, frac in mix.items():
             t = MIX_KEYS[key]
@@ -1117,10 +1126,28 @@ class Army:
         zealot_ok = early_zealot_cap is None or zealots < early_zealot_cap
         if best in (U.STALKER, U.SENTRY) and bot.vespene < 50 and bot.minerals > 300 and zealot_ok:
             best = U.ZEALOT
+        # Gas is short or held back for templar tech, an immortal or a phoenix: don't let minerals pile up.
+        if (config.MIDGAME_TECH and best in (U.STALKER, U.SENTRY) and zealot_ok and bot.minerals - bot.reserve_minerals > 400
+                and not bot.can_spend(best)):
+            best = U.ZEALOT
         # Gas piling up: spend it on stalkers instead of zealots.
         if best == U.ZEALOT and core and bot.vespene > 400:
             best = U.STALKER
         return best
+
+    def wants_templar(self) -> bool:
+        """High Templar once the archives stand and storm is far enough along that they arrive with energy."""
+        bot = self.bot
+        if not bot.midgame.templar or not bot.structures(U.TEMPLARARCHIVE).ready:
+            return False
+        if bot.already_pending_upgrade(Up.PSISTORMTECH) < 0.5 or bot.vespene < config.SPARE_GAS:
+            return False
+        army = self.units()
+        have = (army.of_type(U.HIGHTEMPLAR).amount + bot.already_pending(U.HIGHTEMPLAR)
+                + 2 * army.of_type(U.ARCHON).amount)
+        fighters = army.of_type({U.STALKER, U.ZEALOT, U.IMMORTAL}).amount
+        # The core comes first.
+        return have < min(config.TEMPLAR_AND_ARCHONS, fighters // config.FIGHTERS_PER_TEMPLAR)
 
     def sentries_scheduled(self) -> int:
         """Sentries wanted by now: config.SENTRY_SCHEDULE is [(time, count), ...].
