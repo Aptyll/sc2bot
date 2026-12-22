@@ -69,11 +69,12 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
 
 ## What is tested, and what isn't
 
-Results up to 2026-12-21. Samples are small.
+Results up to 2026-12-22. Samples are small.
 
 | Opponent | Result | Version |
 | --- | --- | --- |
 | AI Arena ladder, ranked | 15 wins, 0 losses (division 7 of 12) | before PRs 19 and 20 |
+| AI Arena ladder, ranked | 5 wins, 14 losses (divisions 7 and 5) | PRs 19 and 20 |
 | Built-in Elite AI | 6 of 6 wins | PR 18 |
 | Built-in CheatInsane AI | 6 of 6 wins | PR 18 |
 | Built-in Elite AI, stopped at 12:00 | far ahead in 6 of 6 | PR 19 |

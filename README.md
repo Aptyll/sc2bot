@@ -12,16 +12,16 @@ person can, scouts all game, defends next to cannons and shield batteries, and a
 **[Ladder page](https://aiarena.net/bots/1591/)** ·
 **[Results and what was learned](https://aptyll.github.io/sc2bot/results.html)**
 
-## Results (2026-12-21)
+## Results (2026-12-22)
 
 | Opponent | Result |
 | --- | --- |
-| Other bots, [AI Arena](https://aiarena.net/bots/1591/) ranked | 15 wins, 0 losses. 1656 Elo, 89th of 258, division 7 of 12 |
+| Other bots, [AI Arena](https://aiarena.net/bots/1591/) ranked | 20 wins, 14 losses. 1619 Elo, 116th of 262, division 5 of 12 |
 | Blizzard's Elite AI | 6 of 6 wins |
 | Blizzard's CheatInsane AI (cheats) | 6 of 6 wins |
 | A Masters human | not played yet |
 
-These are small samples, and the newest changes came after them. [BOT.md](BOT.md) says what is tested and what isn't.
+The ladder run started 15-0, then went 5-14 after the 21 December update. The wins against Blizzard's AI came before that update. [BOT.md](BOT.md) says what is tested and what isn't.
 
 ## Play against it
 
