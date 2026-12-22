@@ -3,8 +3,7 @@
     SC2PATH=~/StarCraftII python tools/wall_preview.py --maps AcropolisLE ThunderbirdLE --out wall-previews
 
 Starts a game per map, computes the plan from the real pathing/placement grids, saves a PNG
-(grey = walkable, dark = cliffs, yellow = choke line, blue = wall buildings, green = pylon, cyan =
-battery, white = nexus) and leaves. Needs Pillow.
+(grey = walkable, dark = cliffs, yellow = choke line, blue = gateway, green = pylon, white = nexus) and leaves. Needs Pillow.
 """
 
 from __future__ import annotations
@@ -65,11 +64,8 @@ class Preview(BotAI):
             if plan.pylon:
                 for x, y in _footprint(plan.pylon, 2):
                     img[y, x] = (0, 200, 0)
-            if plan.battery:
-                for x, y in _footprint(plan.battery, 2):
-                    img[y, x] = (0, 230, 230)
             print(f"{name}: choke width {plan.width} at k={plan.k}, {len(plan.buildings)} buildings, "
-                  f"gap {len(plan.gap)}, pylon {plan.pylon}, battery {plan.battery}, {ms:.0f} ms", flush=True)
+                  f"gap {len(plan.gap)}, pylon {plan.pylon}, {ms:.0f} ms", flush=True)
         else:
             print(f"{name}: no plan ({ms:.0f} ms)", flush=True)
         # Crop around the natural for a readable picture.

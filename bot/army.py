@@ -57,6 +57,9 @@ DANGEROUS_NO_WEAPON = {
     U.RAVEN, U.VIPER, U.SWARMHOSTMP, U.CARRIER, U.BATTLECRUISER, U.LURKERMPBURROWED,
 }
 PROXY_TARGETS = {U.PYLON, U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.GATEWAY, U.BARRACKS}
+# Pickets watch a future base from this far off its centre: a unit standing where the nexus goes blocks it
+# (Ley Lines: every try at the 4th base failed with "location invalid" while a stalker stood 3 cells off).
+PICKET_OFFSET = 7
 
 
 class Mode(Enum):
@@ -135,13 +138,11 @@ class Army:
             return bot.main_base_ramp.top_center.towards(bot.start_location, 2)
         front = bases.closest_to(enemy)
         wall = bot.wall
-        if (wall is not None and wall.battery is not None and bot.natural is not None
-                and front.distance_to(bot.natural) < 5):
-            # Natural is the front: wait just behind the wall, inside the battery's reach.
-            line_mid = Point2((sum(x for x, _ in wall.line) / len(wall.line) + 0.5,
-                               sum(y for _, y in wall.line) / len(wall.line) + 0.5))
-            battery = Point2(wall.battery)
-            return battery.towards(line_mid, min(3.0, battery.distance_to(line_mid)))
+        if wall is not None and bot.natural is not None and front.distance_to(bot.natural) < 5:
+            # Natural is the front: wait just behind the gap the wall leaves, not back at the nexus.
+            cells = wall.gap or wall.line
+            gap = Point2((sum(x for x, _ in cells) / len(cells) + 0.5, sum(y for _, y in cells) / len(cells) + 0.5))
+            return gap.towards(bot.natural, min(4.0, gap.distance_to(bot.natural)))
         return front.position.towards(enemy, 7)
 
     def battery_point(self, near: Point2, max_distance: float = 25.0) -> Point2 | None:
@@ -468,11 +469,11 @@ class Army:
         free.sort(key=lambda loc: loc.distance_to(bot.start_location))
         spots: list[Point2] = []
         if free:
-            spots.append(free[0].towards(enemy_main, 3))
+            spots.append(free[0].towards(enemy_main, PICKET_OFFSET))
         path = rally.towards(enat, rally.distance_to(enat) * 0.35)
         spots.append(path)
         if len(free) > 1:
-            spots.append(free[1].towards(enemy_main, 3))
+            spots.append(free[1].towards(enemy_main, PICKET_OFFSET))
         return spots[: config.MAX_PICKETS]
 
     def _release_pickets(self, to: Point2 | None = None) -> None:
@@ -918,7 +919,7 @@ class Army:
                 self.waiting_production += 1
                 continue
             pos = await bot.find_placement(WARP_ABILITY[t], pylon.position.random_on_distance(4), placement_step=1)
-            if pos is None:
+            if pos is None or bot.macro.is_reserved(pos):
                 continue
             wg.warp_in(t, pos)
 
