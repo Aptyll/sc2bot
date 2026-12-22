@@ -319,7 +319,7 @@ class Macro:
         the fallback while the robotics bay is building.
         """
         bot = self.bot
-        immortals_early = bot.midgame.immortals if config.MIDGAME_TECH and bot.time > config.IMMORTALS_FROM else 0
+        immortals_early = bot.midgame.immortals if bot.midgame_tech and bot.time > config.IMMORTALS_FROM else 0
         if not self.spare(275, config.SPARE_GAS):
             immortals_early = 0
         late = config.LATE_TECH and bot.time >= config.LATE_TECH_TIME and not self.under_threat()
@@ -356,13 +356,15 @@ class Macro:
             return 4
         target = min(8, 2 * bot.townhalls.ready.amount)
         # Late in the mid game 2,000-9,000 minerals sat in the bank with gas near zero: take more geysers then.
-        if (bot.time > config.MORE_GAS_FROM and bot.minerals > config.MORE_GAS_MINERALS and bot.vespene < 300
+        if (bot.midgame_tech and bot.time > config.MORE_GAS_FROM and bot.minerals > config.MORE_GAS_MINERALS and bot.vespene < 300
                 and all(g.is_ready for g in bot.gas_buildings)):
             target = max(target, self.live_gases() + 1)
         return min(config.MAX_GASES, target)
 
     def live_gases(self) -> int:
-        """Assimilators that still have gas under them."""
+        """Assimilators that still have gas under them. Without mid-game tech empty ones count too, as before."""
+        if not self.bot.midgame_tech:
+            return self.bot.gas_buildings.amount
         return sum(1 for g in self.bot.gas_buildings if g.vespene_contents > 0)
 
     def gateway_target(self) -> int:
@@ -747,8 +749,8 @@ class Macro:
         """
         if type_id not in (U.GATEWAY, U.FORGE) or self.count(U.GATEWAY) < 3:
             return False
-        splash = (config.MIDGAME_TECH and not self.count(U.TEMPLARARCHIVE)) or (
-            config.LATE_TECH and not self.count(U.ROBOTICSBAY) and not self.count(U.TEMPLARARCHIVE))
+        splash = (self.bot.midgame_tech and not self.count(U.TEMPLARARCHIVE)) or (
+            config.LATE_TECH and self.wants_colossus() and not self.count(U.ROBOTICSBAY) and not self.count(U.TEMPLARARCHIVE))
         if not splash:
             return False
         blocks = self.bot.layout.blocks

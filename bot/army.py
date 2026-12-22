@@ -1141,7 +1141,7 @@ class Army:
         if best in (U.STALKER, U.SENTRY) and bot.vespene < 50 and bot.minerals > 300 and zealot_ok:
             best = U.ZEALOT
         # Gas is short or held back for templar tech, an immortal or a phoenix: don't let minerals pile up.
-        if (config.MIDGAME_TECH and best in (U.STALKER, U.SENTRY) and zealot_ok and bot.minerals - bot.reserve_minerals > 400
+        if (bot.midgame_tech and best in (U.STALKER, U.SENTRY) and zealot_ok and bot.minerals - bot.reserve_minerals > 400
                 and not bot.can_spend(best)):
             best = U.ZEALOT
         # Gas piling up: spend it on stalkers instead of zealots.

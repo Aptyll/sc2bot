@@ -5,7 +5,7 @@ from sc2.ids.unit_typeid import UnitTypeId as U
 
 from bot import config
 from bot.hunters import choose_prey
-from bot.midgame import Evidence, MidgamePlan, make_plan
+from bot.midgame import Evidence, MidgamePlan, make_plan, tech_on
 from bot.templar import best_storm, storm_gain
 
 MARINE = (0.375, 55, 55, 50)      # radius, hp, max hp, cost
@@ -104,3 +104,13 @@ def test_stalkers_leave_supply_for_templar_near_the_cap():
     army.bot.midgame.templar = False
     army.bot.supply_used = 196
     assert army._leaves_room(U.STALKER)
+
+
+def test_extra_tech_depends_on_the_enemy_race(monkeypatch):
+    monkeypatch.delenv("BULWARK_TECH", raising=False)
+    assert tech_on("Terran") and tech_on("Zerg")
+    assert not tech_on("Protoss") and not tech_on("Random") and not tech_on(None)
+    monkeypatch.setenv("BULWARK_TECH", "auto")
+    assert tech_on("Protoss")
+    monkeypatch.setenv("BULWARK_TECH", "none")
+    assert not tech_on("Terran")

@@ -208,7 +208,7 @@ class Economy:
                 unit = self.bot.workers.find_by_tag(w)
                 if unit is not None and not unit.is_carrying_vespene:
                     unit.stop()
-        if self.bot.time >= config.REFILL_GAS_FROM:
+        if self.bot.midgame_tech and self.bot.time >= config.REFILL_GAS_FROM:
             self._refill_gas(gas)
 
     def _refill_gas(self, gas: dict[int, Unit]) -> None:

@@ -29,7 +29,7 @@ from bot.early_positions import EarlyPositions
 from bot.economy import Economy
 from bot.hunters import Hunters
 from bot.macro import Macro
-from bot.midgame import Evidence, MidgamePlan, make_plan
+from bot.midgame import Evidence, MidgamePlan, make_plan, tech_on
 from bot.prism import PrismLogistics
 from bot.recon import GUARD_TARGETS, Recon
 from bot.scouting import Scouting
@@ -133,9 +133,13 @@ class BulwarkBot(BotAI):
             self.timeline.append(self.stats())
             log.info("[%s] stats %s", self.time_formatted, self.timeline[-1])
 
+    @property
+    def midgame_tech(self) -> bool:
+        return tech_on(self.enemy_race.name if self.enemy_race else None)
+
     def _plan_midgame(self) -> None:
         """Decide the extra tech about once a second."""
-        if not config.MIDGAME_TECH or self.state.game_loop % 22 >= self.client.game_step:
+        if not self.midgame_tech or self.state.game_loop % 22 >= self.client.game_step:
             return
         seen = self.scouting.snapshot()
         self.evidence.update(seen.units)
