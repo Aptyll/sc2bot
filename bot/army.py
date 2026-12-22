@@ -126,6 +126,11 @@ class Army:
         self.worker_defenders.discard(tag)
         self._seen.pop(tag, None)
 
+    @property
+    def giving_ground(self) -> bool:
+        """Our bases are attacked and we are not strong enough to go out: no moment to pay for another nexus."""
+        return self.strongpoint is not None and self.stance is not Stance.FIGHT
+
     # -------------------------------------------------- judging a fight --
     def _dps(self, attacker: Unit, target: Unit) -> float:
         flat = FLAT_DPS.get(attacker.type_id)
@@ -237,7 +242,7 @@ class Army:
             # Losing or close, right at a base: its probes work elsewhere until the enemy is gone.
             bot.economy.unsafe_bases |= {n.tag for n in bot.townhalls.ready if min(e.distance_to(n) for e in group) < 11}
         if stance is not Stance.FIGHT:
-            if open_ratio < 1:
+            if open_ratio < config.OPEN_STAY_RATIO:
                 self.outmatched_at = bot.time    # macro: army before probes and tech
             # Probes leave a base we are not holding, and stay away until the enemy is gone (see step()).
             bot.economy.unsafe_bases |= {
