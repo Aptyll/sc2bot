@@ -56,6 +56,7 @@ class Macro:
         # Spots a probe is walking to: when it was sent, and the size of the building.
         self._spot_ordered: dict[tuple[float, float], tuple[float, int]] = {}
         self._next_outside_search = 0.0
+        self._next_new_spot = 0.0
         self._wall_pylon_ordered = -99.0
         self._wall_failures = 0
         self._wall_slot_ordered: dict[tuple[float, float], float] = {}
@@ -743,6 +744,30 @@ class Macro:
                 if await self._order_at(type_id, (spot.x, spot.y)):
                     return True
         self._next_outside_search = bot.time + 5
+        if type_id != U.GATEWAY and bot.time >= self._next_new_spot:
+            return await self.open_spot_at_a_base()
+        return False
+
+    async def open_spot_at_a_base(self) -> bool:
+        """A pylon next to clear ground at one of our bases, so tech that fits nowhere gets a place.
+
+        With 11 gateways the main's plan is full. The Templar Archives then never went up in 2 of 3 test games,
+        with 1,000+ gas banked, because no standing pylon had room for a 3x3 around it.
+        """
+        bot = self.bot
+        self._next_new_spot = bot.time + 30  # the pylon takes 18 s, plus the probe's walk
+        if not bot.can_afford(U.PYLON):
+            return False
+        enemy = bot.enemy_start_locations[0]
+        for nexus in bot.townhalls.ready.sorted_by_distance_to(bot.start_location):
+            cx, cy = int(nexus.position.x), int(nexus.position.y)
+            spots = [Point2((cx + dx + 0.5, cy + dy + 0.5)) for dx in range(-13, 14) for dy in range(-13, 14)]
+            spots = [p for p in spots if 7.5 < p.distance_to(nexus) < 13 and self._roomy(p)]
+            spots.sort(key=lambda p: -p.distance_to(enemy))  # behind the nexus, not in front of it
+            for spot in spots[:8]:
+                for dx, dy in ((5, 0), (-4, 0), (0, 5), (0, -4)):  # just outside the clear ring _roomy asks for
+                    if await self._order_at(U.PYLON, (int(spot.x) + dx, int(spot.y) + dy)):
+                        return True
         return False
 
     def _roomy(self, spot: Point2) -> bool:
