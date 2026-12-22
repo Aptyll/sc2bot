@@ -52,7 +52,6 @@ class BulwarkBot(BotAI):
         self.hunters = Hunters(self)
         self.templar = TemplarControl(self)
         self.evidence = Evidence()      # most of each enemy unit seen at once
-        self.heavy_waiting = None       # immortal, colossus or phoenix that money is being held for
         self.midgame = MidgamePlan()    # extra tech wanted on top of the stalker core
         self.economy = Economy(self)
         self.prism = PrismLogistics(self)
@@ -110,10 +109,6 @@ class BulwarkBot(BotAI):
             self.reserve_minerals, self.reserve_vespene = cost.minerals, cost.vespene
         else:
             self.reserve_minerals = self.reserve_vespene = 0
-        if self.heavy_waiting is not None:
-            cost = self.calculate_cost(self.heavy_waiting)
-            self.reserve_minerals += cost.minerals
-            self.reserve_vespene += cost.vespene
 
         # Order matters. Each module is isolated: a bug in one logs an error instead of losing the game.
         await self._run("templar", self.templar.merge)     # spent templar become archons; before army, which moves the rest
@@ -133,9 +128,7 @@ class BulwarkBot(BotAI):
             log.info("[%s] stats %s", self.time_formatted, self.timeline[-1])
 
     def _plan_midgame(self) -> None:
-        """Decide the extra tech about once a second, and which heavy unit to hold money for every step."""
-        self.heavy_waiting = None
-        self.heavy_waiting = self.macro.heavy_unit_waiting()
+        """Decide the extra tech about once a second."""
         if not config.MIDGAME_TECH or self.state.game_loop % 22 >= self.client.game_step:
             return
         seen = self.scouting.snapshot()
@@ -165,8 +158,6 @@ class BulwarkBot(BotAI):
         if self.macro.saving_for == type_id:
             return True
         cost = self.calculate_cost(type_id)
-        if type_id == self.heavy_waiting:
-            return True
         return self.minerals - cost.minerals >= self.reserve_minerals and self.vespene - cost.vespene >= self.reserve_vespene
 
     def has_ability(self, ability) -> bool:

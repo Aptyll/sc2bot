@@ -324,9 +324,6 @@ class Army:
             return
         # Templar are worth their storms, not a fight: without them 6,974 against 5,740 looked like a winning attack.
         our_value = self.value(army.exclude_type(U.HIGHTEMPLAR))
-        # Storm is on the way: wait for it at home instead of walking into tanks without it.
-        if bot.midgame.templar and bot.structures(U.TEMPLARARCHIVE) and not bot.templar.storm_ready():
-            return
         # What we saw recently can be a small part of their army: also use the biggest army we have ever seen.
         # Scouting rarely sees a whole army, so also assume a typical army for the game time
         # (about 1,000 resources per minute after 3:00). Lost to an unseen Terran army without this.
@@ -849,7 +846,7 @@ class Army:
         bot = self.bot
         if not bot.midgame.templar or not bot.structures(U.TEMPLARARCHIVE).ready:
             return False
-        if bot.already_pending_upgrade(Up.PSISTORMTECH) < 0.5 or bot.vespene < 150:
+        if bot.already_pending_upgrade(Up.PSISTORMTECH) < 0.5 or bot.vespene < config.SPARE_GAS:
             return False
         army = self.units()
         have = (army.of_type(U.HIGHTEMPLAR).amount + bot.already_pending(U.HIGHTEMPLAR)

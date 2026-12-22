@@ -218,8 +218,6 @@ class Macro:
         if bot.structures(U.TEMPLARARCHIVE).ready and self.upgrade_state(Up.PSISTORMTECH) == 0:
             if bot.can_afford(Up.PSISTORMTECH):
                 bot.research(Up.PSISTORMTECH)
-            elif not self.under_threat():
-                return  # storm before the next forge level
         ordered: set[Up] = set()
         for _ in bot.structures(U.FORGE).ready.idle:
             for up in FORGE_UPGRADES:
@@ -254,34 +252,15 @@ class Macro:
                 return
             g(AbilityId.MORPH_WARPGATE)
 
-    def heavy_unit_waiting(self) -> U | None:
-        """The immortal, colossus or phoenix an idle robotics facility or stargate should make next.
+    def spare(self, minerals: int, gas: int) -> bool:
+        """This much money is lying around after the stalkers took theirs.
 
-        Warpgates spend every 125 minerals the moment they appear, so a 275 mineral immortal never became
-        affordable before we were maxed: at 15:00 in test games there were none. Everything else leaves this
-        unit's cost alone (BulwarkBot.can_spend). Not while under threat: then units now beat units later.
+        Extra tech is only bought from spare money. In test games every version that bought it earlier reached
+        the first big fight (9:00-10:00) with 33-42 Blink stalkers instead of 47, and traded worse for it.
         """
         bot = self.bot
-        if not config.MIDGAME_TECH or self.under_threat() or bot.supply_left < 4:
-            return None
-        if not self.second_stage() or bot.scouting.incoming() is not None:
-            return None
-        if bot.structures(U.ROBOTICSFACILITY).ready.idle:
-            unit = self.robo_unit_wanted()
-            if unit is not None:
-                return unit
-        if bot.structures(U.STARGATE).ready.idle and self.phoenixes_wanted() > self.phoenixes():
-            return U.PHOENIX
-        return None
-
-    def second_stage(self) -> bool:
-        """Mineral-heavy extras (more immortals, phoenix hunters) wait for storm and for a real army.
-
-        Buying everything at once left us about 20 army supply short when the 9:00 attack came. Storm goes
-        first because it runs on gas, which sat at 300-400 unspent at 8:00, while minerals were at zero.
-        """
-        storm_done = not self.bot.midgame.templar or self.upgrade_state(Up.PSISTORMTECH) >= 1
-        return storm_done and self.bot.army.army_supply() >= config.SECOND_STAGE_ARMY
+        return (bot.minerals - bot.reserve_minerals >= minerals and bot.vespene - bot.reserve_vespene >= gas
+                and bot.army.army_supply() >= config.EXTRA_TECH_ARMY)
 
     def phoenixes(self) -> float:
         bot = self.bot
@@ -290,7 +269,7 @@ class Macro:
     def phoenixes_wanted(self) -> int:
         """Two guards, plus the hunting group when scouting has seen something for it to hunt."""
         bot = self.bot
-        ready = bot.time > config.HUNTERS_FROM and self.second_stage() and not self.under_threat()
+        ready = bot.time > config.HUNTERS_FROM and self.spare(150, config.SPARE_GAS) and not self.under_threat()
         hunters = bot.midgame.hunters if ready else 0
         return config.PHOENIX_GUARDS + hunters
 
@@ -340,8 +319,8 @@ class Macro:
         """
         bot = self.bot
         immortals_early = bot.midgame.immortals if config.MIDGAME_TECH and bot.time > config.IMMORTALS_FROM else 0
-        if not self.second_stage():
-            immortals_early = min(1, immortals_early)
+        if not self.spare(275, config.SPARE_GAS):
+            immortals_early = 0
         late = config.LATE_TECH and bot.time >= config.LATE_TECH_TIME and not self.under_threat()
         colossi = bot.units(U.COLOSSUS).amount + bot.already_pending(U.COLOSSUS)
         immortals = bot.units(U.IMMORTAL).amount + bot.already_pending(U.IMMORTAL)
@@ -467,7 +446,7 @@ class Macro:
             wants.append((U.ROBOTICSFACILITY, 1))
         if (bot.midgame.templar and t > config.TEMPLAR_TIME and self.bases >= 3 and not self.under_threat()
                 and self.upgrade_state(Up.BLINKTECH) > 0  # Blink first: stalkers are the core
-                and (bot.army.army_supply() >= config.TEMPLAR_MIN_ARMY or self.count(U.TEMPLARARCHIVE))):
+                and self.spare(0, config.SPARE_GAS)):
             wants.append((U.TEMPLARARCHIVE, 1))
         wants.append((U.GATEWAY, gates))
         if config.LATE_TECH and t > config.LATE_TECH_TIME and self.bases >= 3:
