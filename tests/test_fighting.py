@@ -1,6 +1,5 @@
 """Geometry of fighting as a group (no game needed)."""
 
-<<<<<<< HEAD
 import math
 
 from sc2.position import Point2
@@ -8,11 +7,6 @@ from sc2.position import Point2
 from bot import config
 from bot.army import behind
 from bot.engage import arc_points, sort_by_angle
-=======
-from sc2.position import Point2
-
-from bot.army import behind
->>>>>>> origin/main
 
 
 def test_sentries_stand_behind_the_stalkers_seen_from_the_enemy():
@@ -22,7 +16,6 @@ def test_sentries_stand_behind_the_stalkers_seen_from_the_enemy():
 
 def test_behind_survives_an_enemy_on_top_of_us():
     assert behind(Point2((50, 50)), Point2((50, 50)), 2.5) == Point2((50, 50))
-<<<<<<< HEAD
 
 
 def test_arc_is_wide_spaced_and_at_the_right_distance():
@@ -53,5 +46,3 @@ def test_slots_do_not_cross_over():
     assert [tag for tag, _ in sort_by_angle(units, enemy, us)] == [2, 3, 1]
     points = arc_points(enemy, us, 3, 8.0)
     assert points[0].y < points[1].y < points[2].y
-=======
->>>>>>> origin/main
