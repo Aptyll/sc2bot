@@ -72,8 +72,8 @@ Roughly in order of how much they should help.
 
 1. **Explain the ladder drop.** Bulwark went 15-0, then 5-14 once PRs 19 and 20 were live. Sort the losses by race, map and when
    each was decided, then play the version from before PR 19 against the current one, switching changes off one at a time.
-2. **Judge fights properly.** `Army._can_take_fight` compares army value only. Simulate the fight from unit types, upgrades and
-   nearby batteries, and use the answer to engage or retreat.
+2. **Check the army protection on the ladder.** `python tools/army_losses.py --last 10` shows where units died. Compare the share that died
+   alone or just after being made with the numbers in [research/army-losses.md](research/army-losses.md). The fight judge ignores position.
 3. **Test early rushes.** Play 12-pool, proxy gateway, proxy reaper and cannon rush opponents. AI Arena allows 30 requested matches
    a month, and has bots that do these.
 4. **Play people.** Record games against humans of any level, and save the replays.
