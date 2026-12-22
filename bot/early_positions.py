@@ -312,7 +312,9 @@ class EarlyPositions:
                 army.guard_attack(u, intruders)
             elif u.distance_to(self.spot) > 2:
                 u.move(self.spot)
-        return others
+        # A stalker alone lets some reapers get away. With only a few other units there is no line to hold yet.
+        rest = army.units().tags_not_in(self.guards)
+        return others if rest.amount >= config.GUARD_ALONE_FROM_ARMY else threats
 
     def _in_main_or_air(self, e) -> bool:
         if e.is_flying:

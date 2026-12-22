@@ -111,4 +111,5 @@ HUNTERS = 4                       # units sweeping for hidden buildings
 EARLY_POSITIONS_UNTIL = 6 * 60 + 30
 ORACLE_GUARD_FROM = 3 * 60 + 15   # a proxied oracle can arrive from about 3:30
 GUARD_ALONE_RATIO = 1.3           # guards take on intruders worth up to this much more than themselves
+GUARD_ALONE_FROM_ARMY = 4         # with fewer other units, they help the guard
 GUARD_JOINS_VALUE = 250           # an attack elsewhere worth more than this: guards fight with the army
