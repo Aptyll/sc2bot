@@ -66,7 +66,6 @@ SECOND_FORGE_TIME = 6 * 60        # 2nd forge: weapons and armor at the same tim
 STATIC_DEFENSE_MAIN = (0, 0)
 STATIC_DEFENSE_NATURAL = (1, 2)
 STATIC_DEFENSE_OTHER = (1, 1)
-STATIC_DEFENSE_FRONT = (1, 3)      # the base closest to the enemy once we have three: attacks land there
 STATIC_DEFENSE_START_TIME = 2 * 60 + 10  # herO puts a battery at the natural ~2:15
 DEFENSE_CLUSTER_DISTANCE = 5.5    # from nexus centre towards the enemy
 
@@ -83,14 +82,16 @@ OPEN_STAY_RATIO = 0.8             # ...and once fighting, only leave below this
 HOME_FIGHT_RATIO = 0.9            # the same next to our batteries and cannons (they are counted in)
 HOME_STAY_RATIO = 0.65
 ATTACK_RETREAT_RATIO = 0.7        # an attack of ours turns around below this
-STRONGPOINT_REACH = 11.0          # batteries (range 6) and cannons (range 7) take part in fights this close
+STRONGPOINT_REACH = 11.0          # an enemy this close to where we gathered has come to us: fight
 FALLBACK_MAX_DISTANCE = 40.0      # already in contact and further than this from help: fight on instead
 BATTERY_SHIELDS_PER_ENERGY = 3.0
 BATTERY_MAX_SHIELDS = 250.0       # what one battery restores in a ~10 s fight
+FIRST_LOOK_SECONDS = 4.0          # the first units we see are rarely all of them: gather this long before going out
+NEXUS_GUARD_SUPPLY = 30           # stand at a nexus under construction only with at least this much army
 STANCE_MIN_SECONDS = 3.0          # keep a choice at least this long: turning around costs free hits
 POINT_MIN_SECONDS = 8.0           # the same for which base we gather at
 STRENGTH_SMOOTHING = 1.0          # seconds; sight and distances jump around, the balance of a fight doesn't
-ENEMY_FIGHT_MEMORY = 10.0         # count enemy units that stepped out of sight this recently
+ENEMY_FIGHT_MEMORY = 20.0         # count enemy units that stepped out of sight this recently: they are still there
 FIGHTERS_PER_SENTRY = 6           # one sentry per this many other army units
 STALKER_BLINK_SHIELD_FRACTION = 0.1
 STALKER_BLINK_HP_FRACTION = 0.5
@@ -101,7 +102,7 @@ EARLY_ZEALOT_UNTIL = 6 * 60
 
 # Defensive positioning while nothing attacks (bot/army.py): pickets watch, the main army spreads out.
 PICKETS_FROM = 3 * 60 + 30        # first picket once we have a few stalkers
-PICKET_MIN_ARMY = 4               # main army keeps at least this many units
+PICKET_MIN_ARMY = 12              # main army keeps at least this many units: 3 pickets out of 9 lost us early fights
 MAX_PICKETS = 3
 PICKET_FLEE_RATIO = 1.2           # a picket leaves when the enemy near it is worth this much more
 FORMATION_SPACING = 1.7           # spacing between units in the idle formation (splash: tanks, banelings, storms)

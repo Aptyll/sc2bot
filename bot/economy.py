@@ -186,7 +186,8 @@ class Economy:
         if not self._base_of_patch:
             return None
         counts = self._patch_counts()
-        for limit in (config.WORKERS_PER_PATCH, config.WORKERS_PER_PATCH + 1):
+        crowded = (config.WORKERS_PER_PATCH + 3,) if self.unsafe_bases else ()  # crowded beats dead
+        for limit in (config.WORKERS_PER_PATCH, config.WORKERS_PER_PATCH + 1, *crowded):
             free = [t for t in self._base_of_patch if counts.get(t, 0) < limit]
             if not free:
                 continue
