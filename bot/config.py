@@ -5,6 +5,8 @@ checked against the current patch or measured in our own games yet. Check them
 on Liquipedia / in a replay before trusting them, then remove the mark.
 """
 
+import os
+
 # ---------------------------------------------------------------- economy ---
 
 # Speed mining. A worker is told to MOVE to a point just in front of its patch
@@ -106,6 +108,26 @@ MAX_PICKETS = 3
 PICKET_FLEE_RATIO = 1.2           # a picket leaves when the enemy near it is worth this much more
 FORMATION_SPACING = 1.7           # spacing between units in the idle formation (splash: tanks, banelings, storms)
 INCOMING_RADIUS = 45.0            # an enemy army seen this close to our bases, and closing, is a push
+
+MAX_VISION_SHARE = 0.25           # at most this share of the army (but at least 2 units) is away watching
+
+# Two army groups between fights (bot/split.py): half at each of our two outermost bases.
+SPLIT_ARMY = os.environ.get("BULWARK_SPLIT", "1") == "1"      # off switches for A/B tests
+SPLIT_FROM = 5 * 60
+SPLIT_MIN_BASES = 3
+SPLIT_MIN_GROUP = 6               # units per half; a smaller army stays together
+SPLIT_COVER_RADIUS = 14.0         # a base whose attack path passes this close to the front base is covered by it
+SPLIT_WIN_RATIO = 1.5             # one half handles a raid alone when this much stronger...
+SPLIT_KEEP_RATIO = 1.1            # ...and calls the other half when it drops below this
+SPLIT_REJOIN_SECONDS = 8.0        # stay together this long after a big attack is gone
+
+# Rovers (bot/rovers.py): stalkers that keep walking the middle of the map for vision.
+ROVERS = os.environ.get("BULWARK_ROVERS", "1") == "1"
+ROVERS_FROM = 5 * 60 + 30
+ROVER_STALKERS = (8, 14)          # stalkers needed for the 1st and the 2nd rover
+ROVER_BAND = (0.35, 0.62)         # how far out, as a share of the walk from our main to theirs
+ROVER_SIGHT = 13.0                # look at enemies this close when deciding to leave
+ROVER_COOL_OFF = 25.0             # stay out of a place we had to leave for this long
 
 # Default army mix (fractions of gateway army by count). Build reads shift it.
 DEFAULT_MIX = {"stalker": 0.60, "zealot": 0.28, "sentry": 0.12}

@@ -34,6 +34,7 @@ from sc2.units import Units
 
 from bot import config
 from bot.build_read import WORKERS
+from bot.posts import VISION_ROLES, Posts, RoverDuty
 from bot.combat import Side, Stance, battery_hp, choose_point, decide, sentry_cap, strength_ratio
 
 if TYPE_CHECKING:
@@ -100,7 +101,7 @@ class Army:
         self._last_siege_log = -99.0
         self._picket_spot: dict[int, Point2] = {}
         self._picket_cooldown: dict[Point2, float] = {}
-        self._formation_at = -99.0
+        self._formation_at: dict[int, float] = {}
         # Army preservation: one stance for the whole army while our bases are attacked.
         self.stance = Stance.HOLD
         self.strongpoint: Point2 | None = None    # where the army gathers during an attack
@@ -112,10 +113,13 @@ class Army:
         self._seen: dict[int, tuple[Unit, float]] = {}    # enemy tag -> last look at it
         self._dps_cache: dict[tuple, float] = {}
         self.fallbacks = 0
+        self.posts = Posts(self)          # two halves at our two outermost bases
+        self.rovers = RoverDuty(self)     # stalkers walking the middle of the map for vision
 
     def on_unit_destroyed(self, tag: int) -> None:
         self.worker_defenders.discard(tag)
         self._seen.pop(tag, None)
+        self.rovers.on_unit_destroyed(tag)
 
     # -------------------------------------------------- judging a fight --
     def _dps(self, attacker: Unit, target: Unit) -> float:
@@ -379,8 +383,11 @@ class Army:
         threats = self.threats()
         if threats and self.value(threats) > 0.8 * self.value(self.units()):
             self.outmatched_at = bot.time
-        self._pickets(threats)
-        self._vision_duty(threats)
+        # A raid that one half of the army handles is no reason to call the lookouts home.
+        everyone_home = threats.amount >= 4 and not self.posts.local
+        self.rovers.run(everyone_home)
+        self._pickets(everyone_home)
+        self._vision_duty(everyone_home)
         self._hunters()
         army = self.units().tags_not_in(self.detached)
         fighters = self.enemy_fighters()
@@ -401,6 +408,9 @@ class Army:
             log.info("[%s] bases under attack, army recalled", bot.time_formatted)
             self.mode = Mode.DEFEND
             self._attack_cooldown_until = bot.time + 60
+        if self.posts.run(army, threats):
+            self._observers(army, rally)
+            return
         if self.mode is Mode.ATTACK:
             target = self._attack_target()
             if self._should_retreat(army):
@@ -567,13 +577,18 @@ class Army:
         return bot.scouting.stalest_location(origin)
 
     # --------------------------------------------------------------- vision --
-    def _vision_duty(self, threats: Units) -> None:
+    def vision_room(self) -> int:
+        """How many more units may leave the army to watch the map."""
+        away = sum(r in VISION_ROLES for r in self.detached.values())
+        return max(2, int(config.MAX_VISION_SHARE * self.units().amount)) - away
+
+    def _vision_duty(self, everyone_home: bool) -> None:
         """Use a few units proactively: hold the watchtowers and poke the enemy natural for information."""
         bot = self.bot
-        if bot.time < 4 * 60 or threats.amount >= 4:
+        if bot.time < 4 * 60 or everyone_home:
             # Under real attack everyone fights.
-            if threats.amount >= 4:
-                self.detached.clear()
+            if everyone_home:
+                self.detached = {t: r for t, r in self.detached.items() if r not in VISION_ROLES | {"hunt"}}
                 self._tower_of.clear()
             return
         units = self.units()
@@ -587,7 +602,7 @@ class Army:
             if tower.tag in held:
                 continue
             free = units.tags_not_in(self.detached).of_type({U.ZEALOT, U.STALKER})
-            if free.amount < 6:
+            if free.amount < 6 or self.vision_room() <= 0:
                 break
             pick = (free.of_type(U.ZEALOT) or free).closest_to(tower)
             self.detached[pick.tag] = "tower"
@@ -633,7 +648,9 @@ class Army:
                 else:
                     u.move(look)
             return
-        if self.mode is Mode.DEFEND and not self.in_combat and bot.time >= self._next_poke:
+        # Rovers do this job continuously once they are out.
+        if (self.mode is Mode.DEFEND and not self.in_combat and bot.time >= self._next_poke
+                and not self.rovers.side and self.vision_room() >= 2):
             stalkers = units.tags_not_in(self.detached).of_type(U.STALKER)
             if stalkers.amount >= 6:
                 for u in stalkers.sorted_by_distance_to(bot.scouting.enemy_main_guess)[:2]:
@@ -660,7 +677,10 @@ class Army:
         spots: list[Point2] = []
         if free:
             spots.append(free[0].towards(enemy_main, 3))
-        path = rally.towards(enat, rally.distance_to(enat) * 0.35)
+        # On the road their army takes to our front. Further out once the army can spare the unit.
+        share = 0.5 if self.units().amount >= 16 else 0.35
+        road = self.posts.ground.path_to_enemy(rally)
+        path = Point2(road[int(share * (len(road) - 1))]) if road else rally.towards(enat, rally.distance_to(enat) * share)
         spots.append(path)
         if len(free) > 1:
             spots.append(free[1].towards(enemy_main, 3))
@@ -674,10 +694,10 @@ class Army:
             if u is not None and to is not None:
                 u.move(to)
 
-    def _pickets(self, threats: Units) -> None:
+    def _pickets(self, everyone_home: bool) -> None:
         """Spread a few stalkers out as eyes. They leave their spot when outnumbered and rejoin the army."""
         bot = self.bot
-        if bot.time < config.PICKETS_FROM or self.mode is Mode.ATTACK or threats.amount >= 4:
+        if bot.time < config.PICKETS_FROM or self.mode is Mode.ATTACK or everyone_home:
             self._release_pickets()
             return
         if bot.scouting.incoming() is not None:
@@ -696,7 +716,8 @@ class Army:
             if bot.time < self._picket_cooldown.get(_key(spot), 0):
                 continue
             free = units.tags_not_in(self.detached).of_type(U.STALKER)
-            if units.tags_not_in(self.detached).amount - 1 < config.PICKET_MIN_ARMY or not free:
+            if (units.tags_not_in(self.detached).amount - 1 < config.PICKET_MIN_ARMY or not free
+                    or self.vision_room() <= 0):
                 break
             pick = free.closest_to(spot)
             self.detached[pick.tag] = "picket"
@@ -716,7 +737,7 @@ class Army:
                 self._picket_cooldown[_key(spot)] = bot.time + 30
                 self.detached.pop(tag, None)
                 self._picket_spot.pop(tag, None)
-                u.move(self.defense_point())
+                self.rovers.leave(u, danger)
                 continue
             in_range = danger.filter(lambda e: u.target_in_range(e))
             if in_range and u.weapon_cooldown == 0:
@@ -735,12 +756,13 @@ class Army:
         """
         return formation_slots(center, facing, counts, config.FORMATION_SPACING)
 
-    def _formation(self, army: Units, center: Point2) -> None:
+    def _formation(self, army: Units, center: Point2, facing: Point2 | None = None, group: int = -1) -> None:
+        """group: which half this is, so both halves get their orders."""
         bot = self.bot
-        if bot.time - self._formation_at < 1.0:
+        if bot.time - self._formation_at.get(group, -99.0) < 1.0:
             return
-        self._formation_at = bot.time
-        enemy = bot.scouting.enemy_main_guess
+        self._formation_at[group] = bot.time
+        enemy = facing or bot.scouting.enemy_main_guess
         front = army.of_type({U.ZEALOT, U.IMMORTAL})
         mid = army.of_type(U.STALKER)
         back = army.of_type({U.SENTRY, U.COLOSSUS})
@@ -887,7 +909,8 @@ class Army:
         rally = self.rally_point()
         enat = self.bot.scouting.enemy_natural() or self.bot.scouting.enemy_main_guess
         # 1st over the army, 2nd halfway to the enemy natural (early warning), 3rd at home (cloak).
-        spots = [army.center if army else target, rally.towards(enat, rally.distance_to(enat) * 0.55), rally]
+        over = self.posts.posts[0] if self.posts.posts else (army.center if army else target)
+        spots = [over, rally.towards(enat, rally.distance_to(enat) * 0.55), rally]
         for o, spot in zip(obs, spots):
             if o.distance_to(spot) > 3:
                 o.move(spot)
@@ -1065,7 +1088,7 @@ class Army:
         if not pylons:
             return None
         # During an attack new units gather at the strongpoint, not at the front one by one.
-        rally = self.strongpoint or self.rally_point()
+        rally = self.strongpoint or self.posts.reinforce_point() or self.rally_point()
         # Avoid warping into an ongoing fight unless that is all we have.
         fighters = self.enemy_fighters()
         safe = pylons.filter(lambda p: not fighters.closer_than(10, p))
