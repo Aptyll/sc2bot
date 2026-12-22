@@ -447,7 +447,8 @@ class Army:
                 self._attack_cooldown_until = bot.time + 90
                 target = rally
         elif threats:
-            if bot.time < config.GATHER_FROM and self.army_supply() < config.GATHER_MIN_SUPPLY:
+            early = bot.time < config.GATHER_FROM and self.army_supply() < config.GATHER_MIN_SUPPLY
+            if early or not config.GATHER:
                 # The first few units have nowhere to fall back to: the natural is not even finished, and walking
                 # them up to the main hands it over. Defend what we have, as long as it is close.
                 home = bot.townhalls.center if bot.townhalls else bot.start_location
@@ -592,10 +593,16 @@ class Army:
         near = army.closer_than(14, center)
         if self.value(near) < config.RETREAT_RATIO * self.value(local_enemy):
             return True
+        if not config.GATHER:
+            return False
         enemy = list(local_enemy) + list(bot_structures.closer_than(12, center))
         return strength_ratio(self._side(list(near), enemy), self._side(enemy, list(near))) < config.ATTACK_RETREAT_RATIO
 
     def _can_take_fight(self, army: Units, where: Point2) -> bool:
+        if not config.GATHER:
+            seen = self.enemy_fighters().closer_than(14, where)
+            static = self.bot.structures.of_type(ARMED_STRUCTURES | {U.SHIELDBATTERY}).ready.closer_than(10, where)
+            return not seen or self.value(army) + 250 * static.amount >= config.ENGAGE_RATIO_AWAY * self.value(seen)
         enemy = self._enemies_around(where, memory=40.0)
         if not enemy:
             return True
@@ -1102,6 +1109,8 @@ class Army:
         sentries = army.of_type(U.SENTRY).amount + bot.already_pending(U.SENTRY)
         cap = sentry_cap(self.sentries_scheduled(), army.exclude_type(U.SENTRY).amount,
                          bot.macro.under_threat(), config.MAX_SENTRIES)
+        if not config.GATHER:
+            cap = min(config.MAX_SENTRIES, max(self.sentries_scheduled(), 1 + int(self.army_supply() // 30)))
         zealots = army.of_type(U.ZEALOT).amount + bot.already_pending(U.ZEALOT)
         early_zealot_cap = self.early_zealot_cap()
         if self.wants_templar():

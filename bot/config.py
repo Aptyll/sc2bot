@@ -101,6 +101,7 @@ RETREAT_RATIO = 0.8               # leave a fight away from home below this rati
 ATTACK_SUPPLY = 185               # push out only when (nearly) maxed...
 ATTACK_ARMY_RATIO = 2.0           # ...or with this big an army lead on known enemy units
 # Army preservation (bot/combat.py). Ratios are army sizes: 1.0 is an even fight, 2.0 is twice their army.
+GATHER = _flag("BULWARK_GATHER", True)    # False: everything below behaves as before 2026-12-22, for A/B tests
 OPEN_FIGHT_RATIO = 0.9            # go out and fight an attack away from our batteries above this...
 OPEN_STAY_RATIO = 0.5             # ...and once fighting, only leave below this
 HOME_FIGHT_RATIO = 0.75            # the same next to our batteries and cannons (they are counted in)
@@ -112,7 +113,7 @@ BATTERY_SHIELDS_PER_ENERGY = 3.0
 BATTERY_MAX_SHIELDS = 250.0       # what one battery restores in a ~10 s fight
 PROBES_LEAVE_RATIO = 0.5          # below this, probes leave a base the enemy has reached
 FIRST_LOOK_SECONDS = 4.0          # the first units we see are rarely all of them: gather this long before going out
-NEXUS_GUARD_SUPPLY = 30           # stand at a nexus under construction only with at least this much army
+NEXUS_GUARD_SUPPLY = 30 if GATHER else 0           # stand at a nexus under construction only with at least this much army
 GATHER_FROM = 4 * 60 + 30         # before this, an army below GATHER_MIN_SUPPLY just defends: see Army.step()
 GATHER_MIN_SUPPLY = 14
 STANCE_MIN_SECONDS = 3.0          # keep a choice at least this long: turning around costs free hits
@@ -132,7 +133,7 @@ EARLY_ZEALOT_UNTIL = 6 * 60
 
 # Defensive positioning while nothing attacks (bot/army.py): pickets watch, the main army spreads out.
 PICKETS_FROM = 3 * 60 + 30        # first picket once we have a few stalkers
-PICKET_MIN_ARMY = 12              # main army keeps at least this many units: 3 pickets out of 9 lost us early fights
+PICKET_MIN_ARMY = 12 if GATHER else 4              # main army keeps at least this many units: 3 pickets out of 9 lost us early fights
 MAX_PICKETS = 3
 PICKET_FLEE_RATIO = 1.2           # a picket leaves when the enemy near it is worth this much more
 FORMATION_SPACING = 1.7           # spacing between units in the idle formation (splash: tanks, banelings, storms)
