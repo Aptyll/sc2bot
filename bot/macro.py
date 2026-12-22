@@ -253,7 +253,7 @@ class Macro:
             g(AbilityId.MORPH_WARPGATE)
 
     def spare(self, minerals: int, gas: int) -> bool:
-        """This much money is lying around after the stalkers took theirs.
+        """This much money (at least config.SPARE_GAS of gas) is lying around after the stalkers took theirs.
 
         Extra tech is only bought from spare money. In test games every version that bought it earlier reached
         the first big fight (9:00-10:00) with 33-42 Blink stalkers instead of 47, and traded worse for it.
@@ -353,7 +353,16 @@ class Macro:
             return 3  # 4 gases this early floated 400+ gas while minerals sat near zero
         if self.bases == 2 or bot.time < 330:
             return 4
-        return min(8, 2 * bot.townhalls.ready.amount)
+        target = min(8, 2 * bot.townhalls.ready.amount)
+        # Late in the mid game 2,000-9,000 minerals sat in the bank with gas near zero: take more geysers then.
+        if (bot.time > config.MORE_GAS_FROM and bot.minerals > config.MORE_GAS_MINERALS and bot.vespene < 300
+                and all(g.is_ready for g in bot.gas_buildings)):
+            target = max(target, self.live_gases() + 1)
+        return min(config.MAX_GASES, target)
+
+    def live_gases(self) -> int:
+        """Assimilators that still have gas under them."""
+        return sum(1 for g in self.bot.gas_buildings if g.vespene_contents > 0)
 
     def gateway_target(self) -> int:
         bot = self.bot
@@ -587,7 +596,7 @@ class Macro:
 
     async def assimilators(self) -> bool:
         bot = self.bot
-        if bot.gas_buildings.amount + bot.worker_en_route_to_build(U.ASSIMILATOR) >= self.gas_target():
+        if self.live_gases() + bot.worker_en_route_to_build(U.ASSIMILATOR) >= self.gas_target():
             return False
         if not bot.can_afford(U.ASSIMILATOR):
             return False

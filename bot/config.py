@@ -29,6 +29,9 @@ RETURN_WINDOW = (0.75, 2.0)
 
 WORKERS_PER_PATCH = 2             # 3rd worker on a patch gives much less
 WORKERS_PER_GAS = 3
+MORE_GAS_FROM = 540                # from here extra geysers are taken while minerals pile up and gas is short...
+MORE_GAS_MINERALS = 800            # ...with at least this many minerals banked
+MAX_GASES = 12
 MAX_WORKERS = 70                  # 80 left only ~108 army supply when maxed
 EXTRA_WORKERS_AHEAD = 4           # keep building a few probes for the next base
 
@@ -140,8 +143,8 @@ MAX_IMMORTALS = 4
 MIDGAME_TECH = bool(os.environ.get("BULWARK_TECH"))
 IMMORTALS_FROM = 330              # as soon as the robotics facility stands
 ARMORED_PER_IMMORTAL = 900        # one more immortal for this much armored army seen
-EXTRA_TECH_ARMY = 80              # army supply before any extra tech is bought...
-SPARE_GAS = 300                   # ...and only from gas the stalkers leave over
+EXTRA_TECH_ARMY = 96              # army supply before any extra tech is bought...
+SPARE_GAS = 600                   # ...and only from gas the stalkers leave over
 TEMPLAR_TIME = 6 * 60 + 10        # Templar Archives not before this
 STORM_MIN_EVIDENCE = 700
 MAX_TEMPLAR = 6                   # more than this merge into archons
@@ -150,7 +153,7 @@ FIGHTERS_PER_TEMPLAR = 7          # gas after a lost fight goes to stalkers firs
 TEMPLAR_AND_ARCHONS = 8           # templar bought in total at one time, an archon counting as two
 HUNT_MIN_EVIDENCE = 400           # two medivacs, or a raven and a starport...
 MIN_PHOENIX_HUNTERS = 3
-MAX_PHOENIX_HUNTERS = 5
+MAX_PHOENIX_HUNTERS = 3
 HUNTERS_FROM = 6 * 60
 
 # High Templar (bot/templar.py)
