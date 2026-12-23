@@ -2,8 +2,9 @@
 
 Plan: sit in front of our newest base, next to cannons and batteries, and
 take fights there. Away from home the army only fights when it is clearly
-stronger and walks back the moment a fight turns. It pushes out only when
-(nearly) maxed or far ahead, so trades happen on our terms.
+stronger and walks back the moment a fight turns. From the mid game a strike
+group (bot/strike.py) attacks their outer bases while the rest stays home; the
+whole army only goes when (nearly) maxed or far ahead.
 
 Micro:
 - Stalkers shoot the weakest target in range, step back while their weapon
@@ -39,6 +40,7 @@ from bot.combat import Side, Stance, battery_hp, choose_point, decide, probes_ne
 from bot.engage import DIVE_TARGETS, Engage
 from bot.posts import VISION_ROLES, Posts, RoverDuty
 from bot.split import gathered
+from bot.strike import Strike
 
 if TYPE_CHECKING:
     from bot.main import BulwarkBot
@@ -126,6 +128,7 @@ class Army:
         self._seen: dict[int, tuple[Unit, float]] = {}    # enemy tag -> last look at it
         self._dps_cache: dict[tuple, float] = {}
         self.fallbacks = 0
+        self.strike = Strike(self)
         self._alarm_until = -99.0         # lookouts stay with the army until then
         self._muster_until = -99.0        # an attack waits for everyone until then, at the latest
         self.posts = Posts(self)          # two halves at our two outermost bases
@@ -134,6 +137,7 @@ class Army:
     def on_unit_destroyed(self, tag: int) -> None:
         self.worker_defenders.discard(tag)
         self._seen.pop(tag, None)
+        self.strike.on_unit_destroyed(tag)
         self.rovers.on_unit_destroyed(tag)
 
     @property
@@ -440,9 +444,10 @@ class Army:
         self._pickets(everyone_home)
         self._vision_duty(everyone_home)
         self._hunters()
-        army = self.units().tags_not_in(self.detached)
         fighters = self.enemy_fighters()
         self._remember_enemies(fighters)
+        self.strike.step(threats)
+        army = self.units().tags_not_in(self.detached)
         self._leash = None
         bot.economy.unsafe_bases = {n.tag for n in bot.townhalls.ready.tags_in(bot.economy.unsafe_bases)
                                     if self._enemies_around(n.position, 16.0)}
@@ -589,6 +594,8 @@ class Army:
             self._attack_start_supply = self.army_supply()
             log.info("[%s] closeout attack (army supply %d)", bot.time_formatted, self._attack_start_supply)
             return
+        if self.strike.level >= 2 and self.strike.attacking:
+            return  # the strike is doing the job and gets the new units; home stays guarded
         if self.mode is Mode.ATTACK or bot.time < 6 * 60 + 30 or bot.time < self._attack_cooldown_until:
             return
         # Templar are worth their storms, not a fight: without them 6,974 against 5,740 looked like a winning attack.
@@ -608,7 +615,14 @@ class Army:
         )
         # Attrition: maxed with a bank that rebuilds most of the army is a trade we can always afford.
         # CheatInsane games sat at 200 supply with 20,000+ minerals banked and never moved out.
+<<<<<<< HEAD
         remax = supply >= 190 and bot.minerals >= 2500 and bot.vespene >= 500
+=======
+        remax = bot.supply_used >= 190 and bot.minerals >= 2500 and bot.vespene >= 500
+        if self.strike.level >= 2 and config.STRIKE_HOLD_MAXED:
+            # Not into a bigger army: that cost 11,000 for 6,000 in one trip. Strikes trade where their army isn't.
+            remax = remax and our_value >= enemy_value
+>>>>>>> origin/main
         if maxed or far_ahead or remax:
             self.mode = Mode.ATTACK
             self._muster_until = bot.time + config.MUSTER_SECONDS
@@ -894,15 +908,16 @@ class Army:
     def attacking(self) -> bool:
         return self.mode is Mode.ATTACK
 
-    def _micro(self, army: Units, target: Point2, rally: Point2) -> None:
+    def _micro(self, army: Units, target: Point2, rally: Point2, away: bool = False) -> None:
+        """away: a strike group out on the map. The stance and leash of the home defence don't apply to it."""
         bot = self.bot
         enemies = self.enemy_fighters()
         blink = bot.already_pending_upgrade(Up.BLINKTECH) == 1
-        idle_home = target == rally and not self.in_combat
+        idle_home = target == rally and not self.in_combat and not away
         if idle_home:
             self._formation(army, rally)
             return
-        defending = self.mode is Mode.DEFEND and self.strongpoint is not None
+        defending = self.mode is Mode.DEFEND and self.strongpoint is not None and not away
         if defending and self.stance is Stance.FALL_BACK:
             self._fall_back(army, enemies, rally, blink)
             return

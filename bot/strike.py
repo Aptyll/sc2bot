@@ -1,0 +1,418 @@
+"""Strike: from about 10:00 we attack instead of waiting for the enemy.
+
+Ladder and AI games showed enemies taking the whole map with a small army while ours stood at home. So once we
+have more units than home needs, a strike group leaves, hits the enemy base that is hardest for them to defend,
+kills workers and the townhall, and comes home when the trade turns bad. Then it goes again.
+
+- Step 1 (`BULWARK_STRIKE=1`): one base per trip, then home.
+- Step 2 (`BULWARK_STRIKE=2`, the default): keep going from base to base, and new units walk over in packs.
+- `BULWARK_STRIKE=0` turns it off, for comparing.
+
+Strike units have the role "strike" in `Army.detached`, so the rest of the army keeps defending without them.
+The decisions are plain functions at the top (unit tested); the class feeds them from the game.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+from dataclasses import dataclass
+from enum import Enum
+from typing import TYPE_CHECKING
+
+from sc2.ids.unit_typeid import UnitTypeId as U
+from sc2.ids.upgrade_id import UpgradeId as Up
+from sc2.position import Point2
+from sc2.unit import Unit
+from sc2.units import Units
+
+from bot import config
+from bot.build_read import TOWNHALLS, WORKERS
+from bot.combat import strength_ratio
+from bot.scouting import NOT_ARMY
+from bot.split import gathered
+
+if TYPE_CHECKING:
+    from bot.army import Army
+
+log = logging.getLogger(__name__)
+
+ROLE = "strike"
+# Shoots at ground units: counted as part of the defence of a base.
+STATIC_GROUND = {U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.PLANETARYFORTRESS}
+
+
+# ---------------------------------------------------------------- decisions --
+@dataclass(frozen=True)
+class Base:
+    """An enemy base as our scouts remember it. Distances are straight lines in map cells."""
+    position: Point2
+    from_their_main: float
+    from_their_army: float | None      # None: we don't know where their army is
+    from_us: float
+    static: int                        # cannons, bunkers and spines seen around it
+
+
+def exposure(b: Base) -> float:
+    """How good a base is to hit: far from their main and army, close to us, no static defence."""
+    army = config.STRIKE_ARMY_UNKNOWN if b.from_their_army is None else min(b.from_their_army, 60.0)
+    return 0.5 * b.from_their_main + army - 0.7 * b.from_us - config.STRIKE_STATIC_COST * b.static
+
+
+def pick_base(bases: list[Base]) -> Base | None:
+    return max(bases, key=exposure) if bases else None
+
+
+def is_greedy(their_bases: int, our_bases: int, their_army: float, our_army: float) -> bool:
+    """More bases than us, or as many with a clearly smaller army: they are spending on economy, not on units."""
+    return their_bases > our_bases or (their_bases >= 3 and their_bases >= our_bases and their_army < 0.6 * our_army)
+
+
+def group_size(available: int, at_home: int) -> int:
+    """How many of the `available` strikers may go, out of `at_home` army units, so that home keeps enough."""
+    keep = max(config.STRIKE_HOME_MIN, round(config.STRIKE_HOME_SHARE * at_home))
+    return max(0, min(available, at_home - keep))
+
+
+def too_far_ahead(distance: dict[int, float], spread: float) -> set[int]:
+    """Units more than `spread` closer to the target than the last quarter of the group: they wait."""
+    if not distance:
+        return set()
+    order = sorted(distance.values())
+    slow = order[int(0.75 * (len(order) - 1))]
+    return {tag for tag, d in distance.items() if d < slow - spread}
+
+
+def bad_trade(lost: float, killed: float, start_value: float) -> bool:
+    """We are paying more than they are, and it is no longer small change."""
+    return lost > config.STRIKE_LOSS_SHARE * start_value and lost > killed
+
+
+class Phase(Enum):
+    IDLE = "idle"
+    GATHER = "gather"
+    ATTACK = "attack"
+    RETREAT = "retreat"
+
+
+# ------------------------------------------------------------------- control --
+class Strike:
+    def __init__(self, army: Army) -> None:
+        self.army = army
+        self.bot = army.bot
+        self.level = int(os.environ.get("BULWARK_STRIKE", str(config.STRIKE_LEVEL)))
+        self.phase = Phase.IDLE
+        self.target: Point2 | None = None
+        self.next_at = 0.0
+        self._since = 0.0
+        self._start_value = 0.0
+        self._killed_at_start = 0.0
+        self._lost = 0.0
+        self._unit_value: dict[int, float] = {}
+        self._joining: set[int] = set()        # reinforcements still on the way
+        self._next_reinforce = 0.0
+        self._bases_hit = 0
+        self._logged = -99.0
+        self._waited = 0.0        # seconds the leaders have been waiting for the rest
+        self._stepped = 0.0
+        self.history: list[dict] = []
+
+    # --------------------------------------------------------------- queries --
+    def units(self) -> Units:
+        tags = {t for t, r in self.army.detached.items() if r == ROLE}
+        return self.army.units().tags_in(tags)
+
+    @property
+    def attacking(self) -> bool:
+        return self.phase in (Phase.GATHER, Phase.ATTACK)
+
+    def _striker_types(self) -> set[U]:
+        types = {U.STALKER, U.IMMORTAL, U.COLOSSUS}
+        if Up.CHARGE in self.bot.state.upgrades:
+            types.add(U.ZEALOT)     # without Charge they never reach anything
+        return types
+
+    def _killed(self) -> float:
+        sc = self.bot.state.score
+        return sc.killed_value_units + sc.killed_value_structures
+
+    def _bases(self) -> list[Base]:
+        bot = self.bot
+        sc = bot.scouting
+        main = sc.enemy_main_guess
+        front = self.army.rally_point()
+        cluster = sc.enemy_army_cluster(max_age=30.0)
+        static = [s.position for s in sc.structures.values() if s.type_id in STATIC_GROUND]
+        return [
+            Base(s.position, s.position.distance_to(main),
+                 cluster[0].distance_to(s.position) if cluster else None,
+                 s.position.distance_to(front), sum(1 for p in static if p.distance_to(s.position) < 12))
+            for s in sc.structures.values() if s.type_id in TOWNHALLS and s.type_id is not U.COMMANDCENTERFLYING
+        ]
+
+    def on_unit_destroyed(self, tag: int) -> None:
+        self._joining.discard(tag)
+        if self.army.detached.get(tag) == ROLE:
+            self._lost += self._unit_value.pop(tag, 0.0)
+
+    # ------------------------------------------------------------------ step --
+    def step(self, threats: Units) -> None:
+        from bot.army import Mode
+
+        if self.level <= 0:
+            return
+        group = self.units()
+        if self.phase is Phase.IDLE:
+            if self.army.mode is Mode.DEFEND:
+                self._maybe_launch(threats)
+            return
+        if self.army.mode is Mode.ATTACK or not group:
+            self._finish("joined the main attack" if group else "group lost")
+            return
+        for u in group:
+            cost = self.bot.calculate_unit_value(u.type_id)
+            self._unit_value[u.tag] = cost.minerals + cost.vespene
+        self._joining &= group.tags
+        if self.phase is not Phase.RETREAT:
+            reason = self._home_in_trouble(threats)
+            if reason:
+                self._go_home(reason)
+        if self.phase is Phase.GATHER:
+            self._gather(group)
+        elif self.phase is Phase.ATTACK:
+            self._attack(group)
+        elif self.phase is Phase.RETREAT:
+            self._retreat(group)
+
+    # ---------------------------------------------------------------- launch --
+    def _maybe_launch(self, threats: Units) -> None:
+        bot, army = self.bot, self.army
+        if bot.time < max(config.STRIKE_FROM_GREEDY, self.next_at):
+            return
+        bases = self._bases()
+        their_army = sum(s.value for s in bot.scouting.units.values()
+                         if s.type_id not in WORKERS and s.type_id not in NOT_ARMY)
+        ours = army.value(army.units())
+        greedy = is_greedy(len(bases), bot.townhalls.ready.amount, their_army, ours)
+        if bot.time < config.STRIKE_FROM and not greedy:
+            return
+        cluster = bot.scouting.enemy_army_cluster(max_age=20.0)
+        group = self._spare(config.STRIKE_MIN_UNITS)
+        target = pick_base(bases)
+        # Their army unseen is no reason to stay: the group judges what it meets and can leave.
+        wait = None
+        if army.value([e for e in threats if e.type_id not in WORKERS]) >= config.STRIKE_RECALL_VALUE:
+            wait = "our bases are under attack"
+        elif cluster and cluster[1] > config.STRIKE_INCOMING_SHARE * ours and bot.scouting.incoming() is not None:
+            wait = "their army is coming"      # meet it at home, then hit back
+        elif cluster and bot.scouting.incoming() is not None and self._too_big_for_home(
+                cluster[1], ours - army.value(group)):
+            wait = "their army is close, home would be too weak"
+        elif target is None:
+            wait = "no enemy base known"
+        elif not group:
+            wait = "not enough units to spare"
+        elif army.value(group) < config.STRIKE_ARMY_RATIO * their_army:
+            wait = f"they have more army ({their_army:.0f} seen, {army.value(group):.0f} to send)"
+        if wait:
+            if bot.time - self._logged > 20:
+                self._logged = bot.time
+                log.info("[%s] strike waits: %s", bot.time_formatted, wait)
+            return
+        self.phase, self._since, self.target = Phase.GATHER, bot.time, target.position
+        self._start_value, self._lost, self._bases_hit = army.value(group), 0.0, 0
+        self._killed_at_start = self._killed()
+        self._waited, self._stepped = 0.0, bot.time
+        self._unit_value.clear()
+        self._joining.clear()
+        for u in group:
+            army.detached[u.tag] = ROLE
+        log.info("[%s] strike #%d: %d units (value %.0f, seen of theirs %.0f) at base (%.0f, %.0f), they have %d bases%s",
+                 bot.time_formatted, len(self.history) + 1, len(group), self._start_value, their_army,
+                 target.position.x, target.position.y, len(bases), ", greedy" if greedy else "")
+
+    def _spare(self, minimum: int, from_one_post: bool = False) -> list[Unit]:
+        """Units we can send without leaving home too weak, closest to the rally point first. Empty if fewer than `minimum`.
+
+        from_one_post: while the army stands split at two bases, take them all from the half that has more to give."""
+        home = self.army.units().tags_not_in(self.army.detached)
+        fit = home.of_type(self._striker_types()).filter(lambda u: u.shield > 0.6 * u.shield_max)
+        n = group_size(fit.amount, home.amount)
+        posts = self.army.posts
+        if from_one_post and posts.active:
+            halves = [fit.filter(lambda u, g=g: posts.group.get(u.tag) == g) for g in (0, 1)]
+            fit = max(halves, key=lambda h: h.amount)
+            n = min(n, fit.amount)
+        if n < minimum:
+            return []
+        rally = self.army.rally_point()
+        return sorted(fit, key=lambda u: (u.type_id is U.ZEALOT, u.distance_to(rally)))[:n]
+
+    # ---------------------------------------------------------------- phases --
+    def _gather(self, group: Units) -> None:
+        spot = self.army.rally_point()
+        together = gathered([u.position for u in group], spot, config.MUSTER_RADIUS, config.MUSTER_SHARE)
+        if together or self.bot.time - self._since > config.STRIKE_GATHER_SECONDS:
+            self.phase, self._since = Phase.ATTACK, self.bot.time
+            return
+        for u in group:
+            u.attack(spot)
+
+    def _attack(self, group: Units) -> None:
+        bot, army = self.bot, self.army
+        self._reinforce(group)
+        core = group.tags_not_in(self._joining) or group
+        body = army._body(core)
+        middle = _middle(body)
+        if self._waited > config.STRIKE_WAIT_MAX:
+            # Some units are stuck or cut off (seen: 22 of 39 stood still for 75 s): go without them.
+            self._waited = 0.0
+            self._joining |= {u.tag for u in core} - {u.tag for u in body}
+            core = group.tags_not_in(self._joining)
+        for tag in list(self._joining):
+            u = group.find_by_tag(tag)
+            if u is None or u.distance_to(middle) < 10:
+                self._joining.discard(tag)
+
+        ratio, contact = self._odds(body, middle)
+        if bot.time - self._logged > 10:
+            self._logged = bot.time
+            log.info("[%s] strike: %d of %d together at (%.0f, %.0f), %.0f from the target, %d joining, odds %.2f",
+                     bot.time_formatted, len(body), core.amount, middle.x, middle.y, middle.distance_to(self.target),
+                     len(self._joining), ratio)
+        # Full supply and money in the bank: we rebuild what we lose, so an even trade is good for us.
+        rich = bot.supply_used >= 180 and bot.minerals >= config.STRIKE_RICH_BANK
+        if contact and ratio < (config.STRIKE_LEAVE_RATIO_RICH if rich else config.STRIKE_LEAVE_RATIO):
+            self._go_home(f"their army is stronger here ({ratio:.2f})")
+        elif bad_trade(self._lost, self._killed() - self._killed_at_start, self._start_value):
+            self._go_home("bad trade")
+        elif core.amount < config.STRIKE_MIN_UNITS // 2:
+            self._go_home("group too small")
+        if self.phase is Phase.RETREAT:
+            self._retreat(group)
+            return
+        if not self._target_stands():
+            self._bases_hit += 1
+            log.info("[%s] strike: base at (%.0f, %.0f) is gone", bot.time_formatted, self.target.x, self.target.y)
+            following = pick_base(self._bases()) if self.level >= 2 else None
+            if following is None:
+                self._go_home("base destroyed")
+                self._retreat(group)
+                return
+            self.target = following.position
+        # Stay together on the way: whoever is far ahead stands still until the rest has caught up. (Walking
+        # back to the middle instead made two halves chase each other for a minute.)
+        ahead: set[int] = set()
+        if not contact and len(body) < 0.8 * core.amount and middle.distance_to(self.target) > 15:
+            ahead = too_far_ahead({u.tag: u.distance_to(self.target) for u in core}, config.STRIKE_SPREAD)
+        self._waited = self._waited + bot.time - self._stepped if ahead else 0.0
+        self._stepped = bot.time
+        rally = army.rally_point()
+        hall = [s for s in bot.enemy_structures if s.type_id in TOWNHALLS and s.distance_to(self.target) < 3]
+        fighting = self._fighting(group)
+        army._micro(fighting, self.target, rally, away=True)
+        for u in group.tags_not_in(fighting.tags):
+            if u.tag in self._joining:
+                u.attack(middle)
+            elif u.tag in ahead:
+                u.hold_position()
+            elif hall and not hall[0].is_snapshot and u.distance_to(self.target) < 12:
+                u.attack(hall[0])
+            else:
+                u.attack(self.target)
+
+    def _fighting(self, group: Units) -> Units:
+        """Units with something to shoot at nearby. The army's own micro (bot/army.py) controls these."""
+        enemies = self.army.enemy_fighters()
+        return group.filter(lambda u: bool(enemies.closer_than(12, u)))
+
+    def _retreat(self, group: Units) -> None:
+        bot, army = self.bot, self.army
+        rally = army.rally_point()
+        if group.closer_than(14, rally).amount >= 0.7 * group.amount or bot.time - self._since > 60:
+            self._finish("home")
+            return
+        body = army._body(group)
+        ratio, contact = self._odds(body, _middle(body))
+        if contact and ratio >= config.STRIKE_TURN_RATIO:
+            # Only part of their army chased us: take that trade.
+            fighting = self._fighting(group)
+            army._micro(fighting, _middle(list(fighting)) if fighting else rally, rally, away=True)
+            for u in group.tags_not_in(fighting.tags):
+                u.move(rally)
+            return
+        army._fall_back(group, army.enemy_fighters(), rally, bot.already_pending_upgrade(Up.BLINKTECH) == 1)
+
+    def _reinforce(self, group: Units) -> None:
+        """Keep the pressure up: new units walk over together, never one by one."""
+        bot = self.bot
+        if self.level < 2 or self._joining or bot.time < self._next_reinforce:
+            return
+        self._next_reinforce = bot.time + 5
+        pack = self._spare(config.STRIKE_PACK, from_one_post=True)
+        if not pack:
+            return
+        for u in pack:
+            self.army.detached[u.tag] = ROLE
+            self._joining.add(u.tag)
+        self._start_value += self.army.value(pack)
+        log.info("[%s] strike: %d more units on the way to the %d there", bot.time_formatted, len(pack), group.amount)
+
+    # --------------------------------------------------------------- judging --
+    def _odds(self, body: list[Unit], middle: Point2) -> tuple[float, bool]:
+        """(our strength against what is around us, are we in or near a fight)."""
+        army = self.army
+        enemies = [e for e in army._enemies_around(middle, 18.0) if e.type_id not in WORKERS]
+        enemies += [s for s in self.bot.enemy_structures.of_type(STATIC_GROUND)
+                    if s.is_ready and s.distance_to(middle) < 13]
+        if not enemies or not body:
+            return 99.0, False
+        return strength_ratio(army._side(body, enemies), army._side(enemies, body)), True
+
+    def _target_stands(self) -> bool:
+        return any(s.type_id in TOWNHALLS and s.position.distance_to(self.target) < 3
+                   for s in self.bot.scouting.structures.values())
+
+    @staticmethod
+    def _too_big_for_home(their_value: float, home_value: float) -> bool:
+        return their_value > max(config.STRIKE_RECALL_VALUE, config.STRIKE_INCOMING_RECALL * home_value)
+
+    def _home_in_trouble(self, threats: Units) -> str | None:
+        army = self.army
+        attackers = [e for e in threats if e.type_id not in WORKERS]
+        cluster = self.bot.scouting.enemy_army_cluster(max_age=8.0)
+        if not attackers and cluster and self.bot.scouting.incoming() is not None:
+            # Their army walks to our bases and slipped past the strike: go back before it arrives, not after.
+            home_value = army.value(army.units().tags_not_in(army.detached))
+            if self._too_big_for_home(cluster[1], home_value):
+                return f"their army is heading for us ({cluster[1]:.0f} against {home_value:.0f} at home)"
+        if not attackers or army.value(attackers) < config.STRIKE_RECALL_VALUE:
+            return None
+        home = list(army.units().tags_not_in(army.detached))
+        static = army._static_side(_middle(attackers), attackers)
+        ratio = strength_ratio(army._side(home, attackers).plus(static.dps, static.hp),
+                               army._side(attackers, home or attackers))
+        return f"home needs us ({ratio:.2f})" if ratio < config.STRIKE_HOME_RATIO else None
+
+    # ------------------------------------------------------------------- end --
+    def _go_home(self, reason: str) -> None:
+        self.phase, self._since = Phase.RETREAT, self.bot.time
+        killed = self._killed() - self._killed_at_start
+        good = killed >= self._lost
+        self.next_at = self.bot.time + (config.STRIKE_PAUSE if good else config.STRIKE_PAUSE_BAD)
+        self.history.append({"t": round(self.bot.time), "killed": round(killed), "lost": round(self._lost),
+                             "bases": self._bases_hit, "why": reason})
+        log.info("[%s] strike goes home: %s; killed %.0f, lost %.0f", self.bot.time_formatted, reason, killed, self._lost)
+
+    def _finish(self, how: str) -> None:
+        if self.phase is not Phase.RETREAT:
+            self._go_home(how)
+        for tag in [t for t, r in self.army.detached.items() if r == ROLE]:
+            del self.army.detached[tag]
+        self._joining.clear()
+        self.phase = Phase.IDLE
+
+
+def _middle(units: list[Unit]) -> Point2:
+    n = len(units)
+    return Point2((sum(u.position.x for u in units) / n, sum(u.position.y for u in units) / n))

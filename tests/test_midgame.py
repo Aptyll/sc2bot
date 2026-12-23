@@ -108,8 +108,8 @@ def test_stalkers_leave_supply_for_templar_near_the_cap():
 
 def test_extra_tech_depends_on_the_enemy_race(monkeypatch):
     monkeypatch.delenv("BULWARK_TECH", raising=False)
-    assert tech_on("Terran") and tech_on("Zerg")
-    assert not tech_on("Protoss") and not tech_on("Random") and not tech_on(None)
+    assert tech_on("Terran")
+    assert not tech_on("Zerg") and not tech_on("Protoss") and not tech_on("Random") and not tech_on(None)
     monkeypatch.setenv("BULWARK_TECH", "auto")
     assert tech_on("Protoss")
     monkeypatch.setenv("BULWARK_TECH", "none")

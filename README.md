@@ -3,7 +3,7 @@
 [![tests](https://github.com/Aptyll/sc2bot/actions/workflows/tests.yml/badge.svg)](https://github.com/Aptyll/sc2bot/actions/workflows/tests.yml)
 
 Bulwark plays Protoss on its own. It was built to beat a Masters-level friend who plays Random: it mines faster than a
-person can, scouts all game, defends next to cannons and shield batteries, and attacks when it is well ahead.
+person can, scouts all game, stays safe early, and from about 10 minutes keeps attacking the enemy's outer bases.
 
 ![Bulwark's probes mining, with green markers for each order](docs/images/speed-mining.jpg)
 
