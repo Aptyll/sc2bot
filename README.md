@@ -59,3 +59,8 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md): setup, how to test a change, what
 Directed by [Aptyll](https://github.com/Aptyll), written with Claude. Speed mining follows the approach of
 [Ares-SC2](https://github.com/AresSC2/ares-sc2) and [sharpy-sc2](https://github.com/DrInfy/sharpy-sc2).
 Not affiliated with Blizzard Entertainment.
+
+## License
+
+[MIT](LICENSE). Use, change and share the code, and keep the copyright notice. StarCraft II, its maps and its artwork
+belong to Blizzard Entertainment and are not covered.
