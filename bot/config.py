@@ -29,6 +29,11 @@ RETURN_WINDOW = (0.75, 2.0)
 
 WORKERS_PER_PATCH = 2             # 3rd worker on a patch gives much less
 WORKERS_PER_GAS = 3
+# More gas, only in games with mid-game tech: stalkers alone did no better with the extra gas (research/mid-game-units.md).
+REFILL_GAS_FROM = 330              # from here mineral probes move to geysers that are short (before, new probes fill them)
+MORE_GAS_FROM = 540                # from here extra geysers are taken while minerals pile up and gas is short...
+MORE_GAS_MINERALS = 800            # ...with at least this many minerals banked
+MAX_GASES = 12
 MAX_WORKERS = 70                  # 80 left only ~108 army supply when maxed
 EXTRA_WORKERS_AHEAD = 4           # keep building a few probes for the next base
 
@@ -242,9 +247,9 @@ MAX_COLOSSI = 6
 MAX_IMMORTALS = 4
 
 # Mid-game tech on top of the stalker core (bot/midgame.py). Evidence is "resources worth" of enemy units seen.
-# Off: in full games against CheatInsane the plain Blink stalker army traded better (research/mid-game-units.md).
-# BULWARK_TECH=auto turns it on with scouting choosing; robo, templar, stargate (joined by +) force a tech.
-MIDGAME_TECH = bool(os.environ.get("BULWARK_TECH"))
+# On against these races only: against Protoss and Zerg the plain Blink stalker army traded better (research/mid-game-units.md).
+# BULWARK_TECH=auto turns it on against everyone, none turns it off; robo, templar, stargate (joined by +) force a tech.
+MIDGAME_RACES = ("Terran",)
 IMMORTALS_FROM = 330              # as soon as the robotics facility stands
 ARMORED_PER_IMMORTAL = 900        # one more immortal for this much armored army seen
 EXTRA_TECH_ARMY = 80              # army supply before any extra tech is bought...
@@ -254,10 +259,11 @@ STORM_MIN_EVIDENCE = 700
 MAX_TEMPLAR = 6                   # more than this merge into archons
 IMMORTALS_WITH_TEMPLAR = 2
 FIGHTERS_PER_TEMPLAR = 7          # gas after a lost fight goes to stalkers first
-TEMPLAR_AND_ARCHONS = 8           # templar bought in total at one time, an archon counting as two
+TEMPLAR_AND_ARCHONS = 8           # templar bought in total at one time, an archon counting as two. This much supply is
+                                  # kept free for them near 200 (Army.held_supply)
 HUNT_MIN_EVIDENCE = 400           # two medivacs, or a raven and a starport...
 MIN_PHOENIX_HUNTERS = 3
-MAX_PHOENIX_HUNTERS = 5
+MAX_PHOENIX_HUNTERS = 3
 HUNTERS_FROM = 6 * 60
 
 # High Templar (bot/templar.py)

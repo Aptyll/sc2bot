@@ -29,7 +29,7 @@ from bot.early_positions import EarlyPositions
 from bot.economy import Economy
 from bot.hunters import Hunters
 from bot.macro import Macro
-from bot.midgame import Evidence, MidgamePlan, make_plan
+from bot.midgame import Evidence, MidgamePlan, make_plan, tech_on
 from bot.prism import PrismLogistics
 from bot.recon import GUARD_TARGETS, Recon
 from bot.scouting import Scouting
@@ -133,9 +133,13 @@ class BulwarkBot(BotAI):
             self.timeline.append(self.stats())
             log.info("[%s] stats %s", self.time_formatted, self.timeline[-1])
 
+    @property
+    def midgame_tech(self) -> bool:
+        return tech_on(self.enemy_race.name if self.enemy_race else None)
+
     def _plan_midgame(self) -> None:
         """Decide the extra tech about once a second."""
-        if not config.MIDGAME_TECH or self.state.game_loop % 22 >= self.client.game_step:
+        if not self.midgame_tech or self.state.game_loop % 22 >= self.client.game_step:
             return
         seen = self.scouting.snapshot()
         self.evidence.update(seen.units)
@@ -180,6 +184,7 @@ class BulwarkBot(BotAI):
             "army_supply": self.army.army_supply(),
             "income_m": round(sc.collection_rate_minerals),
             "income_g": round(sc.collection_rate_vespene),
+            "gas_probes": [len(self.economy.gas_of), self.macro.live_gases()],
             "collected": round(sc.collected_minerals + sc.collected_vespene),
             "killed": round(sc.killed_value_units + sc.killed_value_structures),
             "lost": round(sc.lost_minerals_army + sc.lost_vespene_army + sc.lost_minerals_economy + sc.lost_vespene_economy),
@@ -187,7 +192,8 @@ class BulwarkBot(BotAI):
             "bank": [self.minerals, self.vespene],
             "gates": self.structures({U.GATEWAY, U.WARPGATE}).amount,
             "upgrades": sorted(u.name for u in self.state.upgrades),
-            "tech": sorted(t.name for t in {s.type_id for s in self.structures} if t in (U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY)),
+            "tech": sorted(t.name for t in {s.type_id for s in self.structures} if t in (
+                U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY, U.ROBOTICSBAY, U.STARGATE, U.TEMPLARARCHIVE)),
             "army_value": round(self.army.value(self.army.units())),
             "enemy_workers_killed": self.enemy_workers_killed,
             "probes_lost": self.probes_lost,

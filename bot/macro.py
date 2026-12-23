@@ -56,6 +56,7 @@ class Macro:
         # Spots a probe is walking to: when it was sent, and the size of the building.
         self._spot_ordered: dict[tuple[float, float], tuple[float, int]] = {}
         self._next_outside_search = 0.0
+        self._next_new_spot = 0.0
         self._wall_pylon_ordered = -99.0
         self._wall_failures = 0
         self._wall_slot_ordered: dict[tuple[float, float], float] = {}
@@ -255,7 +256,7 @@ class Macro:
             g(AbilityId.MORPH_WARPGATE)
 
     def spare(self, minerals: int, gas: int) -> bool:
-        """This much money is lying around after the stalkers took theirs.
+        """This much money (at least config.SPARE_GAS of gas) is lying around after the stalkers took theirs.
 
         Extra tech is only bought from spare money. In test games every version that bought it earlier reached
         the first big fight (9:00-10:00) with 33-42 Blink stalkers instead of 47, and traded worse for it.
@@ -320,7 +321,7 @@ class Macro:
         the fallback while the robotics bay is building.
         """
         bot = self.bot
-        immortals_early = bot.midgame.immortals if config.MIDGAME_TECH and bot.time > config.IMMORTALS_FROM else 0
+        immortals_early = bot.midgame.immortals if bot.midgame_tech and bot.time > config.IMMORTALS_FROM else 0
         if not self.spare(275, config.SPARE_GAS):
             immortals_early = 0
         late = config.LATE_TECH and bot.time >= config.LATE_TECH_TIME and not self.under_threat()
@@ -357,7 +358,18 @@ class Macro:
             return 3  # 4 gases this early floated 400+ gas while minerals sat near zero
         if self.bases == 2 or bot.time < 330:
             return 4
-        return min(8, 2 * bot.townhalls.ready.amount)
+        target = min(8, 2 * bot.townhalls.ready.amount)
+        # Late in the mid game 2,000-9,000 minerals sat in the bank with gas near zero: take more geysers then.
+        if (bot.midgame_tech and bot.time > config.MORE_GAS_FROM and bot.minerals > config.MORE_GAS_MINERALS and bot.vespene < 300
+                and all(g.is_ready for g in bot.gas_buildings)):
+            target = max(target, self.live_gases() + 1)
+        return min(config.MAX_GASES, target)
+
+    def live_gases(self) -> int:
+        """Assimilators that still have gas under them. Without mid-game tech empty ones count too, as before."""
+        if not self.bot.midgame_tech:
+            return self.bot.gas_buildings.amount
+        return sum(1 for g in self.bot.gas_buildings if g.vespene_contents > 0)
 
     def gateway_target(self) -> int:
         bot = self.bot
@@ -635,7 +647,7 @@ class Macro:
 
     async def assimilators(self) -> bool:
         bot = self.bot
-        if bot.gas_buildings.amount + bot.worker_en_route_to_build(U.ASSIMILATOR) >= self.gas_target():
+        if self.live_gases() + bot.worker_en_route_to_build(U.ASSIMILATOR) >= self.gas_target():
             return False
         if not bot.can_afford(U.ASSIMILATOR):
             return False
@@ -754,7 +766,7 @@ class Macro:
         # Units walk out of a robo, and out of gateways until they are warpgates: only spots with a clear exit.
         needs_exit = type_id == U.ROBOTICSFACILITY or (type_id == U.GATEWAY and not self.warpgate_done)
         layout = bot.layout
-        if layout is not None and type_id in self.PLANNED_TYPES:
+        if layout is not None and type_id in self.PLANNED_TYPES and not self._keep_for_tech(type_id):
             for spot in layout.buildings:
                 if (needs_exit and spot not in layout.exits) or self._spot_taken(spot) or not self._powered(spot):
                     continue
@@ -767,6 +779,21 @@ class Macro:
                 if await self._order_at(U.PYLON, spot):
                     return True
         return await self.build_outside_plan(type_id)
+
+    def _keep_for_tech(self, type_id: U) -> bool:
+        """The last free spot in the main is not for a gateway or forge while a splash tech building is to come.
+
+        11 gateways used to fill the main by 6:10, and the Templar Archives or Robotics Bay then had nowhere to go.
+        """
+        if type_id not in (U.GATEWAY, U.FORGE) or self.count(U.GATEWAY) < 3:
+            return False
+        splash = (self.bot.midgame_tech and not self.count(U.TEMPLARARCHIVE)) or (
+            config.LATE_TECH and self.wants_colossus() and not self.count(U.ROBOTICSBAY) and not self.count(U.TEMPLARARCHIVE))
+        if not splash:
+            return False
+        blocks = self.bot.layout.blocks
+        free = sum(not self._spot_taken(s) for b in blocks for s in b.buildings)
+        return free <= 1
 
     async def build_outside_plan(self, type_id: U) -> bool:
         """The main is full, or has no plan: a spot next to a pylon with room to walk all the way around it."""
@@ -787,6 +814,30 @@ class Macro:
                 if await self._order_at(type_id, (spot.x, spot.y)):
                     return True
         self._next_outside_search = bot.time + 5
+        if type_id != U.GATEWAY and bot.time >= self._next_new_spot:
+            return await self.open_spot_at_a_base()
+        return False
+
+    async def open_spot_at_a_base(self) -> bool:
+        """A pylon next to clear ground at one of our bases, so tech that fits nowhere gets a place.
+
+        With 11 gateways the main's plan is full. The Templar Archives then never went up in 2 of 3 test games,
+        with 1,000+ gas banked, because no standing pylon had room for a 3x3 around it.
+        """
+        bot = self.bot
+        self._next_new_spot = bot.time + 30  # the pylon takes 18 s, plus the probe's walk
+        if not bot.can_afford(U.PYLON):
+            return False
+        enemy = bot.enemy_start_locations[0]
+        for nexus in bot.townhalls.ready.sorted_by_distance_to(bot.start_location):
+            cx, cy = int(nexus.position.x), int(nexus.position.y)
+            spots = [Point2((cx + dx + 0.5, cy + dy + 0.5)) for dx in range(-13, 14) for dy in range(-13, 14)]
+            spots = [p for p in spots if 7.5 < p.distance_to(nexus) < 13 and self._roomy(p)]
+            spots.sort(key=lambda p: -p.distance_to(enemy))  # behind the nexus, not in front of it
+            for spot in spots[:8]:
+                for dx, dy in ((5, 0), (-4, 0), (0, 5), (0, -4)):  # just outside the clear ring _roomy asks for
+                    if await self._order_at(U.PYLON, (int(spot.x) + dx, int(spot.y) + dy)):
+                        return True
         return False
 
     def _roomy(self, spot: Point2) -> bool:

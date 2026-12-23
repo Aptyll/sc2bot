@@ -606,7 +606,8 @@ class Army:
         expected = min(9000.0, max(0.0, (bot.time / 60 - 3) * 1000))
         enemy_value = max(bot.scouting.enemy_army_value(), bot.scouting.peak_enemy_army_value, expected)
         # Maxed out still needs at least an even trade on what we know of their army.
-        maxed = bot.supply_used >= config.ATTACK_SUPPLY and our_value >= 1.2 * enemy_value
+        supply = bot.supply_used + self.held_supply()  # room kept for templar counts as filled
+        maxed = supply >= config.ATTACK_SUPPLY and our_value >= 1.2 * enemy_value
         far_ahead = (
             enemy_value > 0
             and our_value >= config.ATTACK_ARMY_RATIO * enemy_value
@@ -614,7 +615,7 @@ class Army:
         )
         # Attrition: maxed with a bank that rebuilds most of the army is a trade we can always afford.
         # CheatInsane games sat at 200 supply with 20,000+ minerals banked and never moved out.
-        remax = bot.supply_used >= 190 and bot.minerals >= 2500 and bot.vespene >= 500
+        remax = supply >= 190 and bot.minerals >= 2500 and bot.vespene >= 500
         if self.strike.level >= 2 and config.STRIKE_HOLD_MAXED:
             # Not into a bigger army: that cost 11,000 for 6,000 in one trip. Strikes trade where their army isn't.
             remax = remax and our_value >= enemy_value
@@ -1253,7 +1254,7 @@ class Army:
         if best in (U.STALKER, U.SENTRY) and bot.vespene < 50 and bot.minerals > floor and zealot_ok:
             best = U.ZEALOT
         # Gas is short or held back for templar tech, an immortal or a phoenix: don't let minerals pile up.
-        if (config.MIDGAME_TECH and best in (U.STALKER, U.SENTRY) and zealot_ok and bot.minerals - bot.reserve_minerals > 400
+        if (bot.midgame_tech and best in (U.STALKER, U.SENTRY) and zealot_ok and bot.minerals - bot.reserve_minerals > 400
                 and not bot.can_spend(best)):
             best = U.ZEALOT
         # Gas piling up: spend it on stalkers instead of zealots.
@@ -1268,12 +1269,29 @@ class Army:
             return False
         if bot.already_pending_upgrade(Up.PSISTORMTECH) < 0.5 or bot.vespene < config.SPARE_GAS:
             return False
+        return self.templar_missing() > 0
+
+    def templar_missing(self) -> int:
         army = self.units()
-        have = (army.of_type(U.HIGHTEMPLAR).amount + bot.already_pending(U.HIGHTEMPLAR)
+        have = (army.of_type(U.HIGHTEMPLAR).amount + self.bot.already_pending(U.HIGHTEMPLAR)
                 + 2 * army.of_type(U.ARCHON).amount)
         fighters = army.of_type({U.STALKER, U.ZEALOT, U.IMMORTAL}).amount
         # The core comes first.
-        return have < min(config.TEMPLAR_AND_ARCHONS, fighters // config.FIGHTERS_PER_TEMPLAR)
+        return max(0, int(min(config.TEMPLAR_AND_ARCHONS, fighters // config.FIGHTERS_PER_TEMPLAR) - have))
+
+    def held_supply(self) -> int:
+        """Supply below 200 that other gateway units leave free for templar.
+
+        Without it stalkers filled 200 supply around 11:00, before storm was done, and 1,000-3,500 gas then sat
+        in the bank with no room for a single templar.
+        """
+        bot = self.bot
+        if not bot.midgame.templar or self.army_supply() < config.EXTRA_TECH_ARMY:
+            return 0
+        return 2 * self.templar_missing()
+
+    def _leaves_room(self, t: U) -> bool:
+        return t == U.HIGHTEMPLAR or 200 - self.bot.supply_used - 2 >= self.held_supply()
 
     def sentries_scheduled(self) -> int:
         """Sentries wanted by now: config.SENTRY_SCHEDULE is [(time, count), ...].
@@ -1331,6 +1349,8 @@ class Army:
             t = self.desired_type()
             if t is None:
                 break  # nothing wanted yet (before the core): not a gateway starved of money
+            if not self._leaves_room(t):
+                break
             if not self._affordable(t):
                 self.waiting_production = idle_gates.amount - i
                 break
@@ -1344,7 +1364,7 @@ class Army:
         abilities = await bot.get_available_abilities(warpgates)
         for wg, ab in zip(warpgates, abilities):
             t = self.desired_type()
-            if t is None or WARP_ABILITY[t] not in ab or bot.supply_left < 2:
+            if t is None or WARP_ABILITY[t] not in ab or bot.supply_left < 2 or not self._leaves_room(t):
                 continue
             if not self._affordable(t):
                 self.waiting_production += 1

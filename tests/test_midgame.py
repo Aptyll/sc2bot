@@ -5,7 +5,7 @@ from sc2.ids.unit_typeid import UnitTypeId as U
 
 from bot import config
 from bot.hunters import choose_prey
-from bot.midgame import Evidence, MidgamePlan, make_plan
+from bot.midgame import Evidence, MidgamePlan, make_plan, tech_on
 from bot.templar import best_storm, storm_gain
 
 MARINE = (0.375, 55, 55, 50)      # radius, hp, max hp, cost
@@ -84,3 +84,33 @@ def test_prey_choice_skips_well_covered_targets():
     assert choose_prey([(10, 10, 2000), (8, 20, 100)], 1000) == 1
     assert choose_prey([(10, 10, 2000)], 1000) is None
     assert choose_prey([(1, 5, 0), (10, 15, 0)], 1000) == 1
+
+
+def test_stalkers_leave_supply_for_templar_near_the_cap():
+    from types import SimpleNamespace
+
+    from sc2.ids.unit_typeid import UnitTypeId as U
+
+    from bot.army import Army
+
+    army = Army.__new__(Army)
+    army.bot = SimpleNamespace(supply_used=190, midgame=SimpleNamespace(templar=True), structures=lambda t: [1])
+    army.army_supply = lambda: 100
+    army.templar_missing = lambda: 6
+    assert not army._leaves_room(U.STALKER)
+    assert army._leaves_room(U.HIGHTEMPLAR)
+    army.bot.supply_used = 180
+    assert army._leaves_room(U.STALKER)
+    army.bot.midgame.templar = False
+    army.bot.supply_used = 196
+    assert army._leaves_room(U.STALKER)
+
+
+def test_extra_tech_depends_on_the_enemy_race(monkeypatch):
+    monkeypatch.delenv("BULWARK_TECH", raising=False)
+    assert tech_on("Terran")
+    assert not tech_on("Zerg") and not tech_on("Protoss") and not tech_on("Random") and not tech_on(None)
+    monkeypatch.setenv("BULWARK_TECH", "auto")
+    assert tech_on("Protoss")
+    monkeypatch.setenv("BULWARK_TECH", "none")
+    assert not tech_on("Terran")

@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import logging
 import os
+import random
 import sys
 import time
 from pathlib import Path
@@ -80,6 +81,7 @@ def main() -> int:
         players = [Human(RACES[args.race], name="Challenger"), bot]
         result = run_game(maps.get(args.map), players, realtime=True, save_replay_as=replay)
     else:
+        random.seed(args.seed)  # the bot itself picks warp-in spots at random
         difficulty = getattr(Difficulty, args.difficulty)
         players = [bot, Computer(RACES[args.race], difficulty, ai_build=AIBuild[args.ai_build])]
         result = run_game(

@@ -68,9 +68,16 @@ class Evidence:
                 + sum(w * structures[t] for t, w in buildings.items() if t in structures))
 
 
+def tech_on(enemy_race: str | None) -> bool:
+    """Extra tech next to the stalkers in this game? BULWARK_TECH decides if set, else the enemy's race.
+    A Random opponent counts as unknown, so off, until their first unit is seen."""
+    raw = os.environ.get("BULWARK_TECH", "").strip().lower()
+    return raw != "none" if raw else enemy_race in config.MIDGAME_RACES
+
+
 def forced_tech() -> set[str] | None:
     """BULWARK_TECH forces the extra tech, for tests and for a future learner: any of robo, templar,
-    stargate joined by "+", or "none". "auto": decided by scouting. Unset: no extra tech (config.MIDGAME_TECH)."""
+    stargate joined by "+", or "none". "auto": decided by scouting. Unset: "auto" against config.MIDGAME_RACES, else none."""
     raw = os.environ.get("BULWARK_TECH", "").strip().lower()
     return set(raw.split("+")) if raw and raw != "auto" else None
 
