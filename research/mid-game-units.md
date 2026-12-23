@@ -1,7 +1,7 @@
 # Mid-game units next to the Blink stalkers
 
-2026-12-22. High Templar with Storm, Archons, more Immortals and a phoenix hunting group join the stalkers **against Terran and
-Zerg**. Against Protoss the bot stays on plain Blink stalkers. `config.MIDGAME_RACES` sets this; `BULWARK_TECH=auto` turns the units on
+2026-12-22. High Templar with Storm, Archons, more Immortals and a phoenix hunting group join the stalkers **against Terran**.
+Against Protoss and Zerg the bot stays on plain Blink stalkers. `config.MIDGAME_RACES` sets this; `BULWARK_TECH=auto` turns the units on
 against everyone, `BULWARK_TECH=none` turns them off.
 
 ## What each one does
@@ -28,7 +28,7 @@ fights each, so rough:
 | Marines, tanks, Medivacs, Raven | 0% | 5% | 4 phoenixes 29%, but only the phoenixes lived |
 | Roaches | 43% | | 3 immortals 46% |
 
-## Full games: ahead against Zerg and Terran, behind against Protoss
+## Full games: ahead against Terran, not against Protoss or Zerg
 
 CheatInsane, six games per race and version (Acropolis and Thunderbird, seeds 1 to 6), capped at 15:00. Killed value divided by lost value:
 
@@ -36,11 +36,20 @@ CheatInsane, six games per race and version (Acropolis and Thunderbird, seeds 1 
 | --- | ---: | ---: | ---: |
 | Blink stalkers only | 2.05 | 1.86 | 1.47 |
 | With the new units | 2.66 | 2.19 | 1.29 |
-| Only the gas fix, no new units | | 1.69 | not finished |
+| Only the gas fix, no new units | | 1.69 | |
 | Wins, stalkers only / new units | 0 / 1 | 2 / 3 | 0 / 0 |
 | Losses, stalkers only / new units | 0 / 0 | 0 / 0 | 0 / 1 |
 
-The other games were still going at 15:00. **This is a lean, not proof.** One big fight decides most of a game's score: with the same seed and
+The same test again after the army split, gathering and early-unit changes (#29, #33, #34):
+
+| | Zerg | Terran |
+| --- | ---: | ---: |
+| Blink stalkers only | 2.02 | 1.05 |
+| With the new units | 1.35 | 1.49 |
+| Wins, stalkers only / new units | 1 / 0 | 1 / 2 |
+
+Zerg turned around, behind in 5 of 6 pairs, so it is off there. Terran held up in both rounds. With the mid-game strikes (#31) added, three more Terran seeds came out level:
+2.75 with the units (2 wins) against 3.02 without (1 win). The other games were still going at 15:00. **This is a lean, not proof.** One big fight decides most of a game's score: with the same seed and
 nearly the same army, one version killed 3.1 times what it lost and another 0.7 times. The Protoss loss came from a push at 10:00, while supply and
 money were being saved for templar.
 
