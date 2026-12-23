@@ -1,8 +1,7 @@
 # Bulwark: how the bot plays
 
-Defensive macro Protoss. Out-mine the opponent, hold every attack at home with gateway units
-plus cannons and shield batteries, scout constantly, and only move out when (nearly) maxed
-or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/python-sc2) 7.3.
+Macro Protoss that is safe early and attacks from the mid game. Out-mine the opponent, scout constantly,
+hold early attacks at home, then from about 10:00 keep hitting their outer bases so they can't take the whole map. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/python-sc2) 7.3.
 
 | Module | What it does |
 | --- | --- |
@@ -21,6 +20,7 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
 | `bot/defense.py` | Pylon + shield batteries + cannons at each base facing the enemy, extra cannons by the mineral lines vs air/cloak, Battery Overcharge in fights. |
 | `bot/engage.py` | **Group fights:** gather before attacking, blink onto siege units, wide arc with flanks (off by default). |
 | `bot/combat.py` | Judges a fight from damage and hit points, and picks one answer for the whole army: fight, hold, or fall back together. Off by default (`BULWARK_GATHER=1`): no gain in tests. |
+| `bot/strike.py` | The mid-game attack: when to go, which base, when to come home, reinforcements. |
 | `bot/army.py` | Gateway production by target mix, warp-ins at the front, defend/attack modes, stalker kiting/focus/blink, zealots, sentries (Guardian Shield), observers, probe pulls vs early rushes and proxies. |
 | `bot/early_positions.py` | Where the first units stand until 6:30: an arc behind the natural's opening, plus a stalker by the main minerals against reapers, oracles and drops. Predicts where a reaper enters. See research/early-attacks.md. |
 
@@ -68,6 +68,13 @@ or far ahead. Built on [python-sc2 (burnysc2)](https://github.com/BurnySc2/pytho
   hold or fall back together), see [research/army-losses.md](research/army-losses.md). Siege units near our bases are attacked while the army can win that fight. Moves out at
   185 supply, or with a 2x army value lead on known enemy units after 6:30. It first gathers at the rally point (85% of the army, at most
   25 s), and turns back if half the army is lost.
+- **Strikes** (`bot/strike.py`; Noah, 2026-12-22): from 10:00, or 8:30 when the enemy is greedy (more bases than us, or
+  as many with a much smaller army), 10+ stalkers, immortals, colossi and Charge zealots attack the enemy base that is
+  furthest from their main and army. They kill it and go on to the next; new units follow in packs of 6+. A quarter of the
+  army (at least 6 units) stays home. The group leaves when the enemy on the spot is stronger, when it lost a third of its
+  value without killing as much, or when home can't hold an attack. Pause: 25 s after a good trade, 75 s after a bad one.
+  `BULWARK_STRIKE=0` turns it off, `1` allows one base per trip. With strikes on, the whole army no longer attacks an army
+  bigger than ours just because we are maxed and rich. Results: [research/mid-game-strikes.md](research/mid-game-strikes.md).
 
 ## The bot-only tricks
 
