@@ -615,14 +615,10 @@ class Army:
         )
         # Attrition: maxed with a bank that rebuilds most of the army is a trade we can always afford.
         # CheatInsane games sat at 200 supply with 20,000+ minerals banked and never moved out.
-<<<<<<< HEAD
         remax = supply >= 190 and bot.minerals >= 2500 and bot.vespene >= 500
-=======
-        remax = bot.supply_used >= 190 and bot.minerals >= 2500 and bot.vespene >= 500
         if self.strike.level >= 2 and config.STRIKE_HOLD_MAXED:
             # Not into a bigger army: that cost 11,000 for 6,000 in one trip. Strikes trade where their army isn't.
             remax = remax and our_value >= enemy_value
->>>>>>> origin/main
         if maxed or far_ahead or remax:
             self.mode = Mode.ATTACK
             self._muster_until = bot.time + config.MUSTER_SECONDS
