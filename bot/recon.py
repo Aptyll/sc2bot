@@ -134,7 +134,7 @@ class Recon:
         """From 9:00, once a second: is every known enemy base seen within 60 s and their army within 30 s?
         (What bot/strike.py needs before it launches.)"""
         bot = self.bot
-        if bot.time < 540 or bot.state.game_loop % 22:
+        if bot.time < 540 or not bot.new_second:
             return
         now = bot.time
         halls = [s for s in bot.scouting.structures.values() if s.type_id in TOWNHALLS_SET]
@@ -272,8 +272,6 @@ class Recon:
         bot = self.bot
         out: list[tuple[Point2, float]] = []
         for e in bot.enemy_units:
-            if e.is_snapshot:
-                continue
             if e.can_attack_air:
                 out.append((e.position, e.air_range + e.radius))
         for e in bot.enemy_structures:
@@ -388,12 +386,12 @@ class Recon:
         if not bases:
             return
         intruders = bot.enemy_units.filter(
-            lambda e: (e.is_flying or e.type_id in GUARD_TARGETS) and not e.is_snapshot
+            lambda e: (e.is_flying or e.type_id in GUARD_TARGETS)
             and bases.closest_distance_to(e) < config.GUARD_ALERT_RADIUS
         )
         # Ground units dropped into a mineral line: the army comes over.
         dropped = bot.enemy_units.filter(
-            lambda e: not e.is_flying and e.can_attack_ground and not e.is_snapshot
+            lambda e: not e.is_flying and e.can_attack_ground
             and bases.closest_distance_to(e) < 9 and e.type_id not in {U.SCV, U.DRONE, U.PROBE}
         )
         if dropped:
@@ -443,7 +441,7 @@ class Recon:
         """Enough phoenixes for the anti-air around the target (our cannons nearby help)."""
         bot = self.bot
         enemy_aa = bot.enemy_units.filter(
-            lambda e: e.can_attack_air and not e.is_snapshot and e.distance_to(target) < 9
+            lambda e: e.can_attack_air and e.distance_to(target) < 9
         )
         ours = bot.army.value(guards)
         support = bot.structures(U.PHOTONCANNON).ready.closer_than(9, target).amount
