@@ -76,7 +76,7 @@ group for an army 118 times instead of 170. That is the rule now.
   seconds later. That rule recognises 85 of them and takes 18 of the 344 raids for an army. With 12 seconds and half the distance it was 40 and 2.
 
 - **Once they are upon us, everybody fights** (`BULWARK_UPON_US`). We don't walk out of our bases to an even fight: below a score of 0.4 the army waits at the base they come for.
-  That "no" ends when an enemy stands within 15 of half of the army. See "Walking back while the front row fights" below.
+  That "no" ends when a good part of their army is near most of ours. See "Walking back while the front row fights" and "Everybody stays until they are upon us" below.
 
 - **All of our groups in one fight count together** (`BULWARK_JUDGE_TOGETHER`), and **a fight that goes better than forecast isn't called off so easily**
   (`BULWARK_JUDGE_TREND`, 0 is off). See "Leaving fights we were winning" below.
@@ -308,6 +308,46 @@ Now the fight is on as soon as half of the army has an enemy within 15, and for 
 
 In home fights out of ladder games it hardly matters, because there we were mostly stronger and the judge said yes anyway: of 9 played on for a minute the army had walked back in 3, and the trade was
 about the same (4.23 killed per lost against 4.11).
+
+## Everybody stays until they are upon us
+
+The practice Terran pushes at 8:20 to 9:00 on the seven maps where our friend will play were held 7 of 7 times, but most trades were about even: 6,000 killed for 9,050 lost on Disco Bloodbath, with
+more army than he had. Two reasons, both seen second by second in the replays:
+
+- **The push stops 12 to 20 cells in front of us**, just outside the 20 cells around our buildings where an enemy counts as an attacker. Our army had the order to stay, but each unit still went for
+  whoever came within 12 of it. Thirteen Zealots left one after the other and were dead after 8 seconds, 14 cells in front of the Colossi and Immortals, which had nobody near and stayed at home. In these
+  8 seconds 55% of their shooters could shoot, and 4 to 7% of ours.
+- **The judge counted only those it saw.** The first few stand in the light in front of our base, the others come behind them in the dark. We knew a third to a half of their army when it said "go".
+
+Now, after 6:30 and against every race:
+
+- When it is not worth walking out, the army waits **where it stood**, in its rows, also while they are still outside (`BULWARK_WAIT_LATE`; before 6:30 it already did, against Protoss and Terran).
+- While only the first few are near, the rows **stand still and shoot** (`BULWARK_BRACE`). When 40% of the army they may have here is within 9 of one of ours, everybody fights as usual for 3 seconds. If
+  they step back, so do we. Nobody stands there for more than 8 seconds while they are near, or while something hits us from where we can't answer.
+- "They are upon us" asks for the same 40% (`BULWARK_UPON_US_MASS`), no longer for the first two of them.
+- Before we walk out, or go in at home, the judge adds the part of their army we don't see: our guess of all of it, times 0.9, without those we just saw too far away
+  (`BULWARK_JUDGE_WHOLE_ARMY`). Our guess was 1.24 times the real army from 5:00 to 6:30, 1.12 until 8:00 and 1.07 until 10:00 (practice Terrans). Not from 180 supply on.
+- Nobody waits for what reaches further than we do: siege tanks, Cyclones, Liberators, Lurkers, Brood Lords, Tempests, Disruptors.
+
+Staged fights, 26 seconds each, our real army step against a push that walks in with a quarter of it in front, uses Stimpack and steps back between shots. Both armies are those of the two worst practice
+games. Net is killed minus lost.
+
+| Our army | | Fights | Killed | Lost | Net |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 19 Stalkers, 5 Zealots, 3 Colossi, 3 Immortals | before | 16 | 4,253 | 4,578 | -325 |
+| | rows that wait, not standing still | 16 | 4,500 | 3,253 | **+1,247** |
+| 14 Stalkers, 13 Zealots, 3 Colossi, 2 Immortals | before | 16 | 3,589 | 5,222 | -1,633 |
+| | rows that wait, not standing still | 16 | 3,719 | 4,795 | -1,077 |
+| | standing still first (now) | 24 | 4,052 | 4,130 | **-78** |
+
+The error of each net is 85 to 240. Five more fights of the first army with standing still came out at +1,935. The second army against others, 12 fights each: a Protoss army +2,740 now and +1,600 before,
+Roaches and Hydralisks +1,723 and +1,454, Zerglings and Hydralisks +1,579 and +1,492.
+
+The two full games played again, one each: Disco Bloodbath 4,100 killed for 6,075 lost (before 6,000 for 9,050), Thunderbird 3,150 for 2,925 (before 4,575 for 5,125). Both pushes went home without a
+base or more than one probe. So it is a smaller loss, not a crushing win: thirteen Zealots at 8:40 are the wrong half of an army against Marauders, however they stand.
+
+Tried in the same way and worse: standing still to the end (-3,566), until 55% are near (-1,534), until 25% are near (-606), everybody running at them once 40% are
+near (-479), Zealots that only go for enemies within 4.5 of two shooters (-721), a plain attack order when they come within 10 to 13 (-2,900 and worse).
 
 ## On the ladder, the first night
 

@@ -482,6 +482,12 @@ class Scouting:
                 total += s.value
         return total
 
+    def elsewhere(self, where: Point2, max_age: float, soon: float = 0.0) -> float:
+        """Value of the enemy fighters seen in the last `max_age` seconds that can't be here `soon` seconds from now."""
+        now = self.bot.time
+        return sum(s.value for s in self.army_book.values() if now - s.last_seen <= max_age
+                   and s.position.distance_to(where) > 12 + self.pace(s.type_id) * (now - s.last_seen + soon))
+
     def pace(self, type_id: U) -> float:
         """How many cells a second they can come closer, on open ground."""
         data = self.bot.game_data.units
