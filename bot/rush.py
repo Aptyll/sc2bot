@@ -270,7 +270,7 @@ class RushDefense:
         """What an idle gateway makes next while a rush is on its way. It comes before any building, warpgate or probe.
 
         Read as a proxy at 1:40, we used to buy two pylons, two gateways and warpgate until 2:28, and met five zealots
-        at 2:45 with one of our own. Without a read this is only the first zealot, while the core builds.
+        at 2:45 with one of our own. (config.FIRST_ZEALOT, off: also one zealot while the core builds, without a read.)
         """
         bot = self.bot
         if not config.RUSH_DEFENSE or bot.supply_left < 2 or not bot.structures(U.GATEWAY).ready.idle:

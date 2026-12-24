@@ -8,8 +8,8 @@ from sc2.position import Point2
 
 from bot import config
 from bot.combat import Side
-from bot.rush import (group_up, mostly_melee, on_its_way_to_build, on_our_half, on_our_side, out_of_reach, probes_to_win,
-                      worth_cancelling)
+from bot.rush import (group_up, mostly_melee, on_its_way_to_build, on_our_half, on_our_side, out_of_reach,
+                      probes_to_win, worth_cancelling)
 
 
 def test_zerglings_and_zealots_are_melee_rushes():

@@ -188,8 +188,8 @@ DIVE_MIN_GROUP = 4
 MAX_SENTRIES = 5
 EARLY_ZEALOTS = 2                 # at most this many zealots before EARLY_ZEALOT_UNTIL (none before the core)
 EARLY_ZEALOT_UNTIL = 6 * 60
-FIRST_ZEALOT = _flag("BULWARK_FIRST_ZEALOT", True)   # one zealot while the core builds, except against Terran: the
-                                  # gateway stood idle for 45 s, and proxies and zerglings arrive before the first stalker
+FIRST_ZEALOT = _flag("BULWARK_FIRST_ZEALOT", False)  # one zealot while the core builds, except against Terran, also
+                                  # without any sign of a rush. Costs 5 probes and 3% income at 5:00 in a normal game
 
 # Defensive positioning while nothing attacks (bot/army.py): pickets watch, the main army spreads out.
 PICKETS_FROM = 3 * 60 + 30        # first picket once we have a few stalkers
