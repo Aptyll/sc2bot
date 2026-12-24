@@ -1972,8 +1972,7 @@ class Army:
             other = self.posts.posts[1]
         spots = [over, other, rally.towards(enat, rally.distance_to(enat) * 0.55)]
         if self.strike.attacking:
-            # Hidden enemies beat the last strike: this one gets the only observer if it has to.
-            spots.insert(0 if self.strike.needs_eyes else 1, self.strike.lookout())
+            spots.insert(0 if self.strike.eyes_first() else 1, self.strike.lookout())
         # Something we can't see hits us: the closest observer goes there first.
         for spot, near in self.blind_spots():
             o = obs.closest_to(spot)

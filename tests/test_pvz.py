@@ -108,3 +108,13 @@ def test_hangar_counts_what_is_built_and_lost():
     h.building(7, 0.5)
     h.building(7, None)                              # stopped halfway: no money, not finished
     assert h.count[7] == 0
+
+
+def test_a_hydralisk_den_brings_the_observer_sooner():
+    second, army = config.PVZ_DEN_ROBO
+    roaches = dict(ground_supply=army, roach_share=0.6)
+    assert make_zerg_plan(situation(time=second, den=True, **roaches)).robos == 1
+    assert make_zerg_plan(situation(time=second, **roaches)).robos == 0
+    assert make_zerg_plan(situation(time=second - 1, den=True, **roaches)).robos == 0
+    assert make_zerg_plan(situation(time=second, den=True, calm=False, **roaches)).robos == 0
+    assert make_zerg_plan(situation(time=second, den=True, **roaches)).colossi == 0      # only for the observer
