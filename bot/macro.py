@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
+import numpy as np
 from sc2.data import Race
 from sc2.ids.ability_id import AbilityId
 from sc2.ids.buff_id import BuffId
@@ -46,6 +47,16 @@ PREVIOUS_LEVEL = {
     Up.PROTOSSGROUNDARMORSLEVEL3: Up.PROTOSSGROUNDARMORSLEVEL2,
     Up.PROTOSSSHIELDSLEVEL2: Up.PROTOSSSHIELDSLEVEL1,
 }
+
+
+# Not with a small army (Macro.small_army).
+LUXURIES = {U.FORGE, U.STARGATE, U.FLEETBEACON, U.ROBOTICSBAY, U.TEMPLARARCHIVE}
+
+
+def time_of_probes(probes: int) -> float:
+    """When a quiet game has this many probes, in seconds. Infinite from the last number in config.PLAN_PROBES on."""
+    times, counts = zip(*config.PLAN_PROBES)
+    return float(np.interp(probes, counts, times, right=np.inf))
 
 
 class Macro:
@@ -575,10 +586,22 @@ class Macro:
             return self.bot.gas_buildings.amount
         return sum(1 for g in self.bot.gas_buildings if g.vespene_contents > 0)
 
+    def plan_time(self) -> float:
+        """The clock for tech and gateways: how late it would be in a quiet game with this many probes.
+
+        They used to come at fixed times. In a test game that held an early zergling attack we had 30 probes at 5:00
+        instead of 48, and still bought a forge, a stargate, weapons 1 and a 6th gateway. From 5:00 to 6:00 only 22% of
+        the minerals went into the army, and the gateways stood idle.
+        """
+        t = self.bot.time
+        if not config.PLAN_BY_PROBES:
+            return t
+        return min(t, max(t - config.PLAN_LAG, time_of_probes(self.bot.economy.workers_total())))
+
     def gateway_target(self) -> int:
         bot = self.bot
         resp = bot.scouting.read.response
-        t = bot.time
+        t = self.plan_time()
         if t < 100:
             base = 1
         elif t < 170:
@@ -599,7 +622,7 @@ class Macro:
         # sat unused from 3:36 to 4:30 while the army died in ones and twos.
         have = self.count(U.GATEWAY)
         building = have - bot.structures({U.GATEWAY, U.WARPGATE}).ready.amount
-        if (t < 330 and self.under_threat() and bot.minerals >= 250 + 150 * building
+        if ((bot.time < 330 and self.under_threat() or t < bot.time) and bot.minerals >= 250 + 150 * building
                 and not bot.army.waiting_production):
             base = max(base, min(have + 1, 8))
         return base
@@ -634,9 +657,10 @@ class Macro:
             return bot.supply_used >= 17 and self.count(U.GATEWAY) >= 1
         if n == 2:
             earliest = 200 if resp.expand_earlier else 225
-            return bot.time > earliest and army >= self.army_before_third() and not resp.hold_expansion
+            return (self.plan_time() > earliest and army >= self.army_before_third() and not self.small_army()
+                    and not resp.hold_expansion)
         if n == 3:
-            return bot.time > 420 and bot.economy.workers_total() >= 50
+            return bot.time > 420 and bot.economy.workers_total() >= 50 and not self.small_army()
         # 5th base and beyond: when we are near the worker cap or bases are running dry.
         if config.REPLACE_DRY_BASES and bot.economy.running_dry():
             return True
@@ -649,6 +673,17 @@ class Macro:
         bot = self.bot
         attack = bot.time < config.THIRD_AT_LATEST and bot.scouting.read.has(Signal.TIMING_ATTACK)
         return config.THIRD_ARMY_SUPPLY if config.THIRD_AFTER_ARMY and attack else 8
+
+    def small_army(self) -> bool:
+        """Our army is much smaller than usual for this time: it comes before more bases and before LUXURIES.
+
+        In a test game that an early zergling attack had set back, the third nexus came at 6:09 with 18 army supply, forge
+        and stargate at 6:30, the fourth nexus at 7:31 with 26. Their army was worth twice as much as ours at 6:30.
+        """
+        bot = self.bot
+        times, supply = zip(*config.SMALL_ARMY)
+        return (config.SMALL_ARMY_FIRST and bot.time >= times[0] and bot.minerals < config.REBUILD_BASES_FROM
+                and bot.army.army_supply() < np.interp(bot.time, times, supply))
 
     async def build_structures(self) -> bool:
         bot = self.bot
@@ -744,6 +779,7 @@ class Macro:
                     and bot.can_afford(U.GATEWAY)):
                 return await self.build_near_pylon(U.GATEWAY)
             return False
+        t = self.plan_time()   # from here on by the size of our economy, not by the clock
         # A forge this early is only for cannons.
         danger = config.STATIC_DEFENSE and (resp.hold_expansion or resp.extra_cannons_natural > 0)
         cannons_see = resp.need_detection and (config.STATIC_DEFENSE or not config.EARLY_DETECTION)
@@ -789,9 +825,10 @@ class Macro:
             if (bot.minerals > config.THIRD_FORGE_BANK and t > config.LATE_TECH_TIME
                     and self.upgrade_state(Up.PROTOSSSHIELDSLEVEL2) == 0):
                 wants.append((U.FORGE, 3))
+        small = self.small_army()
         flyer_first = bot.pvz is not None and self._save_for_flyer()
         for type_id, n in wants:
-            if self.count(type_id) >= n:
+            if self.count(type_id) >= n or small and type_id in LUXURIES:
                 continue
             if self.gas_for_blink and bot.calculate_cost(type_id).vespene:
                 continue

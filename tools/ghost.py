@@ -70,16 +70,22 @@ def schedule(path: Path, name: str = "Bulwark") -> tuple[str, str, Point2, list[
     details = protocol.decode_replay_details(archive.read_file("replay.details"))
     names = [p["m_name"].decode() for p in details["m_playerList"]]
     them = 1 if name.lower() in names[1].lower() else 2
-    rows, building = [], {}
+    rows, building, alive = [], {}, {}
     for e in protocol.decode_replay_tracker_events(archive.read_file("replay.tracker.events")):
         kind, t = e["_event"].rsplit(".", 1)[-1], e["_gameloop"] / 22.4
         key = (e.get("m_unitTagIndex"), e.get("m_unitTagRecycle"))
         if kind == "SUnitDoneEvent" and key in building:
             rows.append((t, *building.pop(key)))
+        elif kind == "SUnitDiedEvent" and key in alive:
+            rows.append((t, "-" + alive.pop(key), float(e["m_x"]), float(e["m_y"])))
+        elif kind == "SUnitTypeChangeEvent" and key in alive and e["m_unitTypeName"].decode() in FIGHTERS:
+            alive[key] = e["m_unitTypeName"].decode()
         elif kind in ("SUnitBornEvent", "SUnitInitEvent") and e["m_controlPlayerId"] == them:
             row = (e["m_unitTypeName"].decode(), float(e["m_x"]), float(e["m_y"]))
             if row[0] not in FIGHTERS | BUILDINGS | set(WORKERS):
                 continue
+            if row[0] in FIGHTERS:
+                alive[key] = row[0]
             if kind == "SUnitInitEvent":
                 building[key] = row
                 continue
@@ -88,7 +94,7 @@ def schedule(path: Path, name: str = "Bulwark") -> tuple[str, str, Point2, list[
                     del rows[i]
             rows.append((t, *row))
     rows.sort()
-    start = next(Point2((x, y)) for t, kind, x, y in rows if t == 0 and U[kind.upper()] in HALLS)
+    start = next(Point2((x, y)) for t, kind, x, y in rows if t == 0 and kind[0] != "-" and U[kind.upper()] in HALLS)
     race = next(WORKERS[kind] for _, kind, _, _ in rows if kind in WORKERS)
     return details["m_title"].decode(), race, start, rows
 
@@ -96,16 +102,20 @@ def schedule(path: Path, name: str = "Bulwark") -> tuple[str, str, Point2, list[
 class Shared:
     our_value = 0.0
     our_units: list[Point2] = []
+    gone: list[int] = []       # units it lost like in the replay: we saw them die there
 
 
 class Ghost(BotAI):
     rows: list = []
     strength = 1.0
+    mirror_losses = False
     start_them: Point2
 
     async def on_start(self) -> None:
         self.client.game_step = STEP
         self.credit = self.credit_workers = 0.0      # below 1: a unit the replay had, but the ghost can't afford
+        self.owed = self.paid = 0.0          # army value the opponent had lost by now, and what this copy has lost
+        self.removed: set[int] = set()
         self.attacking = False
         self.waves = 0
         self.replay_workers = 0
@@ -134,6 +144,11 @@ class Ghost(BotAI):
             if t == 0:
                 self.replay_workers += kind in WORKERS
                 continue
+            if kind[0] == "-":
+                self.owed += self.strength * self.worth(U[kind[1:].upper()])
+                if self.mirror_losses:
+                    await self.lose(U[kind[1:].upper()])
+                continue
             where = self.turn(Point2((x, y)))
             if kind in WORKERS:
                 self.replay_workers += 1
@@ -161,6 +176,26 @@ class Ghost(BotAI):
                 if field:
                     w.gather(field.closest_to(w))
         self.fight(iteration)
+
+    async def on_unit_destroyed(self, tag: int) -> None:
+        u = self._all_units_previous_map.get(tag)
+        if u is not None and u.is_mine and u.name in FIGHTERS and tag not in self.removed:
+            self.paid += self.worth(u.type_id)
+
+    def worth(self, kind: U) -> float:
+        cost = self.calculate_unit_value(kind)
+        return cost.minerals + cost.vespene
+
+    async def lose(self, kind: U) -> None:
+        """Lose what the opponent had lost by now and we did not kill, the same type and those far from home first."""
+        for u in sorted(self.army().tags_not_in(self.removed),
+                        key=lambda u: (u.type_id is not kind, -u.distance_to(self.start_location))):
+            if self.worth(u.type_id) > self.owed - self.paid:
+                continue
+            self.paid += self.worth(u.type_id)
+            self.removed.add(u.tag)
+            Shared.gone.append(u.tag)
+            await self.client.debug_kill_unit(u)
 
     def army(self):
         return self.units.exclude_type({U.PROBE, U.SCV, U.DRONE, U.OVERLORD, U.LARVA, U.EGG, U.MULE, U.BROODLING, U.INTERCEPTOR})
@@ -209,6 +244,8 @@ class Player(BulwarkBot):
         if self.time >= self.limit:
             await self.client.leave()
             return
+        while Shared.gone:
+            self.scouting.on_unit_destroyed(Shared.gone.pop())
         await super().on_step(iteration)
         army = self.army.units()
         Shared.our_value = sum(c.minerals + c.vespene for c in (self.calculate_unit_value(u.type_id) for u in army))
@@ -223,13 +260,16 @@ def main() -> int:
     ap.add_argument("--time-limit", type=int, default=1200, help="game seconds")
     ap.add_argument("--strength", type=float, default=1.0,
                     help="this many army units for each one the opponent made, to make up for micro and upgrades")
+    ap.add_argument("--mirror-losses", action="store_true",
+                    help="it also loses what the opponent had lost by then and we did not kill: a copy that never attacked "
+                         "us like the opponent did still has all those units, and is stronger than the real one was")
     ap.add_argument("--debug", action="store_true")
     ap.add_argument("--save-replay", default=None)
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO if args.debug else logging.WARNING, format="%(message)s")
     title, race, Ghost.start_them, Ghost.rows = schedule(args.replay)
     map_name = args.map or next(p.stem for p in Paths.MAPS.rglob("*.SC2Map") if p.stem.startswith(title.replace(" ", "")))
-    Player.limit, Ghost.strength = args.time_limit, args.strength
+    Player.limit, Ghost.strength, Ghost.mirror_losses = args.time_limit, args.strength, args.mirror_losses
     ghost, player = Ghost(), Player()
     trace = []
     step = ghost.on_step
