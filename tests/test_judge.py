@@ -1,5 +1,6 @@
 """The fight simulation (bot/fight_sim.py) and the choice it feeds (bot/judge.py)."""
 
+import asyncio
 from types import SimpleNamespace
 
 import numpy as np
@@ -7,8 +8,10 @@ from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 from sc2.units import Units
 
+from bot.army import Army
 from bot.fight_sim import Fighter, Forecast, simulate
 from bot.judge import Judge, Way
+from bot.main import BulwarkBot
 
 
 def squad(n, x, kind="stalker", y=20.0, **kw):
@@ -191,6 +194,24 @@ def test_a_zergling_or_two_are_not_worth_a_decision():
     ours, one = crowd(20, 40, 40, True), crowd(1, 52, 40, False, 100)
     judge, _ = judge_with(ours, one)
     assert judge.look("army", ours) is None
+
+
+def test_an_error_in_the_army_switches_the_new_parts_off():
+    class Failing(BulwarkBot):
+        time_formatted = "10:00"
+
+        def __init__(self):
+            self.errors, self.army = {}, Army.__new__(Army)
+            self.army.bot, self.army.judge, self.army.answer = self, SimpleNamespace(enabled=True), SimpleNamespace(enabled=True)
+
+    def broken():
+        raise ValueError
+
+    bot = Failing()
+    asyncio.run(bot._run("economy", broken))
+    assert bot.army.judge.enabled
+    asyncio.run(bot._run("army", broken))
+    assert not bot.army.judge.enabled and not bot.army.answer.enabled
 
 
 def test_nothing_to_decide_without_an_enemy_near():

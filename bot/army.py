@@ -464,6 +464,13 @@ class Army:
                   and ours and ours.closest_distance_to(u.position) < config.THREAT_RADIUS]
         return Units(list(threats) + hidden, self.bot) if hidden else threats
 
+    def play_safe(self) -> None:
+        """Something in here failed. It would fail again at every step and the army would stand still, so the newest parts
+        are off for the rest of this game."""
+        if self.judge.enabled or self.answer.enabled:
+            log.error("[%s] fight choices off, the old rules from here on", self.bot.time_formatted)
+            self.judge.enabled = self.answer.enabled = False
+
     # ---------------------------------------------------------------- step --
     async def step(self) -> None:
         bot = self.bot

@@ -138,12 +138,13 @@ class Answer:
     def __init__(self, army: Army) -> None:
         self.army = army
         self.bot = army.bot
+        self.enabled = config.ANSWER
         self._memory: dict[int, _Memory] = {}
         self.squads_sent = 0
 
     @property
     def on(self) -> bool:
-        return config.ANSWER and self.bot.time >= config.ANSWER_FROM
+        return self.enabled and self.bot.time >= config.ANSWER_FROM
 
     def send(self, ours: Units, threats: Units | list[Unit], home: Point2, rally: Point2, key: int = -1) -> Answered:
         """Send squads after the small groups, and say where everybody else goes.
