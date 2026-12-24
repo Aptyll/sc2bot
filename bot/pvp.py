@@ -39,6 +39,7 @@ AIR_BUILDINGS = {U.STARGATE: 250, U.FLEETBEACON: 900}
 class PvpPlan:
     robos: int = 0                    # robotics facilities wanted by now
     immortals: int = 0                # keep this many immortals
+    archons: int = 0                  # and up to this many archons, from gas nothing else needs
     mix: dict = field(default_factory=dict)      # shares of the gateway units; empty: no opinion yet, use the build read's
     air: bool = False                 # their army flies: the stalker army instead
 
@@ -78,11 +79,12 @@ def plan(time: float, bases: int, units: Counter, structures: Counter, had: PvpP
     # Once chosen, a plan stays until the picture clearly changes: robos and Charge are paid for.
     air = share >= (config.PVP_AIR_LEAVE if had is not None and had.air else config.PVP_AIR_SHARE)
     if air:
-        return PvpPlan(robos=1, immortals=config.PVP_IMMORTALS_VS_AIR, mix=dict(config.PVP_MIX_VS_AIR), air=True)
+        return PvpPlan(robos=1, immortals=config.PVP_IMMORTALS_VS_AIR, archons=config.PVP_ARCHONS,
+                       mix=dict(config.PVP_MIX_VS_AIR), air=True)
     robos = 0
     if time >= config.PVP_ROBO_TIME:
         robos = 1
     if time >= config.PVP_SECOND_ROBO_TIME and bases >= 3:
         robos = 2
     mix = dict(config.PVP_MIX) if time >= config.PVP_ZEALOTS_FROM else {}
-    return PvpPlan(robos=robos, immortals=config.PVP_IMMORTALS, mix=mix)
+    return PvpPlan(robos=robos, immortals=config.PVP_IMMORTALS, archons=config.PVP_ARCHONS, mix=mix)

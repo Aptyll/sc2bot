@@ -1231,6 +1231,8 @@ class Army:
             early_rush = bot.time < config.EARLY_ZEALOT_UNTIL and bot.macro.under_threat()
             spare = int(self.army_supply() // 30)
             cap = min(config.MAX_SENTRIES, max(self.sentries_scheduled(), spare if early_rush else 1 + spare))
+        if bot.pvp is not None:
+            cap = min(cap, config.PVP_SENTRIES)
         zealots = army.of_type(U.ZEALOT).amount + bot.already_pending(U.ZEALOT)
         early_zealot_cap = self.early_zealot_cap()
         if self.wants_templar():
@@ -1268,6 +1270,11 @@ class Army:
     def wants_templar(self) -> bool:
         """High Templar once the archives stand and storm is far enough along that they arrive with energy."""
         bot = self.bot
+        if bot.pvp is not None:
+            # Always in pairs: half an archon is no use to anyone.
+            missing = self.templar_missing()
+            return (missing > 0 and bool(bot.structures(U.TEMPLARARCHIVE).ready)
+                    and bot.vespene - bot.reserve_vespene >= (150 if missing % 2 else 300))
         if not bot.midgame.templar or not bot.structures(U.TEMPLARARCHIVE).ready:
             return False
         if bot.already_pending_upgrade(Up.PSISTORMTECH) < 0.5 or bot.vespene < config.SPARE_GAS:
@@ -1278,6 +1285,8 @@ class Army:
         army = self.units()
         have = (army.of_type(U.HIGHTEMPLAR).amount + self.bot.already_pending(U.HIGHTEMPLAR)
                 + 2 * army.of_type(U.ARCHON).amount)
+        if self.bot.pvp is not None:
+            return max(0, int(2 * self.bot.pvp.archons - have))
         fighters = army.of_type({U.STALKER, U.ZEALOT, U.IMMORTAL}).amount
         # The core comes first.
         return max(0, int(min(config.TEMPLAR_AND_ARCHONS, fighters // config.FIGHTERS_PER_TEMPLAR) - have))
@@ -1289,6 +1298,8 @@ class Army:
         in the bank with no room for a single templar.
         """
         bot = self.bot
+        if bot.pvp is not None:
+            return 4 if bot.structures(U.TEMPLARARCHIVE).ready and bot.vespene >= 200 and self.templar_missing() else 0
         if not bot.midgame.templar or self.army_supply() < config.EXTRA_TECH_ARMY:
             return 0
         return 2 * self.templar_missing()

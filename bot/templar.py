@@ -203,6 +203,15 @@ class TemplarControl:
         self._merging = {t: until for t, until in self._merging.items() if until > now}
         ready = bot.units(U.HIGHTEMPLAR).ready.filter(
             lambda u: not u.is_hallucination and u.tag not in self._merging and now >= self._cast_until.get(u.tag, 0))
+        if bot.pvp is not None:
+            # Against Protoss templar are only bought to become archons.
+            pool = list(ready)
+            while len(pool) >= 2:
+                a = pool.pop(0)
+                b = min(pool, key=lambda o: o.distance_to(a))
+                pool.remove(b)
+                await self._order_merge(a, b)
+            return
         fighting = bot.army.in_combat
         limit = config.MAX_TEMPLAR
         spent = ready.filter(lambda u: u.energy < (config.TEMPLAR_FIGHT_ENERGY if fighting else config.TEMPLAR_KEEP_ENERGY))

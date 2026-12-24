@@ -69,14 +69,33 @@ def test_memory_keeps_the_biggest_look_for_a_while():
 def test_supply_stays_free_for_the_next_immortals(have, used, room):
     army = Army.__new__(Army)
     army.bot = SimpleNamespace(supply_used=used, midgame=SimpleNamespace(templar=False), structures=lambda t: SimpleNamespace(ready=[1]),
-                               pvp=plan(GROUND_ARMY), macro=SimpleNamespace(immortals=lambda: have))
+                               pvp=plan(GROUND_ARMY), macro=SimpleNamespace(immortals=lambda: have), vespene=0)
     assert army._leaves_room(U.ZEALOT) is room
 
 
 def test_no_room_is_kept_without_a_plan_or_a_robo():
     army = Army.__new__(Army)
     army.bot = SimpleNamespace(supply_used=196, midgame=SimpleNamespace(templar=False), structures=lambda t: SimpleNamespace(ready=[]),
-                               pvp=plan(GROUND_ARMY), macro=SimpleNamespace(immortals=lambda: 0))
+                               pvp=plan(GROUND_ARMY), macro=SimpleNamespace(immortals=lambda: 0), vespene=0)
     assert army._leaves_room(U.ZEALOT)
     army.bot.pvp = None
     assert army._leaves_room(U.ZEALOT)
+
+
+def templar_army(templar, archons, gas):
+    army = Army.__new__(Army)
+    counts = {U.HIGHTEMPLAR: templar, U.ARCHON: archons}
+    army.units = lambda: SimpleNamespace(of_type=lambda t: SimpleNamespace(amount=counts.get(t, 0)))
+    army.bot = SimpleNamespace(vespene=gas, reserve_vespene=0, structures=lambda t: SimpleNamespace(ready=[1]), already_pending=lambda t: 0,
+                               pvp=plan(GROUND_ARMY), midgame=SimpleNamespace(templar=False))
+    return army
+
+
+@pytest.mark.parametrize("templar, archons, gas, wanted", [
+    (0, 0, 290, False),                         # not enough for a pair: half an archon is no use
+    (0, 0, 300, True),
+    (1, 0, 150, True),                          # the second half
+    (0, config.PVP_ARCHONS, 2000, False),
+])
+def test_templar_are_bought_in_pairs(templar, archons, gas, wanted):
+    assert templar_army(templar, archons, gas).wants_templar() is wanted

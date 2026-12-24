@@ -127,7 +127,7 @@ class Strike:
         return self.phase in (Phase.GATHER, Phase.ATTACK)
 
     def _striker_types(self) -> set[U]:
-        types = {U.STALKER, U.IMMORTAL, U.COLOSSUS}
+        types = {U.STALKER, U.IMMORTAL, U.COLOSSUS, U.ARCHON}
         if Up.CHARGE in self.bot.state.upgrades:
             types.add(U.ZEALOT)     # without Charge they never reach anything
         return types

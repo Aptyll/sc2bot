@@ -223,7 +223,8 @@ class Macro:
                     bot.research(Up.BLINKTECH)
             elif bot.time > self.charge_time() and self.upgrade_state(Up.CHARGE) == 0 and bot.can_afford(Up.CHARGE):
                 bot.research(Up.CHARGE)
-        if bot.structures(U.TEMPLARARCHIVE).ready and self.upgrade_state(Up.PSISTORMTECH) == 0:
+        # Against Protoss templar only become archons.
+        if bot.pvp is None and bot.structures(U.TEMPLARARCHIVE).ready and self.upgrade_state(Up.PSISTORMTECH) == 0:
             if bot.can_afford(Up.PSISTORMTECH):
                 bot.research(Up.PSISTORMTECH)
         ordered: set[Up] = set()
@@ -516,6 +517,9 @@ class Macro:
         if (bot.midgame.templar and t > config.TEMPLAR_TIME and self.bases >= 3 and not self.under_threat()
                 and self.upgrade_state(Up.BLINKTECH) > 0  # Blink first: stalkers are the core
                 and self.spare(0, config.SPARE_GAS)):
+            wants.append((U.TEMPLARARCHIVE, 1))
+        if (bot.pvp is not None and bot.pvp.archons and t > config.PVP_ARCHIVE_TIME and self.bases >= 3
+                and not self.under_threat() and self.upgrade_state(Up.CHARGE) > 0):
             wants.append((U.TEMPLARARCHIVE, 1))
         wants.append((U.GATEWAY, gates))
         if config.LATE_TECH and t > config.LATE_TECH_TIME and self.bases >= 3:
