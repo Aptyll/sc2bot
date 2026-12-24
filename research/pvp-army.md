@@ -219,6 +219,10 @@ What helped, one after the other:
      they have no zealots" also made the army walk to the closest enemy, and a lone Phoenix has no zealots with it. Now only soldiers on
      the ground count for that rule, and it follows nobody. A Phoenix that may be a hallucination starts no fight at all, and units that
      can't shoot up stay where they are when only flyers come (`BULWARK_NOT_AFTER_SCOUTS=0`, `BULWARK_NOT_AFTER_FLYERS=0`).
+   - With three bases the army waits between the two outer ones. On Magannatha it stood there, level with theirs (4,975 against 4,450).
+     Five seconds into the fight everybody left for the rally point, 13 cells along our front at another base, with ten Zealots behind
+     them: 1,725 lost for 575. "Fall back" meant that rally point, wherever we stood, and so did "how far is it from where we wait". Now
+     both mean the place where we stood when they came (`BULWARK_PVP_KEEP_PLACE=0`).
 5. **No attack of our own while theirs is on its way.** In a copy of Minomega's ladder attack 20 units left for the enemy base at 5:26:
    the first five of theirs were all we had seen, so we seemed twice as strong. The rest met the attack alone, 3,375 lost for 1,400. Now
    nobody leaves during such an alarm, and a few units in front of our base no longer count as a look at their army.
@@ -240,6 +244,11 @@ One game each, our army against theirs at 7:00, and what we had killed and lost 
 | six gateways, 4:35 | Ley Lines | 2,996 v 752, 6,800 / 2,425 | 2,678 v 866, 6,575 / 4,225; 2,928 v 1,050, 6,150 / 4,300; 2,725 v 677, 6,950 / 2,925 |
 | six gateways, 4:35 | Persephone | 1,824 v 2,638, 4,225 / 3,300, held | 2,832 v 2,965, 3,875 / 4,400 |
 | six gateways, 4:35 | Incorporeal | not played | 2,834 v 918, 6,375 / 3,800 |
+| four gateways and robotics, 5:15 | Magannatha | not played | 1,628 v 1,248, 5,575 / 4,950: the game with three bases above |
+
+Eight more with the last rule of point 4, two on each of Incorporeal, Persephone, Magannatha and Torches: seven held, two of those attackers
+had nothing left before 8:00. The attack with a robotics facility on Magannatha won one of its two: 5,325 of ours against 4,750 met it in
+front of our second base, and five Zealots ran ahead of everybody else.
 
 Six gateways alone were no problem before either. Two of our versions in between lost such a game, and that led to the last rules of
 point 4. Single games differ a lot from one to the next, so this shows that the two attacks that beat us no longer do, and no more.
