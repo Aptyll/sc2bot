@@ -32,8 +32,8 @@ def test_waits_without_a_clear_lead():
 def test_a_bank_lowers_the_bar():
     assert should_press(ours=9000, theirs=7500, supply=200, minerals=config.PRESS_BANK)
     assert not should_press(ours=9000, theirs=9000, supply=200, minerals=config.PRESS_BANK)
-    # Copy of the Voltron game, 13:00 on: 9,043 against 10,675 (really 9,250) with up to 22,687 banked: we stood still.
-    assert should_press(ours=9100, theirs=10675, supply=199, minerals=20000)
+    # Copy of the Voltron game, 13:00 on: 8,900 against 10,675 (really 9,250) with 10,000 to 22,000 banked: we stood still.
+    assert should_press(ours=8900, theirs=10675, supply=199, minerals=10500)
     assert not should_press(ours=9000, theirs=13000, supply=200, minerals=20000)
     needed = [lead_needed(m) for m in (0, 2999, 3000, 6000, 10000, 30000)]
     assert needed == sorted(needed, reverse=True)
