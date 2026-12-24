@@ -104,6 +104,10 @@ Later the same night, from the rushes we had never faced:
 - **The second base first once the rush is beaten** (`BULWARK_SECOND_BASE_FIRST=0`). After a lost fight no nexus is bought for
   up to 90 s. After an early pool with banelings we were twice as strong from 3:30 on, and 21 probes waited on one base until
   4:42 to 5:07. While we never had two bases and our army beats what is left of theirs with ease, that rule no longer counts.
+- **Enemies we only remember are measured by their place.** Before a probe joins a fight it checks whether the next shots would
+  kill it, also against zerglings that just stepped out of sight. For those python-sc2 gave the distance of some other unit
+  (30 instead of 13), or an error that ended the army's step and switched its fight choices off for the rest of the game
+  (`play_safe`). A check in eight later games, two of them normal ones to 12:00, found no other place in the bot that does this.
 
 ## Results
 
@@ -149,10 +153,33 @@ One game each, until 6:30. "Before" is 19f3a7c, "now" has the three changes abov
 
 These copies are softer than a person: oracles, reapers, immortals and battlecruisers leave 1,000 to 3,000 minerals unspent.
 
-**With 40% free units for the attacker** (596a255): held 11 of 12, lost 0 to 6 probes. Played were roaches, 4 gateways at home
-and the flood on two maps each, `pool8`, marines, hidden gateways, `scvrax` and hellions, and the flood on Pylon as a third. That
-last one was lost: 44 zerglings at 3:45, about twice what beat us on the ladder. 15 to 28 probes went to every wave, income fell
-to 500 to 1,300 a minute, and the army never caught up. Pylon has the widest way in of all maps.
+**With 40% free units for the attacker** (596a255): held 9 of 9 other rushes, lost 0 to 6 probes. Played were roaches and 4
+gateways at home on two maps each, `pool8`, marines, hidden gateways, `scvrax` and hellions.
+
+### A zergling flood 40% bigger than the ladder's
+
+37 to 44 zerglings at 3:50. The ladder's floods had 22 to 32. The live version held 5 of 8 games: Pylon 1 of 2, Torches 1 of 3,
+Magannatha, Persephone and Incorporeal 1 of 1. Nine attempts to do better, one game each on Pylon, Torches and Magannatha:
+
+| Tried | Held |
+|---|---|
+| Zealots hold a line across the natural's opening, a probe watches their way, only as many probes come as it takes | 1 of 3, 0 of 3, 1 of 3 |
+| The same with at most 16 probes | 2 of 3 |
+| And money kept for zealots: no pylon, geyser or fourth gateway before the next round is paid | 2 of 3 |
+| That without the line, and that with fewer probes | 2 of 3 and 0 of 3 |
+| Line, money and sentries from the gas that lies unused (300 to 400) | 3 of 5 |
+| Only the sentries | 1 of 3 |
+
+**None is better than what we have, so all of it was dropped.** The first 26 zerglings arrive at 3:46 to 3:49. The flood is read
+between 3:00 and 3:33, and until 3:41 only two gateways work, so whatever we change then, they meet two or three zealots, two
+stalkers and a sentry. In two held games that wave was dead by 4:10. In a lost one it took until 4:40, up to 16 probes fought all that
+time, and there was no money for the units against the next waves. So we think only units that are there earlier would change it.
+
+Two things measured on the way, in staged fights in the opening (Torches, Pylon, Persephone):
+
+- Zealots that hold their place side by side don't stop zerglings that only want to get past them, not even four.
+- 40 zerglings against about 800 minerals, no probes: 5 zealots with 6 sentries behind them killed all on every map and kept 5 or 6
+  sentries. Zerglings left with 8 zealots: 11 to 14, with 4 zealots and 4 adepts: 9 to 16, with 4 zealots and 3 stalkers: 18 to 23.
 
 ## Force Fields: looked at, not built
 
@@ -172,7 +199,9 @@ zealots, marines and zerglings walk through between them.
 
 - These are practice bots written by us. The first three ladder games with the rush defence (Slenderina, TYPHON, BigCheese, all
   won) had no real attack before 6:00.
-- The flood with 40% more zerglings on Pylon, and the gap between pylon and gateway there.
+- The flood with 40% more zerglings: 5 of 8. What could help is a read before 2:30 or a third gateway 40 s sooner, and a normal game
+  against Zerg would pay for the second.
+- The gap between pylon and gateway on Pylon.
 - One game per map and rush. Same seed does not fix the starting corner in these two-client games.
 - The rows with (*) were not repeated after the last changes.
 - Adepts and reapers still kill 8 to 12 probes. They walk past our army into the mineral lines.
