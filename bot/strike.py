@@ -337,7 +337,7 @@ class Strike:
     def _ahead_early(self) -> bool:
         """Before STRIKE_FROM: is what we could send now far more than their whole army, and have we just seen it?"""
         sc, now = self.bot.scouting, self.bot.time
-        if not config.EARLY_LEAD or not config.EARLY_LEAD_FROM <= now < config.STRIKE_FROM:
+        if not config.EARLY_LEAD or not config.EARLY_LEAD_FROM <= now < config.STRIKE_FROM or self.army.rush.unfinished:
             return False
         self.early = True       # decides who may go
         group = self.army.value(self._spare(config.EARLY_LEAD_UNITS))

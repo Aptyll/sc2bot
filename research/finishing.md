@@ -98,6 +98,19 @@ killed 9,150 for 17,025 lost by 17:51, again no winner at 18:00. The old bot had
 smaller (6,900 instead of 9,100), and killed 29,000 for 16,000 from there on. So the good moment is early, and with even
 armies later on a bank alone does not win the fight.
 
+**Together with the other changes that were live by then** (fight judge, recall, packs, spending, probes that run; main 76928fa)
+the bot played three of the copies again, same strength and seed. This is one game each and says nothing about which change did it:
+
+| Copy of | Bot from before | Killed / lost | This change alone | Killed / lost | All together | Killed / lost |
+| --- | --- | --- | --- | --- | --- | --- |
+| Voltron | not finished | 37,225 / 16,875 | not finished | 19,250 / 17,600 | not finished, 10,025 army against 275 | 27,775 / 9,050 |
+| Vesper (31:42) | not finished | 61,450 / 27,750 | won 12:31 | 37,675 / 6,250 | won 14:29 | 42,825 / 10,125 |
+| Blinkstep | won 16:40 | 30,200 / 13,950 | won 15:14 | 27,875 / 9,200 | won 14:27 | 27,575 / 4,925 |
+
+In the Voltron copy the strikes now took eight bases for 450 lost before the first big fight, because they leave when the fight judge
+says so, and the bank stayed under 6,000. Joining the parts also showed a bug that none showed alone: a strike of 26 went home
+because one unit on its way to it met an enemy and was judged as if it were the whole group.
+
 What went wrong on the way, so nobody tries it again:
 
 - Attacking at 1.05 times their army: strikes turned round at their army again and again, and the Blinkstep copy was not
