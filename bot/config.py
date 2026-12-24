@@ -754,13 +754,13 @@ COLLAPSED_LEAD = 3.0              # this many times their army: finish it off, w
 COLLAPSED_OVER = 1.5              # ...until they turn out to have more than ours divided by this
 COLLAPSED_FROM = 9 * 60
 
-# Attacking early when clearly ahead (research/early-lead.md). Off until its test games are done: BULWARK_EARLY_LEAD=1.
+# Attacking early when clearly ahead (research/early-lead.md). BULWARK_EARLY_LEAD=0 turns it off.
 # In 63 ladder games our army was at least 1.5 times theirs in 43% of them at 5:00 and in 52% at 8:00, and stayed home
 # until 8:30. The best bots win most of their games in exactly that window.
-EARLY_LEAD = _flag("BULWARK_EARLY_LEAD", False)
+EARLY_LEAD = _flag("BULWARK_EARLY_LEAD", True)
 EARLY_LEAD_FROM = _number("BULWARK_EARLY_FROM", 5 * 60)
-EARLY_LEAD_RATIO = _number("BULWARK_EARLY_RATIO", 1.5)   # the group that goes, against their whole army as far as we know it
-EARLY_LEAD_ALL = _flag("BULWARK_EARLY_ALL", False)       # sentries and zealots without Charge go along
+EARLY_LEAD_RATIO = _number("BULWARK_EARLY_RATIO", 1.35)  # the group that goes, against their whole army as far as we know it
+EARLY_LEAD_ALL = _flag("BULWARK_EARLY_ALL", True)        # sentries and zealots without Charge go along
 EARLY_LEAD_UNITS = 7              # no fewer than this many fighters go
 EARLY_LEAD_KEEP = 2               # units that stay home at least; new ones warp in there anyway
 EARLY_LEAD_TURN = 1.1             # on the way: we find out they have more than the group divided by this, so go back

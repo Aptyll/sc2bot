@@ -70,7 +70,8 @@ def test_too_few_or_hurt_units_stay_home():
     assert not _army(stalkers=20, estimate=100, shield=10)._ahead_early()
 
 
-def test_sentries_guard_home():
+def test_sentries_guard_home_when_not_everyone_goes(monkeypatch):
+    monkeypatch.setattr(config, "EARLY_LEAD_ALL", False)
     strike = _army(stalkers=9, sentries=3)
     strike.early = True
     assert {u.type_id for u in strike._spare(config.EARLY_LEAD_UNITS)} == {U.STALKER}

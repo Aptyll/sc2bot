@@ -1,8 +1,10 @@
 # Attacking early when far ahead
 
 Until 2026-12-24 the bot never left home before 8:30. Between 5:00 and 8:30 it now attacks when what it can send is worth
-at least 1.5 times the enemy's whole army, as far as our scouts know it, and they have just looked
-(`early_lead` in `bot/strike.py`, `EARLY_LEAD_*` in `bot/config.py`, `BULWARK_EARLY_LEAD=0` turns it off).
+at least 1.35 times the enemy's whole army, as far as our scouts know it, and they have just looked
+(`early_lead` in `bot/strike.py`, `EARLY_LEAD_*` in `bot/config.py`, `BULWARK_EARLY_LEAD=0` turns it off). Everyone goes
+except two units, sentries and slow zealots too. The group turns around when the scouts find more than they thought, when
+the fight goes badly, or when a real attack reaches our bases.
 
 ## Why
 
@@ -30,3 +32,21 @@ at least 1.5 times the enemy's whole army, as far as our scouts know it, and the
 Yes, well enough. The bot's memory was run over our ladder replays with our own fog. Between 5:00 and 8:30 their real army
 was 0.9 times our estimate (median) and 1.15 times in the worst tenth. A recent look at most of it was there 60 to 90%
 of the time.
+That is why 1.35 by our estimate is enough: it is about 1.5 in truth.
+
+## What it did in real games played on
+
+Six moments from ladder losses, set up again exactly as they were (same units, buildings, workers and view), then played on
+for 200 seconds by the bot against a copy of the opponent. "Ahead" is our army + 50 per worker + 400 per base, minus theirs.
+
+| Game | Moment | Stays home: killed / lost, ahead | Attacks: killed / lost, ahead |
+| --- | --- | --- | --- |
+| yenniku (Terran) | 6:46 | 3,625 / 275, +1,765 | 5,000 / 1,125, **+3,180** |
+| PaperCuts (Terran) | 5:27 | 1,475 / 1,250, +3,310 | 1,225 / 1,350, **+3,520** |
+| Enyo (Zerg) | 5:39 | 4,100 / 2,250, +1,667 | 4,400 / 1,600, **+2,461** |
+| LoveBuzz (Terran) | 7:29 | 5,775 / 4,550, +4,309 | 5,800 / 3,925, **+4,775** |
+| Voltron (Terran) | 5:51 | 1,325 / 1,175, **+3,393** | 850 / 650, +3,095 |
+| Enyo (Zerg) | 5:58 | 5,400 / 3,500, **+116** | 5,800 / 4,275, -299 |
+
+Better in 4 of 6, by 362 on average. That is a hint, not proof: the spread is almost as big (+-281). The full game against a
+copy of yenniku was won at 12:43; the real one was lost at 15:30. The ladder has to judge the rest.
