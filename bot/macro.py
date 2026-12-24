@@ -288,6 +288,8 @@ class Macro:
             targets += [r for r in bot.structures(U.ROBOTICSFACILITY).ready
                         if r.orders and "IMMORTAL" in r.orders[0].ability.id.name]
         if bot.pvz is not None:
+            targets += [r for r in bot.structures(U.ROBOTICSFACILITY).ready
+                        if r.orders and "COLOSSUS" in r.orders[0].ability.id.name]
             targets += [s for s in bot.structures(U.STARGATE).ready if not s.is_idle]
         if bot.pvt is not None and not self.rebuilding():
             targets += [r for r in bot.structures(U.ROBOTICSFACILITY).ready
@@ -453,18 +455,19 @@ class Macro:
         return self.bot.units(U.COLOSSUS).amount + self.bot.already_pending(U.COLOSSUS)
 
     def robo_due(self) -> U | Up | None:
-        """Against Terran, what the money goes into first: the bay once it is time, the lance once there are colossi, and the
-        next unit when a robotics facility is free or will be in a moment. Behind the gateways the stalkers took all the gas,
-        and the first colossus was out at 10:14."""
+        """Against Terran and Zerg, what the money goes into first: the bay once it is time, the lance once there are colossi,
+        and the next unit when a robotics facility is free or will be in a moment. Behind the gateways the stalkers took all
+        the gas, and the first colossus was out at 10:14."""
         bot = self.bot
-        if bot.pvt is None or self.losing_early() or bot.army.army_supply() < config.PVT_ROBO_ARMY:
+        plan = bot.pvt or bot.pvz
+        if plan is None or self.losing_early() or bot.army.army_supply() < config.PVT_ROBO_ARMY:
             return None
         if not self.units_first():
             bay = bot.structures(U.ROBOTICSBAY)
-            if (bot.pvt.bay and bot.pvt.colossi and not self.count(U.ROBOTICSBAY) and not self.small_army()
+            if (plan.bay and plan.colossi and not self.count(U.ROBOTICSBAY) and not self.small_army()
                     and bot.structures(U.ROBOTICSFACILITY).ready and not self._no_gas_for(U.ROBOTICSBAY)):
                 return U.ROBOTICSBAY
-            if can_start(bay) and self.colossi() and self.upgrade_state(Up.EXTENDEDTHERMALLANCE) == 0:
+            if bot.pvt is not None and can_start(bay) and self.colossi() and self.upgrade_state(Up.EXTENDEDTHERMALLANCE) == 0:
                 return Up.EXTENDEDTHERMALLANCE
         unit = self.robo_unit_wanted()
         if unit is None or bot.supply_left < bot.calculate_supply_cost(unit) or self._no_gas_for(unit):
@@ -488,6 +491,8 @@ class Macro:
         prism_first = bot.pvp is None or self.immortals() >= min(config.PVP_PRISM_FROM_IMMORTALS, bot.pvp.immortals)
         if bot.pvt is not None:
             prism_first = self.robo_unit_wanted() is None or self.colossi() + self.immortals() >= config.PVT_PRISM_FROM
+        if bot.pvz is not None:
+            prism_first = self.colossi() >= bot.pvz.colossi
         for robo in can_start(bot.structures(U.ROBOTICSFACILITY)):
             observers = bot.units({U.OBSERVER, U.OBSERVERSIEGEMODE}).amount + bot.already_pending(U.OBSERVER)
             prisms = bot.units({U.WARPPRISM, U.WARPPRISMPHASING}).filter(lambda u: not u.is_hallucination).amount
@@ -504,6 +509,7 @@ class Macro:
                 unit = self.robo_unit_wanted()
                 if unit is not None and bot.can_spend(unit):
                     robo.train(unit)
+                    log.info("[%s] robotics facility starts a %s", bot.time_formatted, unit.name)
 
     def stargate_time(self) -> float:
         """Stargate for the phoenix guards: earlier once air or drop units have been seen."""
@@ -566,7 +572,7 @@ class Macro:
         if bot.pvp is not None:
             return U.IMMORTAL if self.immortals() < bot.pvp.immortals else None
         if bot.pvz is not None:
-            return None      # against Zerg the Robotics Facility only makes observers: Carriers take that supply
+            return U.COLOSSUS if bot.structures(U.ROBOTICSBAY).ready and self.colossi() < bot.pvz.colossi else None
         if bot.pvt is not None:
             return bot.pvt.next_unit(self.colossi(), self.immortals(), bool(bot.structures(U.ROBOTICSBAY).ready))
         immortals_early = bot.midgame.immortals if bot.midgame_tech and bot.time > config.IMMORTALS_FROM else 0
@@ -621,7 +627,7 @@ class Macro:
 
     def wants_colossus(self) -> bool:
         if self.bot.pvz is not None:
-            return False       # against Zerg the gas goes into flyers
+            return self.bot.pvz.bay and self.bot.pvz.colossi > 0
         if self.bot.pvt is not None:
             return self.bot.pvt.colossi > 0
         # One splash tech at a time: storm takes the place of colossi. But a Robotics Bay that stands is paid for, and storm
@@ -631,6 +637,8 @@ class Macro:
 
     def robo_research(self) -> None:
         bot = self.bot
+        if bot.pvz is not None and not (self.colossi() >= config.PVZ_COLOSSI_FIRST and self.spare(0, config.SPARE_GAS)):
+            return      # two or three colossi did as well without the longer range in staged fights: only from spare gas
         for bay in can_start(bot.structures(U.ROBOTICSBAY)):
             if self.upgrade_state(Up.EXTENDEDTHERMALLANCE) == 0 and self.may_buy(Up.EXTENDEDTHERMALLANCE) and not self.units_first():
                 bay.research(Up.EXTENDEDTHERMALLANCE)
@@ -889,7 +897,8 @@ class Macro:
         # (structure, how many we want now), highest priority first. The first unmet entry gets the
         # money: if we can't afford it yet we save for it instead of spending on something lower.
         wants: list[tuple[U, int]] = [(U.GATEWAY, gates if self.under_threat() else min(gates, 3))]
-        robos = bot.pvp.robos if bot.pvp is not None else bot.pvt.robos if bot.pvt is not None else 0
+        plan = bot.pvp or bot.pvt or bot.pvz
+        robos = plan.robos if plan is not None else 0
         if robos and not self.losing_early():
             wants.insert(1 if self.under_threat() else 0, (U.ROBOTICSFACILITY, 1))
         # Later upgrades need one too, so a dead one is replaced.

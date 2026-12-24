@@ -11,6 +11,7 @@ from bot import config
 from bot.lance import lance_gain
 from bot.macro import Macro
 from bot.pvt import air_share, plan
+from bot.pvz import ZergPlan
 
 BIO = Counter({U.MARINE: 40, U.MARAUDER: 15, U.SIEGETANK: 4, U.MEDIVAC: 6})
 
@@ -153,7 +154,7 @@ def test_the_warp_prism_waits_for_the_units_that_fight(colossi, first):
     trained = []
     robo.train = trained.append
     m.eyes_first = lambda: None
-    m.bot.time, m.bot.minerals, m.bot.reserve_minerals = 600, 2000, 0
+    m.bot.time, m.bot.time_formatted, m.bot.minerals, m.bot.reserve_minerals = 600, "10:00", 2000, 0
     m.bot.scouting = SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(need_detection=False)))
     m.bot.units = lambda types: SimpleNamespace(amount=1 if U.OBSERVER in types else 0,
                                                 filter=lambda keep: SimpleNamespace(amount=0))
@@ -161,3 +162,17 @@ def test_the_warp_prism_waits_for_the_units_that_fight(colossi, first):
     m.bot.can_afford = m.bot.can_spend = lambda t: True
     m.train_robo()
     assert trained == [first]
+
+
+def test_the_same_rules_make_colossi_against_zerg():
+    # bot/pvz.py says how many. No money is held back for the lance there.
+    def zerg(plan=ZergPlan(robos=1, bay=True, colossi=3), **kw):
+        m = robotics(**kw)
+        m.bot.pvt, m.bot.pvz = None, plan
+        return m.robo_due()
+    assert zerg(bay=False) is U.ROBOTICSBAY
+    assert zerg() is U.COLOSSUS
+    assert zerg(colossi=1) is U.COLOSSUS
+    assert zerg(colossi=3) is None
+    assert zerg(bay=False, small_army=True) is None
+    assert zerg(plan=ZergPlan(), bay=False) is None
