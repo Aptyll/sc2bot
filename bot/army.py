@@ -42,6 +42,7 @@ from bot import config
 from bot.airsupport import AIR_TYPES
 from bot.answer import Answer
 from bot.build_read import LIFTED, TOWNHALLS, WORKERS
+from bot.chase import Chase
 from bot.combat import Beating, Side, Stance, battery_hp, choose_point, decide, probes_needed, sentry_cap, strength_ratio
 from bot.engage import DIVE_TARGETS, Engage
 from bot.judge import Judge
@@ -156,6 +157,7 @@ class Army:
         self._shot_cache: dict[tuple, float] = {}
         self.fallbacks = 0
         self.judge = Judge(self)
+        self.chase = Chase(self.bot)
         self.answer = Answer(self)        # who goes where when our bases are attacked
         self.way_home = WayHome(self)
         self.strike = Strike(self)
@@ -1253,7 +1255,9 @@ class Army:
                 self._stalker(u, near, target, rally, blink)
             elif u.type_id == U.ZEALOT:
                 ground = near.filter(lambda e: not e.is_flying)
-                if ground:
+                if away and self.chase.on:
+                    self.chase.order(u, ground, target)
+                elif ground:
                     u.attack(ground.closest_to(u))
                 else:
                     u.attack(target)

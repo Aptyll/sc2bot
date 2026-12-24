@@ -875,6 +875,24 @@ EARLY_LEAD_TURN = 1.1             # on the way: we find out they have more than 
 EARLY_LEAD_COMMIT = 30.0          # this close to the target only the fight itself can turn them around
 EARLY_LEAD_RECALL = 500.0         # an attack on our bases worth this much can call the group back...
 EARLY_LEAD_RECALL_SHARE = 0.3     # ...if it is also worth this share of our army
+# How they hit (BULWARK_EARLY_HITS=0 turns this block off). The first early attack on the ladder arrived with 2.5 times
+# their army and did nothing: zealots ran after probes, stalkers shot a pylon for 20 s, 10 new units stayed at home.
+EARLY_HITS = _flag("BULWARK_EARLY_HITS", True)
+EARLY_WALK_PAST = 10.0            # further from the target than this they walk past buildings that can't shoot
+EARLY_ARMED = 11.0                # a cannon, bunker or spine this close is a reason not to
+EARLY_BASE_ON_THE_WAY = 16.0      # a base this close to the group becomes the target
+EARLY_BLIND_SHARE = 0.35          # losing this share in 6 s to something unseen sends them home (later in the game: 0.15)
+EARLY_PACK = 4                    # new units follow in packs of this many, and all but EARLY_LEAD_KEEP go
+
+# Zealots without Charge that catch nobody hit buildings instead (bot/chase.py). BULWARK_CHASE=0 turns it off.
+CHASE = _flag("BULWARK_CHASE", True)
+CHASE_REACH = 0.6                 # cells to the edge of an enemy: closer than this it can be hit
+CHASE_SECONDS = 2.0               # after running this long...
+CHASE_RUNNING = 1.6               # ...at least this fast (cells a second, a zealot can do 3.15)...
+CHASE_CLOSER = 0.35               # ...and coming closer by less than this share of the way, it gives up...
+CHASE_REST = 8.0                  # ...for this long
+CHASE_BUILDING_RADIUS = 9.0
+CHASE_WAY_COST = 20.0             # a cell to walk counts like this much health of a building
 
 STAND_BY_WORKERS = _flag("BULWARK_STAND_BY_WORKERS", True)    # stalkers don't step back from workers while they reload
 

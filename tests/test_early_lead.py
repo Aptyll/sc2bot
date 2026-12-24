@@ -34,7 +34,7 @@ def _army(stalkers, sentries=0, shield=80, time=360.0, estimate=1000.0, fresh=Tr
     units = _Units(NS(tag=i, type_id=U.STALKER if i < stalkers else U.SENTRY, shield=shield, shield_max=80,
                       distance_to=lambda _: 0.0) for i in range(stalkers + sentries))
     bot = NS(time=time, time_formatted="06:00", state=NS(upgrades=set()), pvp=None, pvt=None,
-             scouting=NS(army_info_fresh=lambda: fresh, army_located=lambda: located, army_estimate=lambda: estimate))
+             scouting=NS(army_info_fresh=lambda: fresh, army_located=lambda: located, army_estimate=lambda: estimate, army_seen=lambda: estimate))
     return Strike(NS(bot=bot, units=lambda: units, detached={}, posts=NS(active=False), rally_point=lambda: None,
                      rush=NS(unfinished=proxy),
                      value=lambda group: sum(175 if u.type_id is U.STALKER else 150 for u in group)))
@@ -95,7 +95,9 @@ def test_everyone_goes_except_two(monkeypatch):
 def test_turns_back_when_the_scouts_find_more():
     strike = _army(stalkers=10, estimate=1500)
     assert strike._still_ahead(strike.army.units())
-    strike.bot.scouting.army_estimate = lambda: 2500
+    strike.bot.scouting.army_estimate = lambda: 2500        # only the clock: nobody saw more of them
+    assert strike._still_ahead(strike.army.units())
+    strike.bot.scouting.army_seen = lambda: 2500
     assert not strike._still_ahead(strike.army.units())
 
 
