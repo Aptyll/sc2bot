@@ -50,6 +50,7 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md): setup, how to test a change, what
 | `play.py`, `run.py` | Launchers: the friendly one the .exe uses, and the command-line one |
 | `ladder/` | Packaging and upload for AI Arena ([guide](ladder/README.md)) |
 | `tools/` | Batch games, scorecards, benchmarks, ladder record |
+| `tools/youtube/` | Films ladder matches from their replays and uploads them to YouTube |
 | `tests/` | Unit tests that don't need the game |
 | `research/` | Race notes, a study of the pro player herO, experiment results |
 | `docs/` | The website ([guide](docs/README.md)) |
