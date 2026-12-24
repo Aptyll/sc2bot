@@ -275,7 +275,7 @@ Results up to 2026-12-22. Samples are small.
   split. The difference to the version without is not statistically certain (p = 0.2).
 - **A Terran who fights like a person** (2026-12-24): `python tools/bio_lab.py REPLAY --push 500` plays against Marines, Marauders and
   Medivacs with Stimpack that step between two shots. The built-in AI and the copies of ladder bots only attack-move. With `--drops 345`
-  it also flies Marines into our mineral lines and picks them up again. See [research/against-terran.md](research/against-terran.md).
+  it also flies Marines into our mineral lines and picks them up again, with `--vikings` it answers our colossi. See [research/against-terran.md](research/against-terran.md).
 - **An army in two places** (2026-12-24): `python tools/called_home.py` plays 90 real ladder attacks again while 60% of our army is out.
   With the recall we killed 1.46 per 1 lost instead of 1.04 (12 fights), see [research/army-losses.md](research/army-losses.md). `tools/restage.py`
   plays any moment of a ladder replay on with today's bot, but one run says little: two runs of the same moment differ by up to 3,600.

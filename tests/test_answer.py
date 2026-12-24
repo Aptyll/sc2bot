@@ -105,6 +105,21 @@ def test_the_army_our_attack_is_fighting_is_not_behind_a_raid():
     assert raid(66, Mode.DEFEND) == (0, 21)          # nobody of ours is out there
 
 
+def test_a_drop_brings_only_what_is_in_it():
+    # One Medivac over a lone pylon, their army 25 cells from it: 21 of the 25 units of our attack turned round.
+    medivac, theirs = FakeUnit(1, 100, 50), [FakeUnit(10 + i, 75, 45 + i / 2) for i in range(20)]
+    a = Army.__new__(Army)
+    a.bot = SimpleNamespace(time=600.0, state=SimpleNamespace(game_loop=0), buried=SimpleNamespace(spots={}))
+    a._seen, a.detached = {u.tag: (u, 599.0) for u in [medivac, *theirs]}, {}
+    a.mode, a.units, a.value = Mode.ATTACK, lambda: [], lambda us: STALKER * len(us)
+    a.posts, a.airwatch = SimpleNamespace(behind=lambda group: 0.0), SimpleNamespace(prey=frozenset())
+    a.answer = SimpleNamespace(on=True, total=Answer(a).total)
+    for alone, worth in ((True, STALKER + 400), (False, 21 * STALKER + 400)):
+        a.drops = SimpleNamespace(brings=lambda e, alone=alone: alone, inside=lambda units: 400.0)
+        a.bot.state.game_loop += 1
+        assert a._raid_value([medivac]) == worth
+
+
 def test_a_squad_keeps_its_raid_when_another_one_is_worth_the_same():
     def unit(tag, x, y):
         u = FakeUnit(tag, x, y)

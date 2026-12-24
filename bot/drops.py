@@ -192,6 +192,11 @@ class Drops:
         """Damage per second that gets out of it if we let it."""
         return self.inside([e]) / config.DROP_LOAD * config.DROP_LOAD_DPS
 
+    def brings(self, e: Unit) -> bool:
+        """Is it a transport that is here without its army?"""
+        self.coming()
+        return e.tag in self._inside
+
     def is_drop(self, group: list[Unit]) -> bool:
         """Are most of these transports, or units that just got out of one?"""
         self.coming()

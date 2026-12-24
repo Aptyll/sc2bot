@@ -109,8 +109,8 @@ the push were as good as lost by 9:20 (the third I stopped before the fight):
 | and no buildings in the way | 7,725 to 7,975 | 1,475 to 3,775 | 20,800 | 16,650 |
 
 What this leaves out: one map, three games per version, and such games are not deterministic, so only the difference to
-"before" is clear, not the one between the steps. The opponent gets its army on a fixed schedule, however well we do, and never
-adds Vikings.
+"before" is clear, not the one between the steps. The opponent gets its army on a fixed schedule, however well we do.
+(The one with Vikings came later, see the last section.)
 
 Seen on the way: at 8:30 an attack left with 26 units because they have four bases and we have three, although their army is as
 big as that group. In five of nine games it was on its way when the push came, and turned round. (That rule belongs to
@@ -351,3 +351,71 @@ to. In three games with drops at 6:05 to 6:45 it came down twice, for two second
 that was away for 90 seconds.
 
 A few stalkers that always stand between the inner mineral lines, as against mutalisks, were the first idea. They are not needed: we see the Medivacs early enough.
+
+## Vikings, and 30% more army
+
+Our plan against Terran begins with three colossi, and a person who sees the robotics bay answers with Vikings. `tools/bio_lab.py REPLAY --vikings` does
+that: the same resources as `--even`, but from 6:20 on the Starport makes Vikings, 2 by 7:00, 6 by 8:00 and 9 by 10:00. They stay above their own army, shoot colossi from 9 cells away and
+step back from stalkers while they reload. `--strength 1.3` gives the opponent 30% more army than a player of the friend's level has at that time.
+
+All six pushes were beaten without losing a probe (one game each, at 10:40):
+
+| Opponent | Push | Our army | Theirs | Killed | Lost |
+|---|---|---|---|---|---|
+| Vikings | 8:20 | 9,675 | 1,550 | 6,575 | 4,975 |
+| Vikings | 8:20 | 9,200 | 875 | 7,075 | 3,475 |
+| Vikings | 8:20 | 9,400 | 5,375 | 2,925 | 2,150 |
+| 30% more army | 6:20 | 9,550 | 6,900 | 3,950 | 2,550 |
+| 30% more army | 8:20 | 8,000 | 2,700 | 8,200 | 3,850 |
+| 30% more army, with Vikings | 8:20 | 7,725 | 625 | 9,925 | 7,650 |
+
+So nothing was changed. In the four games searched for it, Vikings killed four colossi and 20 phoenixes, real and hallucinated ones, and stalkers killed the Vikings once the fight on the ground was won.
+The last game was the closest: 8 stalkers, 4 colossi and immortals and 4 sentries were left at 9:00 against 9 soldiers and 8 Vikings.
+
+## The push at 5:00
+
+Everything above starts at 6:20. The practice Terran can also leave earlier, and a push that left home at 5:00 beat the version of 14:30 UTC in four of four games. It is an ordinary
+army for that time, 13 Marines, 9 Marauders and a Medivac with Stimpack, worth 1,975. The best Terrans on the ladder have 1,050 to 1,750 at 5:20, a good human has it 20 to 30 seconds later.
+Nine stalkers and two sentries (1,875) died in front of the natural and killed 370 of it. The first colossus was built to be ready at 5:45.
+
+**What holds it.** Staged, one to three fights each: 9 stalkers and 2 sentries never, 14 stalkers neither, and with a colossus instead of three of them neither. 9 stalkers, 2 sentries,
+an immortal and a colossus killed 925 more than they lost.
+
+**Our colossi stepped out of their own reach.** Between two shots a colossus walked back from everything it outranges, also from Marines (7 against 5) and Marauders (7 against 6). They
+follow, it turns round, it has to walk to them again. Standing still while it reloads, the same colossus was worth much more. 11 stalkers, 2 sentries, an immortal and a colossus (3,075)
+against 15 Marines, 11 Marauders and 2 Medivacs (2,525), no longer range yet, killed minus lost:
+
+| | fights | |
+|---|---|---|
+| as it was | 7 | -1,630 |
+| everybody stands and shoots | 10 | -760 |
+| only the stalkers stand | 9 | -1,760 |
+| only the colossus stands | 9 | +400 |
+
+With the Extended Thermal Lance (9) stepping back is right: at 6:20 and 8:20 both are equal or standing is worse, and against 70 zerglings and 12 hydralisks stepping back was better by 2,000.
+So a colossus steps back only from units it outranges by 2.5 or more (`BULWARK_LANCE_LONGER`): from zerglings and roaches always, from Marines and Marauders once it has the lance.
+
+**python-sc2 doesn't know the lance.** `ground_range` and `target_in_range` never include an upgrade, so a colossus with the lance walked up to 7 before it chose its line. Now it uses all 9
+(`BULWARK_LANCE_REACH`). The simulated fights (`bot/judge.py`) still count 7, because their bars were set with it.
+
+**Money.** Between 4:20 and 5:30 a third nexus, the Twilight Council and the forge took 800 minerals and gas, and the bay stood for 30 seconds without a colossus, because gateways and probes
+took every two supply that came free. Now (`BULWARK_PVT_FIRST_PUSH=0` for the old build):
+
+- robotics facility at 2:40 instead of 3:05, an immortal while the bay goes up (done at 4:35), first colossus begun at 4:42 and out at 5:25,
+- the first three colossi get their supply before anything else, and pylons count what a robotics facility really uses, 4 to 6 instead of 2,
+- while we know of only two bases of his, the third nexus, the council and the forge wait for the first colossus and until our army is as big as what we think he has, 5:45 at the latest
+  (`Macro.push_expected`).
+
+| Whole games, the push leaves at | before | now |
+|---|---|---|
+| 5:00 | 0 of 4 held | 8 of 8 held (in seven of them the third nexus still waited longer, until 6:10 to 7:14) |
+| 5:30 | | 1 of 1 |
+| 5:30, with 10% and 25% more army | | 0 of 2 |
+| 6:20 | held | 1 of 1 |
+
+No probe died in the games we held. At 7:40 our army was worth 4,800 to 5,450 against 2,875 to 3,925.
+
+**The price.** Against a Terran on two bases who doesn't attack, our third nexus is placed at 5:35 instead of 4:15 to 4:30. As soon as we see a third base of his nothing waits.
+**Not solved:** a push that is 10% bigger and leaves at 5:30. Stalkers at even cost lose to Marines with Stimpack whatever they do, and there is no money left to move.
+
+**Tried and dropped:** stalkers that stand and shoot too (worse, see the table), and ten or five zealots in the same army (another 800 to 1,200 lost).

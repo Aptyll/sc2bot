@@ -5,10 +5,12 @@ Marauders and tanks beat stalkers, and marines come in numbers. In our long ladd
 storm was ready between 10:20 and 12:10. Our biggest ladder fights against Terran, staged again with a part of the stalkers
 swapped for other units of the same cost, went best with colossi and immortals (research/against-terran.md).
 
-- Colossi come first: robotics facility at 3:05, the bay as soon as it stands, three colossi, then by turns. A practice Terran who
-  fights like a person (tools/bio_lab.py) beat 36 stalkers with its push at 8:20 to 9:00 in eight of nine games, and 13 with the
-  one at 6:20. In staged fights at the same cost two colossi in place of some stalkers turn both round. So Twilight Council, Blink
-  and forge wait for the first two. Against marauders without marines immortals and colossi take turns from the start.
+- Colossi come first: robotics facility at 2:40, an immortal while the bay goes up, three colossi, then by turns. A practice Terran
+  who fights like a person (tools/bio_lab.py) beat 36 stalkers with its push at 8:20 to 9:00 in eight of nine games, 13 with the one
+  at 6:20, and 9 with one that left home at 5:00. In staged fights at the same cost two colossi in place of some stalkers turn it
+  round. So Twilight Council, Blink and forge wait for the first two. Against marauders without marines immortals and colossi take
+  turns from the start.
+- While he stays on two bases, units come before our third nexus: Macro.push_expected.
 - The phoenix guards wait for the second colossus: their stargate and gas pay for it.
 - Storm waits for three colossi, or for gas that nothing else uses.
 - Vikings hunt nothing but colossi: when they have many, only immortals. An army that flies gets stalkers.
