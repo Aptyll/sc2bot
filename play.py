@@ -12,12 +12,15 @@ from __future__ import annotations
 
 import logging
 import os
+import platform
 import string
 import sys
 import tempfile
 import time
 from contextlib import suppress
 from pathlib import Path
+
+log = logging.getLogger("play")
 
 RACE_CHOICES = [("Random", "random"), ("Protoss", "protoss"), ("Terran", "terran"), ("Zerg", "zerg")]
 MAPS_HELP = "https://github.com/Blizzard/s2client-proto#map-packs"
@@ -39,6 +42,28 @@ def pause(msg: str = "Press Enter to close this window.") -> None:
         pass
 
 
+def version() -> str:
+    """The commit this program was built from, "" when it runs from source. release.yml packs BUILD.txt into the .exe."""
+    from bot.report import build_commit
+
+    return build_commit(Path(getattr(sys, "_MEIPASS", Path(__file__).parent)))[:7]
+
+
+def keep_log(path: Path) -> None:
+    """Everything the bot and python-sc2 say goes into a file. When a game on somebody else's PC goes wrong, it tells why.
+
+    The console shows only warnings and errors."""
+    from loguru import logger       # python-sc2 has a log of its own
+
+    console, file = logging.StreamHandler(), logging.FileHandler(path, encoding="utf-8")
+    console.setLevel(logging.WARNING)
+    file.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    logging.basicConfig(level=logging.INFO, format="%(message)s", handlers=[console, file], force=True)
+    logger.remove()
+    logger.add(lambda line: logging.getLogger("sc2").log(line.record["level"].no, "%s", line.rstrip()),
+               format="{name}: {message}", level="INFO")
+
+
 def self_test() -> int:
     from sc2.data import Race  # noqa: F401
     from sc2.main import run_game  # noqa: F401
@@ -49,6 +74,12 @@ def self_test() -> int:
     from bot.main import BulwarkBot
 
     BulwarkBot()
+    log = Path(tempfile.gettempdir()) / "bulwark-self-test.log"
+    keep_log(log)
+    logging.getLogger("bot").info("version %s", version())
+    if "version" not in log.read_text("utf-8") or (getattr(sys, "frozen", False) and not version()):
+        print("The log or the version is missing.")
+        return 1
     if sys.platform == "win32":     # these talk to Windows itself, so only a run on Windows shows a mistake in them
         print(f"{len(likely_folders())} places to look for StarCraft II, first {likely_folders()[:2]}")
         window_layout.arrange(0.1)
@@ -259,7 +290,6 @@ def main() -> int:
         print("\nWhich race do you want to play?")
         race_key = RACE_CHOICES[ask("Race", [r[0] for r in RACE_CHOICES])][1]
 
-    logging.basicConfig(level=logging.WARNING, format="%(message)s")
     from sc2 import maps as sc2maps
     from sc2.data import Difficulty, Race
     from sc2.main import run_game
@@ -272,6 +302,8 @@ def main() -> int:
     races = {"random": Race.Random, "protoss": Race.Protoss, "terran": Race.Terran, "zerg": Race.Zerg}
     tag = f"vs-{difficulty}-{race_key}" if watch else "human"
     replay = replay_folder() / f"{time.strftime('%Y%m%d-%H%M%S')}-{map_path.stem}-{tag}.SC2Replay"
+    keep_log(replay.with_suffix(".log"))
+    log.info("Bulwark %s on %s with %s processors, game %s", version() or "from source", platform.platform(), os.cpu_count(), paths.EXECUTABLE)
     bot = Bot(Race.Protoss, BulwarkBot(), name=BulwarkBot.NAME)
 
     if watch:
@@ -294,6 +326,7 @@ def main() -> int:
     print("\n" + verdict.get(getattr(bot_result, "name", ""), "The game ended without a result."))
     if replay.exists():
         print(f"Replay saved to: {replay}")
+    print(f"What the bot was thinking: {replay.with_suffix('.log')}")
     pause()
     return 0
 
@@ -304,10 +337,9 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         sys.exit(130)
     except Exception as e:  # show the error instead of a window that closes instantly
-        import traceback
-
-        traceback.print_exc()
+        log.exception("The game ended with an error")
         print(f"\nSomething went wrong: {e}")
-        print("Please send a screenshot of this window to Noah.")
+        print("Please send a screenshot of this window to Noah, and the newest .log file")
+        print(f"from {replay_folder()} if there is one.")
         pause()
         sys.exit(1)

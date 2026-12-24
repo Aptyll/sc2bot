@@ -24,6 +24,20 @@ def test_once_a_second_also_when_steps_skip_frames():
         assert fired == 20
 
 
+def test_late_looks_are_counted_only_at_normal_speed():
+    from types import SimpleNamespace
+
+    from bot.main import BulwarkBot
+
+    for realtime, late in ((True, 1), (False, 0)):
+        bot = BulwarkBot()
+        bot.realtime, bot.client = realtime, SimpleNamespace(game_step=2)
+        for loop in (0, 2, 4, 9, 11):
+            bot.state = SimpleNamespace(game_loop=loop)
+            bot._tick()
+        assert bot.late_looks == late
+
+
 def test_a_bug_in_any_part_does_not_end_the_game(monkeypatch):
     """python-sc2 gives up on the first error that reaches it."""
     import asyncio
