@@ -63,13 +63,14 @@ def pylon(x=50.0, y=50.0, **more):
     return thing(900, U.PYLON, x, y, **(dict(health=200.0, shield=200.0) | more))
 
 
-def game(structures=(), units=(), time=70.0, probes=19, covered=False, grouped=False, halls=((20.5, 50.5),)):
+def game(structures=(), units=(), time=70.0, probes=19, covered=False, grouped=False, halls=((20.5, 50.5),), cannon_rush=False):
     workers = Things(thing(i, U.PROBE, 22.0 + 0.1 * i, 50.0) for i in range(1, probes + 1))
     fighters = [u for u in units if u.type_id is not U.SCV]
-    army = NS(rush=NS(grouped=grouped, covered=lambda spot: covered, free_probes=lambda: [w for w in workers if w.tag not in bot.reserved_workers]),
+    army = NS(rush=NS(grouped=grouped, covered=lambda spot: covered, free_probes=lambda: [w for w in workers if w.tag not in bot.reserved_workers],
+                      cannons=NS(rushed=cannon_rush, goal=None)),
               enemy_fighters=lambda: fighters, units=lambda: [], detached={})
     bot = NS(time=time, time_formatted="", natural=SPOT, workers=workers, reserved_workers=set(), army=army,
-             enemy_structures=Things(structures), enemy_units=Things(units),
+             enemy_structures=Things(structures), enemy_units=Things(units), can_afford=lambda what: True, macro=NS(saving_for=None),
              townhalls=Things(thing(700 + i, U.NEXUS, *at) for i, at in enumerate(halls)),
              game_data=NS(units={t.value: NS(cost=NS(time=s * 22.4)) for t, s in ((U.PYLON, 18), (U.HATCHERY, 71))}))
     return bot, Unblock(bot)
@@ -132,6 +133,28 @@ def test_not_where_somebody_shoots_back():
         assert not unblock.team and not unblock.soon and not bot.reserved_workers
         assert not unblock.handles(Point2((50.0, 50.0)))         # then the pylon is a proxy
     assert not game([pylon(58.0, 50.0)])[1].clearing            # beside the spot
+
+
+def test_in_a_cannon_rush_the_pylon_is_left_to_cannon_watch():
+    bot, unblock = game([pylon()], [thing(800, U.PROBE, 50.0, 51.0)], cannon_rush=True)
+    look_and_step(bot, unblock)
+    assert not unblock.team and not unblock.handles(Point2((50.0, 50.0)))
+    look_and_step(bot, unblock, 1.1)
+    assert not unblock.team                                     # the worker that places cannons runs around there all the time
+    bot.macro.saving_for = U.NEXUS
+    look_and_step(bot, unblock, 0.5)
+    look_and_step(bot, unblock, 1.1)
+    assert len(unblock.team) == config.UNBLOCK_ON_WORKER        # only the worker is in the way of a nexus that we can pay for
+    look_and_step(bot, unblock, 0.5)
+    assert len(unblock.team) == config.UNBLOCK_ON_WORKER        # and they don't start on the pylon
+    bot, unblock = game([pylon()])
+    look_and_step(bot, unblock)
+    assert len(unblock.team) == 8
+    bot.army.rush.cannons.rushed = True                         # our scout has seen a forge
+    unblock.look()
+    assert not unblock.team and not bot.reserved_workers        # before the army takes the closest probes
+    unblock.step()
+    assert not unblock.team
 
 
 def test_a_worker_that_stays_on_the_spot():

@@ -39,7 +39,7 @@ def test_rushes_at_home_build_nothing_near_us(lab):
 
 def test_only_normal_openings_may_stay_at_home(lab):
     peaceful = {name for name, rush in lab.RUSHES.items() if not rush.attacks}
-    assert peaceful == {"zerg_third", "zerg_twobase", "terran_expand", "terran_slow", "protoss_expand"}
+    assert peaceful == {"zerg_third", "zerg_twobase", "terran_expand", "terran_slow", "protoss_expand", "pylon_block"}
 
 
 def test_hidden_stargates_and_robotics_go_up_near_us_with_their_pylon(lab):

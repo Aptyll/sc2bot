@@ -59,6 +59,8 @@ class Rush:
     at_home: int = 0                            # with proxy: this many production buildings still go up at home
     mule: bool = False                          # orbital command and MULEs
     cannons: bool = False                       # pylons and photon cannons at our natural, then closer and closer to our nexus
+    fast_cannons: int = 0                       # so many there as early as they can stand, then a normal game behind them
+    block: bool = False                         # one pylon right where our second nexus goes, otherwise a normal game
     banelings: int = 0                          # zerglings turned into banelings for the first wave, and kept up after it
     staged: int = 0                             # this many banelings appear next to one of our mineral lines every 20 s
 
@@ -75,7 +77,7 @@ class Rush:
     @property
     def attacks(self) -> bool:
         """The normal openings never do before the time limit."""
-        return self.first_wave < 99 or self.drones_at > 0 or self.cannons
+        return self.first_wave < 99 or self.drones_at > 0 or self.cannons or self.fast_cannons > 0
 
 
 RUSHES = {
@@ -148,7 +150,14 @@ RUSHES = {
     # No rush, a drill: what do a few Banelings in a mineral line cost, twelve times in a row?
     "staged_banelings": Rush("Zerg", 14, [(40, "SPAWNINGPOOL")], [("BANELING", 0)], 1, 1, staged=4),
     "workers": Rush("Protoss", 12, [], [], 99, 99, hunt_workers=True, drones=12, drones_at=2),           # every worker attacks at once
+    "pylon_block": Rush("Protoss", 40, [(18, "PYLON"), (36, "GATEWAY"), (44, "ASSIMILATOR"), (82, "NEXUS"), (90, "CYBERNETICSCORE"),
+                                        (100, "ASSIMILATOR"), (150, "GATEWAY")], [("STALKER", 4), ("ZEALOT", 2)], 99, 99, gas=3, block=True),
     "cannons": Rush("Protoss", 17, [(18, "PYLON")], [], 99, 99, cannons=True),
+    # The same from a player who spends his money: five cannons from 1:10 on, a second base behind them, then immortals.
+    "cannons_expand": Rush("Protoss", 38, [(18, "PYLON"), (36, "FORGE"), (118, "NEXUS"), (130, "GATEWAY"), (140, "ASSIMILATOR"),
+                                           (172, "CYBERNETICSCORE"), (180, "ASSIMILATOR"), (190, "GATEWAY"), (225, "ROBOTICSFACILITY"),
+                                           (235, "GATEWAY")],
+                           [("IMMORTAL", 3), ("STALKER", None), ("ZEALOT", 4)], 10, 5, fast_cannons=5, gas=3),
 }
 
 
@@ -179,7 +188,7 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
     made_at = {U.MARINE: U.BARRACKS, U.REAPER: U.BARRACKS, U.HELLION: U.FACTORY, U.BANSHEE: U.STARPORT, U.BATTLECRUISER: U.STARPORT,
                U.ZEALOT: U.GATEWAY, U.STALKER: U.GATEWAY, U.ADEPT: U.GATEWAY, U.DARKTEMPLAR: U.GATEWAY,
                U.IMMORTAL: U.ROBOTICSFACILITY, U.VOIDRAY: U.STARGATE, U.ORACLE: U.STARGATE}
-    shared = {"army": 0.0, "first_wave_at": None, "unspent": 0, "crashed": False, "halls": []}
+    shared = {"army": 0.0, "first_wave_at": None, "unspent": 0, "crashed": False, "halls": [], "economy": [0, 0, 0]}
 
     class Rusher(BotAI):
         async def on_start(self) -> None:
@@ -255,6 +264,58 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                 if t == U.PHOTONCANNON and shared["first_wave_at"] is None:
                     shared["first_wave_at"] = round(self.time)
 
+        async def fast_cannon_rush(self) -> None:
+            """The probe is at our natural before the forge is finished. The first pylon stands on the far side of the natural,
+            the cannons between it and the place for our nexus, the later ones on our way down from the main."""
+            nat, main = shared.get("natural"), self.enemy_start_locations[0]
+            guns = self.structures(U.PHOTONCANNON)
+            if not spec.fast_cannons or nat is None or self.time < 19 or guns.amount >= spec.fast_cannons:
+                return
+            w = self.units.find_by_tag(self.hatch_worker) if self.hatch_worker else None
+            if w is None:
+                if self.workers:
+                    self.hatch_worker = self.workers.random.tag
+                return
+            goal = nat.towards(main, -7 if guns.amount < 3 else 7)
+            if w.distance_to(goal) > 9:
+                w.move(goal)
+                return
+            if self.time - self.cannon_ordered_at < 1.5:
+                return
+            pylon = self.structures(U.PYLON).closer_than(9, goal)
+            t = U.PHOTONCANNON if pylon.ready and self.structures(U.FORGE).ready else U.PYLON
+            if t == U.PYLON and pylon or not self.can_afford(t):
+                chasing = self.enemy_units.filter(lambda e: not e.is_flying and e.distance_to(w) < 2.5)
+                if chasing:
+                    w.move(w.position.towards(chasing.closest_to(w).position, -4))
+                return
+            spot = await self.find_placement(t, pylon.ready.first.position.towards(nat, 3) if t == U.PHOTONCANNON else goal,
+                                             max_distance=8, placement_step=1)
+            if spot is not None:
+                w.build(t, spot)
+                self.cannon_ordered_at = self.time
+                if t == U.PHOTONCANNON and shared["first_wave_at"] is None:
+                    shared["first_wave_at"] = round(self.time)
+                print(f"CANNONS {self.time_formatted} {t.name} at {spot}, {guns.amount} cannons, our natural {nat}", flush=True)
+
+        async def block_natural(self) -> None:
+            """A pylon where our second nexus goes, a minute into the game."""
+            nat = shared.get("natural")
+            if not spec.block or self.hatch_done or nat is None or self.time < 20:
+                return
+            w = self.units.find_by_tag(self.hatch_worker) if self.hatch_worker else None
+            if w is None:
+                if self.workers and self.hatch_worker is None:
+                    self.hatch_worker = self.workers.random.tag
+            elif self.structures(U.PYLON).closer_than(2, nat):
+                w.move(self.start_location)
+                self.hatch_done = True
+                print(f"BLOCKED {self.time_formatted} a pylon stands at our natural {nat}", flush=True)
+            elif self.time > 50 and w.distance_to(nat) < 12 and self.can_afford(U.PYLON):
+                w.build(U.PYLON, nat.rounded)
+            elif w.distance_to(nat) > 6:
+                w.move(nat)
+
         async def place_for_proxies(self) -> Point2:
             """About PROXY_DISTANCE steps from their natural, not far off our way there, where a pylon and four buildings fit.
 
@@ -313,6 +374,8 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                                  for u in self.units.of_type(army_types) if u.type_id != U.ZERGLING) + 25 * self.units(U.ZERGLING).amount
             shared["army"] += 150 * self.structures(U.PHOTONCANNON).ready.amount
             shared["unspent"] = max(shared["unspent"], self.minerals)
+            shared["economy"] = [self.workers.amount, self.townhalls.ready.amount,
+                                 round(self.state.score.collected_minerals + self.state.score.collected_vespene)]
             await self.free_units()
             await self.stage()
             self.make_workers()
@@ -321,6 +384,8 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             await self.follow_build()
             await self.forward_hatchery()
             await self.cannon_rush()
+            await self.fast_cannon_rush()
+            await self.block_natural()
             await self.make_supply()
             self.morph()
             self.make_units()
@@ -345,6 +410,8 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                     return
             if self.supply_workers + self.already_pending(worker) >= spec.workers or self.supply_left < 1:
                 return
+            if spec.block and not self.hatch_done and 46 < self.time < 80:
+                return                       # the pylon at our natural is next
             if spec.race == "Zerg":
                 if self.larva and self.can_afford(U.DRONE):
                     self.larva.random.train(U.DRONE)
@@ -706,6 +773,7 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             now = {"t": round(self.time), "probes": self.workers.amount, "probes_lost": self.probes_lost,
                    "army": round(self.army.value(army)), "units": army.amount, "theirs": round(shared["army"]),
                    "nexus": self.townhalls.ready.amount, "gates": round(self.macro.count(U.GATEWAY)), "bank": [self.minerals, self.vespene],
+                   "their_probes_bases_income": shared["economy"],
                    "collected": round(self.state.score.collected_minerals + self.state.score.collected_vespene),
                    "read": self.scouting.read.summary()}
             Reporter.final = now

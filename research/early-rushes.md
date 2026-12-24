@@ -20,7 +20,9 @@ shape; these keep coming until the end.
 | `proxygate`, `proxyrax` | the same with 3 gateways or barracks, too weak to prove anything (see below) |
 | `hellions`, `fourgate` | standard early attacks |
 | `workers` | all 12 workers attack at 0:02 |
-| `cannons` | photon cannons in front of our natural and in our main |
+| `cannons` | photon cannons in front of our natural and in our main, and nothing else |
+| `cannons_expand` | five photon cannons at our natural from 1:10 on, a second base behind them, then immortals |
+| `pylon_block` | a normal game with a pylon on the spot of our second nexus at 1:00 |
 | `banelings`, `banelings12` | 8 banelings with 26 zerglings at 3:45, or 5 with 14 at 2:45 after a pool at 0:18 |
 | `voidrays`, `oracles`, `immortals` | hidden stargates (with zealots) or a hidden robotics facility next to our natural |
 | `reapers`, `adepts`, `battlecruisers` | 3 barracks of reapers, adepts with glaives, a battlecruiser that jumps into our main at 5:00 |
@@ -264,6 +266,38 @@ sent one probe after the other to build. No ladder opponent has done it so far.
 - The game finds no way to a spot with a building on it that we haven't seen, so the probe with the nexus set out for the base after that. The
   second nexus goes to our natural by name now.
 - Two more tricks were no problem: both geysers in our main taken (58 probes at 6:00) and a probe that attacks ours from 0:45 on (60).
+
+## A cannon rush at our natural
+
+The old practice rush `cannons` never spent its money, so it counted as held. A cannon rush by somebody who expands behind it
+(`cannons_expand`) showed what was missing. Our scout saw the forge and no gateway at 0:58, and nobody looked at our own natural. The
+first pylon stood there since 0:57, five cannons by 2:00. "Their main is too empty" held our second nexus until 3:30, after that the
+cannons did. One game each, at 6:30:
+
+| | Our second nexus | Our probes | Our army against theirs |
+|---|---|---|---|
+| before (`c991610`): Persephone, Torches, Ley Lines | 5:08 to 5:50 | 29, 29, 32 | 1,700 : 2,325, 2,285 : 2,150, 2,094 : 1,625 |
+| now (`bot/cannon_watch.py`) | 2:34, 2:28, 2:55 | 49, 50, 48 | 3,000 : 1,975, 2,955 : 1,800, 2,650 : 1,075 |
+| the same with the nexus before the Cybernetics Core | 1:38, 1:48, 1:49 | 24, 24, 56 | 1,910 : 2,550, 1,950 : 1,600, 3,175 : 1,800 |
+
+They had 32 to 37 probes at 6:30 in all of them. Now no cannon is finished and no probe dies.
+
+- **Go before the first cannon is placed.** A cannon starts with 30 of its 300 hit points and gains 9 a second. Eight probes kill a
+  fresh one in 2 seconds, a half finished one in 8, a finished pylon in 14. So eight walk down as soon as we see the first pylon.
+- **Once.** A pylon shoots at nobody. The first version sent ten probes to every new one and had mined 1,765 less by 5:00. After the
+  first time they go only for cannons, for a pylon on the spot of our nexus, or for one that they finish within 15 seconds.
+- **Six at least, and who is there stays.** Four probes do hardly more damage than a cannon grows. A team that shrank from eight to
+  four when the first cannon was placed left three of them finished.
+- **Units do the pylons.** The first zealot comes while the core warps in.
+- **Core and zealot before the nexus.** With the nexus first (last row) nobody was there for the second round of cannons. On two of
+  three maps five were finished around it, and in one game 18 probes that were sent to mine there died. Now nobody mines within reach
+  of a finished cannon.
+- **One owner for every building.** For one version both this module and `bot/unblock.py` sent probes to the cannons on the spot of our
+  nexus, 20 in all, and nobody mined for a minute. In a cannon rush `unblock` only chases a worker that is in the way of a nexus that
+  we can pay for.
+- The game shows whether an enemy's cannon has power (`is_powered`), so a cannon whose pylon is dead is left standing.
+- False alarms: none of 22 Protoss opponents on the ladder had a forge before 2:23, or a building beside us before 5:00.
+- Not tried on us so far: cannons in our main from a corner that nobody sees, and a rush that goes on with shield batteries and void rays.
 
 ## Enemy buildings beside ours after 8:00
 

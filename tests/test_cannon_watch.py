@@ -1,0 +1,194 @@
+"""A cannon rush at our natural: how we read it, in which order we kill it, and when the second nexus may go up."""
+
+from collections import Counter
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from sc2.ids.unit_typeid import UnitTypeId as U
+from sc2.position import Point2
+
+from bot import config
+from bot.build_read import EnemySnapshot, Signal, read_build
+from bot.cannon_watch import HP, PROBE_DPS, SECONDS, CannonWatch, Piece, dead_at, plan, under_fire
+
+EIGHT = 8 * PROBE_DPS
+
+
+def pylon(x, y, left=0.0):
+    return Piece(U.PYLON, Point2((x, y)), HP[U.PYLON] * (1 - 0.9 * left / SECONDS[U.PYLON]), left)
+
+
+def cannon(x, y, left=0.0, dark=False):
+    return Piece(U.PHOTONCANNON, Point2((x, y)), HP[U.PHOTONCANNON] * (1 - 0.9 * left / SECONDS[U.PHOTONCANNON]), left, dark)
+
+
+# ------------------------------------------------------------- the read --
+def snap(**kw):
+    base = dict(race="Protoss", time=60.0, bases=1, seen_main=True, structures=Counter({U.NEXUS: 1, U.PYLON: 1}))
+    return EnemySnapshot(**base | kw)
+
+
+def test_a_forge_before_a_gateway_is_a_cannon_rush():
+    r = read_build(snap(time=62.0, structures=Counter({U.NEXUS: 1, U.PYLON: 1, U.FORGE: 1}), started={U.FORGE: 40}))
+    assert r.has(Signal.CANNONS)
+    assert not r.has(Signal.PROXY) and not r.response.hold_natural       # we know where the money went
+
+
+def test_the_forge_explains_an_empty_main_for_a_while():
+    s = dict(time=130.0, structures=Counter({U.NEXUS: 1, U.PYLON: 2, U.FORGE: 1}))
+    assert not read_build(snap(**s, started={U.FORGE: 40})).has(Signal.PROXY)
+    assert read_build(snap(**s, started={U.FORGE: 100})).has(Signal.PROXY)
+
+
+@pytest.mark.parametrize("kind, time", [(U.PYLON, 55.0), (U.PHOTONCANNON, 90.0), (U.PHOTONCANNON, 300.0)])
+def test_a_pylon_or_cannon_beside_us_is_one(kind, time):
+    s = snap(time=time, structures=Counter({U.NEXUS: 1, U.GATEWAY: 1, kind: 1}), structures_near_us=Counter({kind: 1}))
+    assert read_build(s).has(Signal.CANNONS)
+
+
+def test_normal_games_are_not():
+    home = Counter({U.NEXUS: 2, U.GATEWAY: 2, U.FORGE: 1, U.PYLON: 4})
+    assert not read_build(snap(time=240.0, bases=2, structures=home, started={U.FORGE: 143})).has(Signal.CANNONS)      # upgrades
+    late = snap(time=300.0, bases=2, structures=home, structures_near_us=Counter({U.PYLON: 1}))
+    assert not read_build(late).has(Signal.CANNONS)
+    hidden = snap(time=100.0, structures=home, structures_near_us=Counter({U.PYLON: 1, U.GATEWAY: 2}))
+    r = read_build(hidden)
+    assert r.has(Signal.PROXY) and not r.has(Signal.CANNONS)              # their pylon powers gateways
+
+
+def test_the_switch_brings_the_old_read_back(monkeypatch):
+    monkeypatch.setattr(config, "CANNON_WATCH", False)
+    r = read_build(snap(time=90.0, structures_near_us=Counter({U.PYLON: 1, U.PHOTONCANNON: 1})))
+    assert r.has(Signal.PROXY) and not r.has(Signal.CANNONS)
+
+
+# ------------------------------------------------------------- the sums --
+def test_a_fresh_cannon_dies_in_two_seconds_and_a_half_finished_one_in_eight():
+    assert dead_at(cannon(0, 0, left=29), 0, EIGHT) == pytest.approx(1.5, abs=0.3)
+    assert dead_at(cannon(0, 0, left=14.5), 0, EIGHT) == pytest.approx(8.5, abs=0.6)
+    assert dead_at(cannon(0, 0), 0, EIGHT) == pytest.approx(300 / EIGHT)
+
+
+def test_a_cannon_grows_while_we_walk_there():
+    assert dead_at(cannon(0, 0, left=29), 10, EIGHT) - 10 > 2 * dead_at(cannon(0, 0, left=29), 0, EIGHT)
+
+
+def test_two_probes_never_stop_one():
+    assert dead_at(cannon(0, 0, left=29), 0, 2 * PROBE_DPS) > 29
+
+
+def test_only_a_finished_cannon_with_power_shoots():
+    assert under_fire([cannon(0, 0, left=29)], EIGHT, 0) == 0
+    assert under_fire([cannon(0, 0)], EIGHT, 0) == pytest.approx(300 / EIGHT)
+    assert under_fire([cannon(0, 0, dark=True)], EIGHT, 0) == 0
+    assert under_fire([cannon(0, 0, dark=True), pylon(3, 0)], EIGHT, 0) > 0      # it gets power back
+    assert under_fire([pylon(30, 0), cannon(0, 0)], EIGHT, 0) == pytest.approx(300 / EIGHT)      # out of its reach at first
+
+
+def test_unfinished_cannons_come_first_and_the_pylon_of_three_finished_ones():
+    growing = [pylon(0, 0), cannon(3, 0, left=20), cannon(0, 3, left=12)]
+    order, fire = plan(growing, EIGHT, 0)
+    assert [p.left for p in order] == [12, 20, 0] and fire < 0.5
+    done = [cannon(3, 0), cannon(0, 3), cannon(-3, 0), pylon(0, 0)]
+    order, fire = plan(done, EIGHT, 0)
+    assert order[0].kind == U.PYLON
+    assert fire < under_fire(done, EIGHT, 0)
+
+
+# -------------------------------------------------------------- the bot --
+class Some(list):
+    """Enough of sc2.units.Units for this."""
+    amount = property(len)
+
+    def closer_than(self, d, where):
+        return Some(u for u in self if u.position.distance_to(getattr(where, "position", where)) < d)
+
+    def closest_distance_to(self, where):
+        return min(u.position.distance_to(where) for u in self)
+
+    def tags_in(self, tags):
+        return Some(u for u in self if u.tag in tags)
+
+    def exclude_type(self, kinds):
+        return Some(u for u in self if u.type_id not in kinds)
+
+    @property
+    def ready(self):
+        return self
+
+
+def unit(tag, x, y, **kw):
+    return SimpleNamespace(tag=tag, position=Point2((x, y)), ground_dps=0.0, **kw)
+
+
+@pytest.fixture
+def watch():
+    """Their buildings are at our natural (60, 20), our main is at (20, 20) with ten probes."""
+    natural = Point2((60, 20))
+    nexus = SimpleNamespace(tag=1, position=Point2((20, 20)), distance_to=lambda p: Point2((20, 20)).distance_to(p))
+    bot = SimpleNamespace(
+        time=80.0, time_formatted="01:20", natural=natural, townhalls=Some([nexus]), macro=SimpleNamespace(bases=1),
+        workers=Some(unit(100 + i, 20, 20) for i in range(18)), mineral_field=Some(), state=SimpleNamespace(game_loop=1),
+        enemy_units=SimpleNamespace(of_type=lambda kinds: Some()),
+        scouting=SimpleNamespace(read=SimpleNamespace(has=lambda s: s is Signal.CANNONS)))
+    army = SimpleNamespace(worker_defenders=set(), units=Some, enemy_fighters=Some)
+    w = CannonWatch(SimpleNamespace(bot=bot, army=army))
+    w._seen_at = np.full(100, bot.time - 5.0)
+    w.set = lambda *there: setattr(w, "pieces", lambda: [(SimpleNamespace(name=p.kind.name), p) for p in there])
+    w.set()
+    return w
+
+
+def test_eight_probes_go_for_the_first_pylon(watch):
+    watch.set(pylon(60, 25))
+    [(goal, probes)] = watch.jobs(10)
+    assert goal.name == "PYLON" and probes == 8
+
+
+def test_later_only_for_cannons_and_for_what_blocks_our_nexus(watch):
+    watch.strikes = 1
+    watch.set(pylon(70, 25))
+    assert watch.jobs(10) == []
+    watch.set(pylon(70, 25), cannon(72, 25, left=25))
+    assert watch.jobs(10)[0][0].name == "PHOTONCANNON"
+    watch._at_it["probes"] = False
+    watch.set(pylon(61, 21))
+    assert watch.jobs(10)[0][0].name == "PYLON"
+
+
+def test_nobody_walks_into_three_finished_cannons(watch):
+    watch.set(cannon(60, 25), cannon(62, 25), cannon(58, 25), pylon(60, 28))
+    assert watch.jobs(10) == []
+
+
+def test_who_is_there_stays_until_it_is_over(watch):
+    watch.set(pylon(60, 25), cannon(62, 25, left=29))
+    watch._at_it["probes"] = True
+    watch.rush.army.worker_defenders = {100 + i for i in range(9)}
+    assert watch.jobs(10)[0][1] == 9
+
+
+def test_the_natural_is_free_once_we_have_looked_and_no_cannon_is_left(watch):
+    assert watch.natural_is_free()
+    watch.set(pylon(70, 25))
+    assert watch.natural_is_free()                          # a pylon shoots at nobody
+    watch.set(pylon(70, 25), cannon(72, 25, left=25))
+    assert not watch.natural_is_free()
+    watch.goal = object()                                   # our probes are killing it right now
+    assert watch.natural_is_free()
+    watch._seen_at[:] = -999.0
+    assert not watch.natural_is_free()
+
+
+def test_probes_do_not_mine_under_a_finished_cannon(watch):
+    fields = [SimpleNamespace(position=Point2((13, 14 + 2 * i))) for i in range(6)]
+    watch.bot.mineral_field = Some(fields)
+    watch.set(cannon(10, 20, left=5))
+    assert watch.bases_under_fire() == set()
+    watch.set(cannon(10, 20))
+    assert watch.bases_under_fire() == {1}
+    watch.set(cannon(10, 20, dark=True))
+    assert watch.bases_under_fire() == set()
+    watch.set(cannon(30, 20))
+    assert watch.bases_under_fire() == set()                # too far on the other side

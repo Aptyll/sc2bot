@@ -612,7 +612,7 @@ class Army:
         army = self.units().tags_not_in(self.detached).filter(lambda u: not bot.templar.busy(u))
         self._leash = self._going_to = None
         bot.economy.unsafe_bases = {n.tag for n in bot.townhalls.ready.tags_in(bot.economy.unsafe_bases)
-                                    if self._enemies_around(n.position, 16.0)}
+                                    if self._enemies_around(n.position, 16.0)} | self.rush.cannons.bases_under_fire()
         self.in_combat = bool(threats) or (bool(fighters) and any(fighters.closer_than(10, u) for u in army))
         if self.in_combat:
             self._last_combat = bot.time
@@ -2161,7 +2161,8 @@ class Army:
             return None
         if not bot.structures(U.CYBERNETICSCORE).ready:
             core_placed = bot.macro.count(U.CYBERNETICSCORE) >= 1
-            return 1 if config.FIRST_ZEALOT and core_placed and bot.macro.enemy_race() is not Race.Terran else 0
+            first = config.FIRST_ZEALOT and bot.macro.enemy_race() is not Race.Terran or self.rush.cannons.rushed
+            return 1 if first and core_placed else 0
         return config.EARLY_ZEALOTS
 
     def _affordable(self, t: U) -> bool:
