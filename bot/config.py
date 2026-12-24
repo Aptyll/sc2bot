@@ -1187,6 +1187,7 @@ PVP_HOLD_LOOK = 8.0               # ...but not in the first seconds: a scout may
 PVP_HOLD_IMMORTALS = 3            # so many before the observer: its 15 s in the robotics facility are the second immortal
 PVP_HOLD_IDLE_BANK = 100          # a gateway that waits for gas makes a zealot with this much beside what we save for
 PVP_HOLD_THIRD_AGAIN = 40.0       # look for their third base every so many seconds: one that is begun ends the alarm
+PVP_HOLD_THIRD_FROM = 4 * 60 + 5  # and once before PVP_HOLD_COUNT_FROM: it may be begun by then, and there is no alarm at all
 PVP_SAVE_AHEAD = 0.75             # save for the next immortal once the current one is this far along
 PVP_GAS_COMING = 100              # gas per minute: with less than this nothing waits for the next immortal
 PVP_PRISM_FROM_IMMORTALS = 8      # the probe-carrying warp prism waits for this many: it took the place of the 5th
