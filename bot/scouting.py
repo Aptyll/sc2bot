@@ -237,6 +237,11 @@ class Scouting:
             if s.type_id in WORKERS and s.last_seen > bot.time - 4 and their_bases
             and min(s.position.distance_to(b) for b in their_bases) > 30
         )
+        lings_away = sum(
+            1 for s in self.units.values()
+            if s.type_id == U.ZERGLING and s.last_seen > bot.time - 12 and their_bases
+            and min(s.position.distance_to(b) for b in their_bases) > 30
+        )
         return EnemySnapshot(
             race=race,
             time=bot.time,
@@ -251,6 +256,7 @@ class Scouting:
             structures_near_us=near_us,
             workers_near_us=workers_near,
             workers_away=workers_away,
+            lings_away=lings_away,
             main_share_since=self.scout.main_share,
             searched_our_half=self.scout.search.came_up_empty,
         )

@@ -69,6 +69,7 @@ class EnemySnapshot:
     workers_near_us: int = 0
     workers_away: int = 0                      # enemy workers seen just now, together and far from their own bases
     main_share_since: Callable[[float], float] = lambda t: 0.0  # share of their main's ground in view at time t or later
+    lings_away: int = 0                        # zerglings seen in the last seconds, far from their own bases
     searched_our_half: bool = False            # a probe walked the ground near our natural and found no hidden buildings
     remembered: set = field(default_factory=set)  # signals read earlier in the game that still apply
 
@@ -176,6 +177,8 @@ def read_build(s: EnemySnapshot) -> BuildRead:
             add(Signal.EARLY_POOL, f"{lings} zerglings before 2:20")
     if s.race == "Zerg" and s.bases <= 2 and lings >= flood_size(s.time) and Signal.EARLY_POOL not in r.signals:
         add(Signal.LING_FLOOD, f"{lings} zerglings at {s.time:.0f}s")
+    elif s.race == "Zerg" and s.bases <= 2 and s.lings_away >= config.LINGS_AWAY and 140 <= s.time < 270 and Signal.EARLY_POOL not in r.signals:
+        add(Signal.LING_FLOOD, f"{s.lings_away} zerglings on their way at {s.time:.0f}s")
 
     # --- one base --------------------------------------------------------------------
     # Only trust "no expansion" if we looked at their natural after the usual expand time.
@@ -188,7 +191,7 @@ def read_build(s: EnemySnapshot) -> BuildRead:
         production = _count(s.structures, PRODUCTION)
         looked = (s.main_share_since(config.ONE_BASE_FROM) >= 0.35
                   or s.time < config.ONE_BASE_WAIT_FOR_LOOK and s.main_share_since(0) >= 0.7)
-        slow = s.race != "Zerg" and production <= 2 and looked and (
+        slow = s.race != "Zerg" and 1 <= production <= 2 and looked and (
             _count(s.structures, GAS) >= 1 or s.searched_our_half)
         if not slow:
             add(Signal.ONE_BASE, "still on one base at %ds, %d production buildings known" % (s.time, production))

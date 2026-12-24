@@ -166,3 +166,9 @@ def test_two_early_barracks_are_a_timing_attack():
     late = [(U.BARRACKS, 45), (U.BARRACKS, 110)]
     assert read_build(snap(time=120, starts=early)).has(Signal.TIMING_ATTACK)
     assert not read_build(snap(time=120, starts=late)).has(Signal.TIMING_ATTACK)
+
+
+def test_eight_zerglings_crossing_the_map_are_an_attack():
+    kw = dict(race="Zerg", time=225, bases=2, units=Counter({U.ZERGLING: 8}))
+    assert read_build(snap(lings_away=8, **kw)).has(Signal.LING_FLOOD)
+    assert not read_build(snap(lings_away=5, **kw)).has(Signal.LING_FLOOD)
