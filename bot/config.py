@@ -676,6 +676,15 @@ JUDGE_JOIN_STEP = 15.0            # the head steps back this far
 JUDGE_CHECK_SECONDS = 12.0        # a fight that over this long...
 JUDGE_WRONG_SHARE = 0.2           # ...lost this share of the group...
 JUDGE_WRONG_TRADE = 2.0           # ...and this many times what it killed is called off, whatever the simulation says
+# ...and one that goes better than forecast is not called off so easily: this times log2(killed / lost) of the same seconds,
+# less what the forecast had promised. Of 472 moments in ladder fights away from home it would have kept us in 8, which went
+# on at 1.44 killed per lost.
+JUDGE_TREND = _number("BULWARK_JUDGE_TREND", 0.8)
+JUDGE_TREND_EXPECTED = 0.3        # log2(killed / lost) of the next seconds for each point of the forecast
+JUDGE_TREND_SOME = 400.0          # one or two dead units say little
+JUDGE_TREND_MOST = 1.2
+JUDGE_TOGETHER = _flag("BULWARK_JUDGE_TOGETHER", True)     # other groups of ours in the same fight count, too...
+JUDGE_BESIDE = 20.0               # ...when they met the enemy this close to where we did
 FORTS = _flag("BULWARK_FORTS", True)    # a Planetary Fortress, bunkers, cannons or spines are an enemy too, also alone...
 FORT_REACH = 9.0                  # ...from this close to their edge
 FORT_GAP = 1.5                    # clearly stronger, we walk up to this gap while we reload: three rows get into range
