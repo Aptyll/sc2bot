@@ -106,3 +106,28 @@ def test_nobody_runs_around_a_cliff_for_a_ship():
 def test_they_walk_past_the_zealots_in_front_of_it():
     assert order_near((U.INTERCEPTOR, 2), (U.ZEALOT, 4), (U.CARRIER, 11)) == ("attack", U.CARRIER)
     assert order_near((U.INTERCEPTOR, 2)) is None                                              # no carrier in sight
+
+
+def shield_wanted(*enemies):
+    """Does a sentry at (0, 0) beside four stalkers cast Guardian Shield against (type, range, distance) enemies?"""
+    fight = Fight()
+
+    def unit(tag, type_id, x, reach=6.0):
+        at = Point2((x, 0))
+        return SimpleNamespace(tag=tag, type_id=type_id, position=at, position_tuple=(x, 0), radius=0.5, ground_range=reach, air_range=0.0,
+                               has_buff=lambda buff: False, distance_to=lambda e: at.distance_to(getattr(e, "position", e)))
+
+    sentry = unit(0, U.SENTRY, 0.0, 5.0)
+    group = [unit(n, U.STALKER, float(n) / 2) for n in range(1, 5)]
+    fight.bot._distance_units_to_pos = lambda units, p: [u.position.distance_to(p) for u in units]
+    fight.bot._distance_squared_unit_to_unit = lambda a, b: a.position.distance_to(b.position) ** 2
+    near = Units([unit(100 + n, t, d, r) for n, (t, r, d) in enumerate(enemies)], fight.bot)
+    return fight.army._wants_shield(sentry, Units([sentry, *group], fight.bot), Units(group, fight.bot), near)
+
+
+def test_a_guardian_shield_against_interceptors():
+    """Their range reads 2.0, like a zealot that is not quite there, and a Carrier's reads 0."""
+    assert shield_wanted(*[(U.STALKER, 6.0, 9.0)] * 3)
+    assert not shield_wanted(*[(U.ZEALOT, 0.1, 4.0)] * 3)
+    assert shield_wanted((U.CARRIER, 0.0, 9.0), *[(U.INTERCEPTOR, 2.0, 4.0)] * 4)
+    assert not shield_wanted(*[(U.INTERCEPTOR, 2.0, 4.0)] * 2)

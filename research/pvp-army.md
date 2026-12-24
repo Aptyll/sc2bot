@@ -281,6 +281,48 @@ Oracle died at 9:02. Now Phoenixes and Oracles for up to 1,000 resources count f
 are seen. On all 21 ladder games against Protoss, with everything they had known to us, the plan now changes for the four real
 fleets only, and as early as before (DemsToss at 4:55 instead of 4:00, with the second Void Ray).
 
+## A fleet behind cannons and shield batteries
+
+No ladder opponent does this well, a person might: our own bot as a practice opponent that builds cannons, batteries and Carriers.
+On two maps the version before (main 3ebef1b) could not beat it. It had 5 Carriers at 11:00 and 14 at 15:00, and we stood beside it
+with a full army that can't shoot up (9 immortals, 4 disruptors and zealots) and 3,600 to 9,000 minerals in the bank.
+
+**Interceptors were counted as enemies of their own.** `bot/judge.py` gives a Carrier 60 damage, so its Interceptors are in that
+number. Once they were in the air, 14 Carriers became "51 of ours against 122", and the army walked home from fights it was winning.
+The same 57 units (50 stalkers, 4 sentries, 3 archons) against 14 Carriers, 4 Void Rays, 9 stalkers and 3 sentries on open ground:
+the version before lost all of them for a fifth of the fleet, now they kill all of it and keep a third.
+
+**In or out, nothing in between.** Stepping back between two shots gets nobody away from Interceptors: they follow up to 14 away
+from their Carrier. From 20% Carriers on we go in or leave. Leaving at first sight is cheap (1 to 3 of 30 stalkers died on the way).
+
+**Which army.** One to three staged fights each at equal supply (119 to 124), the fleet walks at us, share of each army left:
+
+| Ours | Ours left | Fleet left |
+|---|---|---|
+| 60 stalkers | 0.28 to 0.31 | 0 |
+| 54 stalkers, 6 sentries | 0.31 to 0.34 | 0 |
+| 48 to 50 stalkers, 4 to 6 sentries, 3 archons | 0.28 to 0.37 | 0 |
+| 45 stalkers, 5 sentries, 5 archons | 0.31 | 0 |
+| 40 stalkers, 10 archons | 0.06 to 0.17 | 0 |
+| 34 stalkers, 5 archons, 5 immortals, 3 sentries, a zealot, a disruptor | 0 | 0.22 to 0.31 |
+| 32 to 36 stalkers, 10 to 11 Tempests | 0 | 0.61 to 0.66 |
+| 24 Tempests | 0 | 0.85 |
+| 30 Void Rays | 0 | 0.79 to 0.84 |
+
+So stalkers with a few archons and sentries once they fly, and no immortal, zealot or disruptor any more. Tempests lose with the
+control we have for them (they come as close as for a target on the ground), which says little about Tempests in better hands.
+
+**Guardian Shield** was never cast against Interceptors, because their range reads 2.0 and a Carrier's 0. It takes 2 off each of
+their hits of 5: an archon under it lost 26% less in 11 seconds. In the staged fights it made no difference anyone could see.
+
+**Attack when full and rich.** With 4 cannons and 4 batteries under the fleet the same armies trade about evenly (8,700 lost for
+9,200 killed, and 8,400 for 7,200 with the old mix at 0.9 times their army). A Carrier takes 64 seconds and 600 resources, 13
+gateways make that much every 10 seconds, so an even trade is a good one. From 1,500 minerals in the bank on we attack at 0.75
+times what we think they have (our guess is 15 to 20% too high here).
+
+Both games again with all of it, one each: 10,430 of army against 5,158 at 15:00 on Ley Lines (before: 8,525 against 9,686), and
+9,462 against 6,032 with two of their bases gone on Magannatha (before: 10,632 against 12,175).
+
 ## Tried and dropped
 
 - Charging zealots with immortals and hardly any stalkers from the first minutes on: lost to the built-in AI at 12:29,

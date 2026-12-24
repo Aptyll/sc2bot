@@ -93,18 +93,22 @@ def pack_size(available: int, fighters_home: int, fighters_out: int) -> int:
     return max(0, min(available, fighters_home - keep))
 
 
-def lead_needed(minerals: float) -> float:
-    """How many times our guess of their army ours must be before everyone goes. A bank that rebuilds ours lowers it."""
+def lead_needed(minerals: float, fleet: bool = False) -> float:
+    """How many times our guess of their army ours must be before everyone goes. A bank that rebuilds ours lowers it.
+
+    fleet: Carriers and the like. A Carrier takes 64 s and 600 resources, our gateways make that much every 10 s."""
+    if fleet and minerals >= config.PRESS_FLEET_BANK:
+        return config.PRESS_FLEET_LEAD
     if minerals < config.PRESS_BANK:
         return config.PRESS_LEAD
     huge = min(1.0, (minerals - config.PRESS_BANK) / (config.PRESS_BANK_HUGE - config.PRESS_BANK))
     return config.PRESS_BANK_LEAD - huge * (config.PRESS_BANK_LEAD - config.PRESS_BANK_HUGE_LEAD)
 
 
-def should_press(ours: float, theirs: float, supply: float, minerals: float) -> bool:
+def should_press(ours: float, theirs: float, supply: float, minerals: float, fleet: bool = False) -> bool:
     """(Nearly) full with a clearly bigger army than theirs, or full with a bank that rebuilds ours. Waiting only helps
     them: they keep growing and we can't."""
-    return supply >= config.PRESS_SUPPLY and ours >= lead_needed(minerals) * theirs
+    return supply >= config.PRESS_SUPPLY and ours >= lead_needed(minerals, fleet) * theirs
 
 
 def early_lead(group: float, theirs: float) -> bool:

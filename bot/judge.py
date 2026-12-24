@@ -125,6 +125,7 @@ class _Group:
     gap: float = 99.0                # between the closest two units of both sides, at the last look
     wrong_at: float = -99.0          # last time a fight went much worse than the simulation said
     join_at: float = -99.0           # last time the head of the column stepped back to wait for the rest
+    fleet: bool = False              # Carriers are a good part of what they have there
     values: dict[int, float] = field(default_factory=dict)       # tag -> value, of everyone in it at the last look
     lost: float = 0.0
     trail: list = field(default_factory=list)                    # (time, lost so far, killed so far)
@@ -304,6 +305,7 @@ class Judge:
         g.score = score = f.score if g.score is None else (f.score + g.score) / 2
         before = g.verdict.way if g.verdict is not None else None
         stay = config.JUDGE_GO if before in (None, Way.LEAVE) else config.JUDGE_STAY
+        fleet = self._fleet(theirs + unseen)
         pays = self.bank_pays(f.lost, f, self._handicap(theirs + unseen, where))
         if pays or self.bot.supply_used >= 180 and self.bot.minerals >= config.STRIKE_RICH_BANK:
             stay -= config.JUDGE_RICH + pays      # we rebuild what we lose
@@ -317,7 +319,8 @@ class Judge:
         extra = config.JUDGE_DISTANCE * short - self._handicap(theirs + unseen, where)
         close_in = (config.JUDGE_CLOSE_IN + config.JUDGE_CLOSE_IN_SHORT * short + config.JUDGE_CLOSE_IN_BIO * self._bio(theirs + unseen)
                     - (config.JUDGE_CLOSE_IN_KEEP if before is Way.CLOSE_IN else 0.0))
-        way = Way.LEAVE if score + extra < stay else Way.CLOSE_IN if score >= close_in else Way.FIGHT
+        g.fleet = fleet >= 0.5
+        way = Way.LEAVE if score + extra < stay else Way.CLOSE_IN if score >= close_in or g.fleet else Way.FIGHT
         if before is not None and (way is Way.LEAVE) != (before is Way.LEAVE) and now - g.since < config.JUDGE_MIN_SECONDS:
             way = before
         if before is Way.JOIN and not followers and now - g.wrong_at < config.JUDGE_LEAVE_SECONDS:
@@ -390,6 +393,11 @@ class Judge:
         bio = sum(self._value(u) for u in units if u.type_id in BIO)
         return min(1.0, max(0.0, bio / total - 0.4) / 0.3) if total else 0.0
 
+    def _fleet(self, units: list[Unit]) -> float:
+        """1 when at least 40% of these (in resources) are Carriers, less in proportion."""
+        total = sum(self._value(u) for u in units) if config.JUDGE_FLEET else 0.0
+        return min(1.0, sum(self._value(u) for u in units if u.type_id is U.CARRIER) / total / 0.4) if total else 0.0
+
     def _hard(self, units: list[Unit]) -> float:
         """1 when at least 30% of these (in resources) are Immortals, tanks and others of that kind, less in proportion."""
         total = sum(self._value(u) for u in units)
@@ -398,7 +406,9 @@ class Judge:
     def _handicap(self, theirs: list[Unit], where: Point2) -> float:
         """How much worse than its score a fight out there will go, from 205 fights in 52 ladder games. At our own bases the
         score was right. Further away we lost more than it said, and more still against Immortals, tanks and the like."""
-        return config.JUDGE_AWAY + config.JUDGE_HARD * self._hard(theirs) if self._away(where) else 0.0
+        if not self._away(where):
+            return 0.0
+        return (config.JUDGE_AWAY + config.JUDGE_HARD * self._hard(theirs)) * (1.0 - self._fleet(theirs))
 
     def _away(self, where: Point2) -> bool:
         bases = self.bot.townhalls
@@ -541,7 +551,8 @@ class Judge:
     def closing_in(self, name: str, group: Units, near_home: bool = False) -> bool:
         """near_home: the group is defending, so it doesn't chase further than config.JUDGE_CHASE from our bases."""
         v = self.look(name, list(group))
-        if v is None or v.way is not Way.CLOSE_IN:
+        stay = v is not None and v.way is Way.LEAVE and near_home and self.groups[name].fleet     # nobody leaves our own bases
+        if v is None or v.way is not Way.CLOSE_IN and not stay:
             return False
         where, bases = self.groups[name].where, self.bot.townhalls
         return not near_home or where is None or not bases or bases.closest_distance_to(where) < config.JUDGE_CHASE
