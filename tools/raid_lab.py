@@ -4,6 +4,7 @@
     BULWARK_PROBE_SAFETY=0 python tools/raid_lab.py ...          # the same raids against probes that never leave
     python tools/raid_lab.py --bot-dir ../other-checkout ...     # the same raids against another version of the bot
     python tools/raid_lab.py --drill 0 ...                       # seven raids in a row on a ready-made economy (0, 1 or 2)
+    python tools/raid_lab.py --drill 0 --only "4 hellions" ...   # one of them, at each of the three bases
     python tools/raid_lab.py --stay ...                          # raiders that shoot buildings once the probes are gone
     python tools/raid_lab.py --summary old.jsonl new.jsonl       # compare two result files
 
@@ -274,6 +275,7 @@ class Staged(BulwarkBot):
 class Drill(Staged):
     """Raid after raid on the same economy. Nothing is built or trained, so only the reaction to raids differs."""
     part = 0
+    only = ""
     verbose = False
     CREW, SETTLE, WINDOW = 16, 16.0, RAID_LENGTH + 12
     ARMIES = (6, 12, 20)
@@ -287,6 +289,8 @@ class Drill(Staged):
         self.macro.step = self.third_base.step = self.army.produce = nothing
         self.plan = [(name, (i + self.part) % 3, units, how, self.ARMIES[self.part])
                      for i, (_, name, _, units, how) in enumerate(RAIDS[self.race_name])]
+        if self.only:
+            self.plan = [(name, base, *rest) for name, _, *rest in self.plan if name == self.only for base in range(3)]
         self.phase, self.phase_from = "reset", 0.0
         home = self.enemy_start_locations[0]
         Shared.idle = ({t: 5 * n for t, n in IDLE_ARMY[self.race_name].items()}, home.towards(self.game_info.map_center, 9))
@@ -398,6 +402,7 @@ def main() -> int:
     ap.add_argument("--out", default="")
     ap.add_argument("--bot-dir", default="", help="checkout of the bot to test (default: this one)")
     ap.add_argument("--drill", type=int, choices=(0, 1, 2), default=None)
+    ap.add_argument("--only", default="", help="with --drill: only this raid, once at every base")
     ap.add_argument("--stay", action="store_true", help="raiders do not go after probes that leave")
     ap.add_argument("--verbose", action="store_true", help="with --drill: what happens at every base, second by second")
     ap.add_argument("--summary", nargs="+", metavar="FILE")
@@ -412,7 +417,7 @@ def main() -> int:
                     "part": args.drill}
     Shared.follow = not args.stay
     drill = args.drill is not None
-    Drill.part, Drill.verbose = args.drill or 0, args.verbose
+    Drill.part, Drill.only, Drill.verbose = args.drill or 0, args.only, args.verbose
     bot = Drill() if drill else Staged()
     run_game(maps.get(args.map), [Bot(Race.Protoss, bot), Bot(RACES[args.race], Attacker())], realtime=False,
              game_time_limit=60 * 20 if drill else END + 60, random_seed=args.seed)

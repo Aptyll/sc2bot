@@ -6,6 +6,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | Module | What it does |
 | --- | --- |
 | `bot/economy.py` | Assigns every probe its own patch (2 per patch, 3 per gas), perfect opening split, rebalances oversaturation, and **speed mining**. |
+| `bot/probe_safety.py` | **Probes run from raids:** when a mineral line is being shot up, its probes mine at a quiet base until it is over. Works out in minerals whether leaving is cheaper than staying (`BULWARK_PROBE_SAFETY=0` switches it off). See [research/probe-safety.md](research/probe-safety.md). |
 | `bot/prism.py` | **Warp prism worker transfers** to each new base. |
 | `bot/scouting.py` | Remembers every enemy unit/structure seen, probe scout at ~15 supply, finds their army (biggest recent group), an incoming push, and siege units near our bases. |
 | `bot/split.py`, `bot/posts.py` | **Army position between fights:** two halves at our two outermost bases when we are ahead, together between them when not. |
@@ -83,6 +84,11 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   just in front of the patch (or nexus) and the harvest order is queued behind it, so it skips the
   slow stop-and-path. Several hundred extra commands a minute. `economy.speed_mine_commands`
   counts them. Measured gain: **+10.6% minerals per probe** at 16 probes (`tools/mining_test.py`).
+- **Probes leave in time.** Several times a second the bot compares, for every base, what a raid will kill if the
+  probes keep mining with what the walk to another base costs. How fast raiders kill is a guess from 12 ladder games
+  that gets corrected by what these ones really kill, and how long it goes on depends on when our army wins. One weak
+  unit doesn't stop a base: only the probe it hits runs. If raiders come after the probes, the bot remembers that for
+  the rest of the game.
 - **Warp prism transfers.** When a nexus finishes and the ground path from the most saturated base
   is long (and the air path clearly shorter), up to 8 probes ride the prism: it range-loads them,
   flies straight over cliffs and drops them on the new patches. A "leapfrog" mode does the

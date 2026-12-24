@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 from sc2.data import Attribute, TargetType
 from sc2.ids.ability_id import AbilityId
+from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 
 from bot import config
@@ -177,6 +178,78 @@ def test_a_killed_probe_counts_where_it_died():
     safety.on_probe_lost(7)
     assert safety.lines[MAIN].deaths == [100.0]
     assert safety.lines[NATURAL].deaths == []
+
+
+def test_quiet_seconds_only_count_while_there_are_probes_to_kill():
+    empty = Line(since=100.0, manned_since=109.9)
+    busy = Line(since=100.0)
+    assert ProbeSafety._evidence(empty, 110.0) == (0, 1.0)
+    assert ProbeSafety._evidence(busy, 110.0) == (0, config.RAID_EVIDENCE_SECONDS)
+
+
+class Scripted(ProbeSafety):
+    """The real step() with made-up raids: raid[nexus] = (worth of the probes killed per second, how long it goes on)."""
+
+    def __init__(self, crews):
+        halls = Units([Thing(t, 40 * i, health=1000, shield=1000) for i, t in enumerate(crews)])
+        eco = SimpleNamespace(closed=set(), raided=set(), refill_gas_until=0.0, patches_at=lambda tag: 8)
+        super().__init__(SimpleNamespace(townhalls=halls, economy=eco, time=0.0, time_formatted="", workers=[],
+                                         state=SimpleNamespace(game_loop=0), client=SimpleNamespace(game_step=2)))
+        self.crews, self.raid = crews, {}
+
+    def go_on(self, seconds):
+        for _ in range(round(seconds * 10)):
+            self.bot.time += 0.1
+            self.step()
+        return self.bot.economy
+
+    def _new_line(self, nexus):
+        return Line(nexus=tuple(nexus.position))
+
+    def _find_homes(self, halls):
+        self._home = {tag * 100 + i: tag for tag, n in self.crews.items() for i in range(n)}
+
+    def _raiders_near(self, halls):
+        return []
+
+    def _in_reach(self, line, near, margin):
+        tag = next(t for t, x in self.lines.items() if x is line)
+        return [SimpleNamespace(tag=9, type_id=UnitTypeId.MARINE)] if tag in self.raid else []
+
+    def _judge(self, line, close, is_closed):
+        rate, seconds = next((self.raid[t] for t, x in self.lines.items() if x is line and t in self.raid), (0.0, 0.0))
+        return rate, 0.0, 0.0, seconds
+
+    def _way_out(self, tag, halls):
+        return 7.0, False
+
+
+def test_probes_leave_wait_until_it_has_been_safe_for_a_moment_and_come_back():
+    safety = Scripted({MAIN: 16, NATURAL: 16})
+    assert safety.go_on(1.0).closed == set()
+    safety.raid[NATURAL] = (60.0, 20.0)
+    assert safety.go_on(0.1).closed == {NATURAL}
+    safety.raid.clear()
+    assert safety.go_on(1.0).closed == {NATURAL}
+    assert safety.go_on(config.QUIET_SECONDS + config.REOPEN_SECONDS).closed == set()
+
+
+def test_a_leftover_marine_does_not_keep_a_base_empty():
+    # In a staged raid one marine that had survived kept 16 probes away for 30 seconds.
+    safety = Scripted({MAIN: 16, NATURAL: 0})
+    safety.raid[NATURAL] = (0.0, 0.0)          # too weak to stop a base
+    eco = safety.go_on(1.0)
+    assert eco.closed == eco.raided == set()
+    safety.raid[NATURAL] = (15.0, 5.0)         # enough to stay away from, not enough to run
+    eco = safety.go_on(1.0)
+    assert eco.closed == set() and eco.raided == {NATURAL}
+
+
+def test_nobody_goes_to_an_empty_base_full_of_raiders():
+    safety = Scripted({MAIN: 16, NATURAL: 0, THIRD: 16})
+    safety.raid = {NATURAL: (60.0, 20.0), THIRD: (60.0, 20.0)}
+    assert safety.go_on(1.0).closed == {NATURAL, THIRD}
+    assert safety.left == 1                     # only one of them had probes to run
 
 
 def test_shelter_is_the_near_base_unless_it_is_packed_or_raiders_are_on_the_road():

@@ -90,6 +90,9 @@ class Economy:
         """Mineral field tag -> nexus tag, without the lines that are closed because of a raid."""
         return {p: n.tag for p, n in self._base_of_patch.items() if n.tag not in self.closed}
 
+    def patches_at(self, nexus_tag: int) -> int:
+        return sum(1 for n in self._base_of_patch.values() if n.tag == nexus_tag)
+
     def patch_position(self, patch_tag: int) -> Point2:
         return self._minerals[patch_tag].position
 

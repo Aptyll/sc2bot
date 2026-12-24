@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import logging
 import math
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -205,7 +206,9 @@ class Line:
     judged: tuple[float, float] = (0.0, 0.0)           # worth of the probes they kill per second, how long it will go on
     costs: tuple[float, float] = (0.0, 0.0)            # what it costs if probes work here, and if they do not
     closed_at: float = -99.0
-    crew: int = 0                 # probes working here (when it closed)
+    closed_until: float = -99.0   # opens this late at the earliest
+    manned_since: float = 0.0     # enough probes are there to see whether the raiders kill any
+    crew: int = 0                 # probes working here (when it closed), or that would come if nobody does
     lost: int = 0
     why: str = ""
 
@@ -247,6 +250,7 @@ class ProbeSafety:
         halls = {h.tag: h for h in bot.townhalls.ready}
         self.lines = {t: self.lines.get(t) or self._new_line(h) for t, h in halls.items()}
         self._find_homes(halls)
+        crews = Counter(self._home.values())
         hurt = self._hurt()
         near = self._raiders_near(halls)
         self._armed, self._roads = [u for u, _, _ in near], {}
@@ -268,7 +272,7 @@ class ProbeSafety:
             if is_closed:
                 self.closed_seconds += config.RAID_CHECK_FRAMES / 22.4
             else:
-                line.crew = sum(1 for b in self._home.values() if b == tag)
+                line.crew = max(crews[tag], min(config.LEAVE_MIN_CREW, config.WORKERS_PER_PATCH * eco.patches_at(tag)))
             rate, fast_share, follow, seconds = self._judge(line, close, is_closed)
             walk, past = self._way_out(tag, halls) if close or is_closed else (0.0, False)
             if is_closed:
@@ -280,24 +284,31 @@ class ProbeSafety:
                     stay[tag], leave[tag] = config.LEAVE_MIN_CREW * config.PROBE_WORTH / 2, 0.0
             else:
                 stay[tag] = stay_cost(line.crew, rate, seconds)
-                leave[tag] = leave_cost(line.crew, rate, fast_share, seconds, walk, follow, past)
+                leave[tag] = (leave_cost(line.crew, rate, fast_share, seconds, walk, follow, past) if crews[tag]
+                              else stay_away_cost(line.crew, seconds))
             line.hull = [x for x in line.hull if now - x[0] < config.HULL_SECONDS] + [(now, halls[tag].health + halls[tag].shield)]
             if falls_in(line.hull) < config.NEXUS_FALLS_IN:
                 # They shoot the nexus now and the probes next, and the walk has to be made anyway.
                 stay[tag], leave[tag] = (line.crew + 1) * config.PROBE_WORTH, 0.0
             line.judged, line.costs = (rate, seconds), (stay[tag], leave[tag])
         closed = bases_to_close(stay, leave, eco.closed & halls.keys())
+        for tag in closed:
+            self.lines[tag].closed_until = now + config.REOPEN_SECONDS
+        waiting = {t for t in eco.closed & halls.keys() if now < self.lines[t].closed_until}
+        if len(closed | waiting) < len(halls):
+            closed |= waiting      # it looks safe, but only since a moment ago
         for tag in closed - eco.closed:
-            self._log_close(tag, halls[tag], stay[tag], leave[tag])
+            self._log_close(tag, halls[tag], crews[tag], stay[tag], leave[tag])
         for tag in (eco.closed & halls.keys()) - closed:
             eco.refill_gas_until = now + config.REFILL_GAS_SECONDS
             self._log_open(tag, halls[tag])
         eco.closed = closed
-        eco.raided = {t for t in halls if self.raiders[t] and t not in closed}
+        # Whoever is there stays, but nobody else goes there while it costs more than working at a full base does.
+        eco.raided = {t for t in halls.keys() - closed if self.lines[t].judged[0] > stay_away_cost(2 * config.LEAVE_MIN_CREW, 1.0)}
         self._guards = None
         for w in hurt:
             home = self._home.get(w.tag)
-            if home in eco.raided:
+            if home not in closed and self.raiders.get(home):
                 self._duck(w, home)
 
     def _new_line(self, nexus: Unit) -> Line:
@@ -334,23 +345,31 @@ class ProbeSafety:
 
     def _line_at(self, pos: Point2) -> Line | None:
         """The base a probe is at. Not the base it works for: one that ducks belongs to the next base already."""
-        near = [(math.dist(pos, line.nexus), i) for i, line in enumerate(self.lines.values())]
-        dist, i = min(near, default=(99.0, 0))
-        return list(self.lines.values())[i] if dist < 13 else None
+        best, best_dist = None, 13.0
+        for line in self.lines.values():
+            dist = math.dist(pos, line.nexus)
+            if dist < best_dist:
+                best, best_dist = line, dist
+        return best
 
     def _hurt(self) -> list[Unit]:
         """Mining probes that lost shields or health since the last look."""
         now, before, out = self.bot.time, self._probes, []
         self._probes = {}
+        there: Counter[int] = Counter()
         for w in self.bot.workers:
             hp = w.health + w.shield
             self._probes[w.tag] = (hp, w.position)
+            there[id(self._line_at(w.position))] += 1
             if hp < before.get(w.tag, (hp, None))[0] - 0.5:
                 line = self._line_at(w.position)
                 if line is not None:
                     line.hit_at = now
                 if w.tag in self._home and w.tag not in self.bot.reserved_workers:
                     out.append(w)
+        for line in self.lines.values():
+            if there[id(line)] < config.LEAVE_MIN_CREW / 2:
+                line.manned_since = now
         return out
 
     def on_probe_lost(self, tag: int) -> None:
@@ -447,7 +466,8 @@ class ProbeSafety:
             killed, watched = self._evidence(line, line.closed_at)
             killed *= min(1.0, total / line.theory) if line.theory else 0.0
         rate = kill_rate(total, killed, watched)
-        fast = theory([u for u in close if u.movement_speed * GAME_SPEED > PROBE_SPEED * 0.95])
+        # Without a gun, about as fast is not enough: they run behind the probes and hardly ever get to strike.
+        fast = theory([u for u in close if u.movement_speed * GAME_SPEED > PROBE_SPEED * (0.95 if u.ground_range > 2 else 1.1)])
         follow = sum(dps[u.tag] * self._follow(u.type_id) for u in close) / sum(dps.values())
         ours = self._defenders(close)
         seen = [u for u in close if u.can_be_attacked and any(_can_shoot(o, u) for o, _ in ours)]
@@ -467,8 +487,9 @@ class ProbeSafety:
 
     @staticmethod
     def _evidence(line: Line, at: float) -> tuple[float, float]:
-        """(probes killed here in the last few seconds before `at`, how many seconds that is)."""
-        seconds = max(1.0, min(config.RAID_EVIDENCE_SECONDS, at - line.since))
+        """(probes killed here in the last few seconds before `at`, how many seconds that is). Seconds without probes
+        to kill say nothing."""
+        seconds = max(1.0, min(config.RAID_EVIDENCE_SECONDS, at - max(line.since, line.manned_since)))
         return sum(1 for t in line.deaths if at - seconds <= t <= at), seconds
 
     def _defenders(self, close: list[Unit]) -> list[tuple[Unit, float]]:
@@ -567,16 +588,17 @@ class ProbeSafety:
         return best
 
     # ----------------------------------------------------------------- log --
-    def _log_close(self, tag: int, nexus: Unit, stay: float, leave: float) -> None:
+    def _log_close(self, tag: int, nexus: Unit, crew: int, stay: float, leave: float) -> None:
         line = self.lines[tag]
         kinds: dict[str, int] = {}
         for u in self.raiders[tag]:
             kinds[u.type_id.name.lower()] = kinds.get(u.type_id.name.lower(), 0) + 1
         line.closed_at, line.lost, line.why = self.bot.time, 0, ", ".join(f"{n} {k}" for k, n in sorted(kinds.items()))
-        self.left += 1
-        self._flights.append(Flight(self.bot.time, tag, {u.tag: u.type_id for u in self.raiders[tag]}))
+        if crew:
+            self.left += 1
+            self._flights.append(Flight(self.bot.time, tag, {u.tag: u.type_id for u in self.raiders[tag]}))
         log.info("[%s] %d probes leave the base at (%.0f, %.0f): %s would cost %.0f minerals, leaving %.0f",
-                 self.bot.time_formatted, line.crew, *nexus.position, line.why or "a raid", stay, leave)
+                 self.bot.time_formatted, crew, *nexus.position, line.why or "a raid", stay, leave)
 
     def _log_open(self, tag: int, nexus: Unit) -> None:
         line = self.lines[tag]

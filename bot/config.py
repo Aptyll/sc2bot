@@ -83,6 +83,7 @@ CHASE_KILLS = 0.5                 # those kill this share of what they would kil
 CHASE_KILLS_FAST = 1.0            # ...and all of it if they are as fast as a probe: two banshees did in a staged raid
 LEAVE_MARGIN = 100.0              # leave only when it saves this much
 REOPEN_SHARE = 0.7                # probes come back when it costs less than this share of what waiting costs
+REOPEN_SECONDS = 1.5              # and only once it has looked safe for this long
 REFILL_GAS_SECONDS = 60.0         # after they come back, this long to fill up the geysers they left
 CROWD_SECONDS = 4.0               # one more probe per patch makes a base this much less attractive to run to
 RAIDERS_ON_THE_WAY = 20.0         # the same for a road with raiders on it
