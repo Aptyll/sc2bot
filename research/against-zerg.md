@@ -142,13 +142,14 @@ forecast sees that and stays out. 14 of 139 Zergs in our replays built a lurker 
 
 ## The first ladder game with all of it
 
-TYPHON (Ultralove, 2026-12-24, match 5229771), won at 16:55.
+TYPHON (Ultralove, 2026-12-24, match 5229771, our version of 05:16 UTC), won at 16:55. At 9:15 we had an army of 7,275 against 4,200 and still
+lost 1,900 for 975 in the next 20 seconds: the stalkers kept their distance while 19 zealots and a colossus fought alone. The bot of two hours
+later plays that fight on with everybody closing in, and kills 5,200 for 2,350 lost (three runs of three, 45 seconds, `tools/restage.py`).
 
-**Half of our attack was called home by one zergling.** At 9:05 our 43 units (6,050) met 34 of theirs (2,400) on their side of our third
-base. From 9:00 to 10:00 we lost 22 zealots and a colossus, most of them with no stalker near them, and killed little. We played that moment
-on six times with today's bot (`tools/restage.py`): each time a single zergling near our third base counted for their whole army, because
-all of it had been seen within 30 cells of it (a rule from the same night, for armies that arrive behind their first few units). So 15 units
-left the fight as a guard, then the attack was called off and a nexus recalled 23 more. But that army was busy with our attack.
+**Half of an attack called home by one zergling.** Played on from 9:05 instead, another thing went wrong every time. Our 43 units meet their army 30
+cells from our third base and are winning, when a single zergling comes near that base. It counts for their whole army, because all of it was seen
+within 30 cells of it (a rule for armies that arrive behind their first few units). So 15 units leave the fight as a guard, then the attack is
+called off and a nexus recalls 23 more.
 
 Now enemies within 15 cells of our attack count as fought, and if they are worth more than those behind the raid, the raid is only what we see at
 our base (`BULWARK_FOUGHT`).
@@ -183,8 +184,8 @@ are a lean, not proof.** In six of them the plan still differed in small things 
 
 ## Tried and dropped
 
-- **Zealots, immortals and colossi stay with the stalkers in an even fight**, going only for enemies a stalker can reach too (before we
-  knew why TYPHON beat so many zealots). In 58 of our ladder fights with at least five zealots, staged at a distance all the time, that
+- **Zealots, immortals and colossi stay with the stalkers in an even fight**, going only for enemies a stalker can reach too (our
+  first idea after the game against TYPHON). In 58 of our ladder fights with at least five zealots, staged at a distance all the time, that
   was a little worse: 2.18 killed per 1 lost instead of 2.35, better in 9, worse in 18. Zealots in front take the hits.
 - **Stalkers from spare gas in a zergling flood:** TYPHON's 23 zerglings stayed at home while we made 20 zealots until 6:30, with 300 gas in the
   bank. Stalkers from the sixth or from the ninth zealot on left less army at 6:30 in all six practice floods (2,390 to 3,240 against 3,140 to

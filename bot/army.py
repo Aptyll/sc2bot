@@ -743,9 +743,9 @@ class Army:
         """What hits our bases, with those we saw right behind it: the first few units of an army look like a raid, and
         the attack went on while 12,000 walked into our front base behind a "raid" worth 900.
 
-        But not when most of them are in a fight with our attack. Played on from 9:05 of the ladder game against TYPHON, a
-        single zergling near our third base counted for their whole army, which we were beating 30 cells away: 15 units
-        left that fight as a guard, and a nexus recalled 20 more.
+        But not when most of them are in a fight with our attack. In a ladder game played on from 9:05 (TYPHON) a single
+        zergling near our third base counted for their whole army, which we were beating 30 cells away: 15 units left that
+        fight as a guard, and a nexus recalled 23 more.
         """
         if not self.answer.on:
             return self.value(raid)

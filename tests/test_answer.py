@@ -73,7 +73,7 @@ def test_the_first_unit_of_an_army_counts_with_the_army_behind_it():
 
 
 def test_the_army_our_attack_is_fighting_is_not_behind_a_raid():
-    # TYPHON 9:12: one zergling near our third base, their army in a fight with our attack. Half of the attack was sent home.
+    # One zergling near our third base, their army in a fight with our attack: half of the attack was sent home.
     zergling = FakeUnit(1, 100, 50)
     theirs = [FakeUnit(10 + i, 90 - i, 50) for i in range(20)]
     home = FakeUnit(200, 100, 52)
