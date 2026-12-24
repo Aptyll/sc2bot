@@ -65,6 +65,30 @@ def test_the_biggest_group_leads():
     assert [len(pack) for pack in plan._packs([unit(x) for x in (100, 101, 0, 1, 2, 3, 50)])] == [4, 2, 1]
 
 
+def test_of_two_groups_about_as_big_the_same_one_leads_on():
+    def pack(first_tag, x, many):
+        return [NS(tag=first_tag + i, x=x, distance_to=lambda other, x=x: abs(other.x - x)) for i in range(many)]
+
+    plan = FourGate(NS())
+    a, b = pack(1, 0, 8), pack(100, 50, 8)
+    assert plan._leader_first(a + b)[0] == a and plan._leader_first(b + a)[0] == a
+    b += pack(200, 50, 2)
+    assert plan._leader_first(b + a)[0] == a                    # ten are not many more than eight
+    b += pack(300, 50, 6)
+    assert [len(p) for p in plan._leader_first(b + a)] == [16, 8]
+
+
+def test_everybody_walks_on_the_same_road():
+    plan = FourGate(NS())
+    third = Point2((60, 0))
+    assert plan._by_road(Point2((0, 0)), third) == third        # no road known
+    plan._road = [Point2((x, 0)) for x in range(61)]
+    assert plan._by_road(Point2((10, 3)), third) == Point2((10 + config.FOUR_GATE_ROAD_AHEAD, 0))
+    assert plan._by_road(Point2((55, 0)), third) == third       # nearly there
+    assert plan._by_road(Point2((40, 0)), Point2((6, 0))) == Point2((6, 0))         # on the way home
+    assert plan._by_road(Point2((10, 30)), third) == third      # somewhere else
+
+
 def test_money_for_the_geysers_is_only_kept_while_the_probes_are_on_their_way():
     steal = GasSteal(NS())
     assert steal.wants() == 0
