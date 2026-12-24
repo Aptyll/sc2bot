@@ -1,7 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!-- A wall with a crystal above it: a bulwark in front of a Protoss base -->
-  <rect width="64" height="64" rx="13" fill="#1e142b"/>
-  <path d="M32 5 22 17l10 13z" fill="#a9eeff"/><path d="m32 5 10 12-10 13z" fill="#37b6dd"/>
-  <path d="M8 34h10v7h9v-7h10v7h9v-7h10v24H8z" fill="#f5cc50"/>
-  <path d="M8 49h48v9H8z" fill="#cf9f2a"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#4a4e53"/></svg>
