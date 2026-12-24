@@ -35,6 +35,12 @@ MORE_GAS_FROM = 540                # from here extra geysers are taken while min
 MORE_GAS_MINERALS = 800            # ...with at least this many minerals banked
 MAX_GASES = 12
 MAX_WORKERS = 70                  # 80 left only ~108 army supply when maxed
+REPAIR_BASE_SPOTS = _flag("BULWARK_REPAIR_SPOTS", True)   # bot/base_spots.py
+BASE_BLOCKED_PATIENCE = 10.0      # seconds an enemy unit may stand on the next base spot before we take another one
+BASE_SPOT_TRIES = 3               # this many probes sent to build a nexus on one spot...
+BASE_SPOT_WINDOW = 90.0           # ...within this many seconds: something we can't see blocks it, or kills them...
+BASE_SPOT_PAUSE = 60.0            # ...so leave the spot alone for this long
+NATURAL_ONLY_UNTIL = 180          # until then the first expansion goes to the natural or nowhere
 EXTRA_WORKERS_AHEAD = 4           # keep building a few probes for the next base
 
 # Chrono boost goes to the nexuses first while we still want more probes (False: only before 4:00).
