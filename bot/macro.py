@@ -255,7 +255,14 @@ class Macro:
         if not self.warpgate_done:
             return
         bot = self.bot
-        for g in bot.structures(U.GATEWAY).ready.idle:
+        gates = bot.structures(U.GATEWAY).ready.idle
+        if self.losing_early():
+            # One at a time: with all of them changing at once nothing can be made for 7 s in the middle of the fight.
+            if any(not s.is_idle for s in bot.structures(U.GATEWAY).ready if s.orders and
+                   s.orders[0].ability.id == AbilityId.MORPH_WARPGATE):
+                return
+            gates = gates.take(1)
+        for g in gates:
             # 5.0.16 made the transform cost 25/25; 5.0.17 made it free again. Guard in case of a rollback.
             if bot.minerals < 25 or bot.vespene < 25:
                 return
@@ -410,6 +417,9 @@ class Macro:
         army = bot.army.army_supply()
         # Being beaten at home: units first. In restaged ladder losses we kept re-buying a nexus while it burned.
         if self.bases >= 2 and (bot.army.giving_ground or self.losing_early()):
+            return False
+        # The same with one base left: with the natural gone, we used to save 400 for the next one mid-attack.
+        if bot.army.rush.weaker:
             return False
         if bot.already_pending(U.NEXUS) or bot.worker_en_route_to_build(U.NEXUS):
             return False
@@ -598,6 +608,8 @@ class Macro:
         size = 2 if type_id in self.SMALL_TYPES else 3
         if bot.layout is not None and bot.layout.boxes_in(self._built_cells(), set(_footprint(spot, size))):
             return False
+        if bot.army.rush.contested(pos):
+            return False
         if not await bot.can_place_single(type_id, pos):
             return False
         worker = bot.economy.pick_worker(pos)
@@ -706,7 +718,7 @@ class Macro:
         if wall is None or wall.pylon is None or bot.townhalls.amount < 2 or bot.time - self._wall_pylon_ordered < 20:
             return False
         spot = Point2(wall.pylon)
-        if bot.structures(U.PYLON).closer_than(1.0, spot):
+        if bot.structures(U.PYLON).closer_than(1.0, spot) or bot.army.rush.contested(spot):
             return False
         if not bot.can_afford(U.PYLON):
             self.saving_for = U.PYLON

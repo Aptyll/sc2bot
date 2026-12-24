@@ -156,6 +156,10 @@ class RushDefense:
         """Enemies are at our bases or were a moment ago: no saving for a nexus or tech now."""
         return self.early and self.bot.time - self.under_attack_at < config.RUSH_FIGHT_SECONDS
 
+    def contested(self, spot: Point2) -> bool:
+        """Enemy fighters stand where we want to build: the probe would die on its way, again and again."""
+        return self.early and bool(self.army.enemy_fighters().closer_than(config.RUSH_NO_BUILDING, spot))
+
     # ------------------------------------------------------------- fighting --
     def fight(self, army: Units, threats: Units) -> bool:
         """Take over the army for a melee rush we can't simply beat. True if it did.

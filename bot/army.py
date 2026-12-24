@@ -829,7 +829,7 @@ class Army:
             if bot.time < self._picket_cooldown.get(_key(spot), 0):
                 continue
             free = units.tags_not_in(self.detached).of_type(U.STALKER)
-            if (units.tags_not_in(self.detached).amount - 1 < config.PICKET_MIN_ARMY or not free
+            if (units.tags_not_in(self.detached).amount - 1 < config.PICKET_MIN_ARMY or not free or self.rush.weaker
                     or self.vision_room() <= 0):
                 break
             pick = free.closest_to(spot)

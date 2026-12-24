@@ -245,6 +245,7 @@ RUSH_MELEE_SHARE = 0.7            # zerglings and zealots are this share of the 
 RUSH_GROUP_BELOW = 1.3            # weaker than this without probes: everyone fights in the mineral line, probes too...
 RUSH_GROUP_UNTIL = 1.7            # ...until the army alone is this much stronger
 RUSH_STAND = 4.5                  # where: this far from the nexus centre towards the minerals
+RUSH_NO_BUILDING = 10             # no new building this close to enemy fighters
 RUSH_LEASH = 10.0                 # while standing there, nobody chases further than this from it
 RUSH_PROBE_REACH = 7.0            # attackers this close to there are in the mineral line
 RUSH_PROBES_FROM = 60.0           # probes of other bases up to this far away can join

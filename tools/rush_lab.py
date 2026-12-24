@@ -100,6 +100,7 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             self.ordered_at = -99.0
             self.sent: set[int] = set()
             self.proxy_spot = None
+            self.proxy_shift = 0
             self.proxy_worker = None
 
         async def on_step(self, iteration: int) -> None:
@@ -152,6 +153,10 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                 last = U[names[-1]]
                 if self.structures(last).amount < names.count(names[-1]) and last != U.HATCHERY:
                     self.done -= 1       # the builder never got there: order it again
+                    if spec.proxy and not self.structures.closer_than(16, self.proxy_spot):
+                        # On Torches the first spot can't be built on: try a little further along the path.
+                        self.proxy_shift += 4
+                        self.proxy_spot = Point2(shared["path"][min(PROXY_DISTANCE + self.proxy_shift, len(shared["path"]) - 1)])
             if self.done >= len(spec.build) or self.time < spec.build[self.done][0] - (12 if spec.proxy else 0):
                 return
             t = U[spec.build[self.done][1]]
