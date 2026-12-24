@@ -105,3 +105,62 @@ def test_a_blocked_natural_is_not_swapped_for_a_far_base_early_on(macro):
     assert spot(macro) == (None, False)
     macro.bot.time = config.NATURAL_ONLY_UNTIL + 1.0
     assert spot(macro) == (THIRD, True)
+
+
+class Probe:
+    def __init__(self, tag, where):
+        self.tag, self.position, self.went, self.built = tag, where, [], []
+
+    def distance_to(self, p):
+        return self.position.distance_to(p)
+
+    def move(self, p):
+        self.went.append(p)
+
+    def build(self, what, p):
+        self.built.append(p)
+
+    def stop(self):
+        self.went.clear()
+
+
+def walker(macro, minerals, income, probe_at):
+    """A macro module that saves for a nexus at THIRD, with one probe for the job."""
+    probe, bot = Probe(7, probe_at), macro.bot
+    macro._walker, macro._walker_wanted = None, -99.0
+    bot.minerals = minerals
+    bot.calculate_cost = lambda t: SimpleNamespace(minerals=400)
+    bot.state = SimpleNamespace(score=SimpleNamespace(collection_rate_minerals=income))
+    bot.reserved_workers = set()
+    bot.economy = SimpleNamespace(pick_worker=lambda near: probe)
+    bot.workers = SimpleNamespace(find_by_tag=lambda tag: probe if tag == probe.tag else None)
+    return probe
+
+
+def test_the_nexus_probe_arrives_with_the_money(macro):
+    # 30 away is 8.8 s on foot. At 1,200 a minute, 123 minerals come in on the way.
+    probe = walker(macro, 250, 1200, NATURAL)
+    macro._walk_ahead(THIRD)
+    assert not probe.went and not macro.bot.reserved_workers
+    macro.bot.minerals = 300
+    macro._walk_ahead(THIRD)
+    assert probe.went == [THIRD] and macro.bot.reserved_workers == {7}
+
+
+def test_the_probe_that_walked_ahead_builds_the_nexus(macro):
+    probe = walker(macro, 390, 1200, NATURAL)
+    macro._walk_ahead(THIRD)
+    macro.bot.economy.pick_worker = lambda near: None  # nobody else is needed
+    assert macro.expand(THIRD)
+    assert probe.built == [THIRD] and not macro.bot.reserved_workers and macro._walker is None
+
+
+def test_the_probe_goes_back_to_work_when_the_nexus_is_off(macro):
+    probe = walker(macro, 390, 1200, NATURAL)
+    macro._walk_ahead(THIRD)
+    macro.bot.time += 1
+    macro.call_off_walker()
+    assert macro.bot.reserved_workers == {7}
+    macro.bot.time += 2
+    macro.call_off_walker()
+    assert not macro.bot.reserved_workers and not probe.went

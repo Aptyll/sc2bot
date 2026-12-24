@@ -3,12 +3,13 @@
 import asyncio
 from types import SimpleNamespace
 
+from sc2.data import Race
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 
 from bot import config
 from bot.army import WARP_ABILITY, WARP_COOLDOWN, Army
-from bot.macro import Macro
+from bot.macro import FORGE_UPGRADES, Macro
 
 
 def macro(minerals=0, time=900, workers=72):
@@ -110,7 +111,11 @@ def pylon_wanted(cap, used, pending=0, nexus_progress=(), minerals=200):
         built.append(1)
         return True
 
+    async def none_needed():
+        return False
+
     m.build_pylon = build_pylon
+    m.pylon_for_the_dark = m.pylon_for_new_base = none_needed
     m.supply_at_risk = lambda: 0
     halls = [SimpleNamespace(build_progress=p) for p in nexus_progress]
     m.bot.townhalls = SimpleNamespace(
@@ -199,3 +204,163 @@ def test_a_gate_without_money_is_idle_and_one_cooling_down_is_not():
     army, warped = gates(200, ready_at=[90, 110])
     assert warped == [0] and army.waiting_production == 0
     assert army._gate_ready_at[0] == 100 + WARP_COOLDOWN[U.STALKER]
+
+
+# ------------------------------------------------------------------- the robotics facility's turn --
+def nearly_full(supply, minerals, vespene=400, idle=1, wanted=U.IMMORTAL):
+    m = macro(minerals)
+    m.saving_for = None
+    m.robo_unit_wanted = lambda: wanted
+    m.bot.supply_used, m.bot.vespene = supply, vespene
+    m.bot.structures = lambda t: SimpleNamespace(ready=SimpleNamespace(idle=SimpleNamespace(amount=idle)))
+    m.bot.calculate_supply_cost = lambda t: {U.IMMORTAL: 4, U.COLOSSUS: 6}[t]
+    m.bot.calculate_cost = lambda t: SimpleNamespace(minerals=275, vespene=100)
+    return m
+
+
+def test_an_idle_robotics_facility_gets_its_supply():
+    assert nearly_full(196, 1000).robo_supply() == 4
+    assert nearly_full(196, 1000, idle=2, wanted=U.COLOSSUS).robo_supply() == 12
+    assert nearly_full(196, 1000, idle=0).robo_supply() == 0
+    assert nearly_full(196, 1000, wanted=None).robo_supply() == 0
+
+
+def test_an_idle_robotics_facility_gets_the_money_once_we_are_nearly_full():
+    assert nearly_full(170, 150).robo_waits()
+    assert not nearly_full(170, 300).robo_waits()          # it can pay already
+    assert not nearly_full(120, 150).robo_waits()          # stalkers first while the army is small
+    m = nearly_full(170, 150)
+    m.saving_for = U.CYBERNETICSCORE
+    assert not m.robo_waits()
+
+
+# ------------------------------------------------------------------------------ small build order rules --
+def test_second_gas_waits_for_the_core():
+    m = macro(200, time=85)
+    m.bot.scouting.read.response.rushed = False
+    m.bot.supply_used, m.bot.townhalls = 21, SimpleNamespace(amount=2)
+    m.count = lambda t: 0
+    assert m.gas_target() == 1
+    m.count = lambda t: 1
+    assert m.gas_target() == 2
+
+
+def test_weapons_and_armor_before_shields():
+    order = [u.name for u in FORGE_UPGRADES]
+    assert order.index("PROTOSSGROUNDARMORSLEVEL3") < order.index("PROTOSSSHIELDSLEVEL1")
+
+
+def ordered(time, room_for, have, shields=1.0, minerals=2000):
+    """What build_structures() sends a probe for, when only `room_for` can be placed. `have`: building -> how many."""
+    m = macro(minerals, time=time)
+    m.saving_for = None
+    m.count = lambda t: have.get(t, 0)
+    m.units_first = m.losing_early = m.blink_wanted = m.want_nexus = m.robo_waits = m._core_due = lambda: False
+    m.gateway_target = lambda: 12
+    m.upgrade_state = lambda up: shields if "SHIELDS" in up.name else 1.0
+    m.stargate_time = lambda: 9999
+    built = []
+
+    async def nothing():
+        return False
+
+    async def near_pylon(t):
+        if t in room_for:
+            built.append(t)
+        return t in room_for
+
+    m.pylons = m.wall_pylon = m.assimilators = nothing
+    m.build_near_pylon = near_pylon
+    m.wants_colossus = lambda: False
+    m.bot.supply_used, m.bot.supply_left, m.bot.townhalls = 150, 30, SimpleNamespace(amount=4)
+    m.bot.can_afford = lambda t: True
+    m.bot.army = SimpleNamespace(production_starved=lambda: False)
+    m.bot.midgame = SimpleNamespace(templar=False)
+    m.bot.units = lambda t: []
+    r = m.bot.scouting.read.response
+    r.rushed, r.need_detection = False, False
+    m.bot.structures = lambda t: SimpleNamespace(ready=[1])
+    asyncio.run(m.build_structures())
+    return built
+
+
+def test_a_gateway_without_room_does_not_stop_the_rest():
+    have = {U.GATEWAY: 9, U.CYBERNETICSCORE: 1, U.TWILIGHTCOUNCIL: 1, U.FORGE: 1, U.ROBOTICSFACILITY: 1}
+    assert ordered(700, {U.GATEWAY, U.FORGE}, have) == [U.GATEWAY]
+    assert ordered(700, {U.FORGE, U.ROBOTICSFACILITY}, have) == [U.ROBOTICSFACILITY]
+    assert ordered(300, {U.FORGE}, {**have, U.GATEWAY: 2}) == []      # in the opening the order stays strict
+
+
+def test_a_third_forge_only_from_the_bank():
+    have = {U.GATEWAY: 12, U.CYBERNETICSCORE: 1, U.TWILIGHTCOUNCIL: 1, U.FORGE: 2, U.ROBOTICSFACILITY: 2}
+    assert ordered(700, set(U), have, shields=0.0) == [U.FORGE]
+    assert ordered(700, set(U), have, shields=1.0) == []
+    assert ordered(700, set(U), have, shields=0.0, minerals=600) == []
+
+
+def test_a_dead_core_or_twilight_is_replaced():
+    have = {U.GATEWAY: 12, U.TWILIGHTCOUNCIL: 1, U.FORGE: 2, U.ROBOTICSFACILITY: 2}
+    assert ordered(700, set(U), have) == [U.CYBERNETICSCORE]
+    have = {U.GATEWAY: 12, U.CYBERNETICSCORE: 1, U.FORGE: 2, U.ROBOTICSFACILITY: 2}
+    assert ordered(700, set(U), have) == [U.TWILIGHTCOUNCIL]
+
+
+def test_saving_for_the_archives_does_not_stop_itself():
+    m = macro(200)
+    m._saved_for = U.TEMPLARARCHIVE
+    m.bot.vespene, m.bot.reserve_minerals, m.bot.reserve_vespene = 350, 150, 200
+    m.bot.army = SimpleNamespace(army_supply=lambda: 100)
+    assert m.spare(0, 300, saved_for=U.TEMPLARARCHIVE)
+    assert not m.spare(0, 300)
+
+
+def test_a_robotics_bay_we_paid_for_is_used():
+    m = macro()
+    m.enemy_race = lambda: Race.Terran
+    m.bot.midgame = SimpleNamespace(templar=True)
+    m.bot.structures = lambda t: []
+    assert not m.wants_colossus()
+    m.bot.structures = lambda t: [1] if t is U.ROBOTICSBAY else []
+    assert m.wants_colossus()
+
+
+# --------------------------------------------------------------------------------- after losing many probes --
+def on_gas(probes, minerals, vespene, wanted=3, geysers=6, time=400):
+    """How many probes each geyser gets."""
+    m = macro(minerals, time=time)
+    m.under_threat = lambda: False
+    m.bot.vespene = vespene
+    m.bot.scouting.read.response.rushed = False
+    m.bot.gas_buildings = [SimpleNamespace(is_ready=True, vespene_contents=900)] * geysers
+    m.bot.economy = SimpleNamespace(gas_workers_wanted=wanted, workers_total=lambda: probes)
+    m.balance_gas()
+    return m.bot.economy.gas_workers_wanted
+
+
+def test_few_probes_mine_minerals_first():
+    assert on_gas(30, 75, 390) == 0       # yenniku at 6:32, a loss: 13 of 30 probes sat on gas
+    assert on_gas(30, 75, 150) == 1
+    assert on_gas(30, 75, 50) == 2
+    assert on_gas(30, 300, 390) == 3      # minerals are not what is missing
+    assert on_gas(30, 300, 390, wanted=0) == 0  # but not back and forth either
+
+
+def test_a_healthy_base_mines_gas_as_before():
+    assert on_gas(57, 75, 390) == 3
+    assert on_gas(57, 75, 500) == 2
+    assert on_gas(57, 75, 390, wanted=0) == 1  # enough probes again: first one, then the rest
+    assert on_gas(57, 75, 150, wanted=1) == 3
+    assert on_gas(30, 75, 390, time=200, geysers=6) == 3
+
+
+def test_missing_probes_keep_their_place_in_the_supply():
+    def room(have, minerals=300, beaten=False):
+        m = macro(minerals)
+        m.units_first = lambda: beaten
+        m.bot.economy = SimpleNamespace(ideal_worker_count=lambda: 70, workers_total=lambda: have)
+        m.bot.townhalls = SimpleNamespace(ready=SimpleNamespace(amount=4))
+        return m.probe_supply()
+    assert room(49) == 4
+    assert room(67) == 0                  # the usual coming and going
+    assert room(49, beaten=True) == 0     # units first
+    assert room(49, minerals=5000) == 0   # no need for more income

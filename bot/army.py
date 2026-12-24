@@ -1303,15 +1303,16 @@ class Army:
         return max(0, int(min(config.TEMPLAR_AND_ARCHONS, fighters // config.FIGHTERS_PER_TEMPLAR) - have))
 
     def held_supply(self) -> int:
-        """Supply below 200 that other gateway units leave free for templar.
+        """Supply below 200 that other gateway units leave free: templar, an idle robotics facility, missing probes.
 
         Without it stalkers filled 200 supply around 11:00, before storm was done, and 1,000-3,500 gas then sat
         in the bank with no room for a single templar.
         """
         bot = self.bot
-        if not bot.midgame.templar or self.army_supply() < config.EXTRA_TECH_ARMY:
-            return 0
-        return 2 * self.templar_missing()
+        room = bot.macro.robo_supply() + bot.macro.probe_supply()
+        if bot.midgame.templar and self.army_supply() >= config.EXTRA_TECH_ARMY:
+            room += 2 * self.templar_missing()
+        return room
 
     def _leaves_room(self, t: U) -> bool:
         return t == U.HIGHTEMPLAR or 200 - self.bot.supply_used - 2 >= self.held_supply()

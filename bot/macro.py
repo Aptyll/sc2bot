@@ -33,10 +33,11 @@ log = logging.getLogger(__name__)
 FORGE_UPGRADES = [
     Up.PROTOSSGROUNDWEAPONSLEVEL1, Up.PROTOSSGROUNDARMORSLEVEL1,
     Up.PROTOSSGROUNDWEAPONSLEVEL2, Up.PROTOSSGROUNDARMORSLEVEL2,
-    Up.PROTOSSSHIELDSLEVEL1,
     Up.PROTOSSGROUNDWEAPONSLEVEL3, Up.PROTOSSGROUNDARMORSLEVEL3,
     Up.PROTOSSSHIELDSLEVEL2,
 ]
+# Shields 1 after the ground upgrades: in between, weapons 3 was done at 12:52 instead of about 11:40 on the ladder.
+FORGE_UPGRADES.insert(6 if config.SHIELDS_LAST else 4, Up.PROTOSSSHIELDSLEVEL1)
 PREVIOUS_LEVEL = {
     Up.PROTOSSGROUNDWEAPONSLEVEL2: Up.PROTOSSGROUNDWEAPONSLEVEL1,
     Up.PROTOSSGROUNDWEAPONSLEVEL3: Up.PROTOSSGROUNDWEAPONSLEVEL2,
@@ -65,6 +66,11 @@ class Macro:
         self._shot_down: list[tuple[float, Point2]] = []                # unfinished buildings lost: when, where
         self.cancelled = 0
         self.units_first_seconds = 0.0       # for the stats
+        self._base_pylon_at: dict[int, float] = {}                   # nexus -> when we last ordered its first pylon
+        self._power_pylon_at = -99.0
+        self._saved_for: U | Up | None = None                        # what `saving_for` was half a second ago
+        self._walker: int | None = None                              # probe on its way to a nexus we can't pay for yet
+        self._walker_wanted = -99.0
         # Nexus spots that do not work. All keyed by the spot.
         self._base_blocked: dict[Point2, tuple[float, float]] = {}   # refused by the game since, last refused
         self._base_tries: dict[Point2, list[float]] = {}             # when we sent a probe there
@@ -102,6 +108,7 @@ class Macro:
         self.train_stargate()
         self.robo_research()
         self.cancel_dying()
+        self.call_off_walker()
         if self.units_first():
             self.units_first_seconds += self.bot.client.game_step / 22.4
         if self.bot.time - self._last_structure_order > 0.5:
@@ -114,12 +121,21 @@ class Macro:
         eco = bot.economy
         # Gas sat at 600-1,000 through every CheatInsane mid-game while minerals were at zero:
         # those probes are worth more on minerals. Step down early, step back up only once gas runs low.
-        if bot.scouting.read.response.rushed and bot.time < config.RUSH_LOW_GAS_UNTIL and bot.vespene > 100:
+        geysers = sum(1 for g in bot.gas_buildings if g.is_ready and g.vespene_contents > 0)
+        short = config.FEW_PROBES_MINERALS * (1 if eco.gas_workers_wanted > 1 else 2)  # no back and forth
+        if (config.FEW_PROBES_MINE and bot.time > config.REFILL_GAS_FROM and bot.minerals < short
+                and eco.workers_total() < config.PROBES_PER_GEYSER * geysers):
+            # In one ladder loss 13 of the last 30 probes stayed on gas: three minutes with 400 to 900 gas and no minerals.
+            some, plenty = config.FEW_PROBES_GAS
+            eco.gas_workers_wanted = 0 if bot.vespene > plenty else 1 if bot.vespene > some else 2
+        elif bot.scouting.read.response.rushed and bot.time < config.RUSH_LOW_GAS_UNTIL and bot.vespene > 100:
             eco.gas_workers_wanted = 1  # zealots cost no gas
         elif bot.minerals < 400 and bot.vespene > (config.EARLY_GAS_BANK if self.under_threat() else 450):
             eco.gas_workers_wanted = 1 if bot.vespene > 900 else 2
         elif bot.vespene < 200 and not (bot.scouting.read.response.rushed and bot.time < config.RUSH_LOW_GAS_UNTIL):
             eco.gas_workers_wanted = config.WORKERS_PER_GAS
+        elif eco.gas_workers_wanted == 0:
+            eco.gas_workers_wanted = 1  # enough probes again
 
     # --------------------------------------------------------------- probes --
     def under_threat(self) -> bool:
@@ -288,14 +304,17 @@ class Macro:
                 return
             g(AbilityId.MORPH_WARPGATE)
 
-    def spare(self, minerals: int, gas: int) -> bool:
+    def spare(self, minerals: int, gas: int, saved_for: U | None = None) -> bool:
         """This much money (at least config.SPARE_GAS of gas) is lying around after the stalkers took theirs.
+        What we are saving for `saved_for` itself counts as lying around.
 
         Extra tech is only bought from spare money. In test games every version that bought it earlier reached
         the first big fight (9:00-10:00) with 33-42 Blink stalkers instead of 47, and traded worse for it.
         """
         bot = self.bot
-        return (bot.minerals - bot.reserve_minerals >= minerals and bot.vespene - bot.reserve_vespene >= gas
+        own = saved_for is not None and self._saved_for == saved_for
+        reserve_minerals, reserve_gas = (0, 0) if own else (bot.reserve_minerals, bot.reserve_vespene)
+        return (bot.minerals - reserve_minerals >= minerals and bot.vespene - reserve_gas >= gas
                 and bot.army.army_supply() >= config.EXTRA_TECH_ARMY)
 
     def phoenixes(self) -> float:
@@ -358,7 +377,8 @@ class Macro:
         immortals_early = bot.midgame.immortals if bot.midgame_tech and bot.time > config.IMMORTALS_FROM else 0
         if not self.spare(275, config.SPARE_GAS):
             immortals_early = 0
-        late = config.LATE_TECH and bot.time >= config.LATE_TECH_TIME and not self.under_threat()
+        # While the army is being beaten an immortal is as good as two stalkers, and it doesn't take a gateway.
+        late = config.LATE_TECH and bot.time >= config.LATE_TECH_TIME and (not self.under_threat() or self.units_first())
         colossi = bot.units(U.COLOSSUS).amount + bot.already_pending(U.COLOSSUS)
         immortals = bot.units(U.IMMORTAL).amount + bot.already_pending(U.IMMORTAL)
         if immortals < immortals_early:
@@ -371,9 +391,43 @@ class Macro:
             return U.IMMORTAL
         return None
 
+    def robo_supply(self) -> int:
+        """Supply that gateways leave free for the next unit of every idle robotics facility.
+
+        Near 200 supply, stalkers took every 2 supply that came free. In 23 ladder games the robotics facilities stood
+        idle 78% of the time between 8:00 and 14:00, most of it with the money for an immortal in the bank.
+        """
+        unit = self.robo_unit_wanted() if config.ROOM_FOR_ROBO else None
+        if unit is None:
+            return 0
+        idle = self.bot.structures(U.ROBOTICSFACILITY).ready.idle.amount
+        return int(idle * self.bot.calculate_supply_cost(unit))
+
+    def probe_supply(self) -> int:
+        """Supply that gateways leave free for probes when many are missing: one for each nexus.
+
+        In two of our long ladder losses raids killed 20 to 30 probes at full supply. Stalkers took every place that came
+        free, and the probes stayed gone for four and six minutes.
+        """
+        bot = self.bot
+        if not config.ROOM_FOR_PROBES or bot.minerals > config.SPARE_PYLONS_BANK or self.units_first():
+            return 0
+        missing = bot.economy.ideal_worker_count() - bot.economy.workers_total()
+        return bot.townhalls.ready.amount if missing >= config.ROOM_FOR_PROBES_MISSING else 0
+
+    def robo_waits(self) -> bool:
+        """Nearly full, so the money is better spent on an immortal or colossus than on two more stalkers."""
+        bot = self.bot
+        if bot.supply_used < config.ROBO_FIRST_SUPPLY or not self.robo_supply() or self.saving_for is not None:
+            return False
+        cost = bot.calculate_cost(self.robo_unit_wanted())
+        return bot.minerals < cost.minerals or bot.vespene < cost.vespene
+
     def wants_colossus(self) -> bool:
-        # One splash tech at a time: storm takes the place of colossi.
-        return self.enemy_race() in (Race.Terran, Race.Zerg) and not self.bot.midgame.templar
+        # One splash tech at a time: storm takes the place of colossi. But a Robotics Bay that stands is paid for, and storm
+        # is still minutes away then. Two ladder games against Terran had the bay and got neither colossi nor storm.
+        return self.enemy_race() in (Race.Terran, Race.Zerg) and (
+            not self.bot.midgame.templar or (config.USE_THE_BAY and bool(self.bot.structures(U.ROBOTICSBAY))))
 
     def robo_research(self) -> None:
         bot = self.bot
@@ -387,7 +441,8 @@ class Macro:
         if bot.scouting.read.response.rushed and bot.time < config.RUSH_LOW_GAS_UNTIL:
             return 1
         if self.bases < 2 or bot.time < config.THIRD_GAS_TIME:
-            return 1 if bot.supply_used < 20 else 2
+            # The second one after the core: it used to be bought 12 s before, and 200 gas then lay unused at 2:30.
+            return 1 if bot.supply_used < 20 or (config.CORE_BEFORE_GAS and not self.count(U.CYBERNETICSCORE)) else 2
         if bot.time < 270:
             return 3  # 4 gases this early floated 400+ gas while minerals sat near zero
         if self.bases == 2 or bot.time < 330:
@@ -466,7 +521,7 @@ class Macro:
 
     async def build_structures(self) -> bool:
         bot = self.bot
-        self.saving_for = None
+        self._saved_for, self.saving_for = self.saving_for, None
         resp = bot.scouting.read.response
         t = bot.time
 
@@ -487,7 +542,8 @@ class Macro:
         # Cybernetics Core the moment the first gateway finishes: stalkers, sentries (hallucination scouting)
         # and warpgate all wait on it. Only against an early pool one zealot goes first.
         zealot_first = resp.rushed and not bot.units(U.ZEALOT) and not bot.already_pending(U.ZEALOT)
-        if bot.structures(U.GATEWAY).ready and self.count(U.CYBERNETICSCORE) < 1 and not zealot_first:
+        gates_up = bot.structures({U.GATEWAY, U.WARPGATE} if config.REPLACE_TECH else U.GATEWAY).ready
+        if gates_up and self.count(U.CYBERNETICSCORE) < 1 and not zealot_first:
             if bot.can_afford(U.CYBERNETICSCORE):
                 return await self.build_near_pylon(U.CYBERNETICSCORE)
             self.saving_for = U.CYBERNETICSCORE
@@ -506,10 +562,15 @@ class Macro:
                 and not bot.can_afford(Up.BLINKTECH)):
             self.saving_for = Up.BLINKTECH
             return False
+        if self.robo_waits():
+            self.saving_for = self.robo_unit_wanted()
+            return False
         if self.want_nexus():
             spot, free = await self.next_base_spot()
             if spot is not None and not (free and bot.can_afford(U.NEXUS)):
                 self.saving_for = U.NEXUS
+                if free:
+                    self._walk_ahead(spot)
                 return True
             if spot is not None and self.expand(spot):
                 return True
@@ -531,7 +592,10 @@ class Macro:
         # (structure, how many we want now), highest priority first. The first unmet entry gets the
         # money: if we can't afford it yet we save for it instead of spending on something lower.
         wants: list[tuple[U, int]] = [(U.GATEWAY, gates if self.under_threat() else min(gates, 3))]
-        if t > config.TWILIGHT_TIME and self.blink_wanted() and not self.losing_early():
+        # Later upgrades need one too, so a dead one is replaced.
+        twilight = self.blink_wanted() or (
+            config.REPLACE_TECH and self.upgrade_state(Up.BLINKTECH) > 0 and not self.under_threat())
+        if t > config.TWILIGHT_TIME and twilight and not self.losing_early():
             wants.append((U.TWILIGHTCOUNCIL, 1))
         if t > 270 or (danger and t > 150) or resp.need_detection:
             wants.append((U.FORGE, 1))
@@ -541,7 +605,7 @@ class Macro:
             wants.append((U.ROBOTICSFACILITY, 1))
         if (bot.midgame.templar and t > config.TEMPLAR_TIME and self.bases >= 3 and not self.under_threat()
                 and self.upgrade_state(Up.BLINKTECH) > 0  # Blink first: stalkers are the core
-                and self.spare(0, config.SPARE_GAS)):
+                and self.spare(0, config.SPARE_GAS, saved_for=U.TEMPLARARCHIVE)):
             wants.append((U.TEMPLARARCHIVE, 1))
         wants.append((U.GATEWAY, gates))
         if config.LATE_TECH and t > config.LATE_TECH_TIME and self.bases >= 3:
@@ -552,6 +616,10 @@ class Macro:
         # Second forge so weapons and armor research side by side (herO: armor from a 2nd forge at 6:50-8:10).
         if self.bases >= 2 and t > config.SECOND_FORGE_TIME and bot.structures(U.FORGE).ready:
             wants.append((U.FORGE, 2))
+            # And a third for shields, from money that has nowhere else to go once we are full.
+            if (bot.minerals > config.THIRD_FORGE_BANK and t > config.LATE_TECH_TIME
+                    and self.upgrade_state(Up.PROTOSSSHIELDSLEVEL2) == 0):
+                wants.append((U.FORGE, 3))
         for type_id, n in wants:
             if self.count(type_id) >= n:
                 continue
@@ -570,7 +638,11 @@ class Macro:
                 # without that the 2nd and 3rd gate waited until 3:30+ in CheatInsane games.
                 self.saving_for = type_id
                 return False
-            return await self.build_near_pylon(type_id)
+            if await self.build_near_pylon(type_id):
+                return True
+            if t < config.SKIP_FULL_FROM:
+                return False
+            # No room for this one (or its pylon is on the way): the rest does not have to wait for it.
         return False
 
     def _core_due(self) -> bool:
@@ -581,6 +653,8 @@ class Macro:
     async def pylons(self) -> bool:
         bot = self.bot
         pending = bot.already_pending(U.PYLON)
+        if await self.pylon_for_the_dark() or await self.pylon_for_new_base():
+            return True
         if not config.SUPPLY_TO_THE_POINT:
             if bot.supply_cap >= 200:
                 return False
@@ -604,6 +678,46 @@ class Macro:
         limit = 1 + bot.supply_cap // 60 + min(3, at_risk // 8)
         if bot.supply_left - at_risk + pending * 8 < burn and pending < limit:
             return await self.build_pylon()
+        return False
+
+    async def pylon_for_the_dark(self) -> bool:
+        """A pylon died and buildings lost power: they do nothing until a new one stands beside them."""
+        bot = self.bot
+        if not config.POWER_PYLONS or bot.time - self._power_pylon_at < 15 or not bot.can_afford(U.PYLON):
+            return False
+        dark = bot.structures(self.PLANNED_TYPES + (U.WARPGATE,)).ready.filter(lambda s: not s.is_powered)
+        for building in dark:
+            near = [p for b in (bot.layout.blocks if bot.layout else []) for p in b.pylons
+                    if building.distance_to(Point2(p)) < 6 and not self._spot_taken(p)]
+            for spot in sorted(near, key=lambda p: building.distance_to(Point2(p))):
+                if await self._order_at(U.PYLON, spot):
+                    self._power_pylon_at = bot.time
+                    return True
+            if await self.place(U.PYLON, building.position, max_distance=5):
+                self._power_pylon_at = bot.time
+                return True
+        return False
+
+    async def pylon_for_new_base(self) -> bool:
+        """Every new base gets a pylon by the time its nexus is done, so new units warp in there instead of walking.
+
+        On the ladder the third base had its first pylon 67 s after the nexus, and the fourth never got one in 15 of 20
+        games. It is one of the pylons we need for supply anyway.
+        """
+        bot = self.bot
+        if not config.PYLON_PER_BASE or not bot.can_afford(U.PYLON) or self.units_first():
+            return False
+        pylons = bot.structures(U.PYLON)
+        for nexus in bot.townhalls:
+            if nexus.distance_to(bot.start_location) < 5 or nexus.tag in bot.economy.unsafe_bases or self.hot(nexus.position):
+                continue
+            if nexus.build_progress < config.PYLON_AT_PROGRESS or pylons.closer_than(12, nexus):
+                continue
+            if bot.time - self._base_pylon_at.get(nexus.tag, -99.0) < 20:
+                continue  # the probe is walking there, or there is no room
+            self._base_pylon_at[nexus.tag] = bot.time
+            if await self._pylon_at_base(nexus):
+                return True
         return False
 
     def supply_at_risk(self) -> int:
@@ -769,13 +883,49 @@ class Macro:
     def expand(self, spot: Point2) -> bool:
         """Send a probe to build the next nexus."""
         bot = self.bot
-        worker = bot.economy.pick_worker(spot)
+        worker = bot.workers.find_by_tag(self._walker) if self._walker is not None else None
+        self._release_walker()
+        worker = worker or bot.economy.pick_worker(spot)
         if worker is None:
             return False
         worker.build(U.NEXUS, spot)
         self._note_base_try(spot)
         log.info("[%s] expanding (base %d)", bot.time_formatted, self.bases + 1)
         return True
+
+    def _walk_ahead(self, spot: Point2) -> None:
+        """The probe leaves before the 400 minerals are there and arrives with them. The game takes the money at the
+        order, so waiting for all of it first made every nexus as late as the walk is long: 7 to 13 seconds."""
+        bot = self.bot
+        if not config.WALK_AHEAD:
+            return
+        probe = bot.workers.find_by_tag(self._walker) if self._walker is not None else None
+        if probe is None:
+            probe = bot.economy.pick_worker(spot)
+            if probe is None:
+                return
+            seconds = config.WALK_DETOUR * probe.distance_to(spot) / config.PROBE_SPEED
+            income = config.WALK_INCOME_SHARE * bot.state.score.collection_rate_minerals / 60
+            if bot.minerals + seconds * income < bot.calculate_cost(U.NEXUS).minerals:
+                return
+            self._walker = probe.tag
+            bot.reserved_workers.add(probe.tag)
+        self._walker_wanted = bot.time
+        if probe.distance_to(spot) > 2:
+            probe.move(spot)
+
+    def call_off_walker(self) -> None:
+        """No nexus after all (we are being beaten, or something else came first): back to the minerals."""
+        if self._walker is not None and self.bot.time - self._walker_wanted > 2:
+            probe = self.bot.workers.find_by_tag(self._walker)
+            if probe is not None:
+                probe.stop()
+            self._release_walker()
+
+    def _release_walker(self) -> None:
+        if self._walker is not None:
+            self.bot.reserved_workers.discard(self._walker)
+            self._walker = None
 
     async def next_base_spot(self) -> tuple[Point2 | None, bool]:
         """Where the next nexus goes, and whether the game lets us build there right now.
@@ -852,7 +1002,7 @@ class Macro:
         if wall is None or wall.pylon is None or bot.townhalls.amount < 2 or bot.time - self._wall_pylon_ordered < 20:
             return False
         spot = Point2(wall.pylon)
-        if bot.structures(U.PYLON).closer_than(1.0, spot):
+        if bot.structures(U.PYLON).closer_than(1.0, spot) or self.hot(spot):
             return False
         if not bot.can_afford(U.PYLON):
             self.saving_for = U.PYLON

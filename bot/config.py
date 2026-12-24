@@ -77,6 +77,31 @@ WEAKER_FROM = 6 * 60              # and from here on, also while the enemies see
 WEAKER_MIN_WORTH = 1000           # ...worth at least this much...
 WEAKER_RATIO = 1.0                # ...would beat our whole army (damage and health, 1.0 is an even fight)
 WEAKER_SECONDS = 10.0
+# The robotics facility's turn: supply for its next unit stays free, and from this supply on its money comes first.
+ROOM_FOR_ROBO = _flag("BULWARK_ROOM_FOR_ROBO", True)
+ROBO_FIRST_SUPPLY = 160
+PYLON_PER_BASE = _flag("BULWARK_PYLON_PER_BASE", True)    # one at every new base, for warping in there
+PYLON_AT_PROGRESS = 0.75          # ordered when the nexus is this far along: a pylon takes 18 s, a nexus 71 s
+CORE_BEFORE_GAS = _flag("BULWARK_CORE_BEFORE_GAS", True)  # the second geyser waits for the Cybernetics Core
+# From here on a building there is no room for does not hold up the ones after it.
+SKIP_FULL_FROM = 6 * 60 if _flag("BULWARK_SKIP_FULL", True) else 1e9
+POWER_PYLONS = _flag("BULWARK_POWER_PYLONS", True)        # a pylon for buildings that lost their power
+REPLACE_TECH = _flag("BULWARK_REPLACE_TECH", True)        # a dead Cybernetics Core or Twilight Council is built again
+SHIELDS_LAST = _flag("BULWARK_SHIELDS_LAST", True)        # weapons 3 and armor 3 before shields 1
+USE_THE_BAY = _flag("BULWARK_USE_THE_BAY", True)          # a Robotics Bay we paid for makes colossi, also with a storm plan
+FAR_THIRD_PROBE = _flag("BULWARK_FAR_THIRD_PROBE", True)  # a third probe goes to the patch with the longest trip
+# The probe for a new nexus leaves so that it arrives together with the 400 minerals.
+WALK_AHEAD = _flag("BULWARK_WALK_AHEAD", True)
+PROBE_SPEED = 3.94                # per second (Liquipedia, checked 2026-12-20)
+WALK_DETOUR = 1.15                # the way on foot against the straight line
+WALK_INCOME_SHARE = 0.7           # of our income ends up in the bank while we save: probes and pylons go on
+# After losing many probes: minerals before gas, and new probes get a place in the supply before more gateway units.
+FEW_PROBES_MINE = _flag("BULWARK_FEW_PROBES_MINE", True)
+PROBES_PER_GEYSER = 7             # "few" is fewer than this for each geyser; a healthy base has 8 to 14
+FEW_PROBES_MINERALS = 200
+FEW_PROBES_GAS = (100, 300)       # one probe per geyser with this much gas banked, none with this much
+ROOM_FOR_PROBES = _flag("BULWARK_ROOM_FOR_PROBES", True)
+ROOM_FOR_PROBES_MISSING = 5
 LAST_PROBES = 8                   # with fewer probes than this, the money for one more is never spent on anything else
 # Pylons up to 200 supply and no further. We used to reach 212 to 236 by 9:00: up to 4 pylons, while the army was small.
 SUPPLY_TO_THE_POINT = _flag("BULWARK_SUPPLY_POINT", True)
@@ -150,6 +175,8 @@ ENEMY_UNIT_MEMORY_SECONDS = 60.0  # forget an unseen enemy unit after this long
 # --------------------------------------------------------------- defense ----
 
 SECOND_FORGE_TIME = 6 * 60        # 2nd forge: weapons and armor at the same time
+# This many minerals banked after 8:00: one more forge, so shields don't wait for level 3.
+THIRD_FORGE_BANK = 1000 if _flag("BULWARK_THIRD_FORGE", True) else 1e9
 
 # Static defense (shield batteries, photon cannons). Off since 2026-12-22 (Noah: vision on the field instead of
 # static defense; the money goes into sentries). BULWARK_STATIC_DEFENSE=1 turns it back on for A/B tests.

@@ -206,7 +206,7 @@ class Economy:
             nexus = min({self._base_of_patch[t] for t in free}, key=lambda n: n.distance_to(pos))
             at_base = [t for t in free if self._base_of_patch[t].tag == nexus.tag]
             # Two probes keep a close patch busy. A third one gets something done only where the trips are long.
-            sign = -1 if limit > config.WORKERS_PER_PATCH else 1
+            sign = -1 if limit > config.WORKERS_PER_PATCH and config.FAR_THIRD_PROBE else 1
             return min(at_base, key=lambda t: (counts.get(t, 0), sign * self._minerals[t].distance_to(nexus)))
         return None
 
