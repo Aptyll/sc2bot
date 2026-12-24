@@ -7,7 +7,7 @@ from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 
 from bot.fight_sim import Fighter, Forecast, simulate
-from bot.judge import Judge
+from bot.judge import Judge, Way
 
 
 def squad(n, x, kind="stalker", y=20.0, **kw):
@@ -109,14 +109,28 @@ def crowd(n, x, y, mine, first=0):
 def test_goes_in_when_it_wins_and_leaves_when_it_loses():
     many, few = crowd(24, 40, 40, True), crowd(10, 56, 40, False, 100)
     judge, _ = judge_with(many, few)
-    assert judge.look("army", many).charge
+    assert judge.look("army", many).way is Way.CLOSE_IN
     assert judge.groups["army"].where        # usable in an `if`
     few, many = crowd(8, 40, 40, True), crowd(24, 52, 40, False, 100)
     judge, bot = judge_with(few, many)
-    assert not judge.look("army", few).charge
+    assert judge.look("army", few).way is Way.LEAVE
     assert judge.avoid(Point2((46, 40)))        # and does not come back here right away
     bot.time += 200
     assert not judge.avoid(Point2((46, 40)))
+
+
+def test_an_even_fight_is_fought_at_a_distance():
+    ours = crowd(16, 40, 40, True)
+    judge, _ = judge_with(ours, crowd(15, 54, 40, False, 100))
+    assert judge.look("army", ours).way is Way.FIGHT
+    assert not judge.closing_in("army", ours)
+    assert judge.staying("army", ours)
+
+
+def test_a_zergling_or_two_are_not_worth_a_decision():
+    ours, one = crowd(20, 40, 40, True), crowd(1, 52, 40, False, 100)
+    judge, _ = judge_with(ours, one)
+    assert judge.look("army", ours) is None
 
 
 def test_nothing_to_decide_without_an_enemy_near():

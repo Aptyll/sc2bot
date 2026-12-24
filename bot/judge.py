@@ -1,19 +1,20 @@
-"""Decide about a fight: go in with everything, or leave. Never stand halfway.
+"""Decide about a fight once the armies meet, for the whole group at once.
 
-What we saw in 60 ladder replays (research/fight-choices.md): our army walks up to an enemy it outnumbers two or
-three to one, stops at its own maximum range, steps back while reloading, and loses unit after unit for a minute
-to the few that outrange it. So once the armies meet there are two choices, both for the whole group:
+- **Close in**: we are clearly stronger. Everyone goes in and nobody steps back, so all of us shoot. Before, 48
+  stalkers stood at the edge of their range and died one by one to two siege tanks they could have run over.
+- **Fight**: about even. The usual micro: step back while reloading, keep the distance.
+- **Leave**: we would lose more than we kill. Everyone goes home together, shooting on the way, and we stay away from
+  that place for a while. Only out on the map: at our own base nobody runs, behind us are only probes.
 
-- **Charge**: the fight simulation says going in is worth it. Everyone closes in, nobody steps back.
-- **Leave**: it isn't. Go out of reach and stay away from that place for a while.
-
-`Judge.look` runs the simulation (bot/fight_sim.py) about once a second per group. bot/army.py and bot/strike.py ask.
+`Judge.look` plays the fight out (bot/fight_sim.py) about once a second per group. bot/army.py and bot/strike.py ask.
+Where the bars come from: research/fight-choices.md.
 """
 
 from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
+from enum import Enum
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -84,9 +85,15 @@ def fighter(u: Unit, foes: list[Unit], value: float, charge_zealots: bool = Fals
     ), spell
 
 
+class Way(Enum):
+    CLOSE_IN = "close in"
+    FIGHT = "fight"
+    LEAVE = "leave"
+
+
 @dataclass
 class Verdict:
-    charge: bool
+    way: Way
     forecast: Forecast
     at: float
 
@@ -95,10 +102,10 @@ class Verdict:
 class _Group:
     """What we decided for one group of ours (the main army, a strike)."""
     verdict: Verdict | None = None
-    charging_since: float = -99.0
+    since: float = -99.0             # when it last changed between staying and leaving
     where: Point2 | None = None      # between the two armies, at the last look
     gap: float = 99.0                # between the closest two units of both sides, at the last look
-    wrong_at: float = -99.0          # last time a charge went much worse than the simulation said
+    wrong_at: float = -99.0          # last time a fight went much worse than the simulation said
     values: dict[int, float] = field(default_factory=dict)       # tag -> value, of everyone in it at the last look
     lost: float = 0.0
     trail: list = field(default_factory=list)                    # (time, lost so far, killed so far)
@@ -112,7 +119,7 @@ class Judge:
         self.groups: dict[str, _Group] = {}
         self.hot: list[tuple[Point2, float]] = []      # places we had to leave, until when
         self._worth: dict[str, tuple[bool, float, Point2]] = {}
-        self.charges = 0
+        self.fights = 0
         self.left = 0
         self._walkable: np.ndarray | None = None
 
@@ -181,62 +188,64 @@ class Judge:
         return said
 
     def look(self, name: str, group: list[Unit]) -> Verdict | None:
-        """Charge or leave, for the units in `group`. None: no enemy fighters near, nothing to decide."""
+        """What the units in `group` do. None: no enemy fighters near, or nothing worth a decision."""
         g = self.groups.setdefault(name, _Group())
         now = self.bot.time
         if g.verdict is not None and now - g.verdict.at < config.JUDGE_EVERY:
             return g.verdict
         self._count(g, group)
         contact = self._contact(group)
-        if contact is None and self._bleeding(g, group):
-            # Hit by something we don't see: cloaked, burrowed, or up a cliff. Leave, whatever it is.
-            middle = Point2.center([u.position for u in group])
-            if g.verdict is None or g.verdict.charge:
-                self.left += 1
-                self.hot.append((middle, now + config.JUDGE_HOT_SECONDS))
-                log.info("[%s] %s: leave (%.0f, %.0f), losing units to something we can't see",
-                         self.bot.time_formatted, name, middle.x, middle.y)
-            g.where = middle
-            g.verdict = Verdict(False, Forecast(0.0, 0.0, 0.0, 0.0, 0.0, 0.5), now)
-            return g.verdict
         if contact is None:
             g.gap = 99.0
-            if g.verdict is not None and now - g.verdict.at > config.JUDGE_FORGET:
+            if self._bleeding(g, group):
+                # Hit by something we don't see: cloaked, burrowed, or up a cliff. Leave, whatever it is.
+                where = Point2.center([u.position for u in group])
+                self._say(g, name, Verdict(Way.LEAVE, Forecast(0.0, 0.0, 0.0, 0.0, 0.0, 0.5), now), where,
+                          "losing units to something we can't see")
+            elif g.verdict is not None and now - g.verdict.at > config.JUDGE_FORGET:
                 g.verdict = None
             return g.verdict
         where, g.gap = contact
         ours = [u for u in group if u.distance_to(where) < config.JUDGE_RADIUS]
         if sum(g.values[u.tag] for u in ours) < config.JUDGE_SHARE * sum(g.values.values()):
             return None     # a few of us met them on the way: nothing to decide for the rest
-        g.where = where
         theirs = self.enemies(where)
         if not ours or not theirs:
             return g.verdict
+        if (sum(self._value(e) for e in theirs) < config.JUDGE_TRIVIAL * sum(g.values[u.tag] for u in ours)
+                and max(e.ground_range for e in theirs) < 7 and not any(e.type_id in SPELLS or e.type_id in UNPACKS for e in theirs)):
+            return None     # a zergling or two: no reason to run out after them, there may be more behind
         f = self.forecast(ours, theirs)
-        before = g.verdict
-        charging = before is not None and before.charge
-        bar = config.JUDGE_STAY if charging else config.JUDGE_GO
+        before = g.verdict.way if g.verdict is not None else None
+        stay = config.JUDGE_GO if before in (None, Way.LEAVE) else config.JUDGE_STAY
         if self.bot.supply_used >= 180 and self.bot.minerals >= config.STRIKE_RICH_BANK:
-            bar -= config.JUDGE_RICH      # we rebuild what we lose
-        charge = f.score >= bar
-        if before is not None and charge != charging and now - g.charging_since < config.JUDGE_MIN_SECONDS:
-            charge = charging
-        if charge and self._going_wrong(g, f):
+            stay -= config.JUDGE_RICH      # we rebuild what we lose
+        close_in = config.JUDGE_CLOSE_IN - (config.JUDGE_CLOSE_IN_KEEP if before is Way.CLOSE_IN else 0.0)
+        way = Way.LEAVE if f.score < stay else Way.CLOSE_IN if f.score >= close_in else Way.FIGHT
+        if before is not None and (way is Way.LEAVE) != (before is Way.LEAVE) and now - g.since < config.JUDGE_MIN_SECONDS:
+            way = before
+        if way is not Way.LEAVE and self._going_wrong(g, f):
             g.wrong_at = now
         if now - g.wrong_at < config.JUDGE_LEAVE_SECONDS:
-            charge = False
-        if before is None or charge != charging:
-            g.charging_since = now
-            if charge:
-                self.charges += 1
-            else:
-                self.left += 1
-                self.hot.append((where, now + config.JUDGE_HOT_SECONDS))
-            log.info("[%s] %s: %s at (%.0f, %.0f), %d of ours (%.0f) against %d (%.0f): would lose %.0f, kill %.0f",
-                     self.bot.time_formatted, name, "charge" if charge else "leave", where.x, where.y,
-                     len(ours), f.ours, len(theirs), f.theirs, f.lost, f.killed)
-        g.verdict = Verdict(charge, f, now)
+            way = Way.LEAVE
+        self._say(g, name, Verdict(way, f, now), where,
+                  f"{len(ours)} of ours ({f.ours:.0f}) against {len(theirs)} ({f.theirs:.0f}), score {f.score:.1f}")
         return g.verdict
+
+    def _say(self, g: _Group, name: str, verdict: Verdict, where: Point2, why: str) -> None:
+        """Keep a verdict, and log it if it is a new one."""
+        before = g.verdict.way if g.verdict is not None else None
+        g.verdict, g.where = verdict, where
+        if verdict.way is before:
+            return
+        if before is None or Way.LEAVE in (before, verdict.way):
+            g.since = verdict.at
+            if verdict.way is Way.LEAVE:
+                self.left += 1
+                self.hot.append((where, verdict.at + config.JUDGE_HOT_SECONDS))
+            else:
+                self.fights += 1
+        log.info("[%s] %s: %s at (%.0f, %.0f), %s", self.bot.time_formatted, name, verdict.way.value, where.x, where.y, why)
 
     def _count(self, g: _Group, group: list[Unit]) -> None:
         """Book what this group lost and what we killed since the last look."""
@@ -295,18 +304,23 @@ class Judge:
         static = [s for s in self.bot.enemy_structures if s.type_id in ARMED and s.is_ready and s.distance_to(where) < 14]
         return seen + static
 
-    def charging(self, name: str, group: Units, near_home: bool = False) -> bool:
+    def closing_in(self, name: str, group: Units, near_home: bool = False) -> bool:
         """near_home: the group is defending, so it doesn't chase further than config.JUDGE_CHASE from our bases."""
         v = self.look(name, list(group))
-        if v is None or not v.charge:
+        if v is None or v.way is not Way.CLOSE_IN:
             return False
         where, bases = self.groups[name].where, self.bot.townhalls
         return not near_home or where is None or not bases or bases.closest_distance_to(where) < config.JUDGE_CHASE
 
+    def staying(self, name: str, group: Units) -> bool:
+        """There is a fight and it is worth it."""
+        v = self.look(name, list(group))
+        return v is not None and v.way is not Way.LEAVE
+
     def leaving(self, name: str, group: Units) -> bool:
         """The last look said no. Nothing near us is not a no."""
         v = self.look(name, list(group))
-        return v is not None and not v.charge
+        return v is not None and v.way is Way.LEAVE
 
     def targets(self, group: Units) -> list[Point2]:
         """Where the enemies of this fight stand, sieged ones out of sight included."""

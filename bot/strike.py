@@ -29,6 +29,7 @@ from sc2.units import Units
 from bot import config
 from bot.build_read import TOWNHALLS, WORKERS
 from bot.combat import strength_ratio
+from bot.judge import Way
 from bot.scouting import NOT_ARMY
 from bot.split import gathered
 
@@ -294,7 +295,7 @@ class Strike:
         judge = army.judge
         verdict = judge.look("strike", list(core)) if judge.on else None
         if judge.on:
-            if verdict is not None and not verdict.charge:
+            if verdict is not None and verdict.way is Way.LEAVE:
                 f = verdict.forecast
                 self._go_home(f"this fight would cost {f.lost:.0f} for {f.killed:.0f}")
         elif contact and ratio < (config.STRIKE_LEAVE_RATIO_RICH if rich else config.STRIKE_LEAVE_RATIO):
@@ -327,7 +328,7 @@ class Strike:
         rally = army.rally_point()
         hall = [s for s in bot.enemy_structures if s.type_id in TOWNHALLS and s.distance_to(self.target) < 3]
         fighting = self._fighting(group)
-        if verdict is not None and verdict.charge:
+        if verdict is not None and verdict.way is Way.CLOSE_IN:
             fighting = group.tags_not_in(self._joining) or group     # everyone goes in, not only who has a target already
         army._micro(fighting, self.target, rally, away=True, name="strike")
         for u in group.tags_not_in(fighting.tags):
@@ -354,7 +355,7 @@ class Strike:
         body = army._body(group)
         ratio, contact = self._odds(body, _middle(body))
         judge = army.judge
-        if judge.charging("strike", group) if judge.on else contact and ratio >= config.STRIKE_TURN_RATIO:
+        if judge.staying("strike", group) if judge.on else contact and ratio >= config.STRIKE_TURN_RATIO:
             # Only part of their army chased us: take that trade.
             fighting = self._fighting(group)
             army._micro(fighting, _middle(list(fighting)) if fighting else rally, rally, away=True, name="strike")

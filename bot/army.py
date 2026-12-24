@@ -524,8 +524,8 @@ class Army:
                     target = fallback.towards(spot, 2) if fallback is not None else rally
                     if self.judge.on and fallback is None and bot.townhalls:
                         # Wait at the base they are coming for, not at the newest one on the other side of the map.
+                        # Nobody runs here: behind us are only probes.
                         target = bot.townhalls.closest_to(spot).position.towards(spot, 3)
-                    pull_back = self.judge.on
             else:
                 target, rally = self._defend(army, known, rally)
         else:
@@ -534,7 +534,7 @@ class Army:
                 rally = self.defense_point()
                 target = rally
                 if army and self.judge.on:
-                    if self.judge.charging("army", army, near_home=True):
+                    if self.judge.closing_in("army", army, near_home=True):
                         # A step outside our bases, or out of sight for a moment, and we win this: go on.
                         target = self.judge.groups["army"].where or rally
                     elif self.in_combat and army.center.distance_to(rally) > 15:
@@ -984,8 +984,8 @@ class Army:
         gather = self.engage.gather
         if self.judge.on and gather is not None and self.judge.engaged(name):
             gather = None     # pulled out of a running fight to wait for the rest: 6 of 57 died in 5 s (Vesper 9:56)
-        if self.judge.on and gather is None and self.judge.charging(name, army, near_home=self.mode is Mode.DEFEND and not away):
-            self._charge(army, enemies, target, rally, blink)
+        if self.judge.on and gather is None and self.judge.closing_in(name, army, near_home=self.mode is Mode.DEFEND and not away):
+            self._close_in(army, enemies, target, rally, blink)
             return
         if pull_back:
             self._pull_back(army, enemies, target, blink)
@@ -1027,15 +1027,19 @@ class Army:
                 elif u.distance_to(point) >= 5:
                     u.move(point)
                 continue
-            if (blink and u.type_id == U.STALKER and self.blink_ready(u) and u.shield <= 0.3 * u.shield_max
-                    and enemies.closer_than(7, u)):
-                u(AbilityId.EFFECT_BLINK_STALKER, u.position.towards(point, config.BLINK_RANGE))
-                self._blink_ready[u.tag] = self.bot.time + config.BLINK_COOLDOWN
-                continue
+            if blink and u.type_id == U.STALKER and self.blink_ready(u) and (
+                    enemies.filter(lambda e, u=u: _can_hit(e, u, 1.0)) if config.LEAVE_BLINK
+                    else u.shield <= 0.3 * u.shield_max and enemies.closer_than(7, u)):
+                # Out of their range in one go. There is nothing left to save the Blink for.
+                spot = u.position.towards(point, min(config.BLINK_RANGE, u.distance_to(point)))
+                if self.bot.in_pathing_grid(spot):
+                    u(AbilityId.EFFECT_BLINK_STALKER, spot)
+                    self._blink_ready[u.tag] = self.bot.time + config.BLINK_COOLDOWN
+                    continue
             u.move(point)
 
-    def _charge(self, army: Units, enemies: Units, target: Point2, rally: Point2, blink: bool) -> None:
-        """Going in is worth it (bot/judge.py): everyone gets in range and stays there.
+    def _close_in(self, army: Units, enemies: Units, target: Point2, rally: Point2, blink: bool) -> None:
+        """We are clearly stronger (bot/judge.py): everyone gets in range and stays there.
 
         Stepping back while reloading keeps most of a big army out of range of the few that outrange it.
         """
@@ -1045,7 +1049,7 @@ class Army:
             near = enemies.closer_than(12, u)
             goal = min(known, key=lambda p: p.distance_to(u.position)) if known and not near else target
             if u.type_id == U.STALKER:
-                self._stalker(u, near, goal, rally, blink, charge=True)
+                self._stalker(u, near, goal, rally, blink, close_in=True)
             elif u.type_id == U.SENTRY:
                 self._sentry(u, army, near, goal)
             elif u.type_id == U.HIGHTEMPLAR:
@@ -1115,7 +1119,7 @@ class Army:
         return True
 
     def _stalker(self, u: Unit, near: Units, target: Point2, rally: Point2, blink: bool,
-                 charge: bool = False) -> None:
+                 close_in: bool = False) -> None:
         bot = self.bot
         blink_ready = blink and self.blink_ready(u)
         hurt = (u.shield <= u.shield_max * config.STALKER_BLINK_SHIELD_FRACTION
@@ -1141,9 +1145,9 @@ class Army:
         if u.weapon_cooldown == 0 and in_range:
             u.attack(self._stalker_target(u, in_range))
             return
-        if charge and near:
+        if close_in and near:
             closest = near.closest_to(u)
-            if in_range and u.weapon_cooldown > 0 and u.distance_to(closest) - u.radius - closest.radius > config.CHARGE_CLOSE:
+            if in_range and u.weapon_cooldown > 0 and u.distance_to(closest) - u.radius - closest.radius > config.CLOSE_IN_GAP:
                 u.move(closest.position)    # make room for the ones behind
             elif not in_range:
                 u.attack(closest.position)
