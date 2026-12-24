@@ -135,3 +135,28 @@ def test_flyers_in_a_rush_need_stalkers():
     assert air(Signal.AIR)
     assert not air(Signal.PROXY)
     assert not air(Signal.AIR, early=False)
+
+
+def test_two_units_at_our_natural_do_not_press_us_because_their_army_is_big():
+    """What stops tech and gas is an attack that is a match for our army, not a poke in front of an army that stays at home."""
+    def pressed(visitors, at_home, our_army=3.0):
+        near = [SimpleNamespace(type_id=t, position=Point2((60, 60))) for t in visitors]
+        far = [SimpleNamespace(type_id=U.STALKER, position=Point2((150, 130)))] * at_home
+        rush = RushDefense.__new__(RushDefense)
+        rush.bot = SimpleNamespace(time=240.0, scouting=SimpleNamespace(pool_over=False, read=SimpleNamespace(has=lambda s: False)))
+        rush.army = SimpleNamespace(units=list, enemy_fighters=list)
+        rush.under_attack_at, rush.weaker_at, rush._alive, rush._find_guns, rush.foothold = -999.0, 0.0, {}, list, lambda: None
+        rush._watch_workers, rush.known_enemies = lambda: None, lambda: near + far
+        rush._on_their_way, rush._pool_is_over = lambda known: [e for e in known if e.position.x < 100], lambda: False
+        rush._against, rush._worth = (lambda foes: our_army / len(foes)), lambda foes: {}
+        for i, e in enumerate(near):
+            e.tag = i
+        far and setattr(far[0], "tag", 99)
+        rush.look(near)
+        return rush.pressed
+
+    assert not pressed([], at_home=6)
+    assert not pressed([U.ADEPT], at_home=6)
+    assert pressed([U.STALKER] * 3, at_home=0)
+    assert pressed([U.STALKER] * 3, at_home=6)
+    assert not pressed([U.PHOENIX] * 3, at_home=6)          # a look at our base is no attack

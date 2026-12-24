@@ -404,6 +404,10 @@ SENTRY_FOLLOW_DISTANCE = 2.5      # sentries stand this far behind the middle of
 # the casts spread out instead of all firing together, aiming at one phoenix in the air at all times.
 HALLUCINATION_FIRST_TIME = 3 * 60
 HALLUCINATION_DURATION = 43.0     # measured in our games: 42.8 s (log line "hallucination lived")
+# An enemy Phoenix can be a sentry's hallucination, and the game shows no difference. Until one is proven real it is no air force, no
+# attack and no part of their army (bot/scouting.py). A fake one at 3:44 cost us 1:40 on the first robotics facility.
+FAKE_PHOENIXES = _flag("BULWARK_FAKE_PHOENIXES", True)
+FAKE_PHOENIXES_UP_TO = 2          # this many in sight at once can be two sentries' work, more are real
 SENTRY_ENERGY_REGEN = 0.7875      # energy per game second (standard caster regen)
 HALLUCINATION_MIN_GAP = 8.0       # never two casts closer than this
 # (game time, sentries wanted): 3 with energy by ~7:00 for the enemy-side scouts, then 2 more (Noah, 2026-12-22:
