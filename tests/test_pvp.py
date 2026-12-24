@@ -187,6 +187,28 @@ def robotics(progress=None, gas=300, gas_income=700, losing_early=False, supply_
     return m
 
 
+def test_disruptors_come_with_three_bases_and_not_against_flyers():
+    at = config.PVP_BAY_TIME
+    assert plan(time=at - 1).disruptors == 0 and plan(time=at, bases=2).disruptors == 0
+    assert plan(time=at).disruptors == config.PVP_DISRUPTORS
+    assert plan(AIR_ARMY, {U.STARGATE: 2, U.FLEETBEACON: 1}).disruptors == 0
+
+
+def test_the_robotics_facility_makes_disruptors_between_the_immortals():
+    def next_robo_unit(immortals, disruptors, bay=True, time=LATE):
+        have = {U.IMMORTAL: immortals, U.DISRUPTOR: disruptors}
+        m = Macro.__new__(Macro)
+        m.bot = SimpleNamespace(
+            pvp=plan(GROUND_ARMY, time=time), units=lambda t: SimpleNamespace(amount=have[t]), already_pending=lambda t: 0,
+            state=SimpleNamespace(game_loop=0), structures=lambda t: SimpleNamespace(ready=[1] if bay else []))
+        return m.robo_unit_wanted()
+
+    assert next_robo_unit(1, 0) == U.IMMORTAL
+    assert next_robo_unit(2, 0) == next_robo_unit(4, config.PVP_DISRUPTORS - 1) == U.DISRUPTOR
+    assert next_robo_unit(3, config.PVP_DISRUPTORS) == next_robo_unit(3, 0, bay=False) == U.IMMORTAL
+    assert next_robo_unit(config.PVP_IMMORTALS, config.PVP_DISRUPTORS) is None
+
+
 def test_the_money_for_the_next_immortal_comes_first():
     assert robotics().immortal_due()
     assert not robotics(progress=0.5).immortal_due()
@@ -252,3 +274,17 @@ def test_joining_templar_are_left_alone():
     assert strike.units().amount == 0
     bot.time += 7
     assert not bot.templar.busy(home[0])        # and are told again, if it took longer
+
+
+def test_the_bay_does_not_research_the_range_of_colossi_we_never_build():
+    m = Macro.__new__(Macro)
+    m.upgrade_state, m.may_buy, m.units_first = lambda up: 0, lambda up: True, lambda: False
+    bay = SimpleNamespace(is_powered=True, done=[])
+    bay.research = bay.done.append
+    m.bot = SimpleNamespace(pvp=plan(GROUND_ARMY), pvz=None,
+                            structures=lambda t: SimpleNamespace(ready=SimpleNamespace(idle=[bay])))
+    m.robo_research()
+    assert not bay.done
+    m.bot.pvp = None
+    m.robo_research()
+    assert bay.done

@@ -800,6 +800,9 @@ PVP_LATE_FROM = 7 * 60 + 20       # about 20 stalkers are enough: from here zeal
 PVP_MIX = {"stalker": 0.50, "zealot": 0.40, "sentry": 0.10}
 PVP_ARCHONS = 6                   # from gas the others leave over; they shoot up too
 PVP_CHARGE_TIME = 6 * 60 + 30     # done at about 8:15, before the first big fights
+PVP_DISRUPTORS = int(_number("BULWARK_DISRUPTORS", 3))     # keep this many (bot/nova.py); 0: none, as before
+PVP_BAY_TIME = 7 * 60             # Robotics Bay for them, done 46 s later
+PVP_IMMORTALS_BEFORE_BAY = 2      # the first immortals are not held up by it
 PVP_STARGATE_TIME = 7 * 60 + 30   # phoenix guards: later than usual unless something flying has been seen
 PVP_AIR_SHARE = 0.35              # this much of their army flies: back to stalkers...
 PVP_AIR_LEAVE = 0.2               # ...until it is below this again
@@ -975,6 +978,26 @@ DODGE_REACH = {"bile": 0.1, "nova": 2.5}     # leave when this close to it. A di
 BILE_SECONDS = 1.34               # from the spot showing up until the ravager shot lands (measured, 4.10 client)
 DODGE_SHOT_SECONDS = 0.35         # what one shot costs before walking out
 NOVA_RADIUS = 1.5                 # what a disruptor shot hits around itself
+
+# Our own Disruptors (bot/nova.py). Numbers of the shot as measured in the 4.10 client.
+NOVA_SPEED = 5.95                 # the ball, per second
+NOVA_SECONDS = 2.1                # it rolls this long, then it goes off
+NOVA_COOLDOWN = 21.5
+NOVA_DAMAGE = 145.0
+NOVA_SHIELD_DAMAGE = 55.0         # on top, only against shields
+NOVA_REACH = 11.0                 # shoot at clumps this close. The ball gets 12.5 far, but they walk
+NOVA_MIN_GAIN = 330.0             # resources a shot has to be worth: about two stalkers
+NOVA_HURT_SHARE = 0.7             # a unit that survives it counts for this share of the health it lost
+NOVA_FRIENDLY_WEIGHT = 1.5        # our own losses count this much more
+NOVA_FRIENDLY_MARGIN = 0.4        # keep this far from our own even when it is about to go off
+NOVA_SLACK = 1.3                  # someone may be this far off per second that the ball still rolls
+NOVA_THINK_AHEAD = 0.7            # seconds: nobody walks straight on for longer than that in a fight
+NOVA_MOST_FOES = 40               # look at the most valuable ones only
+NOVA_ORDER_SECONDS = 0.5          # no ball after this long: the order got lost, shoot again
+NOVA_BEHIND = 3.5                 # behind the front unit with a shot ready...
+NOVA_BEHIND_EMPTY = 7.5           # ...and while reloading
+NOVA_COMES_BACK = 3.0             # seconds before the next shot it walks to the front again
+NOVA_SEES = 17.0                  # keeps its place in the fight as long as enemies are this close
 
 # Closeout: when far ahead, attack without retreating and sweep the map for every last building.
 CLOSEOUT_EARLIEST = 12 * 60
