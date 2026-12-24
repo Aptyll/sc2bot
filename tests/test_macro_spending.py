@@ -722,3 +722,15 @@ def test_a_bigger_army_seen_lately_means_units_first(monkeypatch):
     assert not weaker(Race.Zerg, 0.9)       # rated 0.9 our stalkers clearly win
     assert weaker(Race.Zerg, 0.5)
     assert not weaker(Race.Terran, 0.9, seen_ago=60.0)
+
+
+def test_charge_comes_early_when_there_are_many_zealots():
+    def due(time, zealots):
+        m = macro(time=time)
+        m.bot.units = lambda kind: SimpleNamespace(amount=zealots)
+        return m.charge_due()
+
+    assert due(420, config.CHARGE_ZEALOTS)
+    assert not due(420, config.CHARGE_ZEALOTS - 1)
+    assert not due(300, 18)                      # against an early attack units come first
+    assert due(config.CHARGE_TIME + 1, 0)

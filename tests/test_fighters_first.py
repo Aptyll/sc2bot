@@ -39,3 +39,13 @@ def test_fighters_come_first_under_attack_and_while_rebuilding(state):
 
 def test_the_opening_keeps_its_own_rules():
     assert army(5, now=300.0, fight_at=295.0).sentries_scheduled() == 2
+
+
+def test_the_second_sentry_comes_early_from_gas_that_lies_unused():
+    a = army(5, now=200.0)
+    a.bot.vespene = config.SECOND_SENTRY_GAS
+    assert a.sentries_scheduled() == 2
+    a.bot.vespene -= 1
+    assert a.sentries_scheduled() == 1
+    a.bot.vespene, a.bot.macro.under_threat = 300, lambda: True
+    assert a.sentries_scheduled() == 1           # one for every three others while a rush is likely
