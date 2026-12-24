@@ -249,6 +249,12 @@ def test_the_next_probe_never_waits_when_few_are_left():
     assert spender(100, probes=config.LAST_PROBES - 1).last_probes()
 
 
+class Finished(list):
+    """Finished buildings with nothing to do."""
+    ready = idle = property(lambda self: self)
+    amount = property(len)
+
+
 def gates(minerals, ready_at):
     """Army.produce() with one warpgate for each entry of ready_at, when nothing more than `minerals` is there."""
     a = Army.__new__(Army)
@@ -285,13 +291,25 @@ def test_a_gate_without_money_is_idle_and_one_cooling_down_is_not():
     assert army._gate_ready_at[0] == 100 + WARP_COOLDOWN[U.STALKER]
 
 
+def test_a_gateway_without_power_gets_no_order():
+    """The game refuses it, but its price was missing from the money of that step."""
+    a = Army.__new__(Army)
+    a.desired_type, a._leaves_room = lambda: U.STALKER, lambda t: True
+    trained = []
+    dark, lit = (SimpleNamespace(is_powered=p, train=lambda t, p=p: trained.append(p)) for p in (False, True))
+    a.bot = SimpleNamespace(supply_left=20, can_spend=lambda t: True,
+                            structures=lambda t: Finished([dark, lit] if t == U.GATEWAY else []))
+    asyncio.run(a.produce())
+    assert trained == [True]
+
+
 # ------------------------------------------------------------------- the robotics facility's turn --
-def nearly_full(supply, minerals, vespene=400, idle=1, wanted=U.IMMORTAL):
+def nearly_full(supply, minerals, vespene=400, idle=1, wanted=U.IMMORTAL, powered=True):
     m = macro(minerals)
     m.saving_for = None
     m.robo_unit_wanted = lambda: wanted
     m.bot.supply_used, m.bot.vespene = supply, vespene
-    m.bot.structures = lambda t: SimpleNamespace(ready=SimpleNamespace(idle=SimpleNamespace(amount=idle)))
+    m.bot.structures = lambda t: Finished([SimpleNamespace(is_powered=powered)] * idle)
     m.bot.calculate_supply_cost = lambda t: {U.IMMORTAL: 4, U.COLOSSUS: 6}[t]
     m.bot.calculate_cost = lambda t: SimpleNamespace(minerals=275, vespene=100)
     return m
@@ -302,6 +320,7 @@ def test_an_idle_robotics_facility_gets_its_supply():
     assert nearly_full(196, 1000, idle=2, wanted=U.COLOSSUS).robo_supply() == 12
     assert nearly_full(196, 1000, idle=0).robo_supply() == 0
     assert nearly_full(196, 1000, wanted=None).robo_supply() == 0
+    assert nearly_full(196, 1000, powered=False).robo_supply() == 0     # it can't start anything
 
 
 def test_an_idle_robotics_facility_gets_the_money_once_we_are_nearly_full():

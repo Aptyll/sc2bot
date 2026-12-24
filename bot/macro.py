@@ -27,6 +27,7 @@ from bot import config
 from bot.build_read import WORKERS
 from bot.geometry import away_from_minerals
 from bot.per_step import per_step
+from bot.power import can_start
 from bot.wall import _footprint
 
 if TYPE_CHECKING:
@@ -342,7 +343,7 @@ class Macro:
             if wanted is not None and bot.can_spend(wanted):
                 bot.research(wanted)
         ordered: set[Up] = set()
-        for _ in bot.structures(U.FORGE).ready.idle:
+        for _ in can_start(bot.structures(U.FORGE)):
             for up in FORGE_UPGRADES:
                 if up in ordered or self.upgrade_state(up) > 0:
                     continue
@@ -369,11 +370,11 @@ class Macro:
             return
         bot = self.bot
         gates = bot.structures(U.GATEWAY).ready
-        ready = gates.idle
+        ready = can_start(gates)
         if self.losing_early():
             # One at a time: with all of them changing at once nothing can be made for 7 s in the middle of the fight.
             changing = gates.filter(lambda g: g.orders and g.orders[0].ability.id == AbilityId.MORPH_WARPGATE)
-            ready = ready.take(0 if changing else 1)
+            ready = [] if changing else ready[:1]
         for g in ready:
             # 5.0.16 made the transform cost 25/25; 5.0.17 made it free again. Guard in case of a rollback.
             if bot.minerals < 25 or bot.vespene < 25:
@@ -446,7 +447,7 @@ class Macro:
             if (bot.pvt.bay and bot.pvt.colossi and not self.count(U.ROBOTICSBAY) and not self.small_army()
                     and bot.structures(U.ROBOTICSFACILITY).ready and not self._no_gas_for(U.ROBOTICSBAY)):
                 return U.ROBOTICSBAY
-            if bay.ready.idle and self.colossi() and self.upgrade_state(Up.EXTENDEDTHERMALLANCE) == 0:
+            if can_start(bay) and self.colossi() and self.upgrade_state(Up.EXTENDEDTHERMALLANCE) == 0:
                 return Up.EXTENDEDTHERMALLANCE
         unit = self.robo_unit_wanted()
         if unit is None or bot.supply_left < bot.calculate_supply_cost(unit) or self._no_gas_for(unit):
@@ -470,7 +471,7 @@ class Macro:
         prism_first = bot.pvp is None or self.immortals() >= min(config.PVP_PRISM_FROM_IMMORTALS, bot.pvp.immortals)
         if bot.pvt is not None:
             prism_first = self.robo_unit_wanted() is None or self.colossi() + self.immortals() >= config.PVT_PRISM_FROM
-        for robo in bot.structures(U.ROBOTICSFACILITY).ready.idle:
+        for robo in can_start(bot.structures(U.ROBOTICSFACILITY)):
             observers = bot.units({U.OBSERVER, U.OBSERVERSIEGEMODE}).amount + bot.already_pending(U.OBSERVER)
             prisms = bot.units({U.WARPPRISM, U.WARPPRISMPHASING}).filter(lambda u: not u.is_hallucination).amount
             prisms += bot.already_pending(U.WARPPRISM)
@@ -516,7 +517,7 @@ class Macro:
         bot = self.bot
         if self.units_first():
             return         # a Carrier fights in 64 s, a warped-in stalker in 4
-        for sg in bot.structures(U.STARGATE).ready.idle:
+        for sg in can_start(bot.structures(U.STARGATE)):
             unit = self.next_flyer()
             if unit is None or not bot.can_spend(unit) or bot.supply_left < bot.calculate_supply_cost(unit):
                 return
@@ -529,7 +530,7 @@ class Macro:
         if bot.pvz is not None:
             self.train_flyers()
             return
-        for sg in bot.structures(U.STARGATE).ready.idle:
+        for sg in can_start(bot.structures(U.STARGATE)):
             if self.phoenixes() >= self.phoenixes_wanted() or self.rebuilding() or self.units_first():
                 return
             if self.may_buy(U.PHOENIX) and bot.supply_left >= 2:
@@ -576,7 +577,7 @@ class Macro:
             return 0
         robos = self.bot.structures(U.ROBOTICSFACILITY).ready
         # Against Terran also for the one that comes after the unit being built.
-        n = robos.amount if self.bot.pvt is not None else robos.idle.amount
+        n = robos.amount if self.bot.pvt is not None else len(can_start(robos))
         return int(n * self.bot.calculate_supply_cost(unit))
 
     def probe_supply(self) -> int:
@@ -611,7 +612,7 @@ class Macro:
 
     def robo_research(self) -> None:
         bot = self.bot
-        for bay in bot.structures(U.ROBOTICSBAY).ready.idle:
+        for bay in can_start(bot.structures(U.ROBOTICSBAY)):
             if self.upgrade_state(Up.EXTENDEDTHERMALLANCE) == 0 and self.may_buy(Up.EXTENDEDTHERMALLANCE) and not self.units_first():
                 bay.research(Up.EXTENDEDTHERMALLANCE)
 
@@ -927,7 +928,7 @@ class Macro:
     def _save_for_flyer(self) -> bool:
         """A stargate stands idle: keep the money for its next unit, or the gateways spend it 125 at a time."""
         bot = self.bot
-        return (bool(bot.structures(U.STARGATE).ready.idle) and not self.under_threat() and not self.units_first()
+        return (bool(can_start(bot.structures(U.STARGATE))) and not self.under_threat() and not self.units_first()
                 and bot.army.ground_supply() >= config.PVZ_GROUND_FIRST)
 
     def first_eyes_pending(self) -> bool:
@@ -947,7 +948,7 @@ class Macro:
             return None
         if self.count(U.ROBOTICSFACILITY) < 1:
             return U.ROBOTICSFACILITY
-        return U.OBSERVER if bot.structures(U.ROBOTICSFACILITY).ready.idle else None
+        return U.OBSERVER if can_start(bot.structures(U.ROBOTICSFACILITY)) else None
 
     def _core_due(self) -> bool:
         """The first gateway is (almost) done and the core is next."""

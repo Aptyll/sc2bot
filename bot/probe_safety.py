@@ -462,7 +462,7 @@ class ProbeSafety:
         bot = self.bot
         if self._walk is None:
             self._walk = _walk_grid(bot)
-        self._fields[nexus.tag] = walk_distance(self._walk, nexus.position)     # about 0.1 s, once per base
+        self._fields[nexus.tag] = walk_distance(self._walk, nexus.position)     # 6 ms, once per base
         fields = [r.position for r in bot.mineral_field.closer_than(10, nexus)]
         fields += [r.position for r in bot.vespene_geyser.closer_than(10, nexus)]
         return Line(nexus=(nexus.position.x, nexus.position.y), spots=[(p.x, p.y) for p in fields],
