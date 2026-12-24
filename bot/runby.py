@@ -130,7 +130,10 @@ class Runby:
             return False
         if self._waiting_since is None:
             self._waiting_since = bot.time
-        return bot.time >= max(self._waiting_since + config.RUNBY_WAIT, self._next)
+        wait = config.RUNBY_WAIT
+        if not bot.scouting.army_located(config.RUNBY_LOCATED):
+            wait += config.RUNBY_WAIT_UNSEEN        # the next scout finds them, and we walk around them
+        return bot.time >= max(self._waiting_since + wait, self._next)
 
     def _start(self) -> None:
         bot, army = self.bot, self.army
@@ -220,6 +223,8 @@ class Runby:
         if now - self._looked >= config.RUNBY_LOOK_EVERY:
             self._looked = now
             self._look_around(group)
+            if self.goal is None:
+                return
         enemies = [e for e in self.bot.enemy_units if e.is_visible and e.can_be_attacked and not e.is_flying]
         workers = [e for e in enemies if e.type_id in WORKERS and e.distance_to(self.goal) < MINERAL_LINE]
         fighters = [e for e in enemies if e.type_id not in WORKERS and e.type_id not in NOT_ARMY]
@@ -275,14 +280,37 @@ class Runby:
         army = self.army
         middle = _middle(group)
         ours = army.value(group)
-        if army.value(army._enemies_around(middle, config.RUNBY_AVOID, memory=3.0)) <= config.RUNBY_LEAVE * ours:
+        ahead = self._in_the_way(middle, ours)
+        if not ahead and army.value(army._enemies_around(middle, config.RUNBY_AVOID, memory=3.0)) <= config.RUNBY_LEAVE * ours:
             return
         hall = [s for s in self.bot.enemy_structures if s.type_id in TOWNHALLS and s.distance_to(self.goal) < 3 and s.is_visible]
         if hall and middle.distance_to(self.goal) < config.RUNBY_THERE and hall[0].health_percentage < config.RUNBY_FINISH:
             return
         before = self.goal
-        if self._choose(middle, ours) and self.goal != before:
-            log.info("[%s] runby #%d: their army is here, on to (%.0f, %.0f)", self.bot.time_formatted, self.times, self.goal.x, self.goal.y)
+        if self._choose(middle, ours):
+            if self.goal != before:
+                log.info("[%s] runby #%d: their army is here, on to (%.0f, %.0f)", self.bot.time_formatted, self.times, self.goal.x, self.goal.y)
+        elif ahead:
+            log.info("[%s] runby #%d: no way around their army, back home", self.bot.time_formatted, self.times)
+            self._release()
+            self._over()
+
+    def _in_the_way(self, middle: Point2, ours: float) -> bool:
+        """Does an army of theirs that we saw a moment ago stand on the rest of the way, or beside it? The way was planned around them,
+        but they walk too: 12 Zealots once ran into a whole Terran army that a scout had in sight, and died for 50 resources."""
+        if not self._way or middle.distance_to(self.goal) < config.RUNBY_THERE:
+            return False
+        sc, now = self.bot.scouting, self.bot.time
+        seen = [(s.position, s.value) for s in sc.units.values()
+                if s.type_id not in WORKERS and s.type_id not in NOT_ARMY and now - s.last_seen <= config.RUNBY_SEEN_AHEAD]
+        done = max(self._along.values(), default=0)
+        ahead = self._way[done:done + config.RUNBY_AHEAD:3]
+        for p in crowds(seen, config.RUNBY_LEAVE * ours):
+            # Close to one already, no way keeps the full distance (see _choose): it only has to lead away.
+            keep = min(config.RUNBY_AVOID - 1.0, math.dist(p, middle) - 3.0)
+            if any(math.dist(p, q) < keep for q in ahead):
+                return True
+        return False
 
     def _go_on(self, group: Units) -> None:
         """Nothing left here: the next base, or any building of theirs, or wherever they started."""
