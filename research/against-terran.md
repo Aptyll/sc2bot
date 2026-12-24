@@ -1,8 +1,11 @@
 # Colossi and immortals against Terran
 
-Since 2026-12-24 two robotics facilities work without a break against Terran: immortals first, colossi as soon as the
-Robotics Bay stands, then by turns (`bot/pvt.py`, `PVT_*` in `bot/config.py`, `BULWARK_PVT_ROBO=0` turns it off). The
-stalkers stay the core. Colossi aim at the line that burns the most (`bot/lance.py`, `BULWARK_LANCE=0`).
+Since 2026-12-24 two robotics facilities work without a break against Terran: four colossi first, then immortals and colossi
+by turns (`bot/pvt.py`, `PVT_*` in `bot/config.py`, `BULWARK_PVT_ROBO=0` turns it off). The stalkers stay the core. Colossi
+aim at the line that burns the most (`bot/lance.py`, `BULWARK_LANCE=0`).
+
+Until 07:50 UTC that day immortals came first and the first colossus stood at about 9:00. The last section tells why that was
+too late.
 
 ## Why
 
@@ -46,3 +49,70 @@ between shots and walks out of storms.
   fight at 10:00, so it waits for eight colossi and immortals.
 - What this leaves out: the bay and the lance cost 600 resources once, colossi arrive one by one, and these fights are
   fights the ladder bots chose, not a masters player with ten Vikings. From 6 Vikings on the bot builds only immortals.
+
+## A Terran who fights like a person
+
+The built-in AI and the copies of ladder opponents only attack-move. `tools/bio_lab.py` is a practice Terran with 55 Marines,
+15 Marauders, 6 Medivacs and 2 tanks at 8:30, Stimpack, Combat Shield and +1, who steps between two shots and shoots colossi
+first. The push at 8:20 to 9:00 beat us in eight of nine games, and the ninth was even. The ones at 5:30 and 6:20 cost about as
+much as they brought.
+
+**Units.** The two armies of that moment, staged in the open at the same total cost, two rounds each. Share of the army that is
+left:
+
+| Our army | Ours | Theirs |
+| --- | --- | --- |
+| 30 stalkers, 6 zealots, 4 sentries, 3 immortals (what we had) | 0% | 32 to 34% |
+| 2 colossi in place of 5 stalkers | 46 to 49% | 0% |
+| 4 colossi | 49 to 52% | 0% |
+| 6 high templar with storm | 62 to 71% | 0% |
+| 2 colossi and 3 high templar | 68 to 71% | 0% |
+
+Storm is as good, but the templar archives come behind twilight and the research takes 79 s, and a storm needs a good target.
+So the bay starts at 5:08 to 5:34, right behind the first robotics facility, the second facility at 6:10, and the first four
+units are colossi. Two or three of them stand at 8:00 and three or four at 8:40. The whole army is worth 3 to 8% less at 8:00 than
+before. Paid with: the stargate for the phoenix guards waits for the second colossus (or 8:00, or a Banshee or Liberator), and so
+does the lance. Against an army that is mostly tanks, Marauders and Cyclones immortals and colossi take turns from the start.
+`BULWARK_PVT_SPLASH=0` brings the old numbers back.
+
+**Everyone in one place.** Our two outermost bases are up to 70 cells apart on foot, 17 s. The push met 10 to 16 of our 40 units,
+then the rest in small groups. Now everyone waits together while their army could be at one of the two bases before our other half
+(`BULWARK_TOGETHER`, all races): where we have the same time left to both. An army that can still go either way finds us in the
+middle, one that has chosen at the base it goes to. The first version went to the base they could reach first and only
+looked at where most of their army had been seen last. Two early pushes then met an army on its way to the wrong base, or split a
+moment before, because the bulk of the push was still remembered at home. Now the first few that walk towards us count
+for everyone who had the time to walk there since we last saw them.
+
+Army left at 9:20, ours / theirs, one game each:
+
+| Version | Push at 5:30 | Push at 6:20 | The same again |
+| --- | --- | --- | --- |
+| First version | 1,300 / 1,725 | 4,350 / 1,000 | not played |
+| Whoever could be there counts | 6,025 / 3,200 | 5,250 / 2,825 | 7,675 / 5,375 |
+| and wait where both bases are in reach | 4,150 / 275 | 7,925 / 4,600 | 7,050 / 5,050 |
+
+**Our own buildings in the way.** In one of those games all 44 units were there, but behind three gateways, a forge and three
+pylons of ours, and squeezed out through a gap of two cells: 1 to 8 of them could shoot in the first six seconds, 2,400 lost for
+300. Pylons at other bases stood on the side away from the minerals, which is the open side, and gateways that did not fit
+in the main went next to them. On the eight ladder maps nearly all places beside such a pylon are in the army's way, and in 6 of 61
+ladder games three or more big buildings stood there. Now they stand beside the way out (`bot/front.py`,
+`BULWARK_CLEAR_FRONT`, all races).
+
+The same three games after each step, at 10:40, killed and lost of all three together. Before the changes the two games that met
+the push were as good as lost by 9:20 (the third I stopped before the fight):
+
+| Version | Our army | Theirs | Killed | Lost |
+| --- | --- | --- | --- | --- |
+| Before, two games, at 9:20 | 2,600 to 2,775 | 4,000 to 4,250 | 6,575 | 14,125 |
+| Colossi first | 4,800 to 7,450 | 375 to 2,575 | 22,900 | 24,425 |
+| and everyone in one place | 6,575 to 9,225 | 0 to 4,175 | 20,200 | 16,675 |
+| and no buildings in the way | 7,725 to 7,975 | 1,475 to 3,775 | 20,800 | 16,650 |
+
+What this leaves out: one map, three games per version, and such games are not deterministic, so only the difference to
+"before" is clear, not the one between the steps. The opponent gets its army on a fixed schedule, however well we do, and never
+adds Vikings.
+
+Seen on the way: at 8:30 an attack left with 26 units because they have four bases and we have three, although their army is as
+big as that group. In five of nine games it was on its way when the push came, and turned round. (That rule belongs to
+`bot/strike.py`, see `research/fight-choices.md`.) And the first contact stays our weak spot: in the first 12 seconds of these fights
+15 to 40% of our units near the enemy can shoot, against 36 to 61% of theirs.

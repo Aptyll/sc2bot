@@ -21,7 +21,7 @@ from bot import config
 from bot.combat import Stance, strength_ratio
 from bot.rovers import escape, pick_waypoint, waypoints
 from bot.shots import loaded
-from bot.split import Ground, divide, local_answer, match_posts, outer_bases
+from bot.split import Ground, divide, local_answer, match_posts, outer_bases, waiting_place
 from bot.wall_planner import _walk_grid
 
 if TYPE_CHECKING:
@@ -50,8 +50,12 @@ class Posts:
         self.middle: Point2 | None = None    # not split: where the whole army waits, between the two bases
         self._middle_key: tuple | None = None
         self._middle: Point2 | None = None
+        self._way_key: tuple | None = None
+        self._way_between: list[tuple[float, float]] = []
         self.local = False                   # a raid is being handled by one half
         self._together_until = -99.0
+        self.exposed: Point2 | None = None   # their army could be at one post before our other half: everyone waits here
+        self._exposed_at = self._watched_at = -99.0
         self.joins = 0                       # times a big attack brought both halves together
         self.raids = 0                       # times one half was enough
 
@@ -98,7 +102,11 @@ class Posts:
                 and len(outer) == 2 and self.bases >= config.SPLIT_MIN_BASES)
         lead = config.SPLIT_KEEP_LEAD if self.active else config.SPLIT_LEAD
         on = home and army.amount >= floor and self.army.value(army) >= lead * self.enemy_estimate()
-        if home and not on:
+        spots = [self._post(b) for b in outer] if home else []
+        exposed = self._watch([s[0] for s in spots], army) if home and config.TOGETHER else None
+        if exposed is not None:
+            on, self.middle = False, exposed
+        elif home and not on:
             self.middle = self._between(outer)
         if on != self.active:
             log.info("[%s] army split %s (%d units, %d bases)", bot.time_formatted, "on" if on else "off",
@@ -107,7 +115,6 @@ class Posts:
         if not on:
             self.group, self.posts, self.local = {}, [], False
             return
-        spots = [self._post(b) for b in outer]
         posts = [s[0] for s in spots]
         if self.posts and match_posts(self.posts, posts):
             self.group = {t: 1 - g for t, g in self.group.items()}
@@ -118,6 +125,66 @@ class Posts:
         current = {t: g for t, g in self.group.items() if t in tags}
         self.group = divide([(u.tag, u.type_id.name, u.position) for u in army], posts, current)
 
+    def _watch(self, posts: list[Point2], army: Units) -> Point2 | None:
+        """Where everyone waits while their army could be at one of the two posts before our other half. Looked at once a second."""
+        now = self.bot.time
+        if now - self._watched_at < 1.0:
+            return self.exposed
+        self._watched_at = now
+        where = self._waiting_place(posts, army)
+        if where is not None:
+            self._exposed_at = now
+            if self.exposed is None or where != self.exposed and (where in posts or where.distance_to(self.exposed) > config.TOGETHER_STEP):
+                self.exposed = where
+                log.info("[%s] everyone to (%.0f, %.0f)", self.bot.time_formatted, *where)
+        elif now - self._exposed_at > config.TOGETHER_HOLD:
+            self.exposed = None
+        return self.exposed
+
+    def _waiting_place(self, posts: list[Point2], army: Units) -> Point2 | None:
+        found = self._their_army(config.TOGETHER_SHARE * self.army.value(army))
+        if found is None:
+            return None
+        center, value, ago = found
+        between, a = self.ground.walks(posts[0], [posts[1], center])
+        b, = self.ground.walks(posts[1], [center])
+        far = waiting_place([a, b], self._their_pace(center), ago, between, config.TOGETHER_SPARE)
+        if far is None:
+            return None
+        if self.exposed is None:
+            log.info("[%s] their army (%.0f) at (%.0f, %.0f) is %.0f and %.0f from our posts (%.0f, %.0f) and (%.0f, %.0f), %.0f apart",
+                     self.bot.time_formatted, value, *center, a, b, *posts[0], *posts[1], between)
+        if far < config.TOGETHER_STEP:
+            return posts[0]
+        if between - far < config.TOGETHER_STEP:
+            return posts[1]
+        way = self._way(posts[0], posts[1])
+        return Point2(way[round(far / between * (len(way) - 1))]) if way else posts[0 if a < b else 1]
+
+    def _their_army(self, enough: float) -> tuple[Point2, float, float] | None:
+        """(where, value, seconds they may have walked on from there) of an enemy army worth at least `enough`."""
+        scouting, now = self.bot.scouting, self.bot.time
+        coming = scouting.incoming_army()
+        if coming is not None:
+            # Often only the front of it is in sight. Two practice pushes arrived while we still believed in the place
+            # where we had seen the rest half a minute earlier.
+            value = scouting.could_be_at(coming.center, config.TOGETHER_REMEMBER)
+            if value >= enough:
+                return coming.center, value, now - coming.last_seen
+        cluster = scouting.enemy_army_cluster(max_age=config.TOGETHER_MEMORY)
+        if cluster is None or cluster[1] < enough:
+            return None
+        center, value, seen = cluster
+        # At home they stay until we see them elsewhere. Seen on the way, they walked on while we did not look.
+        return center, value, now - seen if scouting.away_from_their_bases(center) else 0.0
+
+    def _their_pace(self, center: Point2) -> float:
+        """Cells a second of the typical unit there."""
+        data = self.bot.game_data.units
+        speeds = sorted(1.4 * data[s.type_id.value]._proto.movement_speed for s in self.bot.scouting.units.values()
+                        if s.position.distance_to(center) < 12 and s.type_id.value in data)
+        return max(2.0, speeds[len(speeds) // 2]) if speeds else 3.15
+
     def enemy_estimate(self) -> float:
         """Value of their army: what we saw in the last minute, most of the biggest we ever saw, or what is
         normal for the time, whichever is most."""
@@ -125,12 +192,16 @@ class Posts:
         expected = config.SPLIT_EXPECTED_PER_MINUTE * max(0.0, self.bot.time / 60 - 3)
         return max(sc.enemy_army_value(), 0.7 * sc.peak_enemy_army_value, expected)
 
+    def _way(self, a: Point2, b: Point2) -> list[tuple[float, float]]:
+        if (a, b) != self._way_key:
+            self._way_key, self._way_between = (a, b), self.ground.walk_between(a, b)
+        return self._way_between
+
     def _between(self, outer: list[Unit]) -> Point2 | None:
         key = tuple(b.tag for b in outer)
         if key != self._middle_key:
             self._middle_key = key
-            a, b = self._post(outer[0])[0], self._post(outer[1])[0]
-            path = self.ground.walk_between(a, b)
+            path = self._way(self._post(outer[0])[0], self._post(outer[1])[0])
             self._middle = Point2(path[len(path) // 2]) if path else None
             if self._middle is not None:
                 log.info("[%s] army waits between the outer bases at (%.0f, %.0f), %d from each",

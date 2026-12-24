@@ -8,6 +8,7 @@ import numpy as np
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 
+from bot import config
 from bot.macro import Macro
 from bot.wall import _footprint
 
@@ -29,6 +30,7 @@ def a_map(seed):
         expansion_locations_list=somewhere(2),
         mineral_field=[NS(position=p) for p in somewhere(3)],
         vespene_geyser=[NS(position=p) for p in somewhere(1)],
+        front=somewhere(1),
     )
 
 
@@ -38,6 +40,7 @@ def roomy(bot, spot):
     keep_off += [(5, Point2(c)) for c in (bot.wall.line if bot.wall else [])]
     keep_off += [(7, p) for p in bot.expansion_locations_list]
     keep_off += [(6, r.position) for r in bot.mineral_field + bot.vespene_geyser]
+    keep_off += [(config.CLEAR_FRONT_BUILDING, p) for p in bot.front]
     if any(spot.distance_to(p) < d for d, p in keep_off):
         return False
     cells = [(int(spot.x) + dx, int(spot.y) + dy) for dx in range(-3, 4) for dy in range(-3, 4)]
@@ -51,6 +54,7 @@ def test_the_fast_search_finds_the_same_spots():
         bot = a_map(seed)
         macro = Macro.__new__(Macro)
         macro.bot = bot
+        macro._fronts = lambda bot=bot: bot.front
         rng = random.Random(seed)
         where, reach = Point2((rng.uniform(1, 59), rng.uniform(1, 59))), rng.choice((6, 13))     # also next to the edge
         near = [Point2((int(where.x) + dx + 0.5, int(where.y) + dy + 0.5))
@@ -127,8 +131,9 @@ def test_nothing_closes_the_way_of_a_probe_that_is_still_walking():
 
 def test_a_rich_bot_opens_a_new_place_for_a_gateway():
     """With the main full it stayed at 12 gateways for five minutes on 8,000 to 20,000 minerals."""
-    def opened(type_id, minerals, supply=199):
+    def opened(type_id, minerals, supply=199, made=232):
         macro = Macro.__new__(Macro)
+        macro.supply_made = lambda: made
         macro._next_outside_search = macro._next_new_spot = 0.0
         macro.bot = NS(time=800.0, supply_used=supply, minerals=minerals, layout=None, start_location=Point2((0, 0)),
                        structures=Nothing())
@@ -143,6 +148,7 @@ def test_a_rich_bot_opens_a_new_place_for_a_gateway():
     assert not opened(U.GATEWAY, 1500)
     assert not opened(U.GATEWAY, 5000, supply=150)      # the money still buys units
     assert opened(U.TEMPLARARCHIVE, 300, supply=120)
+    assert opened(U.GATEWAY, 300, supply=120, made=140)     # that pylon is needed for supply anyway
 
 
 class Nothing(list):
