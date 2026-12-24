@@ -163,9 +163,11 @@ class Strike:
         self._stepped = 0.0
         self.pressing = False     # nearly everyone goes, and home gets by on what warps in
         self._fell: list[tuple[float, float]] = []     # when we lost a unit, and its value
+        self._kills: list[tuple[float, float]] = []    # over the last seconds: the value of their army we killed so far
         self.needs_eyes = False   # hidden enemies beat us before: the next strikes take an observer...
         self._eyes_until = -99.0  # ...and wait for one until then
         self.early = False        # before the usual time, because their army is far smaller than ours
+        self.outnumbered = False  # it could leave now, but they have too much army for what we can send
         self.history: list[dict] = []
 
     # --------------------------------------------------------------- queries --
@@ -304,6 +306,7 @@ class Strike:
     # ---------------------------------------------------------------- launch --
     def _maybe_launch(self, threats: Units) -> None:
         bot, army = self.bot, self.army
+        self.outnumbered = False
         ours = army.value(army.units())
         self.pressing = army.has_lead(ours) or self._ahead_late()
         first, pause_over = config.STRIKE_FROM_GREEDY, self.next_at
@@ -321,6 +324,7 @@ class Strike:
         if config.LEAD and bot.time < config.STRIKE_FROM:
             greedy = greedy and self._seen_weak(ours)
         if bot.time < config.STRIKE_FROM and not greedy and not self.pressing and not self.early:
+            self.outnumbered = True
             return
         coming = bot.scouting.incoming_army()
         group = self._spare(self._fewest())
@@ -343,9 +347,9 @@ class Strike:
         elif not group:
             wait = "not enough units to spare"
         elif self._not_enough():
-            wait = f"everyone goes or nobody, and they have about {bot.scouting.army_estimate():.0f}"
+            wait, self.outnumbered = f"everyone goes or nobody, and they have about {bot.scouting.army_estimate():.0f}", True
         elif not self.pressing and army.value(group) < config.STRIKE_ARMY_RATIO * their_army:
-            wait = f"they have more army ({their_army:.0f} seen, {army.value(group):.0f} to send)"
+            wait, self.outnumbered = f"they have more army ({their_army:.0f} seen, {army.value(group):.0f} to send)", True
         if wait:
             if bot.time - self._logged > 20:
                 self._logged = bot.time
@@ -587,6 +591,9 @@ class Strike:
         here: 4 of 40 test games had an attack that turned round while it was winning.
         """
         bot, army = self.bot, self.army
+        score = bot.state.score
+        self._kills = [(at, value) for at, value in self._kills if bot.time - at < 6]
+        self._kills.append((bot.time, score.killed_minerals_army + score.killed_vespene_army))
         if any(o.distance_to(middle) < 13 for o in bot.units({U.OBSERVER, U.OBSERVERSIEGEMODE})):
             return None
         hidden = [e for e in army.hidden_enemies() if e.distance_to(middle) < 14]
@@ -605,7 +612,10 @@ class Strike:
             # From the closest of us: the middle of a column in front of a Planetary Fortress is more than 14 away.
             static = (army.judge.forts(body) if config.FORTS
                       else bot.enemy_structures.of_type(STATIC_GROUND).closer_than(14, middle))
-            if not static and army.value(seen) < fell:
+            # Those who did it may be dead by now. In 5 of 110 test games an attack that had just won its fight went home
+            # because of the few that were left: 4,900 killed for 1,050 lost, and 4 enemies still in sight.
+            killed = self._kills[-1][1] - self._kills[0][1] if config.HIDDEN_COUNT else 0.0
+            if not static and army.value(seen) + killed < fell:
                 return f"we lose units ({fell:.0f}) to something we can't see"
         return None
 

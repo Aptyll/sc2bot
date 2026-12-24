@@ -102,6 +102,37 @@ The gain is against Banshees, which hover where nobody can hit them. Mutalisks k
 anybody is there, and these staged ones always reach the mineral line. For a while the guard was there but the whole attack still
 turned around for them: 25 probes lost, because everybody was on the road.
 
+## Full supply, a full bank, and no attack possible
+
+In 24 of our 55 ladder games of ten minutes or more we stood at full supply with at least 1,500 minerals for two minutes or longer,
+up to 14,000 minerals in the bank: in every game we lost after 18 minutes, and in the 45-minute tie. The attacks wait because "they have
+more army", or leave and turn round because the fight judge says no. At full supply the bank buys nothing.
+
+`bot/runby.py` spends it (`BULWARK_RUNBY=0` turns it off): after ten seconds of that, 6 to 12 Zealots with Charge walk to the base of
+theirs that is furthest from their army. The way leads around every group of theirs that could stop them. They kill workers, then the
+townhall, then go on to the next base, and never come back. When their army comes they run to another base, if there is one. What dies is
+replaced from the bank, usually by better units: in one test game the supply was full before the Templar Archives stood, and not one
+Templar was made in five minutes.
+
+One game each against the strongest computer, killed / lost at 14:00:
+
+| Game | Without raids | With raids |
+| --- | --- | --- |
+| Torches, Terran with flyers: nobody could attack from 10:00 on | 1,975 / 900, 8,500 minerals banked | 30,650 / 9,425 (first version), 28,975 / 7,725 (this one) |
+| Disco Bloodbath, Terran: attacks of 40 units left every 30 to 60 seconds and came home without a fight | 14,975 / 5,350 | 4,400 / 1,350 (first version) |
+| Acropolis, Protoss: their army stood at the only way into their bases | no raid could leave | |
+
+- In the second game six Zealots were on a raid when the attack of everyone left that won this game without them: 35 units turned round
+  where 41 had fought. So raids now leave only while that attack can't leave because they have more army.
+- The first raid on Torches killed 1,125 for 1,200. The gain came from what their army did meanwhile: it met ours in parts, and fell
+  from 9,400 to 325 between 10:07 and 12:37.
+- A raid tells how it went in the log ("runby #1 is over after 77 s: they killed 1125 and were worth 1200"), and "runby: no base to go to"
+  says why none leaves.
+
+**A won fight is no reason to go home.** An attack goes home when it loses units to something it can't see. The rule compared what fell
+in the last six seconds with the enemies in sight, and after a won fight few are left: in 5 of 110 test games it turned round after
+killing two to eight times what it lost (4,900 for 1,050 in one, with four enemies left). Now what it killed in these seconds counts too.
+
 ## Tests
 
 `tools/ghost.py` plays the bot against a copy of a ladder opponent: same units, bases and workers at the same times as in the
