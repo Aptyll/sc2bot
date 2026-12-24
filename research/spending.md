@@ -218,4 +218,13 @@ In the games we won they had fewer bases or nothing in the bank. So:
 - Not at all when what is left of them after the fight would be stronger than what we have left and make in a minute.
 - The same allowance holds for calling off a running attack, or it would leave halfway (`Judge._going_wrong`, `bad_trade`).
 
-RESULTS_HERE
+**Three quick games with all of it, no errors.** Copies of ladder opponents with 30% more units, one game each:
+
+| Opponent | Before | Now |
+| --- | --- | --- |
+| v1 (Terran) | undecided at 20:00 (won at 17:44 an hour earlier), one colossus and three immortals begun by 10:03 | won at 16:33, four colossi and three immortals by 10:03, then 12,750 killed for 4,500 in the minute after 13:00 |
+| Voltron (Terran) | undecided at 20:00, 14,300 killed (won at 19:32 an hour earlier) | four attacks still turned back until 13:28. At 15:36 it stayed in a fight it used to leave: 19,000 killed for 5,100 at 16:42, and hunting the last buildings |
+| Prodoc (Protoss) | won at 12:10 | won at 11:43 |
+
+A copy never runs out of money, so the bases we destroy do nothing to it, and it does not come after us when a fight goes wrong. The
+ladder has to show whether these trades are as good against somebody who does.
