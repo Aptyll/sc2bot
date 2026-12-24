@@ -163,6 +163,7 @@ REGROUP_EVACUATE = 22.0           # probes leave a base we don't hold when they 
 REGROUP_COUNT_RADIUS = 40.0       # their army: all fighters seen in the last 40 s this close to where the main group is
 # Recall (bot/recall.py): a Nexus brings a group home at once.
 RECALL = _flag("BULWARK_RECALL", True)
+RECALL_HALVES = _flag("BULWARK_RECALL_HALVES", False)    # also for the part of the army at another base of ours
 RECALL_FROM = 6 * 60
 RECALL_KEEP_FROM = 7.5 * 60       # from here on the nexus nearest to the army keeps 50 energy for it...
 RECALL_KEEP_ALL_FROM = 9 * 60     # ...and from here on every nexus
