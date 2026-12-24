@@ -180,6 +180,19 @@ Ladder moments played on with today's bot, once each (`tools/restage.py`), so th
 Against BigCheese the difference is the first contact: four lookouts met the enemy with 16% of the attack there, now 97% was. The attack
 arrived at the same time as before: the lookouts stood still for a few seconds while the others walked on.
 
+What the ladder says, in the 21 games after the change (19 of them test matches against the strongest bots) and 12 games before it:
+
+| | Before | Since |
+| --- | ---: | ---: |
+| Length of the attack on its way, without its first and last tenth | 16.5 cells | 12.2 cells |
+| Share of the time on its way in which it was strung out (less than 60% of its worth within 10 cells of one unit) | 10% | 2% |
+| Fights with 75% or less of the worth there at first contact | 12 of 30 | 11 of 39 |
+| Length and width of the group at first contact, more than 40 cells from home | 15.4 x 6.2 cells | 15.3 x 6.6 cells |
+
+So the rule does its work on the way and next to nothing for the moment that counts. It stays on, because it did no harm either: no army
+stood around on the map, and no more units than before were without a target in a fight. What is missing is width. Six seconds after
+contact only a quarter to a third of an attack on ground units has somebody in reach.
+
 ## What an attack threw away once it was there (2026-12-24)
 
 Our early attacks had one and a half times their army on the spot and still traded about even. Against a practice Protoss with an army as big as that of the
