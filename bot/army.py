@@ -23,9 +23,9 @@ from __future__ import annotations
 
 import logging
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Iterable, Sequence
 from enum import Enum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from sc2.data import Race
@@ -50,6 +50,7 @@ from bot.flak import RAIDERS, SHOOTERS, Flak
 from bot.judge import Judge
 from bot.lance import best_line, colossus
 from bot.march import WALKERS, March
+from bot.parts import part
 from bot.per_step import per_step
 from bot.posts import VISION_ROLES, Posts, RoverDuty
 from bot.power import can_start
@@ -110,6 +111,12 @@ SHELLS = {U.COLOSSUS, U.TEMPEST, U.BROODLORD, U.RAVAGER}
 # Pickets watch a future base from this far off its centre: a unit standing where the nexus goes blocks it
 # (Ley Lines: every try at the 4th base failed with "location invalid" while a stalker stood 3 cells off).
 PICKET_OFFSET = 7
+# Parts of the army's step that keep units of their own, and the roles of these (Army.detached). See Army._part.
+ROLES_OF = {
+    "strike": {"strike"}, "home_guard": {"homeguard"}, "runby": {"runby"}, "spies": {"spy"}, "worms": {"worm"}, "hunters": {"hunt"},
+    "rovers": {"rover"}, "pickets": {"picket"}, "vision": {"tower", "poke"}, "walk_home": {"homeward"}, "early_posts": {"guard"},
+    "gate": {"gate"},
+}
 
 
 class Mode(Enum):
@@ -150,6 +157,7 @@ class Army:
         self.peak_army_supply = 0.0
         # Units on vision duty, kept out of the main army: tag -> role ("tower" or "poke")
         self.detached: dict[int, str] = {}
+        self._rests: dict[str, float] = {}    # part of the step that kept failing -> left out until then
         # unit tag -> cell of its watchtower. Not the tower's tag: that changes whenever the tower goes out of sight.
         self._tower_of: dict[int, Point2] = {}
         self._next_poke = 5 * 60 + 30
@@ -562,6 +570,52 @@ class Army:
                   and ours and ours.closest_distance_to(u.position) < config.THREAT_RADIUS]
         return Units(list(threats) + hidden, self.bot) if hidden else threats
 
+    def _part(self, name: str, fn: Callable, *args: Any, otherwise: Any = None) -> Any:
+        """One part of step(): what it returns, or `otherwise` when it fails. The others run anyway. One that keeps failing
+        rests for a while and lets go of its units, because nobody else gives them orders."""
+        bot = self.bot
+        if bot.time < self._rests.get(name, 0.0):
+            return otherwise
+        try:
+            return fn(*args)
+        except Exception:
+            if bot.failed(f"army_{name}") >= config.ARMY_ERRORS and name in ROLES_OF:
+                self._rests[name] = bot.time + config.PART_REST
+                self.detached = {t: r for t, r in self.detached.items() if r not in ROLES_OF[name]}
+            return otherwise
+
+    def _each(self, army: Iterable[Unit], control: Callable[[Unit], None], target: Point2) -> None:
+        """Orders unit by unit. An error over one of them must not leave those after it without any."""
+        for u in army:
+            try:
+                control(u)
+            except Exception:
+                self.bot.failed("army_unit")
+                u.attack(target)
+
+    def in_trouble(self, errors: int) -> None:
+        """The step itself failed, for the errors-th time."""
+        if errors >= config.ARMY_ERRORS:
+            self.play_safe()
+        if errors >= 2 * config.ARMY_ERRORS:
+            self.plain_orders()
+
+    def plain_orders(self) -> None:
+        """The step fails whatever is switched off. An attack order for everyone is better than standing around."""
+        bot, units = self.bot, self.units()
+        home = bot.townhalls.center if bot.townhalls else bot.start_location
+        enemy = bot.scouting.enemy_main_guess
+        threats = self.threats()
+        if threats:
+            spot = threats.closest_to(home).position
+        elif self.army_supply() >= config.PLAIN_ATTACK_SUPPLY:
+            spot = bot.enemy_structures.closest_to(home).position if bot.enemy_structures else enemy
+        else:
+            front = bot.townhalls.closest_to(enemy).position if bot.townhalls else home
+            spot = front.towards(enemy, 6)
+        for u in units:
+            u.attack(spot)
+
     def play_safe(self) -> None:
         """Something in here keeps failing. The army would stand still, so the newest parts are off for the rest of this game."""
         if (self.judge.enabled or self.answer.enabled or self.regroup.on or self.recall.on or self.cliffs.on or self.worms.on
@@ -573,18 +627,19 @@ class Army:
 
     # ---------------------------------------------------------------- step --
     async def step(self) -> None:
-        bot = self.bot
-        bot.air.update()
+        bot, run = self.bot, self._part
+        run("flyers", bot.air.update)
         alive = {t: r for t, r in self.detached.items() if bot.units.find_by_tag(t) is not None}
-        self.runby.count_losses(alive)
-        self.detached = alive
+        run("runby", self.runby.count_losses, alive)
+        self.detached = {t: r for t, r in self.detached.items() if t in alive}
         self._remember_enemies(self.enemy_fighters())
-        self.probe_fight.look_after_the_hurt()
-        self.rush.look(self.threats())
-        self.rush.save_refunds()
-        threats = bot.early.leave_to_guards(self.threats())
+        run("probe_fight", self.probe_fight.look_after_the_hurt)
+        run("rush", self.rush.look, self.threats())
+        run("rush", self.rush.save_refunds)
+        threats = self.threats()
+        threats = run("early_posts", bot.early.leave_to_guards, threats, otherwise=threats)
         ours = self.value(self.units())
-        self._look_for_a_beating(ours)
+        run("beating", self._look_for_a_beating, ours)
         if threats and self.value(threats) > 0.8 * ours:
             self.outmatched_at = bot.time
         # A raid that one half of the army handles is no reason to call the lookouts home. Counting heads, 4 zerglings
@@ -592,19 +647,19 @@ class Army:
         if self.value(threats) >= config.ALARM_SHARE * ours and threats and not self.posts.local:
             self._alarm_until = bot.time + config.ALARM_SECONDS
         no_lookouts = bot.time < self._alarm_until or self.rush.all_hands or self.strike.takes_everyone
-        self.rovers.run(no_lookouts)
-        self._pickets(no_lookouts)
-        self._vision_duty(no_lookouts)
-        self._walk_home()
-        self._hunters()
-        self.worms.step()
-        self.spies.step(not no_lookouts and not threats)
-        bot.gate.open_up(not no_lookouts and not threats)
-        self.runby.step(self.value(threats) < config.RUNBY_CALM * ours)
-        for_the_army = self._home_guard(threats)
+        run("rovers", self.rovers.run, no_lookouts)
+        run("pickets", self._pickets, no_lookouts)
+        run("vision", self._vision_duty, no_lookouts)
+        run("walk_home", self._walk_home)
+        run("hunters", self._hunters)
+        run("worms", self.worms.step)
+        run("spies", self.spies.step, not no_lookouts and not threats)
+        run("gate", bot.gate.open_up, not no_lookouts and not threats)
+        run("runby", self.runby.step, self.value(threats) < config.RUNBY_CALM * ours)
+        for_the_army = run("home_guard", self._home_guard, threats, otherwise=threats)
         fighters = self.enemy_fighters()
-        self.recall.step()
-        self.strike.step(for_the_army)
+        run("recall", self.recall.step)
+        run("strike", self.strike.step, for_the_army)
         if self.mode is Mode.ATTACK:
             threats = for_the_army
         # Two templar on their way to become an archon get no other order. The formation called them back every second: a pair
@@ -619,19 +674,19 @@ class Army:
         if threats.amount >= 4:
             self._home_fight_at = bot.time
 
-        gone = self.rush.clear_out(army, threats) if self.mode is Mode.DEFEND else None
+        gone = run("clear_out", self.rush.clear_out, army, threats) if self.mode is Mode.DEFEND else None
         if gone:
             army = army.tags_not_in(gone.tags)
             threats = self.rush.raid
-        if self.mode is Mode.DEFEND and bot.gate.fight(army, threats):
+        if self.mode is Mode.DEFEND and run("gate", bot.gate.fight, army, threats):
             self.rush.step_aside()
             if not bot.gate.called:
-                self._worker_defense(threats.filter(lambda e: e.is_flying or bot.gate.inside(e.position)), army)
+                run("probes", self._worker_defense, threats.filter(lambda e: e.is_flying or bot.gate.inside(e.position)), army)
             return
-        if self.mode is Mode.DEFEND and self.rush.fight(army, threats):
+        if self.mode is Mode.DEFEND and run("rush_fight", self.rush.fight, army, threats):
             return
-        self._worker_defense(threats, army)
-        if self.mode is Mode.DEFEND and self.rush.stay_clear(army, threats):
+        run("probes", self._worker_defense, threats, army)
+        if self.mode is Mode.DEFEND and run("rush_fight", self.rush.stay_clear, army, threats):
             return
         if gone and not army:
             self._observers(gone, self.rush.clearing)
@@ -647,7 +702,7 @@ class Army:
             self._attack_cooldown_until = bot.time + 60
             self._leaving_until, self._called_home = bot.time + 25, True
         known = self._with_recent(threats) if self.answer.on else threats
-        if self.posts.run(army, known):
+        if run("posts", self.posts.run, army, known):
             self._observers(army, rally)
             return
         if self.mode is not Mode.ATTACK:
@@ -1437,13 +1492,14 @@ class Army:
             self._pull_back(army, enemies, target if pull_back else meet, blink)
             return
         marching = config.WALK_PAST and self.mode is Mode.ATTACK and not away and not self.engage.slots
-        for u in army:
+
+        def control(u: Unit) -> None:
             if gather is not None:
                 u.move(gather)
-                continue
+                return
             near = enemies.closer_than(12, u)
             if (away or self.mode is Mode.ATTACK) and self._storm(u, near, close_in=False):
-                continue
+                return
             if leash is not None:
                 near = near.filter(lambda e: e.distance_to(leash) < config.STRONGPOINT_REACH or u.target_in_range(e))
             if cliff is not None and u.type_id != U.HIGHTEMPLAR:
@@ -1451,7 +1507,7 @@ class Army:
                 if cliff.hold and not near:
                     if u.distance_to(target) > config.CLIFF_ROOM:
                         u.move(target)
-                    continue
+                    return
             if marching and not near and u.type_id in WALKERS and self.march.passes(u, target):
                 u.move(target)
             elif u.type_id == U.STALKER:
@@ -1477,6 +1533,8 @@ class Army:
                 bot.air.fight(u, army, near, target)
             else:
                 self._robo_unit(u, near, target)
+
+        self._each(army, control, target)
 
     def _pull_back(self, army: Units, enemies: Units, point: Point2, blink: bool) -> None:
         """Everyone leaves together. Before, only stalkers and sentries did: zealots, immortals and archons attacked
@@ -1512,10 +1570,11 @@ class Army:
         """
         known = self.judge.targets(army)
         self.engage.dive(army, enemies, blink)
-        for u in army:
+
+        def control(u: Unit) -> None:
             near = enemies.closer_than(12, u)
             if self._storm(u, near, close_in=True):
-                continue
+                return
             goal = min(known, key=lambda p: p.distance_to(u.position)) if known and not near else target
             if config.WALK_PAST and not near and u.type_id in WALKERS and self.march.passes(u, goal):
                 u.move(goal)
@@ -1536,6 +1595,8 @@ class Army:
                 self.bot.air.fight(u, army, near, goal)
             else:
                 self._robo_unit(u, near, goal)
+
+        self._each(army, control, target)
 
     def _keep_away(self, u: Unit, hidden: list[Unit], seen: Units) -> bool:
         """Walk out of reach of enemies we can't shoot, unless the ones we can shoot do most of the damage here.
@@ -1836,6 +1897,9 @@ class Army:
         return covered.amount >= 2 and any(ranged.filter(lambda e: _can_hit(e, f, config.GUARDIAN_SHIELD_AHEAD)) for f in covered)
 
     def _observers(self, army: Units, target: Point2) -> None:
+        self._part("observers", self._place_observers, army, target)
+
+    def _place_observers(self, army: Units, target: Point2) -> None:
         obs = self.bot.units(U.OBSERVER)
         if not obs:
             return
@@ -2182,7 +2246,7 @@ class Army:
         # Before warpgate: train from gateways.
         idle_gates = can_start(bot.structures(U.GATEWAY))
         for i, gate in enumerate(idle_gates):
-            t = self.desired_type()
+            t = self._next_unit()
             if t is None:
                 break  # nothing wanted yet (before the core): not a gateway starved of money
             if not self._leaves_room(t):
@@ -2195,14 +2259,14 @@ class Army:
         warpgates = bot.structures(U.WARPGATE).ready
         if not warpgates:
             return
-        pylon = self._warp_pylon()
+        pylon = part(bot, "army_warp_pylon", self._warp_pylon) or self._any_pylon()
         if pylon is None:
             return
         abilities = await bot.get_available_abilities(warpgates)
         for wg, ab in zip(warpgates, abilities):
             if bot.time < self._gate_ready_at.get(wg.tag, 0.0) and WARP_ABILITIES.isdisjoint(ab):
                 continue    # still cooling down: no need to work out what it would make
-            t = self.desired_type()
+            t = self._next_unit()
             if t is None or bot.supply_left < 2 or not self._leaves_room(t):
                 continue
             if WARP_ABILITY[t] not in ab:
@@ -2220,6 +2284,18 @@ class Army:
             wg.warp_in(t, pos)
             self._gate_ready_at[wg.tag] = bot.time + WARP_COOLDOWN[t]
             self._ordered_now[t] = self._ordered_now.get(t, 0) + 1
+
+    def _next_unit(self) -> U | None:
+        """What a gateway makes next. If the choice itself fails: anything rather than nothing."""
+        try:
+            return self.desired_type()
+        except Exception:
+            self.bot.failed("army_unit_choice")
+            return U.STALKER if self.bot.vespene >= 50 and self.bot.structures(U.CYBERNETICSCORE).ready else U.ZEALOT
+
+    def _any_pylon(self) -> Unit | None:
+        pylons = self.bot.structures(U.PYLON).ready
+        return pylons.closest_to(self.bot.start_location) if pylons else None
 
     def gates_ready_within(self, seconds: float) -> int:
         """Gateways that are busy now and will want their next unit by then."""
