@@ -46,11 +46,14 @@ class Rush:
     queens: int = 0
     proxy: bool = False                         # production goes up near our natural
     hunt_workers: bool = False                  # run past the army and kill probes
+    drones: int = 0                             # workers that join the first wave
+    hatch_at: float = 0.0                       # when a hatchery goes up in our natural (0 = never), then a spine crawler
 
 
 RUSHES = {
     # Copies of ladder losses. Build times are from the replays.
     "pool": Rush("Zerg", 14, [(17, "SPAWNINGPOOL")], [("ZERGLING", None)], 12, 6, hunt_workers=True),                             # supavibe-random 4:41
+    "pool8": Rush("Zerg", 14, [(17, "SPAWNINGPOOL")], [("ZERGLING", None)], 10, 6, hunt_workers=True, drones=8, hatch_at=65),   # the real supavibe-random 4:41
     "flood": Rush("Zerg", 22, [(57, "HATCHERY"), (64, "SPAWNINGPOOL"), (68, "EXTRACTOR")], [("ZERGLING", None)],
                   26, 10, gas=3, gas_until=140, upgrade="ZERGLINGMOVEMENTSPEED", queens=2),                    # Speedling-Flood 5:59
     "roach": Rush("Zerg", 20, [(46, "EXTRACTOR"), (49, "SPAWNINGPOOL"), (71, "HATCHERY"), (138, "ROACHWARREN")],
@@ -102,6 +105,31 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             self.proxy_spot = None
             self.proxy_shift = 0
             self.proxy_worker = None
+            self.fighters: set[int] = set()
+            self.hatch_worker = None
+            self.hatch_done = self.spine_done = False
+
+        async def forward_hatchery(self) -> None:
+            nat = shared.get("natural")
+            if not spec.hatch_at or nat is None or self.time < spec.hatch_at - 30:
+                return
+            if not self.hatch_done:
+                w = self.units.find_by_tag(self.hatch_worker) if self.hatch_worker else None
+                if w is None:
+                    if self.workers:
+                        self.hatch_worker = self.workers.random.tag
+                    return
+                if any(h.distance_to(nat) < 3 for h in self.townhalls):
+                    self.hatch_done = True
+                elif self.can_afford(U.HATCHERY) and w.distance_to(nat) < 15:
+                    w.build(U.HATCHERY, nat)
+                elif w.distance_to(nat) > 6:
+                    w.move(nat)
+            elif not self.spine_done and self.townhalls.ready.closer_than(3, nat) and self.can_afford(U.SPINECRAWLER):
+                spot = await self.find_placement(U.SPINECRAWLER, nat.towards(self.enemy_start_locations[0], 5), max_distance=8, placement_step=1)
+                if spot is not None and self.workers:
+                    self.workers.closest_to(nat).build(U.SPINECRAWLER, spot)
+                    self.spine_done = True
 
         async def on_step(self, iteration: int) -> None:
             if not self.townhalls:
@@ -114,6 +142,7 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                                  for u in self.units.of_type(army_types) if u.type_id != U.ZERGLING) + 25 * self.units(U.ZERGLING).amount
             self.make_workers()
             await self.follow_build()
+            await self.forward_hatchery()
             await self.make_supply()
             self.make_units()
             self.upgrade()
@@ -145,6 +174,8 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
 
         def saving(self) -> bool:
             """The next building is due: its money is not spent on units."""
+            if spec.hatch_at and not self.hatch_done and spec.hatch_at - 6 < self.time < spec.hatch_at + 25 and self.units(U.ZERGLING).amount >= 6:
+                return True
             return self.done < len(spec.build) and self.time >= spec.build[self.done][0] - 3
 
         async def follow_build(self) -> None:
@@ -253,7 +284,7 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                 elif here.amount > on_gas:
                     here.random.gather(self.mineral_field.closest_to(self.townhalls.first))
             for w in self.workers.idle:
-                if w.tag == self.proxy_worker and self.done < len(spec.build):
+                if w.tag == self.proxy_worker and self.done < len(spec.build) or w.tag in self.fighters or w.tag == self.hatch_worker:
                     continue
                 w.gather(self.mineral_field.closest_to(self.townhalls.ready.closest_to(w) if self.townhalls.ready else w))
 
@@ -264,12 +295,14 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             if waiting.amount >= need:
                 if shared["first_wave_at"] is None:
                     shared["first_wave_at"] = round(self.time)
+                    if spec.drones:
+                        self.fighters = {w.tag for w in self.workers.tags_not_in({self.hatch_worker}).take(spec.drones)}
                 self.sent |= waiting.tags
             if iteration % 5:
                 return
             bases = self.enemy_structures.of_type({U.NEXUS})
             main = self.enemy_start_locations[0]
-            for u in army.tags_in(self.sent):
+            for u in army.tags_in(self.sent) + self.workers.tags_in(self.fighters):
                 if spec.hunt_workers:
                     probes = self.enemy_units.of_type({U.PROBE}).closer_than(14, u)
                     fighters = self.enemy_units.exclude_type({U.PROBE}).closer_than(2, u)
@@ -310,6 +343,7 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             await super().on_start()
             natural = self.natural or self.start_location
             shared["path"] = self.army.posts.ground.path_to_enemy(natural)
+            shared["natural"] = natural
 
         async def on_step(self, iteration: int) -> None:
             await super().on_step(iteration)
