@@ -16,7 +16,7 @@ import time
 from collections import Counter
 
 from sc2.bot_ai import BotAI
-from sc2.data import Result
+from sc2.data import Race, Result
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.unit import Unit
 
@@ -31,6 +31,7 @@ from bot.hunters import Hunters
 from bot.macro import Macro
 from bot.midgame import Evidence, MidgamePlan, make_plan, tech_on
 from bot.prism import PrismLogistics
+from bot import pvp
 from bot.recon import GUARD_TARGETS, Recon
 from bot.scouting import Scouting
 from bot.templar import TemplarControl
@@ -54,6 +55,8 @@ class BulwarkBot(BotAI):
         self.templar = TemplarControl(self)
         self.evidence = Evidence()      # most of each enemy unit seen at once
         self.midgame = MidgamePlan()    # extra tech wanted on top of the stalker core
+        self.pvp: pvp.PvpPlan | None = None    # the army against Protoss; None against the other races
+        self._pvp_memory = pvp.Memory()
         self.economy = Economy(self)
         self.prism = PrismLogistics(self)
         self.enemy_workers_killed = 0
@@ -139,7 +142,11 @@ class BulwarkBot(BotAI):
 
     def _plan_midgame(self) -> None:
         """Decide the extra tech about once a second."""
-        if not self.midgame_tech or self.state.game_loop % 22 >= self.client.game_step:
+        if self.state.game_loop % 22 >= self.client.game_step:
+            return
+        if config.PVP_ARMY and self.enemy_race is Race.Protoss:
+            self._plan_pvp()
+        if not self.midgame_tech:
             return
         seen = self.scouting.snapshot()
         self.evidence.update(seen.units)
@@ -148,6 +155,15 @@ class BulwarkBot(BotAI):
             log.info("[%s] mid-game tech: %d immortals, templar %s, %d phoenix hunters (%s)", self.time_formatted,
                      plan.immortals, "yes" if plan.templar else "no", plan.hunters, plan.why)
         self.midgame = plan
+
+    def _plan_pvp(self) -> None:
+        seen = self.scouting.snapshot()
+        self._pvp_memory.update(self.time, seen.units)
+        plan = pvp.plan(self.time, self.townhalls.amount, self._pvp_memory.peak(), seen.structures, self.pvp)
+        if plan != self.pvp:
+            log.info("[%s] army against Protoss: %d robos, %d immortals, %s%s", self.time_formatted, plan.robos, plan.immortals,
+                     ", ".join(f"{v:.0%} {k}s" for k, v in plan.mix.items()), " (they fly)" if plan.air else "")
+        self.pvp = plan
 
     async def _run(self, name: str, fn) -> None:
         try:

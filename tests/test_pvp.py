@@ -1,0 +1,82 @@
+from collections import Counter
+from types import SimpleNamespace
+
+import pytest
+from sc2.ids.unit_typeid import UnitTypeId as U
+
+from bot import config, pvp
+from bot.army import Army
+
+GROUND_ARMY = Counter({U.STALKER: 12, U.IMMORTAL: 4, U.ZEALOT: 6})
+AIR_ARMY = Counter({U.VOIDRAY: 5, U.CARRIER: 1, U.STALKER: 3})
+LATE = 9 * 60
+
+
+def plan(units=None, structures=None, time=LATE, bases=4, had=None):
+    return pvp.plan(time, bases, Counter(units or {}), Counter(structures or {}), had)
+
+
+def test_robos_come_one_by_one():
+    assert plan(time=100, bases=2).robos == 0
+    assert plan(time=config.PVP_ROBO_TIME, bases=2).robos == 1
+    assert plan(time=config.PVP_SECOND_ROBO_TIME, bases=2).robos == 1      # two bases can't feed two
+    assert plan(time=config.PVP_SECOND_ROBO_TIME, bases=3).robos == 2
+
+
+def test_zealots_are_the_body_of_the_army():
+    assert not plan(time=config.PVP_ZEALOTS_FROM - 1).mix       # early on the build read decides
+    mix = plan(GROUND_ARMY).mix
+    assert mix["zealot"] > mix["stalker"] > 0.2                 # some stalkers stay: scouting, guards, a few flyers
+
+
+def test_nothing_seen_is_a_ground_army():
+    p = plan()
+    assert not p.air and p.immortals == config.PVP_IMMORTALS
+
+
+def test_one_stargate_or_a_few_flyers_change_nothing():
+    assert not plan(GROUND_ARMY, {U.STARGATE: 1}).air
+    assert not plan({U.ORACLE: 1, U.VOIDRAY: 1}).air            # almost nothing seen yet
+    assert not plan(GROUND_ARMY + Counter({U.PHOENIX: 2})).air
+
+
+def test_an_air_army_brings_the_stalkers_back():
+    p = plan(AIR_ARMY, {U.STARGATE: 2, U.FLEETBEACON: 1})
+    assert p.air and p.immortals <= 2 and p.mix["stalker"] > p.mix["zealot"]
+
+
+def test_a_plan_sticks_until_the_picture_clearly_changes():
+    mixed = Counter({U.VOIDRAY: 3, U.STALKER: 10, U.IMMORTAL: 3})
+    share = pvp.air_share(mixed, Counter())
+    assert config.PVP_AIR_LEAVE < share < config.PVP_AIR_SHARE
+    ground, air = plan(GROUND_ARMY), plan(AIR_ARMY)
+    assert not plan(mixed, had=ground).air
+    assert plan(mixed, had=air).air
+    assert not plan(GROUND_ARMY, had=air).air
+
+
+def test_memory_keeps_the_biggest_look_for_a_while():
+    m = pvp.Memory()
+    m.update(100, Counter({U.STALKER: 8}))
+    m.update(102, Counter({U.STALKER: 5, U.IMMORTAL: 1}))       # same look: the most of each
+    m.update(130, Counter({U.STALKER: 2}))
+    assert m.peak() == Counter({U.STALKER: 8, U.IMMORTAL: 1})
+    m.update(130 + config.PVP_MEMORY_SECONDS, Counter({U.ZEALOT: 3}))
+    assert m.peak()[U.STALKER] <= 2 and m.peak()[U.ZEALOT] == 3
+
+
+@pytest.mark.parametrize("have, used, room", [(10, 196, True), (6, 196, False), (6, 180, True), (0, 170, False)])
+def test_supply_stays_free_for_the_next_immortals(have, used, room):
+    army = Army.__new__(Army)
+    army.bot = SimpleNamespace(supply_used=used, midgame=SimpleNamespace(templar=False), structures=lambda t: SimpleNamespace(ready=[1]),
+                               pvp=plan(GROUND_ARMY), macro=SimpleNamespace(immortals=lambda: have))
+    assert army._leaves_room(U.ZEALOT) is room
+
+
+def test_no_room_is_kept_without_a_plan_or_a_robo():
+    army = Army.__new__(Army)
+    army.bot = SimpleNamespace(supply_used=196, midgame=SimpleNamespace(templar=False), structures=lambda t: SimpleNamespace(ready=[]),
+                               pvp=plan(GROUND_ARMY), macro=SimpleNamespace(immortals=lambda: 0))
+    assert army._leaves_room(U.ZEALOT)
+    army.bot.pvp = None
+    assert army._leaves_room(U.ZEALOT)

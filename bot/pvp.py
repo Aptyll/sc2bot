@@ -1,0 +1,88 @@
+"""Which army we build against Protoss: immortals in front of charging zealots, with a few Blink stalkers.
+
+In our seven ladder losses to Protoss (up to 2026-12-24) enemy immortals did half of all the killing, 113,000 of
+225,000 resources. We met them with 40 to 46 stalkers and no more than one immortal: stalkers are armored, and an
+immortal does 50 instead of 20 damage to armored units. We were ahead in probes and army value in most of those games.
+Staged fights at equal cost say the same (research/pvp-army.md).
+
+- A robotics facility goes up before the third gateway, a second one after the third nexus starts, and both train
+  immortals without a break. Supply for the next ones is kept free: stalkers used to fill all 200 by 9:30.
+- Zealots, not stalkers, take the minerals that are left. They are not armored, so immortals waste their shots on them.
+- Stalkers stay for what the others can't do: shoot up, guard the mineral line, scout.
+- When their army is in the air, immortals and zealots can't hit it: back to the stalker army.
+
+Pure logic (no game connection), so it is unit tested. bot/macro.py and bot/army.py act on the plan.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass, field
+
+from sc2.ids.unit_typeid import UnitTypeId as U
+
+from bot import config
+
+# Resources per unit that our ground army can't reach without stalkers or archons.
+AIR = {
+    U.VOIDRAY: 400, U.CARRIER: 600, U.TEMPEST: 425, U.MOTHERSHIP: 800, U.PHOENIX: 250, U.ORACLE: 300,
+}
+GROUND = {
+    U.ZEALOT: 100, U.STALKER: 175, U.SENTRY: 150, U.ADEPT: 125, U.HIGHTEMPLAR: 200, U.DARKTEMPLAR: 250, U.ARCHON: 400,
+    U.IMMORTAL: 375, U.COLOSSUS: 500, U.DISRUPTOR: 300,
+}
+# Buildings that promise units before we see them.
+AIR_BUILDINGS = {U.STARGATE: 250, U.FLEETBEACON: 900}
+
+
+@dataclass(frozen=True)
+class PvpPlan:
+    robos: int = 0                    # robotics facilities wanted by now
+    immortals: int = 0                # keep this many immortals
+    mix: dict = field(default_factory=dict)      # shares of the gateway units; empty: no opinion yet, use the build read's
+    air: bool = False                 # their army flies: the stalker army instead
+
+
+class Memory:
+    """The most of each enemy unit known at one time during the last few minutes. An older army may be dead by now."""
+
+    def __init__(self) -> None:
+        self._looks: list[tuple[float, Counter]] = []
+
+    def update(self, time: float, units: Counter) -> None:
+        if self._looks and time - self._looks[-1][0] < 5:
+            for t, n in units.items():      # same slot: keep the most of each
+                self._looks[-1][1][t] = max(self._looks[-1][1][t], n)
+            return
+        self._looks = [(at, c) for at, c in self._looks if time - at < config.PVP_MEMORY_SECONDS]
+        self._looks.append((time, Counter(units)))
+
+    def peak(self) -> Counter:
+        out: Counter = Counter()
+        for _, units in self._looks:
+            for t, n in units.items():
+                out[t] = max(out[t], n)
+        return out
+
+
+def air_share(units: Counter, structures: Counter) -> float:
+    """How much of the Protoss army we know of can fly, 0 to 1. A first Stargate alone does not decide it."""
+    air = sum(v * units[t] for t, v in AIR.items()) + sum(v * structures[t] for t, v in AIR_BUILDINGS.items())
+    ground = sum(v * units[t] for t, v in GROUND.items())
+    return air / max(air + ground, config.PVP_AIR_MIN_EVIDENCE)
+
+
+def plan(time: float, bases: int, units: Counter, structures: Counter, had: PvpPlan | None) -> PvpPlan:
+    """units: the most of each unit we have known of at one time; structures: known buildings."""
+    share = air_share(units, structures)
+    # Once chosen, a plan stays until the picture clearly changes: robos and Charge are paid for.
+    air = share >= (config.PVP_AIR_LEAVE if had is not None and had.air else config.PVP_AIR_SHARE)
+    if air:
+        return PvpPlan(robos=1, immortals=config.PVP_IMMORTALS_VS_AIR, mix=dict(config.PVP_MIX_VS_AIR), air=True)
+    robos = 0
+    if time >= config.PVP_ROBO_TIME:
+        robos = 1
+    if time >= config.PVP_SECOND_ROBO_TIME and bases >= 3:
+        robos = 2
+    mix = dict(config.PVP_MIX) if time >= config.PVP_ZEALOTS_FROM else {}
+    return PvpPlan(robos=robos, immortals=config.PVP_IMMORTALS, mix=mix)

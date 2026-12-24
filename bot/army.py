@@ -1218,6 +1218,9 @@ class Army:
     def desired_type(self) -> U | None:
         bot = self.bot
         mix = bot.scouting.read.response.mix
+        immortal_army = bot.pvp is not None and bool(bot.pvp.mix) and not bot.pvp.air
+        if bot.pvp is not None and bot.pvp.mix:
+            mix = bot.pvp.mix
         army = self.units()
         total = army.amount + 1
         core = bool(bot.structures(U.CYBERNETICSCORE).ready)
@@ -1257,8 +1260,8 @@ class Army:
         if (bot.midgame_tech and best in (U.STALKER, U.SENTRY) and zealot_ok and bot.minerals - bot.reserve_minerals > 400
                 and not bot.can_spend(best)):
             best = U.ZEALOT
-        # Gas piling up: spend it on stalkers instead of zealots.
-        if best == U.ZEALOT and core and bot.vespene > 400:
+        # Gas piling up: spend it on stalkers instead of zealots. Not next to immortals: there more stalkers lose fights.
+        if best == U.ZEALOT and core and bot.vespene > 400 and not immortal_army:
             best = U.STALKER
         return best
 
@@ -1290,8 +1293,15 @@ class Army:
             return 0
         return 2 * self.templar_missing()
 
+    def immortal_supply(self) -> int:
+        """The same for the immortals against Protoss: gateways fill the last supply long before two robos do."""
+        plan = self.bot.pvp
+        if plan is None or not self.bot.structures(U.ROBOTICSFACILITY).ready:
+            return 0
+        return int(4 * max(0, plan.immortals - self.bot.macro.immortals()))
+
     def _leaves_room(self, t: U) -> bool:
-        return t == U.HIGHTEMPLAR or 200 - self.bot.supply_used - 2 >= self.held_supply()
+        return t == U.HIGHTEMPLAR or 200 - self.bot.supply_used - 2 >= self.held_supply() + self.immortal_supply()
 
     def sentries_scheduled(self) -> int:
         """Sentries wanted by now: config.SENTRY_SCHEDULE is [(time, count), ...].
@@ -1321,7 +1331,7 @@ class Army:
         only unit we can make). Until config.EARLY_ZEALOT_UNTIL: at most config.EARLY_ZEALOTS.
         """
         bot = self.bot
-        if bot.time >= config.EARLY_ZEALOT_UNTIL:
+        if bot.time >= config.EARLY_ZEALOT_UNTIL or (bot.pvp is not None and bot.pvp.mix):
             return None
         if bot.scouting.read.response.rushed:
             # Enough to hold 12 zerglings together with the probes. 10 of them died in seconds to the banelings and

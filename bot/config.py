@@ -266,6 +266,22 @@ MIN_PHOENIX_HUNTERS = 3
 MAX_PHOENIX_HUNTERS = 3
 HUNTERS_FROM = 6 * 60
 
+# Against Protoss (bot/pvp.py): immortals and charging zealots around a few Blink stalkers, instead of 45 stalkers.
+PVP_ARMY = _flag("BULWARK_PVP_ARMY", True)
+PVP_ROBO_TIME = 160               # robotics facility instead of the third gateway
+PVP_SECOND_ROBO_TIME = 5 * 60     # and with a third base
+PVP_IMMORTALS = 10                # keep this many; supply for the next ones stays free
+PVP_PRISM_FROM_IMMORTALS = 4      # the probe-carrying warp prism waits for this many
+PVP_ZEALOTS_FROM = 5 * 60 + 30    # from here zealots take the minerals that are left
+PVP_MIX = {"stalker": 0.32, "zealot": 0.58, "sentry": 0.10}
+PVP_STARGATE_TIME = 7 * 60 + 30   # phoenix guards: later than usual unless something flying has been seen
+PVP_AIR_SHARE = 0.35              # this much of their army flies: back to stalkers...
+PVP_AIR_LEAVE = 0.2               # ...until it is below this again
+PVP_AIR_MIN_EVIDENCE = 2500.0     # with less than this seen in total, one or two flyers decide nothing
+PVP_IMMORTALS_VS_AIR = 2
+PVP_MIX_VS_AIR = {"stalker": 0.80, "zealot": 0.10, "sentry": 0.10}
+PVP_MEMORY_SECONDS = 180.0        # judge their army by the most of each unit seen at once in this time
+
 # High Templar (bot/templar.py)
 STORM_ENERGY = 75
 FEEDBACK_ENERGY = 50
