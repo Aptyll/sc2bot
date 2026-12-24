@@ -78,6 +78,17 @@ class Economy:
         counts = self._patch_counts()
         return sum(max(0, config.WORKERS_PER_PATCH - counts.get(t, 0)) for t in self._base_of_patch)
 
+    def workers_total(self) -> int:
+        """All our probes. The game hides the ones inside an assimilator, about one per geyser."""
+        bot = self.bot
+        return max(bot.workers.amount, int(bot.supply_workers)) if config.COUNT_ALL_PROBES else bot.workers.amount
+
+    def running_dry(self) -> bool:
+        """Our mineral probes will not have enough patches by the time another nexus is up."""
+        lasting = sum(config.WORKERS_PER_PATCH for t in self._base_of_patch
+                      if self._minerals[t].mineral_contents > config.PATCH_NEARLY_DRY)
+        return len(self.patch_of) > lasting
+
     def pick_worker(self, near: Point2) -> Unit | None:
         """A mineral probe that is not carrying anything, closest to `near`.
 
@@ -208,7 +219,8 @@ class Economy:
                 unit = self.bot.workers.find_by_tag(w)
                 if unit is not None and not unit.is_carrying_vespene:
                     unit.stop()
-        if self.bot.midgame_tech and self.bot.time >= config.REFILL_GAS_FROM:
+        rich = config.BANK_GAS and self.bot.minerals > config.MORE_GAS_MINERALS and self.bot.vespene < config.MORE_GAS_MINERALS
+        if (self.bot.midgame_tech or rich) and self.bot.time >= config.REFILL_GAS_FROM:
             self._refill_gas(gas)
 
     def _refill_gas(self, gas: dict[int, Unit]) -> None:

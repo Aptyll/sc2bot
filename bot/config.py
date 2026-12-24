@@ -35,6 +35,20 @@ MORE_GAS_FROM = 540                # from here extra geysers are taken while min
 MORE_GAS_MINERALS = 800            # ...with at least this many minerals banked
 MAX_GASES = 12
 MAX_WORKERS = 70                  # 80 left only ~108 army supply when maxed
+# Probes inside an assimilator are invisible to the bot: with 8 gases the cap of 70 really gave 77-78 probes.
+COUNT_ALL_PROBES = _flag("BULWARK_COUNT_ALL_PROBES", False)
+# New bases when the old ones run dry. Before, that needed 66 probes, so after losing some we mined out and starved.
+REPLACE_DRY_BASES = _flag("BULWARK_REPLACE_BASES", True)
+PATCH_NEARLY_DRY = 300            # minerals; two probes empty this in about the time a new nexus takes
+BASE_SPOT_TRIES = 6               # orders to build a nexus on one spot before we try the next...
+BASE_SPOT_PAUSE = 90.0            # ...for this many seconds
+# Money piles up at full supply. More gateways turn it back into an army faster after a big fight.
+BANK_GATEWAYS = _flag("BULWARK_BANK_GATEWAYS", True)
+BANK_GATEWAYS_FROM = 1000         # minerals banked before adding any...
+BANK_PER_GATEWAY = 400            # ...and one more for each of these
+BANK_GATEWAYS_MAX = 20
+# And more geysers, against every race: after the fight gas is what runs out first.
+BANK_GAS = _flag("BULWARK_BANK_GAS", True)
 EXTRA_WORKERS_AHEAD = 4           # keep building a few probes for the next base
 
 # Chrono boost goes to the nexuses first while we still want more probes (False: only before 4:00).

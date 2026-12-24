@@ -54,3 +54,27 @@ def test_far_probes_stay_on_their_minerals():
     eco = economy([Probe(4, 40)])
     eco._refill_gas({99: GEYSER})
     assert not eco.gas_of
+
+
+def patches(contents, probes):
+    eco = economy([])
+    eco._minerals = {i: SimpleNamespace(mineral_contents=c) for i, c in enumerate(contents)}
+    eco._base_of_patch = dict.fromkeys(eco._minerals, "nexus")
+    eco.patch_of = {n: 0 for n in range(probes)}
+    return eco
+
+
+def test_nearly_empty_patches_do_not_count_when_planning_the_next_base():
+    assert not patches([1000] * 8, 16).running_dry()
+    assert patches([1000] * 4 + [100] * 4, 16).running_dry()
+    assert not patches([1000] * 4 + [100] * 4, 8).running_dry()  # few probes left: enough patches for them
+
+
+def test_probes_inside_a_geyser_are_counted(monkeypatch):
+    eco = economy([Probe(1, 6)])
+    eco.bot.workers = SimpleNamespace(amount=62)
+    eco.bot.supply_workers = 70
+    monkeypatch.setattr("bot.config.COUNT_ALL_PROBES", True)
+    assert eco.workers_total() == 70
+    monkeypatch.setattr("bot.config.COUNT_ALL_PROBES", False)
+    assert eco.workers_total() == 62

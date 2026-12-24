@@ -60,6 +60,8 @@ class Macro:
         self._wall_pylon_ordered = -99.0
         self._wall_failures = 0
         self._wall_slot_ordered: dict[tuple[float, float], float] = {}
+        self._base_tries: dict[Point2, list[float]] = {}   # nexus spot -> when we sent a probe there
+        self._base_paused: dict[Point2, float] = {}        # nexus spot that did not work -> try again at
 
     # ------------------------------------------------------------- helpers --
     @property
@@ -140,7 +142,7 @@ class Macro:
 
     def wants_probes(self) -> bool:
         bot = self.bot
-        return bot.workers.amount + len(bot.prism_cargo_workers()) < bot.economy.ideal_worker_count()
+        return bot.economy.workers_total() + len(bot.prism_cargo_workers()) < bot.economy.ideal_worker_count()
 
     def train_probes(self) -> None:
         bot = self.bot
@@ -150,7 +152,7 @@ class Macro:
         if self.under_threat():
             # Stop around 2-base saturation and build units; tighter while the army is tiny.
             wanted = min(wanted, 30 if bot.army.army_supply() < 10 else 38)
-        have = bot.workers.amount + bot.already_pending(U.PROBE) + len(bot.prism_cargo_workers())
+        have = bot.economy.workers_total() + bot.already_pending(U.PROBE) + len(bot.prism_cargo_workers())
         if have >= wanted:
             return
         for nexus in bot.townhalls.ready.idle:
@@ -360,14 +362,14 @@ class Macro:
             return 4
         target = min(8, 2 * bot.townhalls.ready.amount)
         # Late in the mid game 2,000-9,000 minerals sat in the bank with gas near zero: take more geysers then.
-        if (bot.midgame_tech and bot.time > config.MORE_GAS_FROM and bot.minerals > config.MORE_GAS_MINERALS and bot.vespene < 300
+        if ((bot.midgame_tech or config.BANK_GAS) and bot.time > config.MORE_GAS_FROM and bot.minerals > config.MORE_GAS_MINERALS and bot.vespene < 300
                 and all(g.is_ready for g in bot.gas_buildings)):
             target = max(target, self.live_gases() + 1)
         return min(config.MAX_GASES, target)
 
     def live_gases(self) -> int:
         """Assimilators that still have gas under them. Without mid-game tech empty ones count too, as before."""
-        if not self.bot.midgame_tech:
+        if not self.bot.midgame_tech and not (config.BANK_GAS and self.bot.time > config.MORE_GAS_FROM):
             return self.bot.gas_buildings.amount
         return sum(1 for g in self.bot.gas_buildings if g.vespene_contents > 0)
 
@@ -386,6 +388,9 @@ class Macro:
         else:
             base = max(6, min(14, bot.workers.amount // 6))
         base += resp.extra_gateways
+        if config.BANK_GATEWAYS and t > 600 and bot.minerals > config.BANK_GATEWAYS_FROM:
+            extra = 1 + int((bot.minerals - config.BANK_GATEWAYS_FROM) // config.BANK_PER_GATEWAY)
+            base = max(base, min(config.BANK_GATEWAYS_MAX, base + extra))
         # Every gateway is busy and money still piles up: we can use another one. In rush games 300-470 minerals
         # sat unused from 3:36 to 4:30 while the army died in ones and twos.
         have = self.count(U.GATEWAY)
@@ -420,9 +425,11 @@ class Macro:
             earliest = 200 if resp.expand_earlier else 225
             return bot.time > earliest and army >= 8 and not resp.hold_expansion
         if n == 3:
-            return bot.time > 420 and bot.workers.amount >= 50
+            return bot.time > 420 and bot.economy.workers_total() >= 50
         # 5th base and beyond: when we are near the worker cap or bases are running dry.
-        return bot.workers.amount >= 66 and bot.economy.mineral_slots_free() < 6
+        if config.REPLACE_DRY_BASES and bot.economy.running_dry():
+            return True
+        return bot.economy.workers_total() >= 66 and bot.economy.mineral_slots_free() < 6
 
     async def build_structures(self) -> bool:
         bot = self.bot
@@ -458,10 +465,13 @@ class Macro:
             self.saving_for = Up.BLINKTECH
             return False
         if self.want_nexus():
-            if bot.can_afford(U.NEXUS):
-                return await self.expand()
-            self.saving_for = U.NEXUS
-            return True
+            if not bot.can_afford(U.NEXUS):
+                self.saving_for = U.NEXUS
+                return True
+            if await self.expand():
+                return True
+            if not config.REPLACE_DRY_BASES:
+                return False
         if await self.wall_pylon():
             return True
         if await self.assimilators():
@@ -666,15 +676,45 @@ class Macro:
 
     async def expand(self) -> bool:
         bot = self.bot
-        loc = bot.third_base.next_base() or await bot.get_next_expansion()
+        loc = bot.third_base.next_base()
+        if loc is None:
+            loc = await (self.next_base_spot() if config.REPLACE_DRY_BASES else bot.get_next_expansion())
         if loc is None:
             return False
         worker = bot.economy.pick_worker(loc)
         if worker is None:
             return False
         worker.build(U.NEXUS, loc)
+        self._note_base_try(loc)
         log.info("[%s] expanding (base %d)", bot.time_formatted, self.bases + 1)
         return True
+
+    async def next_base_spot(self) -> Point2 | None:
+        """The closest free base (on foot) with minerals left, that the enemy does not hold and that did not just fail."""
+        bot = self.bot
+        sc = bot.scouting
+        best, best_distance = None, float("inf")
+        for spot in bot.expansion_locations_list:
+            if bot.townhalls.closer_than(4, spot) or self._base_paused.get(spot, 0.0) > bot.time:
+                continue
+            if any(s.position.distance_to(spot) < 10 for s in sc.structures.values()):
+                continue
+            if not bot.mineral_field.closer_than(10, spot):
+                continue
+            distance = await bot.client.query_pathing(bot.start_location, spot)
+            if distance is not None and distance < best_distance:
+                best, best_distance = spot, distance
+        return best
+
+    def _note_base_try(self, spot: Point2) -> None:
+        """An order for a spot something stands on just vanishes, and we would send it again and again."""
+        now = self.bot.time
+        tries = [t for t in self._base_tries.get(spot, []) if now - t < 60] + [now]
+        if len(tries) >= config.BASE_SPOT_TRIES:
+            log.info("[%s] base spot %s does not work, trying another one", self.bot.time_formatted, spot)
+            self._base_paused[spot] = now + config.BASE_SPOT_PAUSE
+            tries = []
+        self._base_tries[spot] = tries
 
     # ----------------------------------------------------------------- wall --
     WALL_TYPES = (U.GATEWAY, U.FORGE)
