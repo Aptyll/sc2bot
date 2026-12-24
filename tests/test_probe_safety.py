@@ -16,6 +16,7 @@ from bot.probe_safety import (
     Line,
     ProbeSafety,
     bases_to_close,
+    crowding,
     falls_in,
     kill_rate,
     leave_cost,
@@ -28,6 +29,7 @@ from bot.probe_safety import (
 
 MAIN, NATURAL, THIRD = 1, 2, 3
 WALK = 10.0
+FULL = 0.6                       # share of their mining that probes lose at a base that is nearly full
 
 
 def weapon(damage, speed, bonus=0.0, attacks=1, target=TargetType.Ground, attribute=Attribute.Light):
@@ -56,7 +58,7 @@ def test_weapon_dps_counts_the_bonus_against_light_units():
 
 def leaves(raiders, killed=0, watched=1.0, crew=20, seconds=config.RAID_SECONDS, fast=0.0, follow=config.FOLLOW_OTHERS):
     rate = kill_rate(raiders, killed, watched)
-    return stay_cost(crew, rate, seconds) > leave_cost(crew, rate, fast, seconds, WALK, follow) + config.LEAVE_MARGIN
+    return stay_cost(crew, rate, seconds) > leave_cost(crew, rate, fast, seconds, WALK, FULL, follow) + config.LEAVE_MARGIN
 
 
 STALKER = (13 / 1.34, 160.0)      # dps against light units, hp
@@ -155,7 +157,7 @@ def test_they_turn_back_when_the_raid_will_be_over_by_the_time_they_arrive():
 
     def back(seconds, on_the_way):
         now = stay_cost(crew, rate, seconds - on_the_way)
-        return bases_to_close({MAIN: now, NATURAL: 0.0}, {MAIN: stay_away_cost(crew, seconds), NATURAL: 0.0}, {MAIN}) == set()
+        return bases_to_close({MAIN: now, NATURAL: 0.0}, {MAIN: stay_away_cost(crew, seconds, FULL), NATURAL: 0.0}, {MAIN}) == set()
 
     assert not back(config.RAID_SECONDS, on_the_way=8.0)
     assert not back(6.0, on_the_way=1.0)
@@ -192,8 +194,10 @@ class Scripted(ProbeSafety):
 
     def __init__(self, crews):
         halls = Units([Thing(t, 40 * i, health=1000, shield=1000) for i, t in enumerate(crews)])
-        eco = SimpleNamespace(closed=set(), raided=set(), refill_gas_until=0.0, patches_at=lambda tag: 8)
-        super().__init__(SimpleNamespace(townhalls=halls, economy=eco, time=0.0, time_formatted="", workers=[],
+        eco = SimpleNamespace(closed=set(), raided=set(), refill_gas_until=0.0, patches_at=lambda tag: 8, patch_of={})
+        eco.patches_open = lambda: {t * 10 + i: t for t in crews if t not in eco.closed for i in range(8)}
+        army = SimpleNamespace(rush=SimpleNamespace(grouped=False, _base=None))
+        super().__init__(SimpleNamespace(townhalls=halls, economy=eco, army=army, time=0.0, time_formatted="", workers=[],
                                          state=SimpleNamespace(game_loop=0), client=SimpleNamespace(game_step=2)))
         self.crews, self.raid = crews, {}
 
@@ -250,6 +254,23 @@ def test_nobody_goes_to_an_empty_base_full_of_raiders():
     safety.raid = {NATURAL: (60.0, 20.0), THIRD: (60.0, 20.0)}
     assert safety.go_on(1.0).closed == {NATURAL, THIRD}
     assert safety.left == 1                     # only one of them had probes to run
+
+
+def test_probes_lose_less_where_there_is_room():
+    assert crowding(16, others=0, patches=16) == 0                             # two new bases without probes
+    assert crowding(16, others=16, patches=16) == 0                            # room for all of them
+    assert math.isclose(crowding(16, others=16, patches=8), 1 - 8 * config.THIRD_PROBE_MINES / 16)     # a full base
+    assert crowding(16, others=24, patches=8) == crowding(16, others=0, patches=0) == 1.0
+    assert crowding(2, others=16, patches=8) < 0.7                             # a base with 2 probes counts as one with 8
+
+
+def test_probes_stay_where_the_army_fights_a_rush_together_with_them():
+    safety = Scripted({MAIN: 16, NATURAL: 16})
+    safety.bot.army.rush = SimpleNamespace(grouped=True, _base=NATURAL)
+    safety.raid[NATURAL] = (60.0, 20.0)
+    assert safety.go_on(1.0).closed == set()
+    safety.bot.army.rush.grouped = False
+    assert safety.go_on(0.2).closed == {NATURAL}
 
 
 def test_shelter_is_the_near_base_unless_it_is_packed_or_raiders_are_on_the_road():

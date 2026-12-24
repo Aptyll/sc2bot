@@ -128,13 +128,27 @@ def stay_cost(crew: int, rate: float, seconds: float) -> float:
     return min(rate * max(0.0, seconds), crew * config.PROBE_WORTH)
 
 
-def leave_cost(crew: int, rate: float, fast_share: float, seconds: float, walk: float, follow: float = 0.0,
-               past_raiders: bool = False) -> float:
+def mined_by(probes: float, patches: int) -> float:
+    """What that many probes mine on that many patches, counted in probes that have room: the first two on a patch do,
+    the third earns about a third, any more nothing."""
+    full = config.WORKERS_PER_PATCH * patches
+    return min(probes, full) + config.THIRD_PROBE_MINES * min(max(0.0, probes - full), patches)
+
+
+def crowding(crew: int, others: int, patches: int) -> float:
+    """Share of their mining that `crew` probes lose at bases with that many patches, where `others` mine already."""
+    crew = max(crew, config.LEAVE_MIN_CREW)
+    return 1.0 - (mined_by(others + crew, patches) - mined_by(others, patches)) / crew
+
+
+def leave_cost(crew: int, rate: float, fast_share: float, seconds: float, walk: float, loss: float,
+               follow: float = 0.0, past_raiders: bool = False) -> float:
     """What it costs, in minerals, if every probe of a base leaves for another one, `walk` seconds away.
 
-    If the raiders let them go: the probes mine nothing on the way there and back, and little in between because the
-    other base is full. The raiders still get some of them, more if they are faster than a probe (fast_share: how much
-    of `rate` those do) or if the way leads past them (past_raiders: they came up our only ramp).
+    If the raiders let them go: the probes mine nothing on the way there and back, and less in between because the
+    other bases are full (loss: see `crowding`). The raiders still get some of them, more if they are faster than a
+    probe (fast_share: how much of `rate` those do) or if the way leads past them (past_raiders: they came up our only
+    ramp).
     If the raiders come after them (follow: how likely that is): the walk was for nothing, and only raiders that are
     slower than a probe kill fewer of them.
     """
@@ -142,16 +156,16 @@ def leave_cost(crew: int, rate: float, fast_share: float, seconds: float, walk: 
     walking = mining * 2 * min(walk, seconds)
     shot = config.EXPOSED_SECONDS + (config.EXPOSED_FAST - config.EXPOSED_SECONDS) * fast_share
     shot = min(seconds, shot + (config.EXPOSED_ROAD if past_raiders else 0.0))
-    crowded = mining * config.CROWDED_LOSS * max(0.0, seconds - walk)
+    crowded = mining * loss * max(0.0, seconds - walk)
     alone = walking + crowded + min(rate * shot, 0.6 * crew * config.PROBE_WORTH)
     share = config.CHASE_KILLS + (config.CHASE_KILLS_FAST - config.CHASE_KILLS) * fast_share
     chased = walking + share * stay_cost(crew, rate, seconds)
     return (1.0 - follow) * alone + follow * chased
 
 
-def stay_away_cost(crew: int, seconds: float) -> float:
+def stay_away_cost(crew: int, seconds: float, loss: float) -> float:
     """What it costs, in minerals, if probes that left already wait until the raid is over."""
-    return max(crew, config.LEAVE_MIN_CREW) * config.PROBE_MINES * config.CROWDED_LOSS * seconds
+    return max(crew, config.LEAVE_MIN_CREW) * config.PROBE_MINES * loss * seconds
 
 
 def bases_to_close(stay: dict[int, float], leave: dict[int, float], closed: set[int]) -> set[int]:
@@ -254,6 +268,7 @@ class ProbeSafety:
         hurt = self._hurt()
         near = self._raiders_near(halls)
         self._armed, self._roads = [u for u, _, _ in near], {}
+        held = self._held()
         now = bot.time
         self.raiders = {}
         stay: dict[int, float] = {}
@@ -275,21 +290,24 @@ class ProbeSafety:
                 line.crew = max(crews[tag], min(config.LEAVE_MIN_CREW, config.WORKERS_PER_PATCH * eco.patches_at(tag)))
             rate, fast_share, follow, seconds = self._judge(line, close, is_closed)
             walk, past = self._way_out(tag, halls) if close or is_closed else (0.0, False)
+            loss = self._crowding(tag, line.crew, is_closed) if close or is_closed else 0.0
             if is_closed:
                 # They are away. If they turn back now, they meet what is left of the raid when they arrive.
                 stay[tag] = stay_cost(line.crew, rate, seconds - min(walk, now - line.closed_at))
-                leave[tag] = stay_away_cost(line.crew, seconds)
+                leave[tag] = stay_away_cost(line.crew, seconds, loss)
                 if not close and line.raiders and now - line.seen_at < config.QUIET_SECONDS:
                     # Out of sight a moment ago is not gone. Still the better place if everywhere else is worse.
                     stay[tag], leave[tag] = config.LEAVE_MIN_CREW * config.PROBE_WORTH / 2, 0.0
             else:
                 stay[tag] = stay_cost(line.crew, rate, seconds)
-                leave[tag] = (leave_cost(line.crew, rate, fast_share, seconds, walk, follow, past) if crews[tag]
-                              else stay_away_cost(line.crew, seconds))
+                leave[tag] = (leave_cost(line.crew, rate, fast_share, seconds, walk, loss, follow, past) if crews[tag]
+                              else stay_away_cost(line.crew, seconds, loss))
             line.hull = [x for x in line.hull if now - x[0] < config.HULL_SECONDS] + [(now, halls[tag].health + halls[tag].shield)]
             if falls_in(line.hull) < config.NEXUS_FALLS_IN:
                 # They shoot the nexus now and the probes next, and the walk has to be made anyway.
                 stay[tag], leave[tag] = (line.crew + 1) * config.PROBE_WORTH, 0.0
+            if tag in held:
+                leave[tag] = math.inf
             line.judged, line.costs = (rate, seconds), (stay[tag], leave[tag])
         closed = bases_to_close(stay, leave, eco.closed & halls.keys())
         for tag in closed:
@@ -304,12 +322,25 @@ class ProbeSafety:
             self._log_open(tag, halls[tag])
         eco.closed = closed
         # Whoever is there stays, but nobody else goes there while it costs more than working at a full base does.
-        eco.raided = {t for t in halls.keys() - closed if self.lines[t].judged[0] > stay_away_cost(2 * config.LEAVE_MIN_CREW, 1.0)}
+        eco.raided = {t for t in halls.keys() - closed if self.lines[t].judged[0] > config.RAIDED_RATE}
         self._guards = None
         for w in hurt:
             home = self._home.get(w.tag)
-            if home not in closed and self.raiders.get(home):
+            if home not in closed | held and self.raiders.get(home):
                 self._duck(w, home)
+
+    def _held(self) -> set[int]:
+        """Bases where the army and the probes stand together against a rush (bot/rush.py). That fight needs everyone:
+        nobody leaves."""
+        rush = getattr(self.bot.army, "rush", None)      # not in every version yet
+        return {rush._base} if rush is not None and rush.grouped else set()
+
+    def _crowding(self, tag: int, crew: int, away: bool) -> float:
+        """Share of their mining that the probes of this base lose at the others. away: they are there already."""
+        eco = self.bot.economy
+        there = {p for p, nexus in eco.patches_open().items() if nexus != tag and nexus not in eco.raided}
+        others = sum(1 for p in eco.patch_of.values() if p in there)
+        return crowding(crew, max(0, others - (crew if away else 0)), len(there))
 
     def _new_line(self, nexus: Unit) -> Line:
         bot = self.bot
@@ -448,7 +479,8 @@ class ProbeSafety:
         now = self.bot.time
         worth = config.PROBE_WORTH / PROBE_HP
         dps = {u.tag: self._dps(u) for u in close}
-        if sum(dps.values()) * worth < config.RAID_MIN_RATE:
+        killed, watched = self._evidence(line, line.closed_at if is_closed else now)
+        if sum(dps.values()) * worth < config.RAID_MIN_RATE and killed < config.RAID_WEAK_KILLS:
             return 0.0, 0.0, 0.0, 0.0        # too weak to stop a base: only ducking
         hit = now - line.hit_at < config.RAID_EVIDENCE_SECONDS
 
@@ -460,10 +492,8 @@ class ProbeSafety:
         total = theory(close)
         if not is_closed:
             line.theory = total
-            killed, watched = self._evidence(line, now)
         else:
             # Nobody has been there to be shot at since the line closed: go by what they did before, and how many are left.
-            killed, watched = self._evidence(line, line.closed_at)
             killed *= min(1.0, total / line.theory) if line.theory else 0.0
         rate = kill_rate(total, killed, watched)
         # Without a gun, about as fast is not enough: they run behind the probes and hardly ever get to strike.
