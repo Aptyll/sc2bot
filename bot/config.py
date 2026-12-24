@@ -65,13 +65,16 @@ PATCH_NEARLY_DRY = 300            # minerals; two probes empty this in about the
 CLEAR_FRONT = _flag("BULWARK_CLEAR_FRONT", True)
 CLEAR_FRONT_BUILDING = 8.0        # from the middle of a gateway to the walk from that base's nexus towards the enemy
 CLEAR_FRONT_PYLON = 5.0
+CLEAR_FRONT_RICH = 5.0            # nothing fits and this much is banked: a gateway may stand this close to it
+CLEAR_FRONT_BANK = 800
 # Money piles up at full supply. More gateways turn it back into an army faster after a big fight.
 BANK_GATEWAYS = _flag("BULWARK_BANK_GATEWAYS", True)
 BANK_GATEWAYS_FROM = 1000         # minerals banked before adding any...
 BANK_PER_GATEWAY = 400            # ...and one more for each of these
 BANK_GATEWAYS_MAX = 20
-BANK_GATEWAYS_PYLON = 2000        # with this much banked a gateway that fits nowhere gets a new pylon at one of our bases:
-                                  # with the main full it stayed at 12 for five minutes, on 8,000 to 20,000 minerals
+BANK_GATEWAYS_PYLON = 1200        # with this much banked a gateway that fits nowhere gets a new pylon at one of our bases:
+                                  # with the main full it stayed at 12 for five minutes, on 8,000 to 20,000 minerals...
+BANK_GATEWAYS_PYLON_ALWAYS = 2500 # ...below 180 supply from here on: ten gateways can't spend it as fast as it comes in
 # And more gas, against every race: after the fight gas is what runs out first. While this many minerals are banked
 # and less than half as much gas, mineral probes fill up geysers that are short of one; from MORE_GAS_MINERALS on we also
 # take extra geysers.

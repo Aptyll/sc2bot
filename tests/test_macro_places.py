@@ -144,11 +144,51 @@ def test_a_rich_bot_opens_a_new_place_for_a_gateway():
         macro.open_spot_at_a_base = spot
         return asyncio.run(macro.build_outside_plan(type_id))
 
-    assert opened(U.GATEWAY, 5000)
-    assert not opened(U.GATEWAY, 1500)
-    assert not opened(U.GATEWAY, 5000, supply=150)      # the money still buys units
+    assert opened(U.GATEWAY, 1500)
+    assert not opened(U.GATEWAY, 1000)
+    assert not opened(U.GATEWAY, 2000, supply=150)      # the money still buys units
+    assert opened(U.GATEWAY, 3000, supply=150)          # more than ten gateways can spend
     assert opened(U.TEMPLARARCHIVE, 300, supply=120)
     assert opened(U.GATEWAY, 300, supply=120, made=140)     # that pylon is needed for supply anyway
+
+
+def test_gateways_come_closer_to_the_front_only_when_rich_and_nothing_else_fits():
+    """Ley Lines: 9 gateways and 3,955 minerals banked at 11:00, 10 or 11 gateways before the front was kept clear."""
+    def ordered(minerals, fits_at):
+        macro, asked = Macro.__new__(Macro), []
+        pylon = NS(position=Point2((20, 20)), distance_to=lambda p: 20.0)
+        macro.supply_made = lambda: 200
+        macro._next_outside_search = macro._next_new_spot = 0.0
+        macro.bot = NS(time=600.0, supply_used=150, minerals=minerals, layout=None, start_location=Point2((0, 0)),
+                       structures=SomePylons([pylon]))
+        macro._room = lambda: None
+
+        def near(where, reach, room, clear):
+            asked.append(clear)
+            return [Point2((23.5, 20.5))] if clear <= fits_at else []
+
+        async def everywhere(type_id, spots):
+            return spots
+
+        async def order(type_id, spot):
+            return True
+        macro._roomy_near, macro._placeable, macro._order_at = near, everywhere, order
+        return asyncio.run(macro.build_outside_plan(U.GATEWAY)), asked
+
+    assert ordered(200, fits_at=8.0) == (True, [config.CLEAR_FRONT_BUILDING])
+    assert ordered(5000, fits_at=8.0) == (True, [config.CLEAR_FRONT_BUILDING])
+    assert ordered(200, fits_at=5.0) == (False, [config.CLEAR_FRONT_BUILDING])
+    assert ordered(1200, fits_at=5.0) == (True, [config.CLEAR_FRONT_BUILDING, config.CLEAR_FRONT_RICH])
+
+
+class SomePylons(list):
+    amount = 0
+
+    def __call__(self, _):
+        return NS(ready=list(self))
+
+    def exclude_type(self, _):
+        return NS(closer_than=lambda *_: NS(amount=0))
 
 
 class Nothing(list):
