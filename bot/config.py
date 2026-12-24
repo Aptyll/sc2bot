@@ -784,7 +784,10 @@ CLOSEOUT_EARLIEST = 12 * 60
 CLOSEOUT_START_ARMY = 60          # army supply to start
 CLOSEOUT_MIN_ARMY = 30            # below this, back to normal attack/defend decisions
 CLOSEOUT_KILL_RATIO = 2.0         # killed value >= this x lost value
-HUNTERS = 4                       # units sweeping for hidden buildings
+HUNTERS = 4                       # units sweeping for hidden buildings...
+HUNT_LAST = _flag("BULWARK_HUNT_LAST", True)
+HUNT_ARMY = 700.0                 # ...once we know of less army than this, or of no building. Alone against an army they die, and
+                                  # new ones went from the front: half of all fighters lost while closing out in 9 test games
 
 # Early positions (bot/early_positions.py): army behind the natural's opening, a stalker by the main minerals.
 EARLY_POSITIONS_UNTIL = 6 * 60 + 30

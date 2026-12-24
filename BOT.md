@@ -118,6 +118,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   nearly everyone attacks (a big bank lowers that). The guess is every army unit we saw and did not see die. Before 10:00 a
   strike needs a recent look at their army. A raid at home gets just enough units back instead of the whole attack.
   Against next to nothing we finish the game: bases first, then every building, phoenixes for the ones that fly.
+  Lone stalkers search the map for hidden buildings only once hardly any army of theirs is left (`BULWARK_HUNT_LAST`).
   Evidence: [research/finishing.md](research/finishing.md).
 - **Early strikes:** from 5:00, when what we can send is worth 1.35 times everything they have (as far as our scouts know,
   and they have just looked), everyone but two units attacks. `BULWARK_EARLY_LEAD=0` turns it off. Why:

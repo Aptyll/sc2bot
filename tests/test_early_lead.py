@@ -33,7 +33,7 @@ def _army(stalkers, sentries=0, shield=80, time=360.0, estimate=1000.0, fresh=Tr
     """Just enough of a game for Strike to decide whether it may leave early."""
     units = _Units(NS(tag=i, type_id=U.STALKER if i < stalkers else U.SENTRY, shield=shield, shield_max=80,
                       distance_to=lambda _: 0.0) for i in range(stalkers + sentries))
-    bot = NS(time=time, time_formatted="06:00", state=NS(upgrades=set()),
+    bot = NS(time=time, time_formatted="06:00", state=NS(upgrades=set()), pvp=None, pvt=None,
              scouting=NS(army_info_fresh=lambda: fresh, army_located=lambda: located, army_estimate=lambda: estimate))
     return Strike(NS(bot=bot, units=lambda: units, detached={}, posts=NS(active=False), rally_point=lambda: None,
                      value=lambda group: sum(175 if u.type_id is U.STALKER else 150 for u in group)))
