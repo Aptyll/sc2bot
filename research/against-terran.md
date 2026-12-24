@@ -142,20 +142,41 @@ the first enemy is 3.5 cells from shooting instead of 1.5: the first shields wer
   9,525 for 13,625 in three fights, against 9,475 for 10,275 as it was.
 - Zealots that wait beside the stalkers until marines are 4 cells away: 8,400 for 11,750. They are worth more as the ones that get shot.
 
-**What we bring does.** The same three fights at the same cost, all level 1 upgrades:
+**190 fights in a row.** Whole games differ by 2,000 to 4,000 from one to the next, one replayed fight by 1,000 to 1,500, so none of the
+above could have shown a small gain. A practice arena on Torches now plays such a fight every 12 seconds: our army waits in front of the third
+base with everything researched, and 50 marines, 14 marauders, 5 medivacs and 2 tanks (5,800) walk in, stim and step back between shots.
 
-| Swapped | Killed | Lost |
-| --- | --- | --- |
-| nothing (13 to 23 stalkers, 12 to 22 zealots, 3 colossi, 4 sentries) | 8,550 | 8,450 |
-| 8 stalkers for 14 zealots | 9,450 | 6,675 |
-| 4 stalkers and 3 zealots for 2 colossi | 9,250 | 6,750 |
-| 12 stalkers for 12 zealots and 4 templar with storm | 13,875 | 10,875 |
-| 5 stalkers for 4 templar with storm | 9,350 | 9,375 |
+| How we fight, 20 stalkers, 14 zealots, 4 sentries, 3 colossi (7,000) | Fights | Killed | Lost |
+| --- | --- | --- | --- |
+| as the bot does it | 27 | 4,950 | 4,660 |
+| everybody just attacks | 9 | 3,070 | 7,000 |
+| shooters stand still | 9 | 3,060 | 7,000 |
+| step back only as far as needed | 27 | 3,720 to 4,150 | 6,450 to 6,890 |
+| zealots only attack what our shooters reach | 27 | 4,640 to 4,740 | 4,800 to 5,060 |
+| walk home while shooting, or the first few seconds of it | 36 | 2,740 to 4,060 | 5,260 to 6,980 |
+| zealots wait behind the stalkers and go in last | 18, then 16 | 5,210, then 4,810 | 4,020, then 4,950 |
 
-Three fights are few, and one of them hardly took place, but every army with clearly fewer stalkers did better. So against marines and marauders
-the gateways make zealots once 16 stalkers stand and Charge is on its way (`BULWARK_PVT_STALKERS`), until 185 supply: near full supply
-a stalker is worth more for its room. Gas above 400 still becomes stalkers. The second forge comes at 5:20 instead of behind the gateways at 7:29 to
-8:36, so that armor 1 is done by the time of the push (`BULWARK_PVT_SECOND_FORGE`).
+Nothing beats the full step back between shots that we have. The last line looked like a gain for 18 fights and was none in the next 16.
 
-Whole games say little about such steps. The same version, the same three pushes and seeds, played by two of us: 24,300 killed for 11,425 lost, and
-19,825 for 21,550.
+**What we bring does.** At 8:30 we are nearly full, so what counts is what a unit gives for its supply, not for its cost. The same push against
+94 supply of ours:
+
+| Army | Gas | Fights | Killed | Lost |
+| --- | --- | --- | --- | --- |
+| 34 stalkers, no zealots | 2,700 | 9 | 5,689 | 3,489 |
+| 20 stalkers, 5 zealots, 6 colossi | 2,600 | 9 | 5,267 | 3,511 |
+| 22 stalkers, 10 zealots, 5 colossi, no sentries | 2,100 | 9 | 5,289 | 4,231 |
+| 14 stalkers, 14 zealots, 3 immortals | 2,000 | 9 | 4,978 | 4,531 |
+| 24 stalkers, 14 zealots, no sentries | 1,800 | 9 | 5,111 | 4,778 |
+| **20 stalkers, 14 zealots** (what we have at 8:20) | 2,000 | 9 | 4,797 | 4,656 |
+| 14 stalkers, 14 zealots, 3 archons | 2,600 | 9 | 4,778 | 5,547 |
+| 14 stalkers, 20 zealots | 1,700 | 9 | 4,136 | 6,053 |
+
+(4 sentries and 3 colossi where nothing else is said.) Every zealot in the place of a stalker costs 150 to 340. Three replayed fights had said the
+opposite, but there 8 stalkers were swapped for 14 zealots, the same money and 12 more supply. The rule built on that ("zealots after 16
+stalkers") made our army smaller in three whole pushes and was taken out again. Below full supply zealots stay the best use of minerals
+that no gas goes with: six geysers give 1,000 gas a minute from 6:15 on, and all of it is spent. From 180 supply on the gateways now
+wait for gas instead of filling up with zealots, unless units are dying (`BULWARK_PVT_ZEALOT_SUPPLY`).
+
+The second forge comes at 5:20 instead of behind the gateways at 7:29 to 8:36, so that armor 1 is done by the time of the push
+(`BULWARK_PVT_SECOND_FORGE`).

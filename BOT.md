@@ -76,6 +76,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   come later as supply, so one lost pylon doesn't switch gateways off. Robos and gateways that still train units
   only go where units can walk out. Mains hold 13 to 21 buildings; later ones go next to pylons at other bases.
 - **Upgrades:** first forge ~4:40 (weapons), second forge at 6:00 (armor) so both run together, against Terran at 5:20: marines hit often and little, so armor counts most there.
+  Against Terran the gateways make no zealots from 180 supply on, unless units are dying: at full supply a stalker is worth much more
+  (`BULWARK_PVT_ZEALOT_SUPPLY=999` for zealots until 200).
 - **No static defense** (Noah, 2026-12-22): no batteries or cannons; vision instead. `BULWARK_STATIC_DEFENSE=1` brings the old natural 2 batteries + 1 cannon, other bases 1 + 1 back for A/B tests. A read of danger adds
   batteries/cannons at the natural, holds the next expansion and adds gateways.
 - **Sentries:** 1 with the core, 2 by 4:30 (from 3:10 when 200 gas lies unused), 3 by ~5:45, so from ~7:00 a hallucinated phoenix is always scouting the enemy half. A 4th and 5th (7:00, 8:20) only while the army is healthy (6 other units per sentry, not under threat); from the 4th on every second phoenix watches the counterattack routes instead of their side. From 2 sentries on one always keeps 75 energy for Guardian Shield, but not before 5:30 while nothing attacks: scouting comes first.

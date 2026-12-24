@@ -226,3 +226,21 @@ def test_the_same_rules_make_colossi_against_zerg():
     assert zerg(colossi=3) is None
     assert zerg(bay=False, small_army=True) is None
     assert zerg(plan=ZergPlan(), bay=False) is None
+
+
+def test_nearly_full_only_units_that_cost_gas():
+    a = Army.__new__(Army)
+    macro = SimpleNamespace(_army_now=lambda: False, _no_gas_for=lambda unit: False)
+    a.bot = SimpleNamespace(pvt=TerranPlan(first=4), supply_used=config.PVT_ZEALOT_SUPPLY, macro=macro)
+    a.held_supply, a.immortal_supply, a.at_war = lambda: 0, lambda: 0, lambda: False
+    assert not a._leaves_room(U.ZEALOT) and a._leaves_room(U.STALKER)
+    a.at_war = lambda: True                     # people die: everything counts
+    assert a._leaves_room(U.ZEALOT)
+    a.at_war = lambda: False
+    for name, value in (("supply_used", config.PVT_ZEALOT_SUPPLY - 2), ("pvt", None),
+                        ("macro", SimpleNamespace(_army_now=lambda: True, _no_gas_for=lambda unit: False)),
+                        ("macro", SimpleNamespace(_army_now=lambda: False, _no_gas_for=lambda unit: True))):
+        before = getattr(a.bot, name)
+        setattr(a.bot, name, value)
+        assert a._leaves_room(U.ZEALOT), name
+        setattr(a.bot, name, before)

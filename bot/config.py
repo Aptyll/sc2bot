@@ -1029,6 +1029,9 @@ PVT_AIR_LEAVE = 0.25              # ...until it is below this again
 PVT_AIR_MIN_EVIDENCE = 4000.0     # count their army as at least this much: with 2,500 a few early Banshees were an air army
 PVT_IMMORTALS_VS_AIR = 1
 PVT_MIX = {"stalker": 0.90, "zealot": 0.0, "sentry": 0.10}     # zealots only from minerals that no gas goes with
+# From this much supply on only units that cost gas, unless we are losing units. In 72 staged fights at 94 army supply against a
+# Terran push (5,800) 34 stalkers killed 5,689 for 3,489 lost, 20 stalkers and 14 zealots 4,797 for 4,656, 14 and 20 4,136 for 6,053.
+PVT_ZEALOT_SUPPLY = int(_number("BULWARK_PVT_ZEALOT_SUPPLY", 180))      # 999: no limit
 PVT_SECOND_FORGE_TIME = _number("BULWARK_PVT_SECOND_FORGE", 5 * 60 + 20)      # armor 1 before the first big push: marines hit often
                                   # and little. With 6:00 the forge came at 7:29 to 8:36, behind the gateways, and armor 1 at 9:16
 
