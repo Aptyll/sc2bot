@@ -19,6 +19,7 @@ normal way (bot/army.py). Probes that run from a fight they can't win are bot/pr
 from __future__ import annotations
 
 import logging
+import math
 from typing import TYPE_CHECKING
 
 from sc2.ids.ability_id import AbilityId
@@ -44,6 +45,7 @@ CLEAR_FIRST = [ARMED, {U.PYLON}, {U.GATEWAY, U.WARPGATE, U.BARRACKS, U.FACTORY, 
 IGNORED = {U.CREEPTUMOR, U.CREEPTUMORBURROWED, U.CREEPTUMORQUEEN, U.BARRACKSFLYING, U.FACTORYFLYING, U.STARPORTFLYING,
            U.COMMANDCENTERFLYING, U.ORBITALCOMMANDFLYING}
 BUNKER_DPS = 40.0                     # four marines
+ZEALOT = Side(18.6, 150.0)
 STAY_HOME = {U.QUEEN, U.SPINECRAWLER, U.SPINECRAWLERUPROOTED}   # seen by a scout, but not on their way to us
 
 
@@ -78,6 +80,13 @@ def worth_cancelling(progress: float, hp: float, hp_max: float) -> bool:
     return progress > 0.12 and hp < config.CANCEL_BELOW * hp_max
 
 
+def out_of_reach(spots: list[Point2], guns: list[Point2]) -> Point2:
+    """The first of these places that no cannon covers, else the one furthest from them."""
+    def clear(p: Point2) -> float:
+        return min((p.distance_to(g) for g in guns), default=99.0)
+    return next((p for p in spots if clear(p) > config.GUN_REACH), None) or max(spots, key=clear)
+
+
 def probes_to_win(army: Side, probe: Side, enemy: Side, available: int, ratio: float) -> int | None:
     """The fewest probes that make the army this much stronger than the attackers, or None if all of them don't."""
     for n in range(0, available + 1):
@@ -102,6 +111,8 @@ class RushDefense:
         self._base: int | None = None         # the base being fought for
         self.ratio: float | None = None       # our army against the enemy army seen lately; None: nobody seen
         self.clearing: Point2 | None = None   # the enemy building on our side that the army is killing
+        self._proxy: Point2 | None = None     # an enemy building on our side, whether we can kill it yet or not
+        self._guns: list[Point2] = []         # their finished cannons, bunkers and spine crawlers near our bases
         self._biters: dict[int, float] = {}   # enemy workers that hit one of ours, and when they last did
         self._bitten: dict[int, float] = {}   # hit points of our probes that have an enemy worker next to them
 
@@ -112,6 +123,8 @@ class RushDefense:
     # ------------------------------------------------------------ noticing --
     def look(self, threats: Units) -> None:
         """Once per step, before anything is decided: how strong are they, against what we have?"""
+        self._guns = self._find_guns()
+        self._proxy = self.foothold() if config.RUSH_DEFENSE and self.bot.time < config.CLEAR_UNTIL else None
         if not self.early:
             return
         self._watch_workers()
@@ -158,8 +171,12 @@ class RushDefense:
             return
         self._drop_natural()
         for s in self.bot.structures.not_ready:
-            if (worth_cancelling(s.build_progress, s.health + s.shield, s.health_max + s.shield_max)
-                    and self.army.enemy_fighters().closer_than(10, s)):
+            dying = (worth_cancelling(s.build_progress, s.health + s.shield, s.health_max + s.shield_max)
+                     and self.army.enemy_fighters().closer_than(10, s))
+            # A nexus next to finished cannons can't be mined at, and dies.
+            hopeless = (s.type_id == U.NEXUS and self.covered(s.position, config.GUN_REACH_NEXUS)
+                        and self.army.army_supply() < config.CLEAR_SUPPLY / 2)
+            if dying or hopeless:
                 log.info("[%s] %s is about to die, cancelled", self.bot.time_formatted, s.type_id.name)
                 s(AbilityId.CANCEL_BUILDINPROGRESS)
 
@@ -255,9 +272,57 @@ class RushDefense:
         """Enemies are at our bases or were a moment ago: no saving for a nexus or tech now."""
         return self.early and self.bot.time - self.under_attack_at < config.RUSH_FIGHT_SECONDS
 
+    @property
+    def all_hands(self) -> bool:
+        """No lookouts and no guards while a rush goes on. Against proxied gateways four of our eight units stood
+        somewhere on the map as lookouts, and the other four went for the gateways alone, five times in a row."""
+        return self.early and (self.weaker or self.fighting or self._proxy is not None)
+
     def contested(self, spot: Point2, radius: float = config.RUSH_NO_BUILDING) -> bool:
-        """Enemy fighters stand where we want to build: the probe would die on its way, again and again."""
-        return self.early and bool(self.army.enemy_fighters().closer_than(radius, spot))
+        """Enemy fighters stand where we want to build, or cannons cover it: the probe would die on its way, again and
+        again."""
+        return self.early and (self.covered(spot) or bool(self.army.enemy_fighters().closer_than(radius, spot)))
+
+    # --------------------------------------------------- guns near our bases --
+    def _find_guns(self) -> list[Point2]:
+        """Their finished cannons, bunkers and spine crawlers near our main and natural. One that was still building
+        when we last saw it counts as finished."""
+        bot = self.bot
+        if not config.RUSH_DEFENSE or bot.time > config.CLEAR_UNTIL:
+            return []
+        ours = [p for p in (bot.start_location, bot.natural) if p is not None]
+        building = [s.position for s in bot.enemy_structures if s.type_id in ARMED and not s.is_ready and not s.is_snapshot]
+        return [s.position for s in bot.scouting.structures.values()
+                if s.type_id in ARMED and min(s.position.distance_to(p) for p in ours) < config.GUNS_NEAR
+                and all(s.position.distance_to(b) > 1 for b in building)]
+
+    def covered(self, spot: Point2, reach: float = config.GUN_REACH) -> bool:
+        """Can a finished cannon, bunker or spine crawler of theirs shoot at this place?"""
+        return any(g.distance_to(spot) < reach for g in self._guns)
+
+    def stay_clear(self, army: Units, threats: Units) -> bool:
+        """Cannons stand next to our natural and we can't kill them yet: gather where they don't reach. True if so.
+
+        In a practice cannon rush the first five units walked to their usual place behind the natural's opening one by
+        one, and each of them died to three cannons there.
+        """
+        bot = self.bot
+        if not self._guns or not self.early or threats or not bot.townhalls:
+            return False
+        ramp = bot.main_base_ramp.top_center
+        home = bot.start_location
+        spots = [ramp.towards(home, 3), home.towards(ramp, 6), home]
+        if bot.natural is not None and bot.townhalls.ready.closer_than(3, bot.natural):
+            spots.insert(0, bot.natural)
+        spot = out_of_reach(spots, self._guns)
+        jobs = [t for t, _ in self._building_jobs()]
+        for u in army:
+            near = [t for t in jobs if t.distance_to(u) < 20]
+            if near:
+                u.attack(min(near, key=u.distance_to))    # builders and cannons that are not finished yet
+            elif u.distance_to(spot) > 4:
+                u.move(spot)
+        return True
 
     # ------------------------------------------------------------- fighting --
     def fight(self, army: Units, threats: Units) -> bool:
@@ -346,12 +411,28 @@ class RushDefense:
             if in_range and (u.weapon_cooldown <= 0 or u.type_id == U.SENTRY):
                 u.attack(min(in_range, key=lambda e: (e.health + e.shield, e.distance_to(u))))
                 return
+            chasing = close.filter(lambda e: e.type_id == U.ZEALOT and e.distance_to(u) < config.RUSH_BACK_OFF)
+            if config.RUSH_KITE and chasing and not close.of_type(U.ZERGLING).closer_than(6, u):
+                u.move(self._back_off(u, close))
+                return
             if in_range:
                 # Reloading. A melee unit on us: a step towards the probes, not away from everyone.
                 if min(e.distance_to(u) for e in in_range) < 2 and u.shield < 0.5 * u.shield_max and u.distance_to(self.stand) > 2:
                     u.move(self.stand)
                 return
         u.attack(close.closest_to(u))
+
+    def _back_off(self, u: Unit, foes: Units) -> Point2:
+        """A few steps away from zealots while reloading. They are slower than a stalker, so it comes back into range
+        unhurt. Not into the minerals, where it would be caught, and not far from the group."""
+        bot = self.bot
+        minerals = bot.mineral_field.closer_than(10, self.stand)
+        spots = [u.position.offset((3 * math.cos(a), 3 * math.sin(a))) for a in (math.pi * i / 6 for i in range(12))]
+        spots = [p for p in spots if bot.in_map_bounds(p) and bot.in_pathing_grid(p)
+                 and all(m.distance_to(p) > 2 for m in minerals) and bot.townhalls.closest_distance_to(p) > 3.2]
+        if not spots:
+            return self.stand
+        return max(spots, key=lambda p: min(foes.closest_distance_to(p), 5.0) - 0.15 * p.distance_to(self.stand))
 
     def _probes(self, base: Unit, ground: Units, foes: list[Unit], side: Side, theirs: Side, army: Units) -> None:
         """Which probes fight, and whether everyone goes out to meet the attackers."""
@@ -427,10 +508,9 @@ class RushDefense:
         bot = self.bot
         near = bot.enemy_structures.filter(lambda s: bot.townhalls.closest_distance_to(s) < 25)
         fighters = self.army.enemy_fighters().exclude_type(WORKERS)
-        covered = [s for s in near if s.type_id in ARMED and s.is_ready]
 
         def safe(t: Unit) -> bool:
-            return all(s.distance_to(t) > 8.5 for s in covered) and fighters.closer_than(8, t).amount < 2
+            return not self.covered(t.position) and fighters.closer_than(8, t).amount < 2
 
         jobs = []
         if near:
@@ -498,16 +578,17 @@ class RushDefense:
         sending units, and a hatchery on our natural keeps us on one base.
         """
         bot, a = self.bot, self.army
-        spot = None
-        if config.RUSH_DEFENSE and bot.time < config.CLEAR_UNTIL and a.army_supply() >= config.CLEAR_SUPPLY:
-            spot = self.foothold()
+        spot = self._proxy if sum(bot.calculate_supply_cost(u.type_id) for u in army) >= config.CLEAR_SUPPLY else None
         if spot is None or any(e.distance_to(spot) > config.CLEAR_LEASH for e in threats):
             self.clearing = None
             return False
         armed = [s for s in bot.enemy_structures if s.type_id in ARMED and s.is_ready and s.distance_to(spot) < 14]
         foes = self.known_enemies() + armed
+        makers = sum(s.type_id in CLEAR_FIRST[2] and s.position.distance_to(spot) < 16 for s in bot.scouting.structures.values())
         if foes:
             theirs = a._side(foes, list(army)).plus(BUNKER_DPS * sum(s.type_id == U.BUNKER for s in armed))
+            # Each gateway or barracks there puts one more unit into the fight before it falls.
+            theirs = theirs.plus(ZEALOT.dps * makers, ZEALOT.hp * makers)
             ratio = strength_ratio(a._side(list(army), foes), theirs)
             if ratio < (config.CLEAR_STOP if self.clearing else config.CLEAR_START):
                 if self.clearing:

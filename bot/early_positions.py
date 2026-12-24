@@ -293,7 +293,7 @@ class EarlyPositions:
         if (intruders and army.value(intruders) > config.GUARD_ALONE_RATIO * max(army.value(guards), 1.0)
                 or others and army.value(others) > config.GUARD_JOINS_VALUE):
             wanted = 0
-        if army.rush.weaker and not read.has(Signal.AIR):
+        if army.rush.all_hands and not read.has(Signal.AIR):
             wanted = 0  # every unit counts
         free = stalkers.tags_not_in(set(army.detached))
         while guards.amount < wanted and free:

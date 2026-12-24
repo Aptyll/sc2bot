@@ -1,10 +1,11 @@
 """Decisions of the early rush defense (bot/rush.py) that need no running game."""
 
 from sc2.ids.unit_typeid import UnitTypeId as U
+from sc2.position import Point2
 
 from bot import config
 from bot.combat import Side
-from bot.rush import group_up, mostly_melee, on_our_side, probes_to_win, worth_cancelling
+from bot.rush import group_up, mostly_melee, on_our_side, out_of_reach, probes_to_win, worth_cancelling
 
 
 def test_zerglings_and_zealots_are_melee_rushes():
@@ -53,3 +54,10 @@ def test_only_a_dying_building_is_cancelled():
     assert worth_cancelling(0.5, 100, 2000)
     assert not worth_cancelling(0.5, 900, 2000)
     assert not worth_cancelling(0.02, 110, 2000)   # just placed
+
+
+def test_the_army_waits_where_no_cannon_reaches():
+    natural, ramp, main = Point2((40, 40)), Point2((40, 60)), Point2((40, 80))
+    assert out_of_reach([natural, ramp, main], []) == natural
+    assert out_of_reach([natural, ramp, main], [Point2((44, 40))]) == ramp
+    assert out_of_reach([natural, ramp, main], [Point2((44, 40)), Point2((42, 66)), Point2((40, 78))]) == ramp
