@@ -198,6 +198,7 @@ class BulwarkBot(BotAI):
         await self._run("safety", self.safety.step)        # which mineral lines are too dangerous right now
         await self._run("economy", self.economy.step)      # every remaining probe mines (speed mining)
         await self._spend()
+        await self._run("worms", self.army.worms.focus)    # whoever is next to an open nydus worm shoots it
         await self._run("nova", self.nova.step)            # disruptor shots, whatever the army told them
         await self._run("dodge", self.dodge.step)          # last: gets units out of storms and shots, whatever they were told
         if self.time >= self._next_stats:

@@ -753,6 +753,17 @@ CLEAR_MEET = 12                   # ...unless the group is this close to them
 CLEAR_ROOM = 10                   # units fight attackers this close to them before they go for the building...
 CLEAR_PYLON_ROOM = 3              # ...but stalkers go on shooting at a pylon until one is this close
 CLEAR_HOME_PROBES = 8             # it goes on while units at home and at most this many probes beat a raid there
+# Nydus worms at our bases (bot/worm.py). The closest units go at once, as many as kill it before it opens.
+WORMS = _flag("BULWARK_WORMS", True)
+WORM_NEAR = 16.0                  # this close to a building of ours
+WORM_SPARE = 1.5                  # seconds before it opens that it should be dead
+WORM_LATE = 6.0                   # nobody is in time: still send who gets there this long after it opened
+WORM_SHOOT = 5.0                  # an open one is worth shooting at if it is dead within so many seconds
+WORM_REACH = 1.0                  # who stands this much out of range walks up to it
+WORM_QUEUE = 8.0                  # somebody of ours is this close behind: the front ones walk on between two shots
+WORM_CLOSE = 1.0                  # ... until they are this close to it
+WORM_PROBES = 12                  # more don't get around it
+WORM_PROBE_HP = 20
 FOOTHOLD_REACH = 55               # a building of theirs this close to our natural or main is a proxy...
 FOOTHOLD_HALL = 25                # ...and a base of theirs this close is on our land
 PROBES_ON_BUILDINGS = 10          # probes against buildings next to our bases, at most...
