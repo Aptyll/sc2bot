@@ -66,6 +66,7 @@ PRISM_MIN_SAVING = 12.0
 EARLY_SCOUT = _flag("BULWARK_EARLY_SCOUT", True)     # bot/early_scout.py; off: the old scout circling their mineral line
 HOLD_NATURAL = _flag("BULWARK_HOLD_NATURAL", True)   # our first nexus waits for the scout, and goes if production is hidden
 MAIN_LOOKS = _flag("BULWARK_MAIN_LOOKS", True)       # hallucinated phoenixes look at the whole enemy main
+EARLY_DETECTION = _flag("BULWARK_EARLY_DETECTION", True)   # robotics and observer first when banshees or dark templar show
 PROBE_SCOUT_SUPPLY = 15
 SCOUT_LOOK_LATE = 12.0            # a second look this late is dropped: the next one is about to come
 SCOUT_LOOK_TIMEOUT = 9.0
