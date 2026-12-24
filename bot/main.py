@@ -8,6 +8,7 @@ bases (bot/strike.py).
 
 from __future__ import annotations
 
+import gc
 import inspect
 import json
 import logging
@@ -134,6 +135,11 @@ class BulwarkBot(BotAI):
         except Exception:
             log.exception("planning the probe scout failed; no early scouting")
         log.info("Bulwark starting on %s vs %s", self.game_info.map_name, self.enemy_race)
+        # What exists now stays for the whole game. Python's garbage collection went through all of it again and again:
+        # a pause of 30 to 45 ms, half of the time between two looks at normal speed.
+        gc.unfreeze()   # a second game in the same process
+        gc.collect()
+        gc.freeze()
 
     def _tick(self) -> None:
         """new_second is True about once a second, for things that are too slow for every step.

@@ -12,6 +12,8 @@ from research/early-attacks.md. They keep attacking until --time-limit.
 to its own folder before a long batch, so that edits don't leak into running games.
 --hide-race plays as against someone who picked Random: Bulwark learns the race from the first unit it sees (~1:00).
 A game counts as held when we end it with a nexus, at least 20 probes, and no bigger enemy army than ours at home.
+NO ATTACK means that the opponent never came, so the game proves nothing: read its RUSHER lines in the log. The same
+goes for one that leaves most of its money unspent.
 Each game runs two clients: 3 at once is the most for 4 cores and 16 GB.
 """
 
@@ -32,6 +34,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PROXY_DISTANCE = 40                             # cells from our natural, on the way to the enemy
 LADDER_MAPS = ["MagannathaAIE_v2", "UltraloveAIE_v2", "LeyLinesAIE_v3", "TorchesAIE_v4", "PersephoneAIE_v4",
                "IncorporealAIE_v4", "PylonAIE_v4"]
+PRODUCTION = {"BARRACKS", "FACTORY", "GATEWAY", "STARPORT"}
 
 
 @dataclass
@@ -55,6 +58,18 @@ class Rush:
     at_home: int = 0                            # with proxy: this many production buildings still go up at home
     mule: bool = False                          # orbital command and MULEs
     cannons: bool = False                       # pylons and photon cannons at our natural, then closer and closer to our nexus
+
+    def away(self, i: int) -> bool:
+        """Does this entry of the build list go up near our natural? A pylon does too, or the gateways there have no power."""
+        names = [name for _, name in self.build[:i + 1]]
+        if not self.proxy or names[-1] not in PRODUCTION | {"PYLON"}:
+            return False
+        return not self.at_home or sum(name in PRODUCTION for name in names) > self.at_home
+
+    @property
+    def attacks(self) -> bool:
+        """The normal openings never do before the time limit."""
+        return self.first_wave < 99 or self.drones_at > 0 or self.cannons
 
 
 RUSHES = {
@@ -127,9 +142,9 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
     worker = {"Zerg": U.DRONE, "Terran": U.SCV, "Protoss": U.PROBE}[spec.race]
     army_types = {U[n] for n, _ in spec.units}
     gas_types = {"EXTRACTOR", "REFINERY", "ASSIMILATOR"}
-    production = {U.BARRACKS, U.FACTORY, U.GATEWAY, U.STARPORT}
+    production = {U[name] for name in PRODUCTION}
     made_at = {U.MARINE: U.BARRACKS, U.HELLION: U.FACTORY, U.BANSHEE: U.STARPORT}
-    shared = {"army": 0.0, "first_wave_at": None}
+    shared = {"army": 0.0, "first_wave_at": None, "unspent": 0}
 
     class Rusher(BotAI):
         async def on_start(self) -> None:
@@ -145,17 +160,12 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             self.hatch_done = self.spine_done = False
             self.cannon_ordered_at = -99.0
 
-        def away(self, i: int) -> bool:
-            """Does this entry of the build list go up near our natural?"""
-            made = [U[n] for _, n in spec.build[:i + 1]]
-            return spec.proxy and made[-1] in production | {U.PYLON} and sum(t in production for t in made) > spec.at_home
-
         def send_builders(self) -> None:
             """An SCV stays with its barracks for 46 s, so each proxied one has its own, and it leaves in time."""
             if spec.race != "Terran" or not spec.proxy:
                 return
             for i in range(self.done, len(spec.build)):
-                if i not in self.team and self.away(i) and self.time >= spec.build[i][0] - 28 and self.workers:
+                if i not in self.team and spec.away(i) and self.time >= spec.build[i][0] - 28 and self.workers:
                     w = self.workers.tags_not_in(set(self.team.values()) | self.fighters).random
                     self.team[i] = w.tag
                     w.move(self.proxy_spot)
@@ -199,6 +209,8 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             if spot is not None:
                 w.build(t, spot)
                 self.cannon_ordered_at = self.time
+                if t == U.PHOTONCANNON and shared["first_wave_at"] is None:
+                    shared["first_wave_at"] = round(self.time)
 
         async def place_for_proxies(self) -> Point2:
             """About PROXY_DISTANCE steps from their natural, not far off our way there, where a pylon and four buildings fit.
@@ -250,6 +262,7 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             shared["army"] = sum(self.calculate_unit_value(u.type_id).minerals + self.calculate_unit_value(u.type_id).vespene
                                  for u in self.units.of_type(army_types) if u.type_id != U.ZERGLING) + 25 * self.units(U.ZERGLING).amount
             shared["army"] += 150 * self.structures(U.PHOTONCANNON).ready.amount
+            shared["unspent"] = max(shared["unspent"], self.minerals)
             self.make_workers()
             self.send_builders()
             self.orbital()
@@ -303,7 +316,7 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             if self.done >= len(spec.build) or self.time < spec.build[self.done][0] - (12 if spec.proxy else 0):
                 return
             t = U[spec.build[self.done][1]]
-            away = self.away(self.done)
+            away = spec.away(self.done)
             if away and spec.race == "Terran":
                 self.proxy_worker = self.team.get(self.done)
             elif spec.proxy and self.proxy_worker is None:
@@ -530,7 +543,8 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
         pass  # python-sc2 sometimes misses one side's result when we leave; ours is in Reporter.final
     f = Reporter.final
     held = f["nexus"] >= 1 and f["probes"] >= 20 and f["army"] >= 0.7 * f["theirs"]
-    return {"rush": rush_name, "map": map_name, "seed": seed, "held": held, "attack_at": shared["first_wave_at"], **f,
+    return {"rush": rush_name, "map": map_name, "seed": seed, "held": held, "attack_at": shared["first_wave_at"],
+            "no_attack": spec.attacks and shared["first_wave_at"] is None, "unspent": shared["unspent"], **f,
             "errors": 0, "lines": Reporter.lines}
 
 
@@ -560,8 +574,9 @@ def batch(args) -> None:
         with open(out, "a") as f:
             f.write(rows[-1] + "\n")
         r = json.loads(rows[-1])
-        print(f"{'held' if r['held'] else 'LOST'}  {name}  {r['t']}s probes {r['probes']} (lost {r['probes_lost']})"
-              f" army {r['army']} vs {r['theirs']}, read {r['read']}", flush=True)
+        print(f"{'LOST' if not r['held'] else 'NO ATTACK' if r['no_attack'] else 'held'}  {name}  {r['t']}s probes {r['probes']}"
+              f" (lost {r['probes_lost']}) army {r['army']} vs {r['theirs']}, they left up to {r['unspent']} unspent,"
+              f" read {r['read']}", flush=True)
 
     with ThreadPoolExecutor(args.parallel) as pool:
         list(pool.map(one, itertools.product(args.seeds, rushes, maps)))
@@ -570,7 +585,10 @@ def batch(args) -> None:
 def summary(paths: list[str]) -> None:
     tables = [{(r["rush"], r["map"], r["seed"]): r for r in map(json.loads, Path(p).read_text().splitlines())} for p in paths]
     common = set(tables[0]).intersection(*tables[1:])
-    print(f"{len(common)} games in all files. Held / probes lost / our army minus theirs at the end")
+    fake = {k for k in common if any(t[k].get("no_attack") for t in tables)}
+    common -= fake
+    print(f"{len(common)} games in all files. Held / probes lost / our army minus theirs at the end"
+          + (f". Left out, because the opponent never attacked: {', '.join('-'.join(map(str, k)) for k in sorted(fake))}" if fake else ""))
     for rush in [r for r in RUSHES if any(k[0] == r for k in common)] + ["all"]:
         keys = [k for k in common if rush in (k[0], "all")]
         cells = []

@@ -43,6 +43,7 @@ from bot.combat import Beating, Side, Stance, battery_hp, choose_point, decide, 
 from bot.engage import DIVE_TARGETS, Engage
 from bot.judge import Judge
 from bot.lance import best_line, colossus
+from bot.per_step import per_step
 from bot.posts import VISION_ROLES, Posts, RoverDuty
 from bot.recall import Recall
 from bot.regroup import Packs, Regroup, main_group
@@ -64,6 +65,7 @@ WARP_ABILITY = {
     U.SENTRY: AbilityId.WARPGATETRAIN_SENTRY,
     U.HIGHTEMPLAR: AbilityId.WARPGATETRAIN_HIGHTEMPLAR,
 }
+WARP_ABILITIES = set(WARP_ABILITY.values())
 WARP_COOLDOWN = {U.ZEALOT: 20.0, U.STALKER: 23.0, U.SENTRY: 23.0, U.HIGHTEMPLAR: 32.0}   # seconds, without chrono
 MIX_KEYS = {"zealot": U.ZEALOT, "stalker": U.STALKER, "sentry": U.SENTRY}
 HARMLESS = {
@@ -391,14 +393,17 @@ class Army:
         return stance, point, group, in_reach, open_ratio, ratios[i]
 
     # ------------------------------------------------------------- queries --
+    @per_step
     def units(self) -> Units:
         return self.bot.units(ARMY_TYPES).filter(lambda u: not u.is_hallucination)
 
+    @per_step
     def army_supply(self) -> float:
         supply = sum(self.bot.calculate_supply_cost(u.type_id) for u in self.units())
         self.peak_army_supply = max(self.peak_army_supply, supply)
         return supply
 
+    @per_step
     def ground_supply(self) -> float:
         return sum(self.bot.calculate_supply_cost(u.type_id) for u in self.units() if u.type_id not in AIR_TYPES)
 
@@ -543,7 +548,9 @@ class Army:
         self.strike.step(for_the_army)
         if self.mode is Mode.ATTACK:
             threats = for_the_army
-        army = self.units().tags_not_in(self.detached)
+        # Two templar on their way to become an archon get no other order. The formation called them back every second: a pair
+        # 6 apart took 55 s to join, now 3.
+        army = self.units().tags_not_in(self.detached).filter(lambda u: not bot.templar.busy(u))
         self._leash = self._going_to = None
         bot.economy.unsafe_bases = {n.tag for n in bot.townhalls.ready.tags_in(bot.economy.unsafe_bases)
                                     if self._enemies_around(n.position, 16.0)}
@@ -556,7 +563,7 @@ class Army:
         gone = self.rush.clear_out(army, threats) if self.mode is Mode.DEFEND else None
         if gone:
             army = army.tags_not_in(gone.tags)
-            threats = threats.filter(lambda e: e.distance_to(self.rush.clearing) > config.CLEAR_LEASH)
+            threats = self.rush.raid
         if self.mode is Mode.DEFEND and self.rush.fight(army, threats):
             return
         self._worker_defense(threats, army)
@@ -750,6 +757,7 @@ class Army:
         return threats.filter(lambda e: e.tag not in tags)
 
     # ------------------------------------------------------------- closeout --
+    @per_step
     def closing_out(self) -> bool:
         """Far ahead: finish the game instead of trading forever (AI Arena scores a 60-minute tie as nothing).
 
@@ -1851,6 +1859,8 @@ class Army:
             return
         abilities = await bot.get_available_abilities(warpgates)
         for wg, ab in zip(warpgates, abilities):
+            if bot.time < self._gate_ready_at.get(wg.tag, 0.0) and WARP_ABILITIES.isdisjoint(ab):
+                continue    # still cooling down: no need to work out what it would make
             t = self.desired_type()
             if t is None or bot.supply_left < 2 or not self._leaves_room(t):
                 continue

@@ -20,10 +20,13 @@ from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.ids.upgrade_id import UpgradeId as Up
 from sc2.position import Point2
 from sc2.unit import Unit
+from scipy.ndimage import minimum_filter
+from scipy.spatial.distance import cdist
 
 from bot import config
 from bot.build_read import WORKERS
 from bot.geometry import away_from_minerals
+from bot.per_step import per_step
 from bot.wall import _footprint
 
 if TYPE_CHECKING:
@@ -401,6 +404,7 @@ class Macro:
         hunters = bot.midgame.hunters if ready else 0
         return config.PHOENIX_GUARDS + hunters
 
+    @per_step
     def immortals(self) -> float:
         return self.bot.units(U.IMMORTAL).amount + self.bot.already_pending(U.IMMORTAL)
 
@@ -426,6 +430,7 @@ class Macro:
         return (bot.vespene < bot.calculate_cost(unit).vespene
                 and bot.state.score.collection_rate_vespene < config.PVP_GAS_COMING)
 
+    @per_step
     def colossi(self) -> float:
         return self.bot.units(U.COLOSSUS).amount + self.bot.already_pending(U.COLOSSUS)
 
@@ -1053,9 +1058,14 @@ class Macro:
 
     def _spot_taken(self, spot: tuple[float, float]) -> bool:
         """Something stands on this layout spot, or a probe is on its way to build there."""
-        bot = self.bot
-        return (bot.time - self._spot_ordered.get(spot, (-99, 0))[0] < 15
-                or bool(bot.structures.closer_than(1.0, Point2(spot))))
+        return (self.bot.time - self._spot_ordered.get(spot, (-99, 0))[0] < 15
+                or (round(2 * spot[0]), round(2 * spot[1])) in self._standing_on())
+
+    @per_step
+    def _standing_on(self) -> set[tuple[int, int]]:
+        """Where a building of ours stands less than 1 away, in half cells (every building's middle is on a half cell)."""
+        middles = [(round(2 * s.position.x), round(2 * s.position.y)) for s in self.bot.structures]
+        return {(x + dx, y + dy) for x, y in middles for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
 
     def _powered(self, spot: tuple[float, float]) -> bool:
         return self.bot.state.psionic_matrix.covers(Point2(spot))
@@ -1121,9 +1131,9 @@ class Macro:
         if self.hot(pos):
             return False
         size = 2 if type_id in self.SMALL_TYPES else 3
-        if bot.layout is not None and bot.layout.boxes_in(self._built_cells(), set(_footprint(spot, size))):
-            return False
         if bot.army.rush.contested(pos):
+            return False
+        if bot.layout is not None and bot.layout.boxes_in(self._built_cells(), set(_footprint(spot, size))):
             return False
         if not await bot.can_place_single(type_id, pos):
             return False
@@ -1456,14 +1466,14 @@ class Macro:
             pylons = [p for p in pylons if (int(p.position.x), int(p.position.y)) not in bot.layout.main]
         crowd = bot.structures.exclude_type({U.PYLON})
         pylons.sort(key=lambda p: (crowd.closer_than(6, p).amount, p.distance_to(bot.start_location)))
+        room = self._room()
+        spots = []
         for pylon in pylons:
-            cx, cy = int(pylon.position.x), int(pylon.position.y)
-            spots = [Point2((cx + dx + 0.5, cy + dy + 0.5)) for dx in range(-6, 6) for dy in range(-6, 6)]
-            spots = [p for p in spots if p.distance_to(pylon) < 6.5 and self._roomy(p)]
-            spots.sort(key=lambda p: p.distance_to(pylon))
-            for spot in spots[:5]:
-                if await self._order_at(type_id, (spot.x, spot.y)):
-                    return True
+            near = [p for p in self._roomy_near(pylon.position, 6, room) if p.distance_to(pylon) < 6.5]
+            spots += sorted(near, key=lambda p: p.distance_to(pylon))[:5]
+        for spot in await self._placeable(type_id, spots):
+            if await self._order_at(type_id, (spot.x, spot.y)):
+                return True
         self._next_outside_search = bot.time + 5
         if type_id != U.GATEWAY and bot.time >= self._next_new_spot:
             return await self.open_spot_at_a_base()
@@ -1480,38 +1490,49 @@ class Macro:
         if not bot.can_afford(U.PYLON):
             return False
         enemy = bot.enemy_start_locations[0]
+        room = self._room()
         for nexus in bot.townhalls.ready.sorted_by_distance_to(bot.start_location):
-            cx, cy = int(nexus.position.x), int(nexus.position.y)
-            spots = [Point2((cx + dx + 0.5, cy + dy + 0.5)) for dx in range(-13, 14) for dy in range(-13, 14)]
-            spots = [p for p in spots if 7.5 < p.distance_to(nexus) < 13 and self._roomy(p)]
+            spots = [p for p in self._roomy_near(nexus.position, 13, room) if 7.5 < p.distance_to(nexus) < 13]
             spots.sort(key=lambda p: -p.distance_to(enemy))  # behind the nexus, not in front of it
-            for spot in spots[:8]:
-                for dx, dy in ((5, 0), (-4, 0), (0, 5), (0, -4)):  # just outside the clear ring _roomy asks for
-                    if await self._order_at(U.PYLON, (int(spot.x) + dx, int(spot.y) + dy)):
-                        return True
+            beside = [Point2((int(spot.x) + dx, int(spot.y) + dy)) for spot in spots[:8]
+                      for dx, dy in ((5, 0), (-4, 0), (0, 5), (0, -4))]  # just outside the clear ring _room asks for
+            for spot in await self._placeable(U.PYLON, beside):
+                if await self._order_at(U.PYLON, (int(spot.x), int(spot.y))):
+                    return True
         return False
 
-    def _roomy(self, spot: Point2) -> bool:
-        """A 3x3 building here leaves two walkable cells on every side and stays off the mining lanes,
+    async def _placeable(self, type_id: U, spots: list[Point2]) -> list[Point2]:
+        """The spots the game would let us build on, in the same order. One question for all: each one costs time."""
+        if not spots:
+            return []
+        return [p for p, ok in zip(spots, await self.bot.can_place(type_id, spots)) if ok]
+
+    def _room(self) -> np.ndarray:
+        """The cells ([y, x]) where a 3x3 building would leave two walkable cells on every side."""
+        walk = self.bot.game_info.pathing_grid.data_numpy
+        room = minimum_filter(walk, size=7, mode="constant", cval=0)
+        area = self.bot.game_info.playable_area
+        room[:area.y + 3] = room[area.y + area.height - 3:] = 0
+        room[:, :area.x + 3] = room[:, area.x + area.width - 3:] = 0
+        return room
+
+    def _roomy_near(self, where: Point2, reach: int, room: np.ndarray) -> list[Point2]:
+        """Middles for a 3x3 building near here with room all around (see _room), off the mining lanes, the bases,
         the natural's choke and the ramp."""
         bot = self.bot
-        if spot.distance_to(bot.main_base_ramp.top_center) < 6 or spot.distance_to(bot.main_base_ramp.bottom_center) < 6:
-            return False
-        if bot.wall is not None and any(spot.distance_to(Point2(c)) < 5 for c in bot.wall.line):
-            return False
-        for base in bot.expansion_locations_list:
-            if spot.distance_to(base) < 7:
-                return False  # a nexus stands here, or will
-        resources = bot.mineral_field.closer_than(6, spot) + bot.vespene_geyser.closer_than(6, spot)
-        if resources:
-            return False
-        x, y = int(spot.x), int(spot.y)
-        for dx in range(-3, 4):
-            for dy in range(-3, 4):
-                p = Point2((x + dx + 0.5, y + dy + 0.5))
-                if not bot.in_map_bounds(p) or not bot.in_pathing_grid(p):
-                    return False
-        return True
+        x0, y0 = max(0, int(where.x) - reach), max(0, int(where.y) - reach)
+        xs, ys = np.nonzero(room[y0:int(where.y) + reach + 1, x0:int(where.x) + reach + 1].T)
+        spots = np.column_stack((x0 + xs + 0.5, y0 + ys + 0.5))
+        keep_off = [
+            (6, [bot.main_base_ramp.top_center, bot.main_base_ramp.bottom_center]),
+            (5, bot.wall.line if bot.wall is not None else []),
+            (7, bot.expansion_locations_list),      # a nexus stands here, or will
+            (6, [r.position for r in bot.mineral_field] + [r.position for r in bot.vespene_geyser]),
+        ]
+        for distance, points in keep_off:
+            if len(points) and len(spots):
+                spots = spots[cdist(spots, np.array(points, dtype=float)).min(axis=1) >= distance]
+        return [Point2(p) for p in spots.tolist()]
 
     async def place(self, type_id: U, near: Point2, max_distance: int = 15) -> bool:
         bot = self.bot

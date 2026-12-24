@@ -24,8 +24,10 @@ shape; these keep coming until the end.
 
 **A practice rush can be fake.** `proxygate` had 1,700 minerals unspent at 6:30, `proxyrax` never had more than 6
 marines, and on Torches both found no place to build for minutes. We "held" all of them. `proxygate4`, which spends its
-money, then beat the same version on 2 of 3 maps. So read the RUSHER lines in the log before believing a "held": did
-they attack, and is their bank empty?
+money, then beat the same version on 2 of 3 maps. Later `proxygate4` broke too: a change for `scvrax` sent its first pylon
+home, so it never placed a gateway, and six games counted as held, the first check of the live version among them. The
+tool now says NO ATTACK when the opponent never came, and how much money it left unspent. The RUSHER lines in the log show
+the rest: did they attack, and with how much?
 
 "Held" means that at 6:30 we have a nexus, 20 or more probes, and at least 0.7 times their army.
 
@@ -72,10 +74,14 @@ they attack, and is their bank empty?
   and not killed, the read ends. In the practice copy (`zerg_lab.py`, `pool_macro`) the second base starts at 2:53 to 3:27 and
   we have 45 probes instead of 40 at 6:40, with the same army. `pool`, `pool8` and `flood` on two maps each: 6 of 6 held with 2
   or 3 probes lost. `BULWARK_POOL_OVER=0` switches it off.
-- **Clean up.** When we are 1.6 times as strong as everything seen lately, the whole army kills their buildings on our
-  side of the map: what shoots first, then pylons, production, a hatchery on our natural. The group stays there while
-  units at home and up to 8 probes can handle a raid. Before that it turned around for every single zealot, 14 times in
-  two minutes, and the second base came a minute later.
+- **Clean up.** When we are 2.2 times as strong as what stands there, the whole army kills their buildings on our side of
+  the map: what shoots first, then pylons, production, a hatchery on our natural. The group stays there while units at home
+  and up to 8 probes can handle a raid, and it fights those it meets on its way. Each gateway counts as one more zealot that
+  comes out alone. Counted as if all came at once, 9 to 12 units turned around in front of 3 zealots 3 to 6 times a game.
+  Stalkers shoot at the pylon while zealots are still coming, because without it no gateway makes another one.
+- **Their gateways first, then their base.** The early attack (`Strike._ahead_early`, from 5:00 on) once left with 8 of 9
+  units while four gateways stood next to our natural, and 7 probes died. It now waits until nothing of theirs stands on
+  our side of the map.
 - **Nobody walks off alone.** No lookouts and no guards while a rush goes on (four of eight units stood somewhere on the
   map), and everyone gathers out of reach of finished cannons.
 
@@ -86,10 +92,10 @@ One game per map, until 6:30. "Lost" is probes.
 | Rush | Before (9a96566, b06e0ed) | Now, with the scouting of early-scouting.md |
 |---|---|---|
 | Zergling flood | held 0 of 7 | held 7 of 7; the last version held 3 of 3, lost 2 to 3 |
-| 4 hidden gateways | not played | held 7 of 7, lost 0 to 4; with the group staying there 4 of 4, lost 0 |
+| 4 hidden gateways | not played | held 7 of 7 twice, lost 0 to 4 and 0; the version that went live 3 of 3, lost 0, 1, 0; with the new clean-up 9 of 9, lost 0 in five games and 2, 2, 6, 7 in the others |
 | 3 hidden gateways | held 0 of 4; on Torches it never attacked | held 6 of 6, lost 0 to 15 (*) |
-| Firo's hidden barracks and SCVs, his own map | lost 8, 36, 35, 29 | lost 0 to 2 |
-| The same on other maps (`scvrax`) | not played | held 5 of 5, lost 1, 1, 1, 1, 6; 8 of 9 in early-scouting.md |
+| Firo's hidden barracks and SCVs, his own map | lost 8, 36, 35, 29 | lost 1, 1, 1, two bases and 12 stalkers at 6:30 |
+| The same on other maps (`scvrax`) | not played | held 7 of 7, lost 1 in six games and 6 in the other; 10 of 11 in early-scouting.md |
 | Cannons | held 0 of 3 | held 3 of 3, lost 0, 5, 11 (*) |
 | 12 workers at 0:02 | held 1 of 3 | held 3 of 3, lost 6, 6, 7 (*) |
 | Pool, roaches, marines at home | held 7 of 7 each, lost 1 to 26 | held 7 of 7 each, lost 0 or 1 (*) |
@@ -101,10 +107,15 @@ One game per map, until 6:30. "Lost" is probes.
 **The price in a normal game** (built-in AI, same seed, 5:00): against Protoss nothing (50 probes against 49, same army,
 same income). Against Terran 10 probes fewer and 8 army supply more, because a one-base read makes us careful.
 
+**Finishing hidden gateways off** (`proxygate4`; Magannatha, Persephone, Torches; before and after the new clean-up): sent
+back 3, 6, 5 times and then 2, 2, 1 times. Gateways left at 6:30: 4, 4, 4 and then 0, 4, 1. Probes, army and income at 6:30
+are the same, so this ends the rush sooner on two maps of three and gains nothing before 6:30.
+
 ## Left open
 
 - These are practice bots written by us. No game against a real rushing opponent has been played with this version yet.
 - One game per map and rush. Same seed does not fix the starting corner in these two-client games.
 - The rows with (*) were not repeated after the last changes.
-- Persephone, Firo's rush: held, but still on one base at 6:30 with 28 probes.
+- Persephone, hidden gateways: held, but the first group of 7 is worn down at the gateways and all four stand at 6:30.
+  (Firo's rush there, once held on one base with 28 probes, now ends with two bases and 39 probes.)
 - A zealot before the core (`BULWARK_FIRST_ZEALOT=1`) costs 5 probes at 5:00 and none of the rushes needed it.
