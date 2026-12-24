@@ -22,6 +22,24 @@ Ladder numbers come from `data/ladder.js`. Refresh them with `python tools/ladde
 The navbar is built by `assets/nav.js` from one list. To add a page, add it there and put
 `<header id="site-nav"></header>` and `<script src="assets/nav.js"></script>` in the new page.
 
+## Colors
+
+All colors are variables at the top of `assets/style.css`. Use those, not new hex values.
+
+| Variable | Use |
+| --- | --- |
+| `--bg`, `--raise`, `--raise-2` | Page ground, a card on it, a hover or a panel inside a card |
+| `--text`, `--muted` | Main text, secondary text. Both are easy to read on all three grounds |
+| `--line`, `--line-2` | Dividers, the border of a button or other control |
+| `--us` | Bulwark, wins, links and buttons. Text on gold is `--on-us` |
+| `--them` | The enemy, losses |
+| `--info` | Scouting, and marks that explain a picture |
+| `--good` | An idea that works |
+| `--neutral` | The "before" bar beside a gold one |
+| `--screen`, `--shade` | Behind footage, labels on top of footage |
+
+Drawings and charts on footage use the same meanings, so a color says the same thing on every page.
+
 ## Publishing
 
 GitHub Pages serves the `docs/` folder of `main` at https://aptyll.github.io/sc2bot/. A merge to `main` is live within a few minutes.
