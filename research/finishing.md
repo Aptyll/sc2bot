@@ -128,6 +128,12 @@ One game each against the strongest computer, killed / lost at 14:00:
   from 9,400 to 325 between 10:07 and 12:37.
 - A raid tells how it went in the log ("runby #1 is over after 77 s: they killed 1125 and were worth 1200"), and "runby: no base to go to"
   says why none leaves.
+- **They look at the way ahead** (added the same day). The way was planned once, around their army as it stood when the raid left. In a
+  later game 12 Zealots walked into a whole Terran army that a scout had in sight, and died for 50 resources. Now the raid checks the next
+  45 cells every two seconds and takes another way, another base, or goes home. It also waits up to 30 seconds longer while we don't know
+  where most of their army is. Two games in which raids were made to leave from 7:20 on, against a whole army at home: on Pylon two raids
+  killed 1,475 for 1,000 and 1,750 for 1,181. On Torches, where that army stood between our bases and all of theirs, three of four turned
+  away and came home (400 killed, a few Zealots lost), and the fourth was caught between two halves of the army and lost all ten.
 
 **A won fight is no reason to go home.** An attack goes home when it loses units to something it can't see. The rule compared what fell
 in the last six seconds with the enemies in sight, and after a won fight few are left: in 5 of 110 test games it turned round after

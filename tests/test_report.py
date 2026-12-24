@@ -14,7 +14,8 @@ def fake_bot(**changes):
               cliffs=NS(times=0), runby=NS(times=0), spies=NS(buildings=0),
               airwatch=NS(formed=0))
     bot = NS(time=0.0, errors={}, scouting=NS(read=NS(signals=set())), stats=lambda: stats, army=army,
-             safety=NS(left=2), macro=NS(units_first_seconds=60.4), unblock=NS(times=0))
+             safety=NS(left=2), macro=NS(units_first_seconds=60.4), unblock=NS(times=0),
+             prism=NS(front=NS(brought=0)))
     bot.__dict__.update(changes)
     return bot
 
@@ -45,6 +46,10 @@ def test_errors_and_reads_with_their_first_time():
     assert "runby_1103" in r.step()
     bot.time, bot.army.spies.buildings = 665.0, 2
     assert "intruder_1105" in r.step()
+    bot.time, bot.prism.front.brought = 667.0, 4
+    assert not any(tag.startswith("prism") for tag in r.step())
+    bot.time, bot.prism.front.brought = 669.0, 6
+    assert "prism_1109" in r.step()
 
 
 def test_how_we_stand_at_fixed_times():
