@@ -73,6 +73,10 @@ class Group(list):
         return len(self)
 
 
+def fake_macro(immortals):
+    return SimpleNamespace(immortals=lambda: immortals, robo_supply=lambda: 0, probe_supply=lambda: 0)
+
+
 @pytest.mark.parametrize("have, robos, used, room", [
     (10, 2, 196, True),        # all there: nothing to keep free
     (6, 2, 196, False),
@@ -85,14 +89,14 @@ def test_supply_stays_free_for_the_next_immortals(have, robos, used, room):
     army = Army.__new__(Army)
     army.bot = SimpleNamespace(supply_used=used, midgame=SimpleNamespace(templar=False),
                                structures=lambda t: SimpleNamespace(ready=Group([1] * robos if t is U.ROBOTICSFACILITY else [])),
-                               pvp=plan(GROUND_ARMY), pvz=None, macro=SimpleNamespace(immortals=lambda: have), vespene=0)
+                               pvp=plan(GROUND_ARMY), pvz=None, macro=fake_macro(have), vespene=0)
     assert army._leaves_room(U.ZEALOT) is room
 
 
 def test_no_room_is_kept_without_a_plan_or_a_robo():
     army = Army.__new__(Army)
     army.bot = SimpleNamespace(supply_used=196, midgame=SimpleNamespace(templar=False), structures=lambda t: SimpleNamespace(ready=Group()),
-                               pvp=plan(GROUND_ARMY), pvz=None, macro=SimpleNamespace(immortals=lambda: 0), vespene=0)
+                               pvp=plan(GROUND_ARMY), pvz=None, macro=fake_macro(0), vespene=0)
     assert army._leaves_room(U.ZEALOT)
     army.bot.pvp = None
     assert army._leaves_room(U.ZEALOT)
