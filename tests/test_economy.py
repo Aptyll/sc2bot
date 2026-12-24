@@ -61,6 +61,7 @@ def patches(contents, probes):
     eco._minerals = {i: SimpleNamespace(mineral_contents=c) for i, c in enumerate(contents)}
     eco._base_of_patch = dict.fromkeys(eco._minerals, "nexus")
     eco.patch_of = {n: 0 for n in range(probes)}
+    eco.closed = set()
     return eco
 
 
@@ -68,6 +69,13 @@ def test_nearly_empty_patches_do_not_count_when_planning_the_next_base():
     assert not patches([1000] * 8, 16).running_dry()
     assert patches([1000] * 4 + [100] * 4, 16).running_dry()
     assert not patches([1000] * 4 + [100] * 4, 8).running_dry()  # few probes left: enough patches for them
+
+
+def test_a_raid_is_no_reason_for_another_base():
+    eco = patches([1000] * 8, 32)       # two mineral lines of probes at the one that is left
+    assert eco.running_dry()
+    eco.closed = {"raided base"}
+    assert not eco.running_dry()
 
 
 def test_probes_inside_a_geyser_are_counted(monkeypatch):
@@ -86,7 +94,7 @@ def test_close_patches_fill_first_and_third_probes_go_far():
 
     nexus = Spot((0, 0))
     eco = economy([])
-    eco.unsafe_bases = set()
+    eco.unsafe_bases, eco.raided = set(), set()
     eco._minerals = {1: Point2((6, 0)), 2: Point2((7, 0))}   # patch 1 is closer
     eco._base_of_patch = dict.fromkeys(eco._minerals, nexus)
     order = []
