@@ -30,6 +30,22 @@ def test_outer_bases_with_everything_in_one_line_still_gives_two():
     assert outer_bases([(5, 5)], open_ground(), 12) == [0]
 
 
+def test_the_walk_to_the_enemy_is_searched_once_per_start():
+    walk = np.ones((80, 80), dtype=bool)
+    walk[40, 0:60] = False
+    g = Ground(walk, OURS, ENEMY)
+    searches = []
+    search = g._path_to_enemy
+    g._path_to_enemy = lambda start: (searches.append(start), search(start))[1]
+    first = g.path_to_enemy((10.2, 12.7))
+    assert first == search((10.2, 12.7)) and math.dist(first[-1], ENEMY) < 1.5
+    first.clear()       # whoever changes their copy changes nobody else's
+    assert g.path_to_enemy((10.9, 12.1)) == search((10.2, 12.7))
+    assert len(searches) == 1
+    g.path_to_enemy((30, 12))
+    assert len(searches) == 2
+
+
 def test_divide_halves_every_type_and_keeps_units_where_they_are():
     posts = [(0, 0), (50, 0)]
     units = [(i, "STALKER", (i, 0)) for i in range(20)] + [(100 + i, "ZEALOT", (0, i)) for i in range(5)]

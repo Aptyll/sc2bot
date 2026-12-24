@@ -58,6 +58,7 @@ class Ground:
         self.walk = walk
         self.from_us = walk_distance(walk, ours)
         self.from_enemy = walk_distance(walk, enemy)
+        self._paths: dict[Cell, list[Pos]] = {}
 
     def _at(self, field: list[list[float]], p: Pos) -> float:
         c = nearest_walkable(self.walk, _cell(p), radius=8)
@@ -70,7 +71,13 @@ class Ground:
         return self._at(self.from_enemy, p)
 
     def path_to_enemy(self, start: Pos) -> list[Pos]:
-        """The walk from `start` to the enemy main, one point per cell or so."""
+        """The walk from `start` to the enemy main, one point per cell or so. A search takes 1 ms, so it is done once per start."""
+        known = self._paths.get(_cell(start))
+        if known is None:
+            known = self._paths[_cell(start)] = self._path_to_enemy(start)
+        return list(known)
+
+    def _path_to_enemy(self, start: Pos) -> list[Pos]:
         c = nearest_walkable(self.walk, _cell(start), radius=8)
         field = self.from_enemy
         if c is None or math.isinf(field[c[1]][c[0]]):
@@ -91,7 +98,7 @@ class Ground:
     def walk_between(self, a: Pos, b: Pos) -> list[Pos]:
         """The walk from a to b inside our half (one search per call: cache the result)."""
         g = Ground.__new__(Ground)
-        g.walk, g.from_enemy = self.walk, walk_distance(self.walk, b)
+        g.walk, g.from_enemy, g._paths = self.walk, walk_distance(self.walk, b), {}
         return g.path_to_enemy(a)
 
     def _straighten(self, cells: list[Cell]) -> list[Pos]:
