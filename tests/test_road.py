@@ -59,6 +59,7 @@ def test_a_lookout_on_the_road_comes_before_one_at_a_future_base(their_place, fi
     army = Army.__new__(Army)
     army.bot, army.posts, army.rally_point, army.mode = bot, _posts(their_place), lambda: Point2((10, 10)), Mode.DEFEND
     army.posts.posts, army.posts.middle, army.posts.both = [], None, []
+    army.watch = NS(places=lambda count: [], walk=lambda p: 10.0)
     army.units = lambda: NS(amount=20)
     spots = army.picket_spots()
     if first is None:
@@ -74,6 +75,7 @@ def test_a_lookout_on_the_road_to_each_of_our_outer_bases(monkeypatch):
     army = Army.__new__(Army)
     army.bot, army.posts, army.rally_point, army.mode = bot, _posts((74, 40)), lambda: Point2((10, 10)), Mode.DEFEND
     army.posts.posts, army.posts.middle, army.posts.both = [], Point2((10, 10)), [Point2((10, 10)), Point2((10, 70))]
+    army.watch = NS(places=lambda count: [])
     army.units = lambda: NS(amount=20)
     here, there = army.picket_spots()
     assert here.y < 40 < there.y

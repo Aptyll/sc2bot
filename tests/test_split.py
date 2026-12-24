@@ -235,6 +235,18 @@ def test_the_front_of_an_army_counts_for_all_of_it():
     assert p._watch([HERE, THERE], []) is None
 
 
+@pytest.mark.parametrize("walks, together", [(True, None), (False, THERE)])
+def test_a_few_flyers_are_no_front_of_an_army_that_walks(walks, together):
+    # Their army was last seen far away 60 s ago, and now 1,500 worth of Banshees hover beside the second post.
+    p = _posts(((90, 40), 4500), 440, at_home=True)
+    s = p.bot.scouting
+    s.units.update({10 + i: Sighting(U.BANSHEE, Point2((20 + i, 70)), 500.0, 250.0, True) for i in range(6)})
+    s.army_book = {1: Sighting(U.IMMORTAL, Point2((90, 40)), 440.0, 4500.0 if walks else 0.0), **{t: u for t, u in s.units.items() if t != 1}}
+    s.could_be_at = lambda where, max_age: 6000.0
+    p.bot.game_data.units[U.BANSHEE.value] = p.bot.game_data.units[U.IMMORTAL.value]
+    assert p._watch([HERE, THERE], []) == together
+
+
 def test_who_could_have_walked_here():
     s = Scouting.__new__(Scouting)
     s.bot = SimpleNamespace(time=500.0, game_data=SimpleNamespace(

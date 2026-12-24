@@ -769,11 +769,27 @@ ROAD_PICKET_LEAST = 14
 # we have to walk to that base. Six practice pushes at 6:20 out of six went to the base we didn't wait at, past the only lookout, and we
 # saw them 4 to 8 s before they were there. The walk takes 9 s, so our army arrived one by one.
 BOTH_ROADS = _flag("BULWARK_BOTH_ROADS", True)
+# Where lookouts stand while nobody knows where their army is (bot/lookouts.py)
+WATCH_LINE = _flag("BULWARK_WATCH_LINE", True)
+WATCH_DISTANCES = (30, 34, 38, 42, 46)      # cells of walking from our bases, the last one that sees (nearly) as much as any other counts
+WATCH_SIGHT = 9.5                 # a stalker sees 10
+WATCH_DETOUR = 16.0               # ways that are longer than the shortest one by more than this don't count...
+WATCH_DETOUR_HALF = 6.0           # ...and with this much detour half as much
+WATCH_CLIFF = 8                   # steps of the height map (1 of the game's units): higher ground than that is out of sight
+WATCH_LEAST = 0.08                # one more lookout has to see at least this much more of the ways
+WATCH_FURTHER = 0.05              # further out, and so seconds earlier, is worth this much of the ways
+FEW_UNITS = 16                    # with fewer units than this two share the line instead of three, nobody stands further out than that,
+                                  # and all of them come home as soon as their army is on its way
 INCOMING_RADIUS = 45.0            # an enemy army seen this close to our bases, and coming closer, is a push
 INCOMING_VALUE = 300.0            # smaller groups are a raid...
 INCOMING_SHARE = 0.1              # ...and so are groups worth less than this share of our army
 INCOMING_MEMORY = 20.0            # seconds since we saw it
 INCOMING_CLOSE = 30.0             # this close it counts even when it stands still
+AIR_SQUADS = _flag("BULWARK_AIR_SQUADS", True)      # flyers on their own are a raid and not the front of an army that walks
+AIR_SQUAD_SHARE = 0.7             # this much of the group's value flies...
+AIR_FORCE_SHARE = 0.5             # ...and less than this of their whole army. Else the flyers are their army
+EYES_STAY = _flag("BULWARK_EYES_STAY", True)        # the first few units of a push may be a feint: lookouts on the other ways stay out...
+EYES_STAY_UNTIL = 0.5             # ...until this much of the army we know of is on its way to us
 APPROACH_WINDOW = 4.0             # seconds of movement we judge it by
 APPROACH_SPEED = 1.2              # cells a second towards our base; marines walk 3.1, stalkers 4.1
 APPROACH_SHARE = 0.3              # of the group must be coming

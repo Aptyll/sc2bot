@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 from collections import Counter, deque
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -58,6 +59,7 @@ class Sighting:
     position: Point2
     last_seen: float
     value: float
+    flying: bool = False
 
 
 @dataclass
@@ -67,6 +69,13 @@ class ComingArmy:
     center: Point2
     value: float
     last_seen: float
+
+
+def flying_share(group: Iterable[Sighting]) -> float:
+    """How much of the value of these units flies. 0 for nobody."""
+    group = list(group)
+    total = sum(s.value for s in group)
+    return sum(s.value for s in group if s.flying) / total if total else 0.0
 
 
 def mirrored_base(our_main: Point2, our_base: Point2, their_main: Point2, bases: list[Point2]) -> Point2 | None:
@@ -264,7 +273,7 @@ class Scouting:
             if u.type_id == U.PHOENIX and not self.doubts.over:
                 continue
             self.first_seen.setdefault(u.type_id, now)
-            self.units[u.tag] = Sighting(u.type_id, u.position, now, self._value(u.type_id))
+            self.units[u.tag] = Sighting(u.type_id, u.position, now, self._value(u.type_id), u.is_flying)
             if u.type_id not in WORKERS and u.type_id not in NOT_ARMY:
                 self._note_position(u.tag, u.position)
                 if not u.is_hallucination:
@@ -512,10 +521,23 @@ class Scouting:
                 return None  # the others are worth less
             center = Point2(tuple(float(c) for c in where[together[anchor]].mean(axis=0)))
             base = min(bases, key=center.distance_to)
-            if self._comes_closer(group, total, center, base):
+            if self._comes_closer(group, total, center, base) and not self.is_air_squad(s for _, s in group):
                 return ComingArmy(base, center, total, max(s.last_seen for _, s in group))
             near = [unit for unit, close in zip(near, together[anchor]) if not close]
         return None
+
+    def is_air_squad(self, group: Iterable[Sighting]) -> bool:
+        """Flyers on their own, of an enemy whose army walks: a raid, whatever they are worth, and nobody comes behind them.
+
+        In a test game three Banshees flew to one of our outer bases while the rest of their army stood 60 cells away. We took them for
+        its front: all lookouts went home, 35 units walked to that base, and 10 seconds later the real push met 12 of them at the other one."""
+        return (config.AIR_SQUADS and flying_share(group) >= config.AIR_SQUAD_SHARE
+                and flying_share(self.army_book.values()) < config.AIR_FORCE_SHARE)
+
+    def air_squad_at(self, center: Point2, max_age: float) -> bool:
+        """The same for the enemies seen around this place a moment ago."""
+        return self.is_air_squad(s for s in self.units.values() if self.bot.time - s.last_seen <= max_age
+                                 and s.type_id not in WORKERS and s.type_id not in NOT_ARMY and s.position.distance_to(center) < 12)
 
     def _comes_closer(self, group: list[tuple[int, Sighting]], total: float, center: Point2, base: Point2) -> bool:
         coming = leaving = 0.0
