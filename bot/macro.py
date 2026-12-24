@@ -1476,10 +1476,9 @@ class Macro:
         A Terran's cloaked Banshee can be here at 4:30, whatever else he does. In a test match two Reapers read as a rush, our
         robotics facility waited until we saw the Banshee at 4:47, and the whole army died to units it could not see."""
         bot = self.bot
-        if not config.EARLY_DETECTION or bot.units({U.OBSERVER, U.OBSERVERSIEGEMODE}):
-            return False
-        return (bot.scouting.read.response.need_detection
-                or bot.pvt is not None and config.PVT_EYES_FROM <= bot.time < config.PVT_EYES_UNTIL)
+        wanted = (bot.scouting.read.response.need_detection
+                  or bot.pvt is not None and config.PVT_EYES_FROM <= bot.time < config.PVT_EYES_UNTIL)
+        return config.EARLY_DETECTION and wanted and not bot.units({U.OBSERVER, U.OBSERVERSIEGEMODE})
 
     def eyes_first(self) -> U | None:
         """What to buy next, before everything but an answer to a rush, so that we can see invisible units.
@@ -1502,7 +1501,7 @@ class Macro:
         from bot.build_read import Signal
 
         bot = self.bot
-        if (bot.pvt is None or self.eyes_first() is not U.ROBOTICSFACILITY or bot.army.army_supply() < config.PVT_EYES_ARMY
+        if (self.eyes_first() is not U.ROBOTICSFACILITY or bot.pvt is None or bot.army.army_supply() < config.PVT_EYES_ARMY
                 or self._no_gas_for(U.ROBOTICSFACILITY)):
             return False
         read = bot.scouting.read
