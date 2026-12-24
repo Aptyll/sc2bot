@@ -309,6 +309,12 @@ HALLUCINATION_MIN_GAP = 8.0       # never two casts closer than this
 # vision instead of batteries and cannons) whose phoenixes watch the counterattack routes. The extra two only
 # while the fighting army is healthy (see Army.sentries_scheduled): after a lost fight, stalkers come first.
 SENTRY_SCHEDULE = [(150, 1), (270, 2), (345, 3), (420, 4), (500, 5)]
+# The second one earlier when 200 gas lies unused, as in nearly every game from 3:10 to 4:20. The first scout is gone at 4:19 and
+# the next came at 5:11: 50 s without a look at their army, just when early attacks set out.
+SECOND_SENTRY = _flag("BULWARK_SECOND_SENTRY", True)
+SECOND_SENTRY_FROM = 190
+SECOND_SENTRY_GAS = 200
+SCOUT_BEFORE_SHIELD_UNTIL = 330   # until then, with no attack in sight, all their energy goes into scouting
 SCOUT_SENTRIES = 3                # sentries always kept for scouting; more only with a healthy army
 WATCH_FROM_SENTRIES = 4           # with this many, a second hallucinated scout watches the counterattack routes
 SCOUT_MAIN_LOOKS = 4              # places in the enemy main a scout visits, spread so that together they show all of it
@@ -724,6 +730,9 @@ DEFAULT_MIX = {"stalker": 0.80, "zealot": 0.10, "sentry": 0.10}
 TWILIGHT_TIME = 2 * 60 + 45
 BLINK_MIN_ARMY = 8                # army supply that must stand before twilight/Blink: attacks land from 3:40 on
 CHARGE_TIME = 9 * 60              # Charge after Blink, once zealots join in numbers
+# Spare minerals now make zealots while gas is short: 13 to 18 of them at 8:00 in quiet games, and Charge was done at 10:35.
+CHARGE_FOR_ZEALOTS = _flag("BULWARK_CHARGE_FOR_ZEALOTS", True)
+CHARGE_ZEALOTS = 8                # with this many, Charge follows Blink directly
 
 # Late game robotics units (immortals, colossi) on top of the gateway army.
 LATE_TECH = True
