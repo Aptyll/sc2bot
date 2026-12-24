@@ -58,6 +58,9 @@ group for an army 118 times instead of 170. That is the rule now.
 - **A charge stays a charge.** One look differs from the next by 0.5 and more, because units walk in and out of the circle. In 14 test games the army changed from
   charging to stepping back 54 times, often after one second. Now half of the last score stays in, and a charge ends at 0 instead of 0.3.
 
+- **Far more than they have there, away from home:** an even trade is good enough (`BULWARK_JUDGE_LEAD`). At a score of log2(theirs / ours) everybody dies on both
+  sides; 0.5 above that we stay. Up to 1.4 times their army this changes nothing, at twice their army the bar is 0.5 lower, at three times 1.1. See
+  "Going home from a fight we could afford" below.
 - Short-ranged enemies (zerglings, roaches, zealots, banelings) move both bars away from the middle by up to 0.6: they pay for every step
   back, and they run down whoever leaves. In a test game 61 units that went in against ultralisks and banelings lost 29 in 15 seconds.
 - **Waiting for the tail** (`BULWARK_JOIN`): when only the head of a long column has met them and would lose, but everyone together would win, the head
@@ -199,3 +202,19 @@ from the start.
 
 These numbers come from fights of the old bot, which stepped back in every fight. The new one may do better out there. If it does, or if ladder logs show strikes that keep turning back at first contact and
 none that lands, `JUDGE_AWAY` and `JUDGE_HARD` in `bot/config.py` are the numbers to lower.
+
+## Going home from a fight we could afford
+
+Against a copy of yenniku (Terran) an attack with 4,450 met 2,325 at 7:40 and left without a shot: the fight would have cost 3,106 for 1,231. The same attack in
+another run stayed, lost 1,400 for 2,800 and destroyed the base. Whoever has twice their army and trades evenly stands alone in their base afterwards, with more units
+on the way. Hence the lower bar.
+
+53 of the restaged ladder fights in which we had 1.35 to 3 times what they had, one run each with and without it:
+
+| | Fights | Called off | Lost | Killed | Killed minus lost, per fight |
+| --- | ---: | --- | --- | --- | ---: |
+| we attack | 19 | 3 -> 1 | 6,700 -> 8,625 | 53,700 -> 60,975 | +282 (standard error 255) |
+| they attack | 34 | 11 -> 8 | 20,775 -> 24,525 | 77,650 -> 80,700 | -21 (standard error 54) |
+
+Nearly all of the gain is one fight that used to be called off (+4,825 against LFUX). So it is rare and not worse, more these fights can't say. At home it gains nothing, and
+the rule is only for fights away from our bases. Four early ladder moments played on for 200 seconds were about equal (+130 on average).

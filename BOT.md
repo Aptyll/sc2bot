@@ -103,6 +103,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 - **Fights** (`bot/judge.py`, from 6:30; `BULWARK_JUDGE=0` for the old rules): once a second the bot plays the fight in front of it out over the
   real terrain. Clearly stronger, everyone goes in and nobody steps back. About even, stalkers keep their distance while they reload. Weaker,
   everyone leaves together, shooting on the way, to one base; at our own bases nobody runs. After leaving, attacks go somewhere else for 90 s.
+  Away from home with more than about 1.4 times what they have there, an even trade is good enough to stay (`BULWARK_JUDGE_LEAD`).
   Their units out of sight count too, if we saw them in the last two minutes and they had the time to walk there.
 - **Defence** (`bot/answer.py`, from 6:30; `BULWARK_ANSWER=0`): the army goes for the most valuable group of attackers, and small groups get a few
   units each. Before, it went for whatever enemy was closest to the middle of our bases.
@@ -139,8 +140,9 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 - **On the way** (`bot/march.py`, `BULWARK_WALK_PAST=0`): until 10 cells from its target every attack walks past buildings that can't shoot,
   because an attack order stops at each of them. Nobody waits for the others on a ramp. Before, four stalkers shot at a gateway above
   the enemy's ramp while 17 units stood below it for 45 seconds.
-- **Early strikes:** from 5:00, when what we can send is worth 1.35 times everything they have (as far as our scouts know,
-  and they have just looked), everyone but two units attacks, the lookouts too (`BULWARK_EARLY_EVERYONE`).
+- **Early strikes:** from 5:00, when what we can send is worth 1.35 times everything they will have when we get there (what our
+  scouts know, and they have just looked, plus 45 seconds of building, `BULWARK_EARLY_WALK`), everyone but two units attacks,
+  the lookouts too (`BULWARK_EARLY_EVERYONE`).
   `BULWARK_EARLY_LEAD=0` turns it off. A base they come across on
   the way is hit first, they walk past buildings that can't shoot, new units follow in fours, and only what somebody has seen
   turns them back (`BULWARK_EARLY_HITS`). Zealots without Charge that catch nobody tear down buildings (`bot/chase.py`,

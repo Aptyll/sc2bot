@@ -374,3 +374,47 @@ def test_colossi_that_shoot_at_our_buildings_are_at_our_base():
     assert not army._shelled([stalker])             # comes closer before it can shoot
     colossus.position = Point2((15, 0))
     assert not army._shelled([colossus])
+
+
+def test_far_ahead_an_even_fight_is_good_enough(monkeypatch):
+    # Terran copy, 7:40: 4,450 against 2,325 went home without a shot, because a fight there would cost both about the same.
+    ours, theirs = crowd(24, 40, 40, True), crowd(13, 54, 40, False, 100)
+    for u in theirs:
+        u.type_id, u.health, u.health_max = U.IMMORTAL, 200, 200
+    for lead in (False, True):
+        monkeypatch.setattr(config, "JUDGE_LEAD", lead)
+        judge, bot = judge_with(ours, theirs)
+        bot.townhalls = Halls(60)
+        assert (judge.look("strike", ours).way is Way.LEAVE) == (not lead)
+    # Only as long as we are that far ahead.
+    few = ours[:14]
+    judge, bot = judge_with(few, theirs)
+    bot.townhalls = Halls(60)
+    assert judge.look("strike", few).way is Way.LEAVE
+
+
+def test_the_next_pack_is_worth_waiting_for():
+    head, pack = crowd(9, 60, 40, True), crowd(10, 20, 40, True, 50)
+    theirs = crowd(14, 72, 40, False, 100)
+    judge, bot = judge_with(head + pack, theirs)
+    assert judge.look("strike", head).way is Way.LEAVE
+    judge, bot = judge_with(head + pack, theirs)
+    assert judge.look("strike", head, pack).way is Way.JOIN
+    bot.time += 9               # but not forever
+    judge.army._seen = {tag: (u, bot.time) for tag, (u, _) in judge.army._seen.items()}
+    assert judge.look("strike", head, pack).way is Way.LEAVE
+
+
+def test_losses_of_the_small_group_are_forgotten_once_the_pack_is_here():
+    # Protoss copy, 6:41: 9 units lost 350 for 100 and went home, with six more ten seconds away.
+    head, pack = crowd(9, 40, 40, True), crowd(8, 30, 40, True, 50)
+    theirs = crowd(6, 54, 40, False, 100)
+    judge, bot = judge_with(head + pack, theirs)
+    assert judge.look("strike", head, pack).way is Way.CLOSE_IN
+    bot.time += 3.1
+    bot.units.tags -= {u.tag for u in head[:3]}      # a third of the group in three seconds, for nothing
+    judge.army._seen = {u.tag: (u, bot.time) for u in theirs}
+    assert judge.look("strike", head[3:], pack).way is Way.JOIN
+    bot.time += 3.1
+    judge.army._seen = {u.tag: (u, bot.time) for u in theirs}
+    assert judge.look("strike", head[3:] + pack).way is Way.CLOSE_IN

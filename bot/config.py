@@ -499,6 +499,10 @@ JUDGE_CLOSE_IN_SHORT = 0.6        # ...and the bar to go in this much higher: th
 JUDGE_AWAY = 0.4                  # further than JUDGE_HOME from our bases a fight goes this much worse than its score...
 JUDGE_HARD = 0.6                  # ...and against Immortals, tanks and the like (at least 30% of them) this much more
 JUDGE_RICH = 0.5                  # both bars are this much lower at (nearly) full supply with money in the bank
+# Away from home, with far more than they have there: an even trade is good enough. The bar is this much above the score at
+# which everybody dies on both sides, so it moves only from about 1.4 times their army on (at twice their army by 0.5).
+JUDGE_LEAD = _flag("BULWARK_JUDGE_LEAD", True)
+JUDGE_LEAD_MARGIN = 0.5
 JUDGE_MIN_SECONDS = 3.0           # keep a choice at least this long
 JUDGE_LEAVE_SECONDS = 10.0
 JUDGE_JOIN = _flag("BULWARK_JOIN", True)
@@ -942,6 +946,9 @@ COLLAPSED_FROM = 9 * 60
 EARLY_LEAD = _flag("BULWARK_EARLY_LEAD", True)
 EARLY_LEAD_FROM = _number("BULWARK_EARLY_FROM", 5 * 60)
 EARLY_LEAD_RATIO = _number("BULWARK_EARLY_RATIO", 1.35)  # the group that goes, against their whole army as far as we know it
+# They go on building while we gather and walk: 1.35 times their army at home was an even fight or worse on arrival in 11
+# of 30 attacks (50 ladder games on paper). So their army counts as it will be this many seconds later (ARMY_GROWTH).
+EARLY_LEAD_WALK = _number("BULWARK_EARLY_WALK", 45)
 EARLY_LEAD_ALL = _flag("BULWARK_EARLY_ALL", True)        # sentries and zealots without Charge go along
 EARLY_LEAD_UNITS = 7              # no fewer than this many fighters go
 EARLY_LEAD_KEEP = 2               # units that stay home at least; new ones warp in there anyway
@@ -960,6 +967,7 @@ EARLY_ARMED = 11.0                # a cannon, bunker or spine this close is a re
 EARLY_BASE_ON_THE_WAY = 16.0      # a base this close to the group becomes the target
 EARLY_BLIND_SHARE = 0.35          # losing this share in 6 s to something unseen sends them home (later in the game: 0.15)
 EARLY_PACK = 4                    # new units follow in packs of this many, and all but EARLY_LEAD_KEEP go
+EARLY_PACK_NEAR = 45.0            # a pack this close is worth waiting for before we go home (with BULWARK_JUDGE_LEAD)
 
 # The same for every later attack (bot/march.py), and nobody stops on a ramp. An attack order stops at each building in
 # reach: the first four on the enemy's ramp shot at a gateway while 17 units waited below for 45 s.

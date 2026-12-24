@@ -1,7 +1,7 @@
 # Attacking early when far ahead
 
 Until 2026-12-24 the bot never left home before 8:30. Between 5:00 and 8:30 it now attacks when what it can send is worth
-at least 1.35 times the enemy's whole army, as far as our scouts know it, and they have just looked
+at least 1.35 times the enemy's whole army at the time we get there, as far as our scouts know it, and they have just looked
 (`early_lead` in `bot/strike.py`, `EARLY_LEAD_*` in `bot/config.py`, `BULWARK_EARLY_LEAD=0` turns it off). Everyone goes
 except two units, sentries and slow zealots too. The group turns around when the scouts find more than they thought, when
 the fight goes badly, or when a real attack reaches our bases.
@@ -149,3 +149,24 @@ edge that was 16 of 27 that stood close together. The other 11 were "stragglers"
 for them, so they were left behind at the first look, and the 16 were worth less than 1.1 times their army. In 21 of 59 log
 lines of quick games less than 80% of an attack was "together". Now it is the biggest group around any unit, gathering is no
 waiting, and whoever follows counts. This was in every attack since strikes exist, not only in the early ones.
+
+## They go on building while we walk
+
+Playing ladder moments on showed attacks that left with 1.8 times their army and stood in an even fight 35 seconds later: 2,450
+against about 1,250 at 5:58, 2,300 against 2,200 at 6:36 (copy of Enyo, Zerg). Going home from there cost 700 to 1,300 more.
+So the rule was run again over our fogged memory of 50 ladder games, and their true army looked up 45 seconds after leaving:
+
+| Our group must be worth | Attacks before 10:00 | 1.35 times their army on arrival | Less than their army on arrival | Median on arrival |
+| --- | --- | --- | --- | --- |
+| 1.35x the guess (before) | 30 of 50 games | 15 | 7 | 1.37 |
+| 1.35x (the guess + 35 s of building) | 20 | 15 | 1 | 1.69 |
+| **1.35x (the guess + 50 s)** | 19 | 15 | 1 | 1.79 |
+| 1.5x the guess | 24 | 16 | 5 | 1.65 |
+| 1.5x (the guess + 35 s) | 18 | 15 | 1 | 1.79 |
+
+We use 45 s (`EARLY_LEAD_WALK`, `BULWARK_EARLY_WALK=0` is the old rule), about 10 s to gather and 35 s to walk. The 11 attacks
+that no longer happen were worth 0.66 to 1.31 times their army on arrival, five of them in games we lost (Enyo twice, Voltron,
+Prodoc, Blinkstep). The good ones leave at the same time or up to 86 s later (19 s in the median). Against Zerg hardly any
+early attack is left: they build fastest, and none of the attacks before 8:30 had 1.35 times their army on arrival, whatever the rule.
+
+This counts armies, it says nothing about the fights. An attack we don't make can't surprise anyone either.
