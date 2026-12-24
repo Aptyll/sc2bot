@@ -708,6 +708,7 @@ PVT_COLOSSI = 6
 PVT_IMMORTALS = 5
 PVT_ROBO_ARMY = 24                # with less army supply than this no money is held back for a robotics facility
 PVT_SAVE_AHEAD = 0.8              # save for its next unit once the current one is this far along
+PVT_PRISM_FROM = 8                # the probe-carrying warp prism waits for this many colossi and immortals
 PVT_COLOSSI_BEFORE_STORM = 3      # Templar Archives after this many colossi...
 PVT_STORM_GAS = 800               # ...or with this much gas left over
 PVT_VIKINGS = 6                   # from this many Vikings on: immortals instead of colossi

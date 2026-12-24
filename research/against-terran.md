@@ -38,5 +38,8 @@ between shots and walks out of storms.
 
 - Tempests looked best in the ladder games of other bots (2.5 times the kills of a stalker for the same cost). They don't
   hold up here: they stand behind, live long and collect kills, but they add too little damage to a fight at equal cost.
+- In full games against copies of two ladder Terrans the first version had its first colossus out only between 9:35 and 10:50:
+  the stalkers took the gas, and the bay stood behind them in the queue. Now the bay comes before more units once 44 army
+  supply stands (7:03 and 7:16 in the same games, instead of 7:51), and the Templar Archives wait for three colossi.
 - What this leaves out: the bay and the lance cost 600 resources once, colossi arrive one by one, and these fights are
   fights the ladder bots chose, not a masters player with ten Vikings. From 6 Vikings on the bot builds only immortals.
