@@ -133,11 +133,8 @@ class BulwarkBot(BotAI):
         second = self.state.game_loop // 22
         self.new_second, self._second = second != self._second, second
 
-    async def on_step(self, iteration: int) -> None:
-        self._tick()
-        self._my_worker_tags = set(self.workers.tags)
-        self.scouting.update_memory()
-        await self._run("midgame", self._plan_midgame)
+    def _reserve(self) -> None:
+        """What units and extras must leave for the building or upgrade that macro is saving for."""
         saving = self.macro.saving_for
         if saving is not None:
             cost = self.calculate_cost(saving)
@@ -149,7 +146,16 @@ class BulwarkBot(BotAI):
         if self.macro.last_probes():
             self.reserve_minerals += 50
 
-        # Order matters. Each module is isolated: a bug in one logs an error instead of losing the game.
+    async def on_step(self, iteration: int) -> None:
+        # python-sc2 gives up the game on any error that gets out of here or out of the on_... functions below.
+        # So each part runs isolated: a bug in one logs an error instead of losing the game.
+        self._tick()
+        self._my_worker_tags = set(self.workers.tags)
+        await self._run("memory", self.scouting.update_memory)
+        await self._run("midgame", self._plan_midgame)
+        await self._run("reserve", self._reserve)
+
+        # Order matters.
         await self._run("templar", self.templar.merge)     # spent templar become archons; before army, which moves the rest
         await self._run("army", self.army.step)            # may pull workers for defense
         await self._run("prism", self.prism.step)          # may reserve workers for a transfer
@@ -165,8 +171,11 @@ class BulwarkBot(BotAI):
         await self._run("dodge", self.dodge.step)          # last: gets units out of storms and shots, whatever they were told
         if self.time >= self._next_stats:
             self._next_stats += 60
-            self.timeline.append(self.stats())
-            log.info("[%s] stats %s", self.time_formatted, self.timeline[-1])
+            await self._run("stats", self._log_stats)
+
+    def _log_stats(self) -> None:
+        self.timeline.append(self.stats())
+        log.info("[%s] stats %s", self.time_formatted, self.timeline[-1])
 
     @property
     def midgame_tech(self) -> bool:
@@ -286,6 +295,14 @@ class BulwarkBot(BotAI):
         return [t for t in prism.passengers_tags if t in self.prism.job.workers] if self.prism.job else []
 
     async def on_unit_destroyed(self, unit_tag: int) -> None:
+        self.reserved_workers.discard(unit_tag)
+        await self._run("count_loss", lambda: self._count_loss(unit_tag))
+        for name in ("army", "economy", "scouting", "safety", "recon", "prism"):
+            part = getattr(self, name)
+            await self._run(name + "_loss", lambda part=part: part.on_unit_destroyed(unit_tag))
+
+    def _count_loss(self, unit_tag: int) -> None:
+        """Before the other parts forget the unit."""
         seen = self.scouting.units.get(unit_tag)
         if seen is not None and seen.type_id in WORKERS:
             self.enemy_workers_killed += 1
@@ -296,17 +313,10 @@ class BulwarkBot(BotAI):
         if unit_tag in self._my_worker_tags:
             self.probes_lost += 1
             self.safety.on_probe_lost(unit_tag)
-        self.reserved_workers.discard(unit_tag)
-        self.army.on_unit_destroyed(unit_tag)
-        self.economy.on_unit_destroyed(unit_tag)
-        self.scouting.on_unit_destroyed(unit_tag)
-        self.safety.on_unit_destroyed(unit_tag)
-        self.recon.on_unit_destroyed(unit_tag)
-        self.prism.on_unit_destroyed(unit_tag)
 
     async def on_building_construction_complete(self, unit: Unit) -> None:
         if unit.type_id == U.NEXUS:
-            self.prism.on_nexus_complete(unit)
+            await self._run("prism", lambda: self.prism.on_nexus_complete(unit))
 
     async def on_end(self, game_result: Result) -> None:
         log.info("Game over: %s at %s", game_result, self.time_formatted)
