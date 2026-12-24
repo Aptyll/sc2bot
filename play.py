@@ -12,8 +12,11 @@ from __future__ import annotations
 
 import logging
 import os
+import string
 import sys
+import tempfile
 import time
+from contextlib import suppress
 from pathlib import Path
 
 RACE_CHOICES = [("Random", "random"), ("Protoss", "protoss"), ("Terran", "terran"), ("Zerg", "zerg")]
@@ -22,6 +25,11 @@ MAPS_HELP = "https://github.com/Blizzard/s2client-proto#map-packs"
 MAP_PACK_URL = "https://blzdistsc2-a.akamaihd.net/MapPacks/Ladder2019Season3.zip"
 MAP_PACK_PASSWORD = b"iagreetotheeula"
 DIFFICULTIES = ["Medium", "Hard", "Harder", "VeryHard", "CheatVision", "CheatMoney", "CheatInsane"]
+# Where Windows notes the folder of an installed game, and the folders of the person at the PC.
+INSTALLED_GAME = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\StarCraft II"
+USER_FOLDERS = r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"
+USUAL_FOLDERS = ["StarCraft II", "Games/StarCraft II", "Program Files (x86)/StarCraft II", "Program Files/StarCraft II",
+                 "Blizzard/StarCraft II", "Battle.net/StarCraft II"]
 
 
 def pause(msg: str = "Press Enter to close this window.") -> None:
@@ -36,27 +44,105 @@ def self_test() -> int:
     from sc2.main import run_game  # noqa: F401
     from sc2.player import Bot, Human  # noqa: F401
 
-    import window_layout  # noqa: F401
+    import window_layout
     from bot import human_game  # noqa: F401
     from bot.main import BulwarkBot
 
     BulwarkBot()
+    if sys.platform == "win32":     # these talk to Windows itself, so only a run on Windows shows a mistake in them
+        print(f"{len(likely_folders())} places to look for StarCraft II, first {likely_folders()[:2]}")
+        window_layout.arrange(0.1)
     print("Bulwark self-test OK")
     return 0
 
 
+def registry_text(root: str, key: str, name: str) -> str | None:
+    """One text from the Windows registry. 32-bit programs like the Battle.net installer have a half of their own."""
+    import winreg
+
+    for half in (winreg.KEY_WOW64_32KEY, winreg.KEY_WOW64_64KEY):
+        with suppress(OSError), winreg.OpenKey(getattr(winreg, root), key, 0, winreg.KEY_READ | half) as opened:
+            return os.path.expandvars(str(winreg.QueryValueEx(opened, name)[0]))
+    return None
+
+
+def documents() -> Path:
+    """The player's Documents folder. OneDrive moves it, python-sc2 looks for it only at the old place."""
+    if sys.platform == "win32" and (moved := registry_text("HKEY_CURRENT_USER", USER_FOLDERS, "Personal")):
+        return Path(moved)
+    return Path.home() / "Documents"
+
+
+def replay_folder() -> Path:
+    """Where replays go. Windows can be told to keep unknown programs out of Documents: then somewhere else."""
+    for place in (documents(), Path.home(), Path(tempfile.gettempdir())):
+        folder = place / "Bulwark replays"
+        with suppress(OSError):
+            folder.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryFile(dir=folder):
+                return folder
+    return Path(tempfile.gettempdir())
+
+
+def fixed_drives() -> list[str]:
+    """The disks of this PC, without USB sticks and empty card readers."""
+    import ctypes
+
+    return [f"{d}:/" for d in string.ascii_uppercase if ctypes.windll.kernel32.GetDriveTypeW(f"{d}:\\") == 3]
+
+
+def likely_folders() -> list[Path]:
+    """Where the game could be when python-sc2 doesn't find it, likeliest first."""
+    if sys.platform != "win32":
+        return []
+    folders = []
+    if installed := registry_text("HKEY_LOCAL_MACHINE", INSTALLED_GAME, "InstallLocation"):
+        folders.append(Path(installed))
+    with suppress(OSError):     # the game writes down where it was started from: "executable = D:\...\SC2_x64.exe"
+        last_start = (documents() / "StarCraft II" / "ExecuteInfo.txt").read_text("utf-8", "replace")
+        folders.append(Path(last_start.partition("=")[2].strip()))
+    return folders + [Path(drive) / folder for drive in fixed_drives() for folder in USUAL_FOLDERS]
+
+
+def game_folder(place: Path) -> Path | None:
+    """The StarCraft II folder that this file or folder is in (or that lies in it), None if no game is there."""
+    for folder in (place, *place.parents, place / "StarCraft II"):
+        with suppress(OSError):
+            if any((folder / "Versions").glob("Base*/SC2*")):
+                return folder
+    return None
+
+
 def find_sc2():
-    """Return python-sc2's Paths, or None with a friendly message if StarCraft II isn't found."""
+    """python-sc2's Paths. Looks in more places than python-sc2 does and asks in the end; None if the player gives up."""
+    from loguru import logger
     from sc2.paths import Paths
 
+    def found(folder: Path | None = None) -> bool:
+        if folder is not None:
+            os.environ["SC2PATH"] = str(folder)
+        try:
+            return bool(Paths.EXECUTABLE)
+        except (SystemExit, Exception):     # it gives up in different ways
+            return False
+
+    logger.disable("sc2.paths")     # its "installation not found" is not the last word
     try:
-        _ = Paths.EXECUTABLE
-    except SystemExit:
+        if found() or any(found(game) for place in likely_folders() if (game := game_folder(place))):
+            return Paths
         print("Could not find StarCraft II.")
-        print("Install it through Battle.net, start it once, close it, and run this again.")
-        print("If it is installed somewhere unusual, set the SC2PATH environment variable to its folder.")
-        return None
-    return Paths
+        print("Not installed? Get it with the Battle.net app, then start this again.")
+        print("Installed? In the Battle.net app click the gear beside Play, then 'Show in Explorer',")
+        print("copy the address of that folder and paste it here.")
+        while typed := input("Folder (just Enter to stop): ").strip().strip('"'):
+            if (game := game_folder(Path(typed).absolute())) and found(game):
+                return Paths
+            print("StarCraft II is not in that folder.")
+    except EOFError:
+        pass
+    finally:
+        logger.enable("sc2.paths")
+    return None
 
 
 def fix_windows_dll_search(sc2_base: Path) -> None:
@@ -85,7 +171,6 @@ def find_maps(maps_dir: Path) -> list[Path]:
 
 def download_maps(maps_dir: Path) -> list[Path]:
     """Download and unpack Blizzard's ladder map pack into maps_dir. Returns the maps found afterwards."""
-    import tempfile
     import urllib.request
     import zipfile
 
@@ -139,13 +224,13 @@ def main() -> int:
     print(f"StarCraft II found: {paths.BASE}")
     fix_windows_dll_search(Path(paths.BASE))
 
-    maps = find_maps(paths.MAPS)
+    our_maps = documents() / "Bulwark" / "Maps"     # when we can't write into the StarCraft II folder
+    maps = find_maps(paths.MAPS) or find_maps(our_maps)
     if not maps:
         try:
             maps = download_maps(paths.MAPS)
         except PermissionError:
-            # Can't write into the StarCraft II folder: keep the maps in Documents instead.
-            maps = download_maps(Path.home() / "Documents" / "Bulwark" / "Maps")
+            maps = download_maps(our_maps)
         except Exception as e:  # no internet, blocked download...
             print(f"\nCould not download the maps automatically: {e}")
             print(f"Download a ladder map pack yourself ({MAPS_HELP}), zip password: iagreetotheeula,")
@@ -185,10 +270,8 @@ def main() -> int:
     from bot.main import BulwarkBot
 
     races = {"random": Race.Random, "protoss": Race.Protoss, "terran": Race.Terran, "zerg": Race.Zerg}
-    replays = Path.home() / "Documents" / "Bulwark replays"
-    replays.mkdir(parents=True, exist_ok=True)
     tag = f"vs-{difficulty}-{race_key}" if watch else "human"
-    replay = replays / f"{time.strftime('%Y%m%d-%H%M%S')}-{map_path.stem}-{tag}.SC2Replay"
+    replay = replay_folder() / f"{time.strftime('%Y%m%d-%H%M%S')}-{map_path.stem}-{tag}.SC2Replay"
     bot = Bot(Race.Protoss, BulwarkBot(), name=BulwarkBot.NAME)
 
     if watch:
@@ -200,6 +283,7 @@ def main() -> int:
         print("\nStarting. Two StarCraft II windows will open:")
         print("  - the left one ('Challenger') is yours,")
         print("  - the right one is the bot's. Leave it alone.")
+        print("Is StarCraft II open already? Better close it first: three at once are slow.")
         print("The game runs at normal speed. Good luck!\n")
         window_layout.start()  # side by side: yours on the left, the bot's on the right
         bot_result = human_game.play(sc2maps.Map(map_path), Human(races[race_key], name="Challenger"), bot, str(replay))

@@ -4,7 +4,7 @@ Ported from the PowerShell script verified on Noah's laptop. SC2 clamps its clie
 least 1024x819 and keeps that aspect ratio, so on a 1920x1080 screen the best fit is the left
 client at x=-32 and the right one at x=960, both centred vertically. SC2 resizes itself while
 it loads, so the layout is re-applied for about 75 seconds. The first SC2 process started is
-the human's ("Challenger"), the second is the bot's.
+the human's ("Challenger"), the second is the bot's. A StarCraft II that was open before is left alone.
 """
 
 from __future__ import annotations
@@ -20,19 +20,25 @@ def start(duration: float = 75.0) -> threading.Thread | None:
     """Start the layout thread. Does nothing outside Windows."""
     if sys.platform != "win32":
         return None
-    t = threading.Thread(target=_run, args=(duration,), name="sc2-window-layout", daemon=True)
+    t = threading.Thread(target=_run, args=(duration, time.time()), name="sc2-window-layout", daemon=True)
     t.start()
     return t
 
 
-def _run(duration: float) -> None:
+def _run(duration: float, since: float) -> None:
     try:
-        _layout_loop(duration)
+        arrange(duration, since)
     except Exception as e:  # never break the game because of window cosmetics
         print(f"(window layout skipped: {e})")
 
 
-def _layout_loop(duration: float) -> None:
+def filetime(seconds: float) -> int:
+    """time.time() in the unit Windows notes the start of a program in: 100 ns since 1601."""
+    return int((seconds + 11_644_473_600) * 10_000_000)
+
+
+def arrange(duration: float, since: float = 0.0) -> None:
+    """Keep the windows of the two games started after `since` (time.time()) side by side for some seconds."""
     import ctypes
     from ctypes import wintypes
 
@@ -103,7 +109,8 @@ def _layout_loop(duration: float) -> None:
             pid = wintypes.DWORD()
             user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
             info = process_info(pid.value)
-            if info and info[0].lower().endswith("sc2_x64.exe"):
+            # Windows' clock for this runs up to 16 ms late.
+            if info and info[0].lower().endswith("sc2_x64.exe") and info[1] >= filetime(since - 1):
                 found.append((info[1], hwnd))
             return True
 
