@@ -36,8 +36,9 @@ That is why 1.35 by our estimate is enough: it is about 1.5 in truth.
 
 ## What it did in real games played on
 
-Six moments from ladder losses, set up again exactly as they were (same units, buildings, workers and view), then played on
-for 200 seconds by the bot against a copy of the opponent. "Ahead" is our army + 50 per worker + 400 per base, minus theirs.
+Six moments from ladder losses, set up again as they were (units, buildings, workers, and what our scouts knew), then played
+on for 200 seconds by the bot. The enemy army walks where it walked in the replay, and defends together once three of our
+units reach one of its buildings. "Ahead" is our army + 50 per worker + 400 per base, minus theirs.
 
 | Game | Moment | Stays home: killed / lost, ahead | Attacks: killed / lost, ahead |
 | --- | --- | --- | --- |
