@@ -572,8 +572,17 @@ class Macro:
         for sg in can_start(bot.structures(U.STARGATE)):
             if self.phoenixes() >= self.phoenixes_wanted() or self.rebuilding() or self.units_first():
                 return
-            if self.may_buy(U.PHOENIX) and bot.supply_left >= 2:
+            if self.may_buy(U.PHOENIX) and bot.supply_left >= 2 and not self._robo_needs_the_last_supply():
                 sg.train(U.PHOENIX)
+
+    def _robo_needs_the_last_supply(self) -> bool:
+        """A colossus takes 6. In a test game the third to fifth phoenix came at 193 supply, and no colossus ever after."""
+        bot = self.bot
+        unit = self.robo_unit_wanted() if bot.pvt is not None and config.ROOM_FOR_PLAN else None
+        if unit is None or self.phoenixes() < config.PHOENIX_GUARDS:
+            return False
+        n = bot.structures(U.ROBOTICSFACILITY).ready.amount
+        return 200 - bot.supply_used - 2 < n * bot.calculate_supply_cost(unit)
 
     def robo_unit_wanted(self) -> U | None:
         """Late game: a few immortals or colossi so a maxed army can trade with a maxed army.
@@ -617,10 +626,24 @@ class Macro:
         unit = self.robo_unit_wanted() if config.ROOM_FOR_ROBO else None
         if unit is None:
             return 0
-        robos = self.bot.structures(U.ROBOTICSFACILITY).ready
+        robos, plan = self.bot.structures(U.ROBOTICSFACILITY).ready, self.bot.pvt
         # Against Terran also for the one that comes after the unit being built.
-        n = robos.amount if self.bot.pvt is not None else len(can_start(robos))
+        n = len(can_start(robos)) if plan is None else robos.amount
+        if plan is not None and config.ROOM_FOR_PLAN:
+            missing = max(0, plan.colossi - self.colossi()) + max(0, plan.immortals - self.immortals())
+            n = min(missing, n if self._army_now() else config.ROOM_PER_ROBO * max(n, plan.robos))
         return int(n * self.bot.calculate_supply_cost(unit))
+
+    def _army_now(self) -> bool:
+        """We just lost a fight: three stalkers in 4 seconds are better than a colossus in a minute, however much is banked."""
+        return self.losing() or self.rebuilding()
+
+    def phoenix_supply(self) -> int:
+        """The same for the phoenixes against Terran, once there is a stargate: they took the room of the colossi."""
+        bot = self.bot
+        if bot.pvt is None or not config.ROOM_FOR_PLAN or not self.count(U.STARGATE) or self._army_now():
+            return 0
+        return round(2 * max(0, config.PHOENIX_GUARDS + bot.midgame.hunters - self.phoenixes()))
 
     def probe_supply(self) -> int:
         """Supply that gateways leave free for probes when many are missing: one for each nexus.
@@ -639,6 +662,8 @@ class Macro:
         bot = self.bot
         if bot.supply_used < config.ROBO_FIRST_SUPPLY or not self.robo_supply() or self.saving_for is not None:
             return False
+        if not bot.structures(U.ROBOTICSFACILITY).ready:
+            return False    # the room is for one still to be built
         cost = bot.calculate_cost(self.robo_unit_wanted())
         return bot.minerals < cost.minerals or bot.vespene < cost.vespene
 
@@ -1575,12 +1600,13 @@ class Macro:
             if await self._order_at(type_id, (spot.x, spot.y)):
                 return True
         self._next_outside_search = bot.time + 5
-        if type_id != U.GATEWAY and bot.time >= self._next_new_spot:
+        rich = config.BANK_GATEWAYS and bot.supply_used >= 180 and bot.minerals >= config.BANK_GATEWAYS_PYLON
+        if (type_id != U.GATEWAY or rich) and bot.time >= self._next_new_spot:
             return await self.open_spot_at_a_base()
         return False
 
     async def open_spot_at_a_base(self) -> bool:
-        """A pylon next to clear ground at one of our bases, so tech that fits nowhere gets a place.
+        """A pylon next to clear ground at one of our bases, so what fits nowhere gets a place.
 
         With 11 gateways the main's plan is full. The Templar Archives then never went up in 2 of 3 test games,
         with 1,000+ gas banked, because no standing pylon had room for a 3x3 around it.

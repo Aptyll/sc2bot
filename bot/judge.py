@@ -134,6 +134,7 @@ class Judge:
         self.hot: list[tuple[Point2, float]] = []      # places we had to leave, until when
         self._worth: dict[str, tuple[bool, float, Point2]] = {}
         self._simulated_at = -99.0
+        self._full_at = -99.0       # when we last had (nearly) full supply
         self.fights = 0
         self.left = 0
         self._walkable: np.ndarray | None = None
@@ -290,8 +291,9 @@ class Judge:
         g.score = score = f.score if g.score is None else (f.score + g.score) / 2
         before = g.verdict.way if g.verdict is not None else None
         stay = config.JUDGE_GO if before in (None, Way.LEAVE) else config.JUDGE_STAY
-        if self.bot.supply_used >= 180 and self.bot.minerals >= config.STRIKE_RICH_BANK:
-            stay -= config.JUDGE_RICH      # we rebuild what we lose
+        pays = self.bank_pays(f.lost, f, self._handicap(theirs + unseen, where))
+        if pays or self.bot.supply_used >= 180 and self.bot.minerals >= config.STRIKE_RICH_BANK:
+            stay -= config.JUDGE_RICH + pays      # we rebuild what we lose
         if config.JUDGE_LEAD and self._away(where):
             # With twice their army a fight that costs both the same leaves us alone in their base. At this score everybody dies:
             everybody = math.log2(max(f.theirs, 1.0) / max(f.ours, 1.0))
@@ -320,6 +322,30 @@ class Judge:
                   f"({f.theirs:.0f}), score {score:.1f}{f' - {-extra:.1f}' if extra < 0 else ''}")
         return g.verdict
 
+    def bank_pays(self, lost: float, ahead: Forecast | None = None, handicap: float = 0.0) -> float:
+        """How much worse a trade may be (in score) because we are full and rich and have more bases than they do: the bank and
+        the gateways replace within a minute what we lose, and they can't do that.
+
+        ahead: the fight we are about to take. Nothing pays for one after which they are stronger than what we have left and
+        make in a minute: the units that warp in then die a few at a time."""
+        bot, now = self.bot, self.bot.time
+        if bot.supply_used >= 180:
+            self._full_at = now
+        if not config.BANK_PAYS or bot.minerals < config.STRIKE_RICH_BANK or now - self._full_at > config.BANK_PAYS_SECONDS:
+            return 0.0
+        more_bases = math.log2(max(1, bot.townhalls.ready.amount) / max(1, bot.scouting.base_count()))
+        if more_bases <= 0:
+            return 0.0
+        bank = bot.minerals + min(bot.vespene, 0.5 * bot.minerals)      # a stalker costs 125 and 50
+        rebuilt = min(bank, config.GATEWAY_VALUE_A_MINUTE * bot.structures({U.GATEWAY, U.WARPGATE}).ready.amount)
+        ours, theirs = self.army.value(self.army.units()), bot.scouting.army_estimate()
+        if ahead is not None:
+            worse = 2 ** (handicap / 2)
+            ours, theirs = ours - min(ahead.ours, ahead.lost * worse), theirs - ahead.killed / worse
+        if ours + rebuilt < theirs:
+            return 0.0
+        return min(config.BANK_PAYS_MOST, more_bases) * min(1.0, rebuilt / max(lost, 1.0))
+
     def _can_join(self, g: _Group, group: list[Unit], ours: list[Unit], theirs: list[Unit], unseen: list[Unit],
                   extra: float, followers: list[Unit]) -> bool:
         """Is it only the head of our column that is too weak? Then it waits for the rest, but not for long."""
@@ -332,7 +358,7 @@ class Judge:
                     < config.JUDGE_JOIN_SHARE * (sum(g.values.values()) + coming)):
                 return False
             f = self.forecast(ours, theirs, late=late, unseen=unseen)
-            if f.score + extra < config.JUDGE_GO:
+            if f.score + extra < config.JUDGE_GO - self.bank_pays(f.lost, f, max(0.0, -extra)):
                 return False
             g.join_at = now
         return now - g.join_at < config.JUDGE_JOIN_SECONDS
@@ -387,7 +413,8 @@ class Judge:
         """The simulation can be wrong: units we never saw, a ramp it misreads. Believe the losses then."""
         _, lost, killed = g.trail[0]
         lost, killed = g.lost - lost, g.trail[-1][2] - killed
-        return lost > config.JUDGE_WRONG_SHARE * (f.ours + lost) and lost > config.JUDGE_WRONG_TRADE * killed
+        return (lost > config.JUDGE_WRONG_SHARE * (f.ours + lost)
+                and lost / 2 ** self.bank_pays(lost) > config.JUDGE_WRONG_TRADE * killed)
 
     def _bleeding(self, g: _Group, group: list[Unit]) -> bool:
         _, lost, killed = g.trail[0]

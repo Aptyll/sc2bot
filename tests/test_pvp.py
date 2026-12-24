@@ -76,7 +76,7 @@ class Group(list):
 
 
 def fake_macro(immortals):
-    return SimpleNamespace(immortals=lambda: immortals, robo_supply=lambda: 0, probe_supply=lambda: 0)
+    return SimpleNamespace(immortals=lambda: immortals, robo_supply=lambda: 0, probe_supply=lambda: 0, phoenix_supply=lambda: 0)
 
 
 @pytest.mark.parametrize("have, robos, used, room", [
