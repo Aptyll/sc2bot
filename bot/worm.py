@@ -23,6 +23,7 @@ from sc2.unit import Unit
 from bot import config
 from bot.per_step import per_step
 from bot.rush import on_its_way_to_build
+from bot.shots import loaded
 from bot.wall import nearest_walkable
 
 if TYPE_CHECKING:
@@ -58,6 +59,11 @@ def dies_in(helpers: list[Helper], health: float, left: float, longest: float = 
         middle = (low + high) / 2
         low, high = (low, middle) if dealt(helpers, left, middle) >= health else (middle, high)
     return high
+
+
+def too_far(u: Unit, worm: Unit) -> float:
+    """How many cells it is out of range, negative once it can shoot at the worm."""
+    return u.distance_to(worm) - u.ground_range - u.radius - worm.radius
 
 
 # ------------------------------------------------------------------- bot --
@@ -135,7 +141,22 @@ class Worms:
         for _, u in sent:
             team.add(u.tag)
             army.detached[u.tag] = ROLE
-            u.attack(worm if worm.is_visible else worm.position)
+        self._shoot([u for _, u in sent], worm)
+
+    def _shoot(self, group: list[Unit], worm: Unit) -> None:
+        """The front ones walk on between two shots as long as others of the team are still behind them.
+
+        The first stalker in range used to stop where it stood. That was a gap between a gateway and a geyser, 13 others could
+        not get past it for 15 seconds, and 39 units came out of the worm.
+        """
+        team = self.army.units().tags_in(self._team.get(worm.tag, ()))
+        queue = any(0 < too_far(u, worm) < config.WORM_QUEUE for u in team)
+        for u in group:
+            if (queue and not u.is_flying and not loaded(u) and too_far(u, worm) <= 0
+                    and u.distance_to(worm) > u.radius + worm.radius + config.WORM_CLOSE):
+                u.move(worm.position)
+            else:
+                u.attack(worm if worm.is_visible else worm.position)
 
     @staticmethod
     def _sides(sent: list[tuple[float, Unit]]) -> list[Helper]:
@@ -166,11 +187,9 @@ class Worms:
         for worm in self.here():
             if self._opens[worm.tag] > self.bot.time or not worm.is_visible:
                 continue
-            close = [u for u in self.army.units() if u.type_id in DPS
-                     and u.distance_to(worm) < u.ground_range + u.radius + worm.radius + config.WORM_REACH]
+            close = [u for u in self.army.units() if u.type_id in DPS and too_far(u, worm) < config.WORM_REACH]
             if sum(DPS[u.type_id][1] for u in close) * config.WORM_SHOOT >= worm.health:
-                for u in close:
-                    u.attack(worm)
+                self._shoot(close, worm)
 
     # ------------------------------------------------------------------ done --
     def _back(self, tag: int) -> None:
