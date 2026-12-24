@@ -199,19 +199,20 @@ nothing. Three reasons, three changes:
 
 | Reason | How big | Now | Switch |
 | --- | --- | --- | --- |
-| The gateways fill the supply before the units that win against Terran are out | Full at 9:00 with one colossus of the six we want, two to three immortals and 45 stalkers and zealots. The third to fifth phoenix took the last room at 193 supply | The gateways leave room for the next two units of each robotics facility and for the phoenixes. Right after a lost fight they fill it | `BULWARK_ROOM_FOR_PLAN` |
+| The gateways fill the supply before the units that win against Terran are out | Full at 9:00 with one colossus of the six we want, two to three immortals and 45 stalkers and zealots. The third to fifth phoenix took the last room, from 190 supply on | The gateways leave room for the next two units of each robotics facility and for the phoenixes. Right after a lost fight they fill it | `BULWARK_ROOM_FOR_PLAN` |
 | Attacks set out because of the bank and turn round when they meet the army | Seven times from 10:45 to 17:29 | A worse trade is good enough when we have more bases, see below | `BULWARK_BANK_PAYS` |
 | 12 gateways, because the main is full | They bring back 5,400 of army a minute, 20 bring back 9,000 | From 2,000 minerals at full supply, a gateway that fits nowhere gets a pylon at another base | `BULWARK_BANK_GATEWAYS` |
 
 **When does a bad trade pay?** 68 ladder games have 21 moments with full supply and 3,000 minerals banked in which 40 seconds
-cost us 1,500 or more. Two minutes later 19 of the 21 armies were full again. The other two lost the game:
+cost us 1,500 or more. Two minutes later we were full again, or nearly, after 19 of them. The other two were in games we lost:
 
 | Game | Trade | Army before | Bases | What happened |
 | --- | --- | --- | --- | --- |
 | Voltron, 12:25 | 5,650 for 1,450 | 9,625 against 6,325 | 5 against 9 | They had 4,900 minerals banked and rebuilt too |
 | Blinkstep, 13:05 | 3,050 for 2,100, then everything | 10,350 against 11,050 | 5 against 5 | 10,000 minerals and 12 gateways made 11 units every 20 s, and their army killed those as they came |
 
-In the games we won they had fewer bases or nothing in the bank. So:
+In the games we won, 11 of the 14 such trades were against somebody with next to nothing in the bank, the other three against
+less than half our army. A bank can't be scouted, bases can. So:
 
 - The bar goes down by log2(our bases / their bases), at most 1.5, and only as far as bank and gateways bring the losses back
   within a minute. We know their number of bases well: right in 33 of 42 looks after 8:00, one short in 7.

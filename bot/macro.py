@@ -594,7 +594,7 @@ class Macro:
                 sg.train(U.PHOENIX)
 
     def _robo_needs_the_last_supply(self) -> bool:
-        """A colossus takes 6. In a test game the third to fifth phoenix came at 193 supply, and no colossus ever after."""
+        """A colossus takes 6. In a test game the third to fifth phoenix took the room from 190 supply on, and there was no colossus ever after."""
         bot = self.bot
         unit = self.robo_unit_wanted() if bot.pvt is not None and config.ROOM_FOR_PLAN else None
         if unit is None or self.phoenixes() < config.PHOENIX_GUARDS:

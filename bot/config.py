@@ -541,8 +541,8 @@ JUDGE_HARD = 0.6                  # ...and against Immortals, tanks and the like
 JUDGE_RICH = 0.5                  # both bars are this much lower at (nearly) full supply with money in the bank...
 # ...and lower still when they can't replace what the fight costs, and we can: by log2(our bases / theirs), up to this much,
 # as far as our bank and gateways bring it back within a minute. In 68 ladder games there were 21 trades that cost us 1,500 or
-# more at full supply with 3,000 minerals banked. We were full again two minutes after 19 of them. The other two (Voltron, 5
-# bases against 9, and Blinkstep, 5 against 5) lost us the game. So never when what is left of them would then be stronger
+# more at full supply with 3,000 minerals banked. We were full again two minutes after 19 of them. The other two were in games
+# we lost (Voltron, 5 bases against 9, and Blinkstep, 5 against 5). So never when what is left of them would then be stronger
 # than us. Without this, attacks set out into a bigger army because of the bank (strike.lead_needed) and turned round when
 # they met it: seven times from 10:45 to 17:29 in a copy of a ladder opponent, while 24,000 minerals piled up.
 BANK_PAYS = _flag("BULWARK_BANK_PAYS", True)
