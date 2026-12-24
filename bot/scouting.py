@@ -146,13 +146,7 @@ class Scouting:
     def update_memory(self) -> None:
         bot = self.bot
         now = bot.time
-        for u in bot.enemy_units:
-            if u.is_snapshot:
-                continue
-            self.first_seen.setdefault(u.type_id, now)
-            self.units[u.tag] = Sighting(u.type_id, u.position, now, self._value(u.type_id))
-            if u.type_id not in WORKERS and u.type_id not in NOT_ARMY:
-                self._note_position(u.tag, u.position)
+        self._remember_units()
         for s in bot.enemy_structures:
             if s.type_id not in self.first_seen:
                 # Build progress at first sight dates the start: early-game timing research.
@@ -209,6 +203,15 @@ class Scouting:
         if summary != self._last_summary:
             log.info("[%s] build read: %s (%s)", bot.time_formatted, summary, "; ".join(self.read.reasons))
             self._last_summary = summary
+
+    def _remember_units(self) -> None:
+        """All of them, also those that shoot at us from ground we can't see: the game shows where they stand."""
+        now = self.bot.time
+        for u in self.bot.enemy_units:
+            self.first_seen.setdefault(u.type_id, now)
+            self.units[u.tag] = Sighting(u.type_id, u.position, now, self._value(u.type_id))
+            if u.type_id not in WORKERS and u.type_id not in NOT_ARMY:
+                self._note_position(u.tag, u.position)
 
     def _build_time(self, type_id: U) -> float:
         """Seconds this building takes, from the game's own data."""

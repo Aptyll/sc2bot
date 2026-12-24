@@ -360,9 +360,13 @@ class Army:
         return total
 
     def enemy_fighters(self) -> Units:
+        """Every armed enemy the game shows us, also those over ground we can't see.
+
+        The game reveals units that shoot at us from the dark or from high ground. python-sc2 calls them snapshots, like
+        buildings we only remember, and we used to skip them: two tanks shot 6 of 12 stalkers that stood still.
+        """
         return self.bot.enemy_units.filter(
             lambda u: u.type_id not in HARMLESS
-            and not u.is_snapshot
             and not u.is_hallucination
             and (u.can_attack or u.type_id in DANGEROUS_NO_WEAPON)
         )

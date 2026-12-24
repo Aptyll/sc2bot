@@ -9,6 +9,8 @@ from sc2.units import Units
 
 from bot import config
 from bot.army import Army
+from bot.engage import Engage
+from bot.scouting import Scouting
 from bot.strike import Strike
 
 
@@ -106,3 +108,32 @@ def test_the_margin_keeps_us_out_of_a_banshees_range():
     banshee = Thing(U.BANSHEE, 20, hidden=True)
     army = army_with([banshee])
     assert army._keep_away(Thing(U.STALKER, 20 + 6 + 1 + config.HIDDEN_MARGIN - 0.1), [banshee], Seen())
+
+
+def tank_in_the_dark():
+    """Shoots at us from ground we can't see: the game reveals it, python-sc2 calls it a snapshot."""
+    return SimpleNamespace(tag=7, type_id=U.SIEGETANKSIEGED, position=Point2((60, 20)), is_snapshot=True,
+                           is_hallucination=False, can_attack=True, is_structure=False)
+
+
+def test_a_tank_that_shoots_from_the_dark_is_an_enemy():
+    bot = SimpleNamespace(time=600.0)
+    bot.enemy_units = Units([tank_in_the_dark()], bot)
+    assert Army(bot).enemy_fighters().amount == 1
+
+
+def test_scouting_remembers_it():
+    base = SimpleNamespace(closest_distance_to=lambda p: p.distance_to(Point2((45, 20))))
+    scouting = Scouting(SimpleNamespace(time=600.0, enemy_units=[tank_in_the_dark()], townhalls=base))
+    scouting._value = lambda kind: 275.0
+    scouting._remember_units()
+    assert [s.type_id for s in scouting.siege_threats()] == [U.SIEGETANKSIEGED]
+
+
+def test_no_blink_to_ground_we_cannot_see():
+    seen = [False]
+    army = SimpleNamespace(bot=SimpleNamespace(in_pathing_grid=lambda p: True, is_visible=lambda p: seen[0]))
+    stalker, tank = Thing(U.STALKER, 50), tank_in_the_dark()
+    assert Engage(army).dive_spot(stalker, tank) is None
+    seen[0] = True
+    assert Engage(army).dive_spot(stalker, tank).distance_to(tank.position) < 2
