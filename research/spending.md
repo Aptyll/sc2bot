@@ -180,8 +180,8 @@ nine were won:
 | Voltron | lost 35:29 | won 19:32 | 32,600 / 3,700 |
 
 Read this as "nothing stalls any more", not as nine wins. A copy only walks at us: no focus fire, no spells, no upgrades, tanks never
-siege, and it does not answer what we do. Copied attacks between 4:30 and 8:00 are harder (4 of 7 held), and what decides those is the
-fight at home, not the money: it was spent in all seven.
+siege, and it does not answer what we do. Copied ladder attacks that start between 5:20 and 8:40 are harder: four of seven were held,
+and the fight at home decided the other three, not the money. That was spent in all seven.
 
 **Tried and dropped: let a full bank pay for worse fights.** At 200 supply the bank grows by almost 2,000 minerals a minute, so with
 3,000 banked and 12 gateways a trade of one for two could be worth it. Letting the fight judge accept that made two copies shorter by 50 s
