@@ -203,13 +203,13 @@ class Posts:
             post = self.posts[g]
             if mine[g]:
                 target = min(mine[g], key=lambda e: e.distance_to(post)).position
-                a._micro(half, target, post)
+                a._micro(half, target, post, name=f"half {g + 1}")
                 continue
             spot = alert[g]
             if spot is not None and spot.distance_to(post) <= spot.distance_to(self.posts[1 - g]):
-                a._micro(half, spot, post)
+                a._micro(half, spot, post, name=f"half {g + 1}")
             elif a.enemy_fighters().closer_than(9, post):
-                a._micro(half, post, post)
+                a._micro(half, post, post, name=f"half {g + 1}")
             else:
                 a._formation(half, post, self.facing[g], g)
         return True

@@ -129,6 +129,24 @@ POINT_MIN_SECONDS = 8.0           # the same for which base we gather at
 STRENGTH_SMOOTHING = 1.0          # seconds; sight and distances jump around, the balance of a fight doesn't
 ENEMY_FIGHT_MEMORY = 20.0         # count enemy units that stepped out of sight this recently: they are still there
 FIGHTERS_PER_SENTRY = 6           # one sentry per this many other army units
+# Charge or leave (bot/judge.py): what a simulated fight says decides. Scores are about log2(killed / lost).
+JUDGE = _flag("BULWARK_JUDGE", True)
+JUDGE_SECONDS = 25.0              # how far ahead the simulation plays
+JUDGE_EVERY = 1.0                 # seconds between two looks
+JUDGE_CONTACT = 13.0              # the armies are this close: time to decide
+JUDGE_RADIUS = 30.0               # everyone this close to the contact takes part (they walk there in the simulation)
+JUDGE_GO = 0.0                    # charge from this score on...
+JUDGE_STAY = -0.5                 # ...and once charging, leave only below this
+JUDGE_RICH = 0.5                  # both bars are this much lower at (nearly) full supply with money in the bank
+JUDGE_MIN_SECONDS = 3.0           # keep a choice at least this long
+JUDGE_LEAVE_SECONDS = 10.0
+JUDGE_CHECK_SECONDS = 12.0        # a charge that over this long...
+JUDGE_WRONG_SHARE = 0.2           # ...lost this share of the group...
+JUDGE_WRONG_TRADE = 2.0           # ...and this many times what it killed is called off, whatever the simulation says
+JUDGE_HOT_SECONDS = 90.0          # after leaving a fight, attack somewhere else for this long
+JUDGE_HOT_RADIUS = 22.0
+JUDGE_FORGET = 6.0                # no enemy near for this long: the fight is over
+CHARGE_CLOSE = 3.0                # charging stalkers close in to this gap while they reload
 # Strike (bot/strike.py): from the mid game on we attack their outer bases instead of waiting.
 STRIKE_LEVEL = 2                  # 0 off, 1 one base per trip, 2 keep going with reinforcements
 STRIKE_HOLD_MAXED = _flag("BULWARK_STRIKE_HOLD", True)   # with strikes on, no whole-army attack into a bigger army
