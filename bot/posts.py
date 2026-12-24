@@ -159,7 +159,7 @@ class Posts:
     def _waiting_place(self, posts: list[Point2], army: Units) -> Point2 | None:
         enough = config.TOGETHER_SHARE * self.army.value(army)
         theirs = self._their_army(enough)
-        if sum(value for _, value, _, _ in theirs) < enough:
+        if not theirs or sum(value for _, value, _, _ in theirs) < enough:
             return None
         places, values, speeds, ages = zip(*theirs)
         between, here, *walks = self.ground.walks(posts[0], [posts[1], self.exposed or posts[0], *places])
