@@ -61,8 +61,9 @@ its Stargate and Void Ray, so the upgrade is done at about 4:15 instead of 5:15,
   walk a few steps behind.
 - **They go where most drones stand**, and shoot these first as long as there are few zerglings around, otherwise zerglings, drones, queens,
   buildings. When no crowd of drones is near for 1.5 seconds they go to the next base: third base, second base, main.
-- **When no base has drones left** they tear down its spawning pool, because without it there are no more zerglings, and then one hatchery
-  after the other. When all known bases are dead they look at the next closest places before the attack counts as over.
+- **Then its buildings:** they don't leave its main before the spawning pool is dead, because without it there are no more zerglings. Once
+  they have been at every base they tear down one hatchery after the other, the closest first. When all known bases are dead they look at the
+  next closest places before the attack counts as over.
 - **Shades.** Every Adept can send a shade that runs ahead for 7 seconds, and then the Adept stands where the shade is. The whole group
   does it every 11.5 seconds and leads the shades after the drones, so it lands in the middle of them. Just before the jump the bot counts
   drones and zerglings at both places and stays if it is worse over there.
