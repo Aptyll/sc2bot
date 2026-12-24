@@ -76,8 +76,31 @@ mistake in the script it had left out every Terran and every Zerg that built a L
   over 45% of the army, everyone goes home. They go straight home (`BULWARK_GUARD_GOES_HOME`). With an attack order from the middle
   of our attack, 12 units joined the fights around them for 75 seconds while 40 staged zerglings killed 32 probes. Now the same
   raid cost 15 (one game each).
+- **Flyers over our probes** (`bot/flak.py`, `BULWARK_FLAK`): in a ladder win (Reynard, 2026-12-24) two Banshees, not cloaked, killed
+  67 probes from 7:30 to 11:00 above 8 to 16 of our Zealots, Colossi and Immortals. All Stalkers were at his base, the guard
+  counted the Zealots as enough, and the gateways made 23 more of them and no Stalker. Now only units that can shoot up count.
+  What is missing comes from the gateways, next to the base that is hit, after 3 seconds also from the attack, and some Stalkers
+  stay home once flyers were here. Nobody walks below what he can't hit.
+- **A raid that has its guard is no army on its way.** Six Mutalisks sent 14 units home, and then the other 34 as well.
+- **No attack of everyone starts while a big raid is at home** (`BULWARK_RAID_FIRST`). It was called off in the same second, and the
+  next one had to wait for a minute: all nine times in our test logs.
 - **Finish:** closing out starts when we have three times their army, not only at a 2 to 1 trade. Strikes go for any known
   building when no base is known. Phoenixes look for lifted buildings.
+
+## Flyers over our probes while the attack is out
+
+Staged on 2026-12-24 with the debug interface: a few flyers appear at a base of ours once most of the attack is more than 50 cells
+away. One game each, probes lost per raid:
+
+| Raid | Before | With `bot/flak.py` |
+| --- | --- | --- |
+| Two Banshees | 20 and 26 | 13 and 6 |
+| Six Mutalisks | 8 | 10 and 9, and the attack went on and won during the second raid |
+| Two Oracles and two Void Rays | 4 | 4 |
+
+The gain is against Banshees, which hover where nobody can hit them. Mutalisks kill 7 to 9 probes in the first ten seconds, before
+anybody is there, and these staged ones always reach the mineral line. For a while the guard was there but the whole attack still
+turned around for them: 25 probes lost, because everybody was on the road.
 
 ## Tests
 
