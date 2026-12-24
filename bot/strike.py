@@ -516,7 +516,7 @@ class Strike:
         if config.PACKS and self._raid > config.PACK_MAX_RAID:
             return False    # their raid is worth an answer first
         pack = self._spare(config.STRIKE_PACK, from_one_post=True)
-        if config.PACKS and pack:
+        if config.PACKS and pack and not self.pressing:    # pressing a lead, everybody follows (_spare keeps a few home)
             fighters = army.units().of_type(self._striker_types())
             n = pack_size(len(pack), fighters.tags_not_in(army.detached).amount, group.amount)
             pack = pack[:n] if n >= config.STRIKE_PACK else []
