@@ -34,6 +34,7 @@ from bot.dodge import Dodge
 from bot.early_positions import EarlyPositions
 from bot.economy import Economy
 from bot.four_gate import FourGate
+from bot.glaives import Glaives
 from bot.gate import Gate
 from bot.hunters import Hunters
 from bot.macro import Macro
@@ -87,7 +88,7 @@ class BulwarkBot(BotAI):
         self.defense = StaticDefense(self)
         self.early = EarlyPositions(self)
         self.gate = Gate(self)
-        self.four_gate = FourGate(self)     # an attack at 3:20 from one base, against a few opponents
+        self.four_gate = (Glaives if config.EARLY_PLAN == "glaives" else FourGate)(self)     # an early attack, against a few opponents
         self.army = Army(self)
         self.macro = Macro(self)
         self.third_base = ThirdBaseTaker(self)

@@ -1,7 +1,7 @@
 # Beating Atlas
 
-Atlas is the best bot on the AI Arena ladder (a Zerg, about 2,380 Elo, we have about 1,700). Six games against it, six losses, at 10:50 to
-15:05. This page is what its recorded games say, and what we do about it. Started 2026-12-24.
+Atlas is the best bot on the AI Arena ladder (a Zerg, about 2,380 Elo, we have about 1,700). Seven games against it, seven losses, at 9:39
+to 15:05. This page is what its recorded games say, and what we do about it. Started 2026-12-24.
 
 ## What it does
 
@@ -47,20 +47,33 @@ killed 600 or more of its economy in the next two minutes, and 3 of 100 when it 
   never built its spawning pool. In the only later one its zerglings had their speed at 4:39 instead of 3:38. Its author keeps working on
   it, so the first part is probably repaired by now.
 
-## The early attack (`bot/four_gate.py`)
+## The Adept attack (`bot/glaives.py`)
 
-Only against Atlas. Two probes take both geysers in its main at 0:48 to 0:57. Three gateways on one base with 22 probes make 9 Stalkers by
-3:40. A probe builds a pylon out of its sight where new ones arrive. They go for the third base together, step back while their guns
-reload, and our second base follows at 4:00 to 4:40.
+Only against Atlas so far. Two bases, 38 probes, and nothing but Adepts with Resonating Glaives until 6:00. It is Deimos's plan without
+its Stargate and Void Ray, so the upgrade is done at about 4:15 instead of 5:15, and 16 Adepts are out at 4:40, which Deimos had at about 5:20.
 
-- **Stepping back:** staged fights in the open, slow zerglings. With the bot's normal control 8 Stalkers beat 28 zerglings once in four
-  tries and 10 beat 36 once in four. With this control they win every time and 6.2 of 8 and 7.2 of 10 live. Units with a loaded gun stand
-  and shoot, the others walk away together once a zergling is within 7 (3.5 and less is clearly worse).
-- **A copy of Atlas** that follows its recorded economy and its rule for when to fight: six games on three maps. By 4:40 we had killed 7,700
-  worth of units and buildings for 2,775 of ours (2.8 to 1). Zerglings are fast from 4:32 on, and then fights get expensive: by 5:20 it is
-  1.4 to 1. A rule that makes separated groups walk to each other before anything else was worse (1.4 to 1 by 4:40) and is out.
-- A small simulation of the opening says that a fourth gateway or no warpgates is not better: 5 to 6 Stalkers at 3:15, 8 to 9 at 3:30,
-  11 at 3:45, 13 at 4:00.
+- **12 leave together at 4:20**, the upgrade is done when they arrive at about 4:50. New ones follow in groups of four. In the first try
+  groups of three and four walked over and died one after the other, as in the games that Deimos lost.
+- **Whom they go for:** zerglings that are in reach, then drones, then queens, buildings last. When no drone is left at a base for 1.5
+  seconds they go to the next one: third base, second base, main.
+- **Fewer than six on their own** go home and leave again with the next ones.
+- **At 6:00** the normal game goes on: probes to 66, a third base, tech, our normal army. The Adepts that live fight on.
 
-What is not known: whether the real one still loses a minute to the gas steal, and what it does while its third base is under attack that the
-copy doesn't. The next real match will say.
+Practice games against copies of recorded games of Atlas (its economy, its zerglings, its rule for when to fight), on all seven maps: 21 of
+21 went our way. In 15 of them the copy had at most 5 drones and less than 1,000 worth of army at 5:22 to 6:51, which ended the game. Six
+were played until its last building fell, at 9:04 to 11:16. In the hard ones it had 35 to 40 fast zerglings and four queens at 4:50, or
+turned every larva into zerglings when we came (78 to 85 of them). Then the first 12 Adepts died for about as much as they killed, and the
+second group won. The copy is not the real one, and the attack below had looked good against it too.
+
+## The Stalker attack that failed (`bot/four_gate.py`)
+
+Two probes take both geysers in its main at 0:48 to 0:57. Three gateways on one base with 22 probes make 9 Stalkers by 3:40. A probe builds
+a pylon out of its sight where new ones arrive. They go for the third base together and step back while their guns reload.
+
+- **In practice** it killed 7,700 worth of units and buildings by 4:40 for 2,775 of ours, in six games on three maps.
+- **In its only real match** (5231606, 2026-12-24) it lost at 9:39. One of the two probes came too late, so Atlas had gas, and its zerglings
+  had their speed at 3:40. At 4:20 it had 34 of them, and by 4:40 our 12 Stalkers were 6. Our second base never came: three gateways took
+  all the money that was being saved for it.
+- **What stays from it:** staged fights in the open against slow zerglings show that stepping back works for Stalkers. With the bot's
+  normal control 8 of them beat 28 zerglings once in four tries and 10 beat 36 once in four. When those with a loaded gun stand and shoot
+  and the others walk away together once a zergling is within 7, they win every time, and 6.2 of 8 and 7.2 of 10 live.

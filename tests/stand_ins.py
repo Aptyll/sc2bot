@@ -23,4 +23,4 @@ NO_TWO_GATES = SimpleNamespace(on=False, above=False, waited=False, over=lambda:
 OPEN_GATE = SimpleNamespace(cut_off=lambda: set(), shut=False)
 
 # bot/four_gate.py in a normal game.
-NO_FOUR_GATE = SimpleNamespace(on=False, opening=False, attacking=False)
+NO_FOUR_GATE = SimpleNamespace(on=False, opening=False, attacking=False, chooses=False)

@@ -71,14 +71,15 @@ class Report:
         if bot.opponent_id and "opponent" not in self._seen:         # is it one that we have a plan for? (bot/four_gate.py)
             self._seen.add("opponent")
             self._add(f"opp_{str(bot.opponent_id)[:8]}")
-        if bot.four_gate.on:
-            self._once("fourgate")
-            if bot.four_gate.steal.taken and bot.four_gate.steal.over:
-                self._once(f"gas-steal-{bot.four_gate.steal.stood}")
-            if bot.four_gate.halls_killed:
-                self._once("fourgate-hall")
-            if not bot.four_gate.attacking:
-                self._once("fourgate-over")
+        plan = bot.four_gate
+        if plan.on:
+            self._once(plan.NAME)
+            if plan.steal.taken and plan.steal.over:
+                self._once(f"gas-steal-{plan.steal.stood}")
+            if plan.halls_killed:
+                self._once(f"{plan.NAME}-hall")
+            if not plan.attacking:
+                self._once(f"{plan.NAME}-over")
         if bot.army.cliffs.times:
             self._once("cliff")
         if bot.army.runby.times:

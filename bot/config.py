@@ -1003,9 +1003,12 @@ TWO_GATES_STILL_THERE = 15.0      # ...also when nobody has seen them for so lon
 ONE_BASE_ARMY = (1600, 20.0)      # one base makes an army worth this much by 4:00, and this much more every second
 TWO_GATES_REACH = 10.0            # until then we wait on top of our ramp, and nobody goes further from there than this...
 TWO_GATES_GO_DOWN = 1.35          # ...unless our army is worth this many times theirs
-# Four gateways on one base, an attack at 3:20 (bot/four_gate.py). 0: never, 1: against the opponents named below, 2: every Zerg.
+# An early attack that is only played against the opponents we have it for. 0: never, 1: against those named below, 2: every Zerg.
 FOUR_GATE = int(_number("BULWARK_FOUR_GATE", 1))
 FOUR_GATE_AGAINST = frozenset({"d9a9a116-b826-4d99-adb3-768d5b4b3348"})     # Atlas on AI Arena, as its page names it
+# Which one: "glaives", two bases and Adepts with Resonating Glaives at 4:20 (bot/glaives.py), or "gates", three gateways on one base and
+# Stalkers at 3:20 (bot/four_gate.py). The second one lost its only real match against Atlas.
+EARLY_PLAN = os.environ.get("BULWARK_EARLY_PLAN", "glaives")
 GAS_STEAL = _flag("BULWARK_GAS_STEAL", True)      # with it: two probes build on both geysers in their main at the same moment...
 GAS_STEAL_AT = _number("BULWARK_GAS_STEAL_AT", 47)    # ...from here on, as soon as both are there and 150 minerals are...
 GAS_STEAL_UNTIL = 64              # ...or never
@@ -1036,6 +1039,19 @@ FOUR_GATE_QUICK = 6.0             # a zergling that runs this many steps a secon
 FOUR_GATE_NEXUS_FROM = 4 * 60     # our second base once a base of theirs is dead...
 FOUR_GATE_NEXUS_AT = 4 * 60 + 40  # ...or from here on
 FOUR_GATE_OVER_FROM = 5 * 60      # the attack doesn't end before
+GLAIVES_PROBES = 40              # two bases: 32 on minerals, 6 on gas, 2 that build
+GLAIVES_GATEWAYS = 6
+GLAIVES_FIRST = 2                # so many Adepts before warpgates: gateways and the upgrade come first
+GLAIVES_CHRONO_PROBES = 80       # until then all Chrono Boost goes to probes, then to the upgrade and warpgates
+GLAIVES_LEAVE = 12               # the first group leaves with so many...
+GLAIVES_LEAVE_WITH = 0.7         # ...once the upgrade is this far: it takes them half a minute to get there
+GLAIVES_PACK = 4                 # later ones follow in groups of this size
+GLAIVES_TOO_FEW = 6              # fewer than this on their own go home and leave again with the next ones
+GLAIVES_HOLDS = 4.2              # how many zerglings one holds with Glaives (10 beat 36 fast ones, 8 don't)...
+GLAIVES_HOLDS_BEFORE = 2.5       # ...and without
+GLAIVES_QUIET = 1.5              # seconds without a drone in sight: on to the next base...
+GLAIVES_EMPTY_FOR = 40           # ...and not back here for this long
+GLAIVES_UNTIL = 6 * 60           # nothing but Adepts until here, then probes, a third base and our normal army
 EARLY_ROACH_WARREN = 155          # a warren started before this is for an attack, not for the mid game
 RUSH_ZEALOTS = 5
 RUSH_LOW_GAS_UNTIL = 165          # zealots cost no gas
