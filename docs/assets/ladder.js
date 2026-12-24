@@ -127,8 +127,9 @@
   });
 
   each("note", (p) => {
-    p.append(`As of ${d.updated}. `);
-    const a = el("a", "Live page");
+    const when = new Date(d.updated).toLocaleString("en-US", { dateStyle: "long", timeStyle: "short" });   // the reader's own time
+    p.append(`As of ${when}. `);
+    const a = el("a", "Today's numbers on AI Arena");
     a.href = d.botUrl;
     p.append(a);
   });

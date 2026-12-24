@@ -181,6 +181,8 @@ details > *:not(summary) { margin-top: 12px; }
 .steps b { display: block; color: var(--text); }
 .narrow { max-width: 760px; }
 
+.asof { margin-top: 12px; font-size: .92rem; }
+
 /* Story: rating line, numbered steps, how it is made */
 .chart svg { display: block; width: 100%; height: auto; }
 .chart text { fill: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }

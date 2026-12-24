@@ -12,12 +12,12 @@ person can, scouts all game, stays safe early, and from about 10 minutes keeps a
 **[Ladder page](https://aiarena.net/bots/1591/)** ·
 **[Results and what was learned](https://aptyll.github.io/sc2bot/results.html)**
 
-## Results (2026-12-24, 5 pm Central)
+## Results (2026-12-24, 23:20 UTC)
 
 | Opponent | Result |
 | --- | --- |
 | Other bots, [AI Arena](https://aiarena.net/bots/1591/) ranked | 55 wins, 25 losses, 1 tie. 1709 Elo, 67th of 273, division 5 of 12, the last 8 won |
-| The ladder's ten best bots, unranked test matches on 24 December | 6 wins, 16 losses. Atlas (1st): 8 lost, then 3 won in a row. Eris (2nd): 1 won |
+| The ladder's ten best bots, unranked test matches on 24 December | 7 wins, 17 losses. Atlas (1st): 8 lost, then 3 won in a row. Eris (2nd): 1 won |
 | Blizzard's Elite AI, 21 December | 6 of 6 wins |
 | Blizzard's CheatInsane AI (cheats), 21 December | 6 of 6 wins |
 | A Masters human | not played yet |
