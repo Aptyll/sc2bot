@@ -114,9 +114,9 @@ def should_press(ours: float, theirs: float, supply: float, minerals: float, fle
     return supply >= config.PRESS_SUPPLY and ours >= lead_needed(minerals, fleet) * theirs
 
 
-def early_lead(group: float, theirs: float) -> bool:
+def early_lead(group: float, theirs: float, protoss: bool = False) -> bool:
     """Is the group we would send enough for their whole army when it gets there? Before 8:30 we are often far ahead."""
-    return group >= config.EARLY_LEAD_RATIO * theirs
+    return group >= (config.PVP_EARLY_RATIO if protoss else config.EARLY_LEAD_RATIO) * theirs
 
 
 def too_far_ahead(distance: dict[int, float], spread: float) -> set[int]:
@@ -430,7 +430,7 @@ class Strike:
             log.info("[%s] %s lead? %.0f could go, they have about %.0f, %.0f when we get there%s", self.bot.time_formatted,
                      "early" if self.early else "clear", group, theirs, there,
                      "" if known else ", but we have not seen enough of it lately")
-        self._enough = group > 0 and early_lead(group, there)
+        self._enough = group > 0 and early_lead(group, there, self.bot.pvp is not None)
         return known and self._enough
 
     def _fewest(self) -> int:
@@ -710,7 +710,7 @@ class Strike:
             return False
         if verdict is not None:
             return verdict.way is Way.CLOSE_IN
-        return early_lead(self.army.value(group), self.bot.scouting.army_estimate())
+        return early_lead(self.army.value(group), self.bot.scouting.army_estimate(), self.bot.pvp is not None)
 
     def _still_ahead(self, group: Units) -> bool:
         """On the way over: scouts may find the rest of their army. Better to hear it now than from the army itself.
