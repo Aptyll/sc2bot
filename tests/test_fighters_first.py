@@ -21,7 +21,7 @@ def army(stalkers, now=600.0, fight_at=-99.0, rebuilding=False):
     a.units = lambda: Units([U.STALKER] * stalkers + [U.SENTRY])
     a.regroup = SimpleNamespace(active=False)
     a._home_fight_at = fight_at
-    a.bot = SimpleNamespace(time=now, macro=SimpleNamespace(under_threat=lambda: False, rebuilding=lambda: rebuilding))
+    a.bot = SimpleNamespace(time=now, pvz=None, macro=SimpleNamespace(under_threat=lambda: False, rebuilding=lambda: rebuilding))
     return a
 
 

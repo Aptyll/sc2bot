@@ -22,6 +22,7 @@ from sc2.ids.upgrade_id import UpgradeId
 from sc2.unit import Unit
 
 from bot import config
+from bot.airsupport import AirSupport
 from bot.army import Army
 from bot.base_spots import repair_base_spots
 from bot.build_read import WORKERS
@@ -36,6 +37,7 @@ from bot.midgame import Evidence, MidgamePlan, make_plan, tech_on
 from bot.prism import PrismLogistics
 from bot import pvp
 from bot.probe_safety import ProbeSafety
+from bot.pvz import THEIR_FLYERS, Situation, ZergPlan, ZergWatch, make_zerg_plan, roach_share
 from bot.recon import GUARD_TARGETS, Recon
 from bot.scouting import Scouting
 from bot.templar import TemplarControl
@@ -57,10 +59,14 @@ class BulwarkBot(BotAI):
         self.recon = Recon(self)
         self.hunters = Hunters(self)
         self.templar = TemplarControl(self)
+        self.air = AirSupport(self)     # Void Rays and Carriers
         self.evidence = Evidence()      # most of each enemy unit seen at once
         self.midgame = MidgamePlan()    # extra tech wanted on top of the stalker core
         self.pvp: pvp.PvpPlan | None = None    # the army against Protoss; None against the other races
         self._pvp_memory = pvp.Memory()
+        self.pvz: ZergPlan | None = None     # flyers above the stalkers, only against Zerg
+        self._zerg_watch = ZergWatch()
+        self._zerg_plans: set[ZergPlan] = set()
         self.economy = Economy(self)
         self.safety = ProbeSafety(self)
         self.prism = PrismLogistics(self)
@@ -184,12 +190,34 @@ class BulwarkBot(BotAI):
     def midgame_tech(self) -> bool:
         return tech_on(self.enemy_race.name if self.enemy_race else None)
 
+    def _plan_against_zerg(self) -> None:
+        """Which flyers we want by now (bot/pvz.py)."""
+        seen = self.scouting.snapshot()
+        self._zerg_watch.update(seen.units)
+        have = {t: self.units(t).filter(lambda u: not u.is_hallucination).amount for t in (U.VOIDRAY, U.CARRIER)}
+        ground = self.army.army_supply() - 4 * have[U.VOIDRAY] - 6 * have[U.CARRIER]
+        plan = make_zerg_plan(Situation(
+            time=self.time, workers=self.workers.amount, ground_supply=ground,
+            calm=not self.macro.under_threat() and not self.macro.losing_early(),
+            gas=self.vespene, roach_share=roach_share(seen.units),
+            anti_air=self._zerg_watch.anti_air(seen.structures),
+            their_flyers=any(t in self.scouting.first_seen for t in THEIR_FLYERS),
+            stargates=self.structures(U.STARGATE).ready.amount, beacon=bool(self.structures(U.FLEETBEACON).ready),
+            void_rays=have[U.VOIDRAY], carriers=have[U.CARRIER]))
+        if plan not in self._zerg_plans:       # it goes back and forth with the gas in the bank: log each one once
+            self._zerg_plans.add(plan)
+            log.info("[%s] against Zerg: %s (roaches %.2f, anti-air %.0f)", self.time_formatted, plan,
+                     roach_share(seen.units), self._zerg_watch.anti_air(seen.structures))
+        self.pvz = plan
+
     def _plan_midgame(self) -> None:
         """Decide the extra tech about once a second."""
         if not self.new_second:
             return
         if config.PVP_ARMY and self.enemy_race is Race.Protoss:
             self._plan_pvp()
+        if config.PVZ and self.enemy_race is Race.Zerg and self.time >= config.PVZ_FROM:
+            self._plan_against_zerg()
         if not self.midgame_tech:
             return
         seen = self.scouting.snapshot()
@@ -258,7 +286,8 @@ class BulwarkBot(BotAI):
             "units_first": round(self.macro.units_first_seconds),
             "upgrades": sorted(u.name for u in self.state.upgrades),
             "tech": sorted(t.name for t in {s.type_id for s in self.structures} if t in (
-                U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY, U.ROBOTICSBAY, U.STARGATE, U.TEMPLARARCHIVE)),
+                U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY, U.ROBOTICSBAY, U.STARGATE, U.TEMPLARARCHIVE,
+                U.FLEETBEACON)),
             "enemy_army_guess": round(self.scouting.army_estimate()),
             "army_value": round(self.army.value(self.army.units())),
             "enemy_workers_killed": self.enemy_workers_killed,

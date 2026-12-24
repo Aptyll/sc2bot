@@ -8,7 +8,7 @@ from sc2.position import Point2
 
 from bot import config
 from bot.combat import Side
-from bot.rush import (group_up, mostly_melee, on_its_way_to_build, on_our_half, on_our_side, out_of_reach,
+from bot.rush import (group_up, mostly_melee, on_its_way_to_build, on_our_half, on_our_side, only_an_opening, out_of_reach,
                       probes_to_win, worth_cancelling)
 
 
@@ -58,6 +58,16 @@ def test_only_a_dying_building_is_cancelled():
     assert worth_cancelling(0.5, 100, 2000)
     assert not worth_cancelling(0.5, 900, 2000)
     assert not worth_cancelling(0.02, 110, 2000)   # just placed
+
+
+def test_an_early_pool_is_over_once_its_zerglings_are_beaten():
+    clear, supply = config.POOL_OVER_RATIO + 0.1, config.POOL_OVER_SUPPLY
+    assert only_an_opening(clear, supply, expanded=True, before=False)
+    assert not only_an_opening(clear, supply, expanded=False, before=False)      # no second base seen: a bit more army first
+    assert only_an_opening(clear, config.POOL_OVER_SUPPLY_BLIND, expanded=False, before=False)
+    assert not only_an_opening(config.POOL_OVER_RATIO - 0.1, 20, expanded=True, before=False)
+    assert only_an_opening(config.POOL_OVER_RATIO - 0.1, 2, expanded=False, before=True)    # one more zergling: no way back
+    assert not only_an_opening(config.POOL_OVER_UNTIL_RATIO - 0.1, 20, expanded=True, before=True)
 
 
 def test_the_army_waits_where_no_cannon_reaches():
