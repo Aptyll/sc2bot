@@ -30,6 +30,7 @@ from sc2.units import Units
 from bot import config
 from bot.build_read import TOWNHALLS, WORKERS
 from bot.combat import strength_ratio
+from bot.judge import Way
 from bot.scouting import NOT_ARMY
 from bot.split import gathered
 
@@ -155,6 +156,11 @@ class Strike:
             for s in sc.structures.values() if s.type_id in TOWNHALLS and s.type_id is not U.COMMANDCENTERFLYING
         ]
 
+    def _pick(self, bases: list[Base]) -> Base | None:
+        """The best base to hit, but not where we just had to leave a fight."""
+        judge = self.army.judge
+        return pick_base([b for b in bases if not (judge.on and judge.avoid(b.position))])
+
     def on_unit_destroyed(self, tag: int) -> None:
         self._joining.discard(tag)
         if self.army.detached.get(tag) == ROLE:
@@ -205,7 +211,7 @@ class Strike:
             return
         coming = bot.scouting.incoming_army()
         group = self._spare(config.STRIKE_MIN_UNITS)
-        target = pick_base(bases)
+        target = self._pick(bases)
         # Their army unseen is no reason to stay: the group judges what it meets and can leave.
         wait = None
         if army.value([e for e in threats if e.type_id not in WORKERS]) >= config.STRIKE_RECALL_VALUE:
@@ -260,6 +266,10 @@ class Strike:
     def _gather(self, group: Units) -> None:
         spot = self.army.rally_point()
         together = gathered([u.position for u in group], spot, config.MUSTER_RADIUS, config.MUSTER_SHARE)
+        if not together and self.army.judge.on:
+            # Already together out on the map (an attack was just called off): don't walk home first.
+            middle = Point2.center([u.position for u in group])
+            together = gathered([u.position for u in group], middle, config.MUSTER_RADIUS, config.MUSTER_SHARE)
         if together and self.needs_eyes:
             together = self._observer_in_time(spot)
         if together or self.bot.time - self._since > config.STRIKE_GATHER_SECONDS:
@@ -292,12 +302,20 @@ class Strike:
                      len(self._joining), ratio)
         # Full supply and money in the bank: we rebuild what we lose, so an even trade is good for us.
         rich = bot.supply_used >= 180 and bot.minerals >= config.STRIKE_RICH_BANK
+        judge = army.judge
+        verdict = judge.look("strike", list(core)) if judge.on else None
         blind = self._blind(body, middle)
         if blind:
             self.needs_eyes, self._eyes_until = True, bot.time + config.STRIKE_EYES_SECONDS
             self._go_home(blind)
+        elif judge.on:
+            if verdict is not None and verdict.way is Way.LEAVE:
+                f = verdict.forecast
+                self._go_home(f"this fight would cost {f.lost:.0f} for {f.killed:.0f}")
         elif contact and ratio < (config.STRIKE_LEAVE_RATIO_RICH if rich else config.STRIKE_LEAVE_RATIO):
             self._go_home(f"their army is stronger here ({ratio:.2f})")
+        if self.phase is Phase.RETREAT:
+            pass
         elif bad_trade(self._lost, self._killed() - self._killed_at_start, self._start_value):
             self._go_home("bad trade")
         elif core.amount < config.STRIKE_MIN_UNITS // 2:
@@ -308,7 +326,7 @@ class Strike:
         if not self._target_stands():
             self._bases_hit += 1
             log.info("[%s] strike: base at (%.0f, %.0f) is gone", bot.time_formatted, self.target.x, self.target.y)
-            following = pick_base(self._bases()) if self.level >= 2 else None
+            following = self._pick(self._bases()) if self.level >= 2 else None
             if following is None:
                 self._go_home("base destroyed")
                 self._retreat(group)
@@ -324,7 +342,9 @@ class Strike:
         rally = army.rally_point()
         hall = [s for s in bot.enemy_structures if s.type_id in TOWNHALLS and s.distance_to(self.target) < 3]
         fighting = self._fighting(group)
-        army._micro(fighting, self.target, rally, away=True)
+        if verdict is not None and verdict.way is Way.CLOSE_IN:
+            fighting = group.tags_not_in(self._joining) or group     # everyone goes in, not only who has a target already
+        army._micro(fighting, self.target, rally, away=True, name="strike")
         for u in group.tags_not_in(fighting.tags):
             if u.tag in self._joining:
                 u.attack(middle)
@@ -383,20 +403,22 @@ class Strike:
 
     def _retreat(self, group: Units) -> None:
         bot, army = self.bot, self.army
-        rally = army.rally_point()
+        rally = army.way_home.point("strike", group) if army.judge.on else army.rally_point()
         if group.closer_than(14, rally).amount >= 0.7 * group.amount or bot.time - self._since > 60:
             self._finish("home")
             return
         body = army._body(group)
         ratio, contact = self._odds(body, _middle(body))
-        if contact and ratio >= config.STRIKE_TURN_RATIO:
+        judge = army.judge
+        if judge.staying("strike", group) if judge.on else contact and ratio >= config.STRIKE_TURN_RATIO:
             # Only part of their army chased us: take that trade.
             fighting = self._fighting(group)
-            army._micro(fighting, _middle(list(fighting)) if fighting else rally, rally, away=True)
+            army._micro(fighting, _middle(list(fighting)) if fighting else rally, rally, away=True, name="strike")
             for u in group.tags_not_in(fighting.tags):
                 u.move(rally)
             return
-        army._fall_back(group, army.enemy_fighters(), rally, bot.already_pending_upgrade(Up.BLINKTECH) == 1)
+        leave = army._pull_back if judge.on else army._fall_back
+        leave(group, army.enemy_fighters(), rally, bot.already_pending_upgrade(Up.BLINKTECH) == 1)
 
     def _reinforce(self, group: Units) -> None:
         """Keep the pressure up: new units walk over together, never one by one."""
