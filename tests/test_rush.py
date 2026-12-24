@@ -15,6 +15,12 @@ def test_zerglings_and_zealots_are_melee_rushes():
     assert not mostly_melee({})
 
 
+def test_workers_come_along_with_both_kinds():
+    assert mostly_melee({U.ZERGLING: 150, U.DRONE: 400})    # an early pool with its drones
+    assert mostly_melee({U.PROBE: 600})                     # a worker rush
+    assert not mostly_melee({U.MARINE: 150, U.SCV: 550})    # marines behind SCVs
+
+
 def test_the_group_does_not_form_and_break_up_around_one_number():
     between = (config.RUSH_GROUP_BELOW + config.RUSH_GROUP_UNTIL) / 2
     assert not group_up(between, before=False)

@@ -662,6 +662,8 @@ class Macro:
                     return True
         others = bot.townhalls.ready.filter(lambda n: n.distance_to(bot.start_location) > 5)
         others = others.tags_not_in(bot.economy.unsafe_bases)  # not where the army has given up for now
+        # Nor at a base under attack: marines at the natural shot six pylons in a row there, 600 minerals.
+        others = others.filter(lambda n: not bot.army.rush.contested(n.position, config.RUSH_NO_PYLON))
         thin = others.filter(lambda n: bot.structures(U.PYLON).closer_than(12, n).amount < 2)
         if thin and await self._pylon_at_base(thin.first):
             return True
@@ -778,7 +780,8 @@ class Macro:
         if wall is None or wall.pylon is None or bot.townhalls.amount < 2 or bot.time - self._wall_pylon_ordered < 20:
             return False
         spot = Point2(wall.pylon)
-        if bot.structures(U.PYLON).closer_than(1.0, spot) or bot.army.rush.contested(spot):
+        if (bot.structures(U.PYLON).closer_than(1.0, spot) or bot.army.rush.weaker
+                or bot.army.rush.contested(spot, config.RUSH_NO_PYLON)):
             return False
         if not bot.can_afford(U.PYLON):
             self.saving_for = U.PYLON
@@ -801,8 +804,8 @@ class Macro:
         """A free, powered, placeable wall slot for this building type, if there is one."""
         bot = self.bot
         wall = bot.wall
-        if wall is None or wall.pylon is None or type_id not in self.WALL_TYPES:
-            return None
+        if wall is None or wall.pylon is None or type_id not in self.WALL_TYPES or bot.army.rush.weaker:
+            return None  # weaker than what is coming: the next gateway goes where it survives, into the main
         if not bot.structures(U.PYLON).ready.closer_than(1.0, Point2(wall.pylon)):
             return None
         for b in wall.buildings:

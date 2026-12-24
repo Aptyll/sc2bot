@@ -36,7 +36,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-MELEE = {U.ZERGLING, U.ZEALOT} | WORKERS       # an early pool brings its drones: without them it did not look like melee
+MELEE = {U.ZERGLING, U.ZEALOT}
 HALLS = {U.HATCHERY, U.LAIR, U.HIVE, U.NEXUS, U.COMMANDCENTER, U.ORBITALCOMMAND, U.PLANETARYFORTRESS}
 ARMED = {U.SPINECRAWLER, U.BUNKER, U.PHOTONCANNON}
 # What we kill first of a proxy: what shoots, then what powers or makes units.
@@ -49,9 +49,15 @@ STAY_HOME = {U.QUEEN, U.SPINECRAWLER, U.SPINECRAWLERUPROOTED}   # seen by a scou
 
 # ------------------------------------------------------------------ pure --
 def mostly_melee(counts: dict[U, float]) -> bool:
-    """counts: what the attackers are worth, by type. True when zerglings and zealots are most of it."""
-    total = sum(counts.values())
-    return total > 0 and sum(v for t, v in counts.items() if t in MELEE) >= config.RUSH_MELEE_SHARE * total
+    """counts: what the attackers are worth, by type. True when zerglings and zealots are most of it.
+
+    Workers don't count either way. An early pool brings its drones and is still melee. SCVs in front of marines are
+    not: against Firo's rush the group stood in the mineral line and was shot there.
+    """
+    fighters = {t: v for t, v in counts.items() if t not in WORKERS}
+    if not fighters:
+        return bool(counts)
+    return sum(v for t, v in fighters.items() if t in MELEE) >= config.RUSH_MELEE_SHARE * sum(fighters.values())
 
 
 def group_up(ratio: float, before: bool) -> bool:
@@ -155,7 +161,8 @@ class RushDefense:
     @property
     def weaker(self) -> bool:
         """Army before economy and tech."""
-        return self.early and (self.bot.time - self.weaker_at < config.RUSH_HOLD_SECONDS or self.flood_read())
+        return (self.early and not self.ahead
+                and (self.bot.time - self.weaker_at < config.RUSH_HOLD_SECONDS or self.flood_read()))
 
     @property
     def ahead(self) -> bool:
@@ -163,8 +170,9 @@ class RushDefense:
 
         In practice games against an early pool we had four times their army at 3:45 and still put units first. The
         natural started at 4:34 instead of 4:04."""
-        return (self.army.army_supply() >= config.RUSH_AHEAD_SUPPLY
-                and (self.ratio is None or self.ratio >= config.RUSH_AHEAD_RATIO))
+        # Of a zergling flood only the first few have been seen when it is read.
+        enough = config.RUSH_AHEAD_FLOOD if self.flood_read() else config.RUSH_AHEAD_SUPPLY
+        return self.army.army_supply() >= enough and (self.ratio is None or self.ratio >= config.RUSH_AHEAD_RATIO)
 
     @property
     def proxied(self) -> bool:
@@ -211,9 +219,9 @@ class RushDefense:
         """Enemies are at our bases or were a moment ago: no saving for a nexus or tech now."""
         return self.early and self.bot.time - self.under_attack_at < config.RUSH_FIGHT_SECONDS
 
-    def contested(self, spot: Point2) -> bool:
+    def contested(self, spot: Point2, radius: float = config.RUSH_NO_BUILDING) -> bool:
         """Enemy fighters stand where we want to build: the probe would die on its way, again and again."""
-        return self.early and bool(self.army.enemy_fighters().closer_than(config.RUSH_NO_BUILDING, spot))
+        return self.early and bool(self.army.enemy_fighters().closer_than(radius, spot))
 
     # ------------------------------------------------------------- fighting --
     def fight(self, army: Units, threats: Units) -> bool:
@@ -225,7 +233,7 @@ class RushDefense:
         """
         bot = self.bot
         ground = threats.filter(lambda e: not e.is_flying)
-        if not self.early or not ground or not bot.townhalls or not mostly_melee(self._worth(list(threats))):
+        if not self.early or not ground or not bot.townhalls or not self._melee(threats):
             if self.grouped and self.early and bot.time - self._fight_at < config.RUSH_LINGER:
                 return True  # out of sight for a moment: everyone goes on with their last order
             self._stop()
@@ -255,6 +263,11 @@ class RushDefense:
         for u in army:
             self._unit(u, ground)
         return True
+
+    def _melee(self, threats: Units) -> bool:
+        """Those we don't see right now count too: the marines come right behind the SCVs."""
+        near = self.army._enemies_around(self.bot.start_location, config.RUSH_NEAR, memory=config.RUSH_MEMORY)
+        return mostly_melee(self._worth(list({u.tag: u for u in [*near, *threats]}.values())))
 
     def _base_to_hold(self, ground: Units) -> Unit:
         """Where most of them are. Finished bases first, and no running back and forth between two of them."""
