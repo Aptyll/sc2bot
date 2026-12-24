@@ -222,6 +222,33 @@ both sides. The middle lay in a dead end between them, and 7,225 of ours turned 
 Both versions looked at 24 recorded ladder games. The first would have acted for 75 seconds in 8 of them, the new one for 33
 in 4. The split against Vesper and the one in the Terran test game are still caught at the same second or 2 later.
 
+## On the ladder: the first 13 games
+
+On 24 December, 04:36 to 12:45 UTC, the bot played 13 ladder games with these changes: 12 won, 1 lost, no part failed. Many other
+changes went live that night too, so the wins and the numbers below belong to all of them together. The same count over 22 games
+from before (13 won, 9 lost):
+
+| | 22 games before | 13 games with them | Chance of that by luck |
+| --- | ---: | ---: | ---: |
+| Share of our losses that walked into a fight alone | 16% | 7% | 3% |
+| The same in won games only | 12% | 6% | 11% |
+| New units that took the slow way in (11.4 seconds) | 17% of 1,758 | 0.1% of 920 | under 0.1% |
+| Attacks on our bases met with only a part of the army | 7 of 18 | 0 of 7 | 7% |
+| Killed per 1 lost, won games only | 1.81 | 1.70 | no difference |
+
+Every moment where one of the parts acted, watched second by second:
+
+- **Recall, 5 times in 4 games:** 5 to 16 units came home over 42 to 105 cells. Four times nobody was near the nexus yet. The fifth
+  time (Voltron, 13:37) 14 units landed next to a push with siege tanks, and we killed 5,275 for 2,600.
+- **Cliff, once** (LFUX, 9:19): a Terran army stood 21 cells away and 37 on foot. Ours waited 16 seconds at the base, they came round
+  to us, lost 1,725 for 1,575 of ours and left. No base was lost.
+- **Meeting first, once** (Minomega, 7:40, the lost game): 6 units waited 9 seconds for a seventh and went back at what looked like
+  0.92 times their strength. In those seconds 6 more of theirs had joined, and we lost 1,975 for 375. That game was as good as
+  lost at 7:25 already.
+
+Nothing had to be switched off. Of the 39 units that still died alone, about 10 were Stalkers on lookout far from home, 5 of them
+in one game against Zerglings (TYPHON). That is the price of seeing an attack early.
+
 ## Tried and dropped: the recall for half of the army
 
 An army at two bases could also be brought together by the Nexus. In 37 staged attacks that saved bases (14 lost instead of 22), but we
