@@ -795,8 +795,8 @@ PVZ_ROACH_SHARE = 0.5             # that much of their army has to be roaches an
 PVZ_ROBO_TIME = 8 * 60            # for the observer, when no colossi are wanted; earlier when we need one
 # Colossi against zerglings and hydralisks. Measured in staged fights: research/against-zerg.md.
 PVZ_COLOSSI = 3 if _flag("BULWARK_PVZ_COLOSSI", True) else 0
-PVZ_ROBO = (6 * 60, 44)           # Robotics Facility for them: second, ground army supply that must stand
-PVZ_BAY = (6 * 60 + 40, 50)       # Robotics Bay, the same
+PVZ_ROBO = (5 * 60 + 30, 36)      # Robotics Facility for them: second, ground army supply that must stand
+PVZ_BAY = (6 * 60 + 15, 44)       # Robotics Bay, the same. The first colossus is out about 100 s later, for the floods from 8:00 on
 PVZ_COLOSSI_FIRST = 2             # this many before the first Stargate for Carriers...
 PVZ_CARRIERS_WAIT = 10 * 60       # ...which waits until this second at most
 PVZ_AIR_SHARE = 0.35              # this much of their army flies: no more colossi
