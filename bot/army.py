@@ -94,6 +94,7 @@ HARMLESS = {
 DANGEROUS_NO_WEAPON = {
     U.BANELING, U.WIDOWMINE, U.WIDOWMINEBURROWED, U.DISRUPTOR, U.INFESTOR, U.HIGHTEMPLAR,
     U.RAVEN, U.VIPER, U.SWARMHOSTMP, U.CARRIER, U.BATTLECRUISER, U.LURKERMPBURROWED, U.LURKERMP, U.VOIDRAY, U.SENTRY,
+    U.LOCUSTMPFLYING,
 }
 # Rough corrections to plain weapon dps for judging fights: splash, stim, and melee units that queue up.
 DPS_FACTOR = {
@@ -519,7 +520,9 @@ class Army:
             nexus = building.closest_to(enemy)
             return nexus.position.towards(enemy, 5)
         bases = bot.townhalls.ready or bot.townhalls
-        if bases.amount <= 1:
+        # The last base we have left may be another one than the main: everyone waited on the ramp of a dead main, 45 cells
+        # away from the only nexus.
+        if not bases or bases.amount == 1 and bases.first.distance_to(bot.start_location) < 5:
             if building:
                 hold = bot.early.hold_point() if building.first.distance_to(bot.natural or enemy) < 5 else None
                 return hold or building.first.position.towards(enemy, 4)

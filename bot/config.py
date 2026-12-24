@@ -722,6 +722,8 @@ ANSWER_NEAR = 30.0                # ...this close to a group count for it: it ma
 ANSWER_IN_SIGHT = 0.5             # no squad goes to a group of which we see less than this share...
 ANSWER_BESIDE = 15.0              # ...that stands this close to the big one...
 ANSWER_PAST = 25.0                # ...or this close to it on its far side
+LOCUST_WORTH = _number("BULWARK_LOCUST_WORTH", 100)       # what a locust counts for the defence of our bases (bot/locusts.py). 0: nothing, the old rule
+LOCUST_LEAD = 8.0                 # probes leave when they are this far from having them in range: three seconds
 # We don't walk out of our bases to an even fight (JUDGE_GO_OUT). But once they are upon us it is on, and everybody fights: with
 # the army's target still behind us, 32 of 42 units walked back to the base while the other 10 met the whole push.
 UPON_US = _flag("BULWARK_UPON_US", True)

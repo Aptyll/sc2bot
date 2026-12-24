@@ -43,6 +43,7 @@ from bot.army import DPS_FACTOR
 from bot.build_read import WORKERS
 from bot.buried import LURKER_RADIUS, Spot
 from bot.drops import Landing
+from bot.locusts import LOCUSTS
 from bot.probe_fight import SPLASH, is_swarm
 from bot.safe_way import Plan, SafeWays, Way
 from bot.split import STEPS, walk_distance
@@ -74,10 +75,11 @@ RAID_DPS = {
     U.DISRUPTOR: 60.0, U.DISRUPTORPHASED: 100.0,
     U.HIGHTEMPLAR: 40.0,
     U.LURKERMPBURROWED: 35.0,     # 20 per hit every 1.43 s, through the whole line
+    U.LOCUSTMPFLYING: 23.0,       # as soon as they land
 }
 RAID_REACH = {
     U.ORACLE: 4.0, U.VOIDRAY: 6.0, U.LIBERATORAG: 12.0, U.BANELING: 2.0, U.WIDOWMINE: 5.0, U.WIDOWMINEBURROWED: 5.0,
-    U.DISRUPTOR: 8.0, U.DISRUPTORPHASED: 2.5, U.HIGHTEMPLAR: 8.0,
+    U.DISRUPTOR: 8.0, U.DISRUPTORPHASED: 2.5, U.HIGHTEMPLAR: 8.0, U.LOCUSTMPFLYING: 6.0,
 }
 # Units made for killing workers. They tend to go where the probes go, until we have seen that these ones don't.
 HUNTERS = {U.REAPER, U.HELLION, U.BANSHEE, U.ORACLE, U.MUTALISK, U.ADEPT, U.ADEPTPHASESHIFT, U.DARKTEMPLAR, U.PHOENIX}
@@ -716,6 +718,8 @@ class ProbeSafety:
                 continue
             reach = RAID_REACH.get(u.type_id, u.ground_range) + u.radius + 0.375
             lead = min(config.RAID_LEAD_MAX, config.RAID_LEAD_SECONDS * u.movement_speed * GAME_SPEED)
+            if u.type_id in LOCUSTS and config.LOCUST_WORTH:
+                lead = config.LOCUST_LEAD
             out.append((u, reach + lead, dps))
         for lurker in map(HiddenLurker, self.bot.buried.hidden()):
             if any(lurker.distance_to(h) < 32 for h in halls.values()):

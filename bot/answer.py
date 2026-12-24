@@ -30,7 +30,7 @@ from sc2.position import Point2
 from sc2.unit import Unit
 from sc2.units import Units
 
-from bot import config
+from bot import config, locusts
 from bot.flak import SHOOTERS
 
 if TYPE_CHECKING:
@@ -166,7 +166,8 @@ class Answer:
         touching = [touching_share(here, xy(g), config.ANSWER_CONTACT) for g in groups]
         main: int | None = pick_main(values, was_main, touching)
         ours_value = army.value(ours)
-        drop = config.ANSWER_SQUAD * values[main] <= config.DROP_RAID * ours_value and army.drops.is_drop(groups[main])
+        drop = config.ANSWER_SQUAD * values[main] <= config.DROP_RAID * ours_value and (
+            army.drops.is_drop(groups[main]) or locusts.only_locusts(groups[main]))
         if drop or config.ANSWER_SQUAD_RICH * values[main] <= config.ANSWER_RAID * ours_value:
             # Only raids. If their army was here a moment ago and just stepped out of sight, keep facing it.
             waiting = now - mem.main_seen < config.ANSWER_REMEMBER and values[main] < 0.5 * mem.main_value
@@ -194,7 +195,7 @@ class Answer:
         """Not a raid but a part of their army: most of it is out of sight, it stands beside the big group, or the way
         there leads past that. 4 of 19 units were once sent round the army that was beating us, to one Stalker behind it, and
         13 of 35 to one unit in front of an army of 49 (main is None: there is no big group in sight)."""
-        if self.army.value(group) + self.army.drops.inside(group) < config.ANSWER_IN_SIGHT * worth:
+        if self._strength(group) < config.ANSWER_IN_SIGHT * worth:
             return True
         if main is None:
             return False
@@ -207,8 +208,15 @@ class Answer:
         us, them, spot = (Point2.center([u.position for u in side]) for side in (ours, main, group))
         return spot.distance_to(them) < config.ANSWER_PAST and us.distance_to(spot) > us.distance_to(them)
 
+    def _strength(self, group: list[Unit]) -> float:
+        """What a group cost, with what is still inside its transports, and what its locusts count."""
+        return self.army.value(group) + self.army.drops.inside(group) + locusts.worth(group)
+
     def total(self, foes: list[Unit], fought: Set[int] = frozenset()) -> float:
-        """What these are worth together, with those we saw near them a moment ago, except for the ones being fought."""
+        """What these are worth together, with those we saw near them a moment ago, except for the ones being fought.
+
+        Without locusts: whoever comes home from an attack for them finds nobody."""
+        foes = [e for e in foes if e.type_id not in locusts.LOCUSTS]
         if not foes:
             return 0.0
         return sum(self._worth([[foes[i] for i in g] for g in split_groups([e.position for e in foes], config.ANSWER_LINK)],
@@ -226,12 +234,12 @@ class Answer:
         members = [list(g) for g in groups]
         for tag, (u, at) in self.army._seen.items():
             gone = now - at > config.ANSWER_BEHIND and tag not in self.bot.buried.spots     # a buried lurker is still there
-            if tag in shown or tag in fought or tag in self.army.airwatch.prey or gone:
+            if tag in shown or tag in fought or tag in self.army.airwatch.prey or gone or u.type_id in locusts.LOCUSTS:
                 continue
             away = [u.distance_to(c) for c in centers]
             if min(away) < config.ANSWER_NEAR:
                 members[away.index(min(away))].append(u)      # with the closest group only
-        return [max(self.army.value(m) + self.army.drops.inside(m), self.army.posts.behind(g)) for m, g in zip(members, groups)]
+        return [max(self._strength(m), self.army.posts.behind(g)) for m, g in zip(members, groups)]
 
     def _squads(self, mem: _Memory, ours: Units, groups: list[list[Unit]], values: list[float], tags: list[set[int]],
                 main: int | None, main_value: float, rally: Point2) -> Units:
@@ -251,7 +259,8 @@ class Answer:
             return values[i] * (config.ANSWER_KEEP if any(theirs & tags[i] for theirs, _, _ in before) else 1.0)
 
         for i in sorted(range(len(groups)), key=first, reverse=True):
-            if i == main or self._same_army(ours, None if main is None else groups[main], groups[i], values[i]):
+            if (i == main or locusts.last_few(groups[i])
+                    or self._same_army(ours, None if main is None else groups[main], groups[i], values[i])):
                 continue
             center = Units(groups[i], self.bot).center
             air = all(e.is_flying for e in groups[i])
