@@ -41,9 +41,8 @@ class Posts:
         self.bot = army.bot
         self._ground: Ground | None = None
         self._ground_open = False            # was the mineral wall gone when we made it?
-        self._key: frozenset | None = None
         self.bases = 0
-        self._outer: list[int] = []           # nexus tags
+        self._outer: dict[frozenset, list[int]] = {}      # these bases -> the nexus tags of the two outermost
         self.group: dict[int, int] = {}      # unit tag -> 0 or 1
         self.posts: list[Point2] = []
         self.facing: list[Point2] = []
@@ -73,26 +72,27 @@ class Posts:
         if self._ground is None or self._ground_open != bot.third_base.path_open:
             self._ground_open = bot.third_base.path_open
             self._ground = Ground(_walk_grid(bot), bot.start_location, bot.scouting.enemy_main_guess)
-            self._roads, self._way_key, self._middle_key, self._key = {}, None, None, None
+            self._roads, self._way_key, self._middle_key, self._outer = {}, None, None, {}
         return self._ground
 
-    def outer(self) -> list[Unit]:
+    def outer(self, ready: bool = False) -> list[Unit]:
         """Our two outermost bases, most exposed first. A nexus being built counts (the easiest one to snipe) once the
         army is big enough to guard it. But not while their army could come: in three of three practice games a 4th base was
-        begun just before a big push, and everyone left a good place for the middle of the map 5 s before contact."""
+        begun just before a big push, and everyone left a good place for the middle of the map 5 s before contact.
+
+        ready: only finished ones, if there are enough."""
         guard = self.army.army_supply() >= config.NEXUS_GUARD_SUPPLY
         halls = [h for h in self.bot.townhalls if h.is_ready or guard]
-        ready = [h for h in halls if h.is_ready]
-        if config.TOGETHER_READY_ONLY and self.exposed is not None and len(ready) >= config.SPLIT_MIN_BASES:
-            halls = ready
+        done = [h for h in halls if h.is_ready]
+        if config.TOGETHER_READY_ONLY and (ready or self.exposed is not None) and len(done) >= config.SPLIT_MIN_BASES:
+            halls = done
         self.bases = len(halls)
         key = frozenset(h.tag for h in halls)
-        if key != self._key:
+        if key not in self._outer:
             picks = outer_bases([h.position for h in halls], self.ground, config.SPLIT_COVER_RADIUS)
-            self._outer = [halls[i].tag for i in picks]
-            self._key = key
+            self._outer[key] = [halls[i].tag for i in picks]
         # Fresh unit objects every step: python-sc2 distances are wrong for units kept from an earlier step.
-        return [h for t in self._outer for h in halls if h.tag == t]
+        return [h for t in self._outer[key] for h in halls if h.tag == t]
 
     def _post(self, base: Unit) -> tuple[Point2, Point2]:
         """(where to stand, which way to look): on the attack path in front of the base, in reach of its batteries."""
@@ -118,7 +118,11 @@ class Posts:
         on = home and army.amount >= floor and self.army.value(army) >= lead * self.enemy_estimate()
         spots = [self._post(b) for b in outer] if home else []
         self.both = [s[0] for s in spots]
-        exposed = self._watch(self.both, army) if home and config.TOGETHER else None
+        exposed = None
+        if home and config.TOGETHER:
+            # Always the posts of finished bases. A new nexus that counted only while nobody was waiting together brought everyone
+            # together, and without it they went apart again: to and fro every nine seconds.
+            exposed = self._watch(self.both if all(b.is_ready for b in outer) else [self._post(b)[0] for b in self.outer(ready=True)], army)
         if exposed is not None:
             on, self.middle = False, exposed
         elif home and not on:
