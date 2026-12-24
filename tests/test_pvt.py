@@ -144,3 +144,20 @@ def test_the_lance_comes_with_the_first_colossus():
 @pytest.mark.parametrize("why", [{"losing_early": True}, {"army": 10}, {"supply_left": 3}, {"gas": 20, "gas_income": 0}])
 def test_nothing_is_held_back_when_it_would_do_harm(why):
     assert robotics(**why).robo_due() is None
+
+
+@pytest.mark.parametrize("colossi, first", [(1, U.COLOSSUS), (config.PVT_PRISM_FROM // 2, U.WARPPRISM)])
+def test_the_warp_prism_waits_for_the_units_that_fight(colossi, first):
+    m = robotics(colossi=colossi, lance=1)
+    robo = m.bot.structures(U.ROBOTICSFACILITY)[0]
+    trained = []
+    robo.train = trained.append
+    m.eyes_first = lambda: None
+    m.bot.time, m.bot.minerals, m.bot.reserve_minerals = 600, 2000, 0
+    m.bot.scouting = SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(need_detection=False)))
+    m.bot.units = lambda types: SimpleNamespace(amount=1 if U.OBSERVER in types else 0,
+                                                filter=lambda keep: SimpleNamespace(amount=0))
+    m.bot.already_pending = lambda t: 0
+    m.bot.can_afford = m.bot.can_spend = lambda t: True
+    m.train_robo()
+    assert trained == [first]
