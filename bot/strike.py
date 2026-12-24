@@ -41,7 +41,7 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 ROLE = "strike"
-SUPPORT = {U.SENTRY, U.HIGHTEMPLAR}
+SUPPORT = {U.SENTRY, U.HIGHTEMPLAR, U.DISRUPTOR}
 FLAT_LURKER_DPS = 40.0      # one burrowed Lurker, its spines hit about two of us
 # Shoots at ground units: counted as part of the defence of a base.
 STATIC_GROUND = {U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.PLANETARYFORTRESS}
@@ -187,7 +187,7 @@ class Strike:
         if Up.CHARGE in self.bot.state.upgrades:
             types.add(U.ZEALOT)     # without Charge they never reach anything
         if self.bot.pvp is not None:
-            types.add(U.ARCHON)     # against Protoss they are the front line
+            types |= {U.ARCHON, U.DISRUPTOR}     # against Protoss archons are the front line
         return types
 
     def _killed(self) -> float:
@@ -422,7 +422,8 @@ class Strike:
         verdict = judge.look("strike", list(core)) if judge.on else None
         blind = self._blind(body, middle)
         if blind:
-            self.needs_eyes, self._eyes_until = True, bot.time + config.STRIKE_EYES_SECONDS
+            if not (self.early and config.EARLY_HITS) or army.hidden_enemies():
+                self.needs_eyes, self._eyes_until = True, bot.time + config.STRIKE_EYES_SECONDS
             self._go_home(blind)
         elif judge.on:
             if verdict is not None and verdict.way is Way.LEAVE:
@@ -438,10 +439,11 @@ class Strike:
             self._go_home("group too small")
         elif (self.early and not contact and middle.distance_to(self.target) > config.EARLY_LEAD_COMMIT
               and not self._still_ahead(core)):
-            self._go_home(f"they have more than we thought (about {bot.scouting.army_estimate():.0f})")
+            self._go_home(f"they have more than we thought (about {bot.scouting.army_seen():.0f})")
         if self.phase is Phase.RETREAT:
             self._retreat(group)
             return
+        self._turn_to_closer_base(middle)
         if not self._target_stands():
             self._bases_hit += 1
             log.info("[%s] strike: base at (%.0f, %.0f) is gone", bot.time_formatted, self.target.x, self.target.y)
@@ -461,18 +463,34 @@ class Strike:
         rally = army.rally_point()
         hall = [s for s in bot.enemy_structures if s.type_id in TOWNHALLS and s.distance_to(self.target) < 3]
         fighting = self._fighting(group)
+        walk_past = config.WALK_PAST or self.early and config.EARLY_HITS
         if verdict is not None and verdict.way is Way.CLOSE_IN:
             fighting = group.tags_not_in(self._joining) or group     # everyone goes in, not only who has a target already
         army._micro(fighting, self.target, rally, away=True, name="strike")
         for u in group.tags_not_in(fighting.tags):
             if u.tag in self._joining:
                 u.attack(middle)
-            elif u.tag in ahead:
+            elif u.tag in ahead and not (walk_past and army.march.near_ramp(u.position)):
                 u.hold_position()
             elif hall and not hall[0].is_snapshot and u.distance_to(self.target) < 12:
                 u.attack(hall[0])
+            elif walk_past and army.march.passes(u, self.target):
+                # An attack order also stops at every building on the way: one pylon takes a small group 20 seconds.
+                u.move(self.target)
             else:
                 u.attack(self.target)
+
+    def _turn_to_closer_base(self, middle: Point2) -> None:
+        """An early group walks past a base we didn't know of, often one still being built: that one first."""
+        if not (self.early and config.EARLY_HITS):
+            return
+        there = middle.distance_to(self.target)
+        found = [s.position for s in self.bot.scouting.structures.values()
+                 if s.type_id in TOWNHALLS and s.type_id not in LIFTED
+                 and s.position.distance_to(middle) < min(config.EARLY_BASE_ON_THE_WAY, there - 8)]
+        if found:
+            self.target = middle.closest(found)
+            log.info("[%s] strike: a base on the way, at (%.0f, %.0f)", self.bot.time_formatted, self.target.x, self.target.y)
 
     def _blind(self, body: list[Unit], middle: Point2) -> str | None:
         """Why the group should leave: what hits it can't be shot, and no observer is here to change that.
@@ -492,7 +510,8 @@ class Strike:
             return f"{len(hidden) + len(spines)} hidden enemies and no observer"
         self._fell = [(at, value) for at, value in self._fell if bot.time - at < 6]
         fell = sum(value for _, value in self._fell)
-        if fell > 0.15 * self._start_value:
+        # One stalker is 15% of an early group, and shots from high ground are no lurkers: it turned back from a won fight.
+        if fell > (config.EARLY_BLIND_SHARE if self.early and config.EARLY_HITS else 0.15) * self._start_value:
             seen = [e for e in army.enemy_fighters() if e.can_be_attacked and e.distance_to(middle) < 16]
             static = bot.enemy_structures.of_type(STATIC_GROUND).closer_than(14, middle)
             if not static and army.value(seen) < fell:
@@ -516,12 +535,19 @@ class Strike:
         return self.target.towards(middle, 13)
 
     def _still_ahead(self, core: Units) -> bool:
-        """On the way over: scouts may find the rest of their army. Better to hear it now than from the army itself."""
-        return self.army.value(core) >= config.EARLY_LEAD_TURN * self.bot.scouting.army_estimate()
+        """On the way over: scouts may find the rest of their army. Better to hear it now than from the army itself.
+        Only what somebody saw counts: the guess grows by 15 a second, and a small group turned back halfway for that alone."""
+        sc = self.bot.scouting
+        return self.army.value(core) >= config.EARLY_LEAD_TURN * (sc.army_seen() if config.EARLY_HITS else sc.army_estimate())
 
     def _fighting(self, group: Units) -> Units:
         """Units with something to shoot at nearby. The army's own micro (bot/army.py) controls these."""
         enemies = self.army.enemy_fighters()
+        if self.early and config.EARLY_HITS:
+            # Workers only once they can be hit: whoever turned to one 10 away left the group for it.
+            soldiers, workers = enemies.exclude_type(WORKERS), enemies.of_type(WORKERS)
+            return group.filter(lambda u: bool(soldiers.closer_than(12, u))
+                                or any(u.target_in_range(w, 0.5) for w in workers))
         return group.filter(lambda u: bool(enemies.closer_than(12, u)))
 
     def _retreat(self, group: Units) -> None:
@@ -546,7 +572,7 @@ class Strike:
         need = config.RECALL_ENOUGH * theirs - army.value(army.units().tags_not_in(army.detached))
         base = bot.townhalls.closest_to(where).position if bot.townhalls else rally
         group = group.tags_not_in(army.recall.bring("strike", group, base, called, need))
-        leave = army._pull_back if judge.on else army._fall_back
+        leave = army._pull_back if judge.on or config.EARLY_HITS and judge.enabled else army._fall_back
         leave(group, army.enemy_fighters(), rally, bot.already_pending_upgrade(Up.BLINKTECH) == 1)
 
     def _reinforce(self, group: Units) -> bool:
@@ -557,8 +583,9 @@ class Strike:
         self._next_reinforce = bot.time + 5
         if config.PACKS and self._raid > config.PACK_MAX_RAID:
             return False    # their raid is worth an answer first
-        pack = self._spare(config.STRIKE_PACK, from_one_post=True)
-        if config.PACKS and pack and not self.pressing:    # pressing a lead, everybody follows (_spare keeps a few home)
+        everyone = self.pressing or self.early and config.EARLY_HITS    # _spare keeps a few home
+        pack = self._spare(config.EARLY_PACK if self.early and config.EARLY_HITS else config.STRIKE_PACK, from_one_post=True)
+        if config.PACKS and pack and not everyone:
             fighters = army.units().of_type(self._striker_types())
             n = pack_size(len(pack), fighters.tags_not_in(army.detached).amount, group.amount)
             pack = pack[:n] if n >= config.STRIKE_PACK else []

@@ -18,6 +18,7 @@ to armored units.
 | from 5:00 | stalkers | stalkers, and one immortal after the other with chrono boost: 3 to 4 by 7:00, about 8 by 9:00, 10 at most |
 | 6:30 | charge at 9:00 | charge, done at about 8:15, before the first big fights |
 | from 7:20 | stalkers up to 200 supply | new units and losses: 5 stalkers, 4 zealots, 1 sentry in every 10 |
+| 7:00 | nothing | Robotics Bay, with three bases and two immortals; then 3 disruptors before the next immortal, the first at about 9:00 |
 | 7:30 | one robotics facility | a second one, and Templar Archives from spare gas, then up to 6 archons (templar come in pairs and merge at once) |
 | their army flies (35% or more of what we saw) | the same | 80% stalkers, archons, 2 immortals |
 
@@ -36,6 +37,40 @@ against Protoss in which their army was worth 40% to 160% of ours, one round eac
 Fight by fight the new mix was clearly better in 14 and worse in 8. A second round of the first 8 fights said the same
 (1.04 before, 1.55 now). The biggest gain is against Vesper, who beat us twice with charging zealots, archons and
 immortals. In the three fights against an army of Void Rays the old army was no worse.
+
+## The same fights against an enemy that fights like we do
+
+In the table above the enemy only attack-moves. With our own micro on their side (stepping back between shots, Blink) the
+new mix is no better than the old army: 28 of those fights, one round each, killed per 1 lost 1.17 with the units we really
+had, 1.13 with immortals and stalkers, 1.05 with zealots and archons. Charging zealots don't catch stalkers that step back.
+Two full games against the version of the evening before said the same: both still even when they were stopped at 22:00.
+So this army beats bots that walk at us, and is as good as the old one against good control.
+
+## Disruptors
+
+What was missing is something that good control doesn't solve as easily. `bot/nova.py` rolls the shot of a disruptor into
+the thickest clump and steers it until it goes off. Measured in the 4.10 client: the ball rolls 5.95 a second for 2.1 s, so
+faster than a stalker walks (4.1), goes off only when its time is over, and kills every stalker, zealot and templar whose
+edge is within 1.5 of it. A shot into 12 standing stalkers killed 7. (The live game does 100 damage and 100 more against
+shields instead of 145 and 55, which kills the same units.)
+
+The fights from 9:30 on again, same minerals and gas in every column. Three disruptors take the place of one immortal, an
+archon and a few stalkers. Killed per 1 lost, one round each:
+
+| Enemy | Fights | Without | **3 disruptors** | Templar with Psionic Storm instead of archons |
+| --- | --- | --- | --- | --- |
+| walks at us, ground army | 15 | 1.49 | **2.63** | 1.41 |
+| our own micro, and steps out of shots and storms, ground army | 9 | 0.70 | **1.12** | 0.76 |
+| walks at us, a third or more flies | 5 | 0.91 | 0.55 | 0.73 |
+
+- Fight by fight, against ground armies: better in 21 of 24, worse in 3.
+- Against flyers they hit nothing, so the plan has none when 35% of their army flies.
+- More of them in place of immortals gained nothing: with the same number of robotics units in all, 3, 5 or 7 of them
+  disruptors, 1.07, 1.04 and 0.94 killed per 1 lost (five fights each against our own micro).
+- Two quick full games with it, one each: the copy of Blinkstep lost at 10:54 instead of 14:13, the copy of NexusPrime had
+  lost 17,100 for our 5,625 at 12:00. First disruptor at 9:00, shots worth 375 to 1,492 resources each.
+- Full games also showed that a Robotics Bay always researched the longer range for colossi, 300 resources for nothing
+  against Protoss. Not any more.
 
 ## Staged fights with equal supply or cost
 
@@ -130,10 +165,14 @@ gave them a new order every second. Now nobody else commands a pair that is join
 templar joined at home, one try each: 6 apart 55 before and 3 now, 20 apart 13 and 4, 45 apart 19 and 9.
 
 The fight decisions (bot/judge.py) overrated us against immortals because they didn't know the barrier, 100 damage taken
-before the shields. 31 ladder fights against Protoss staged with the old and the new army, 62 in all, everyone made to stay:
+before the shields. 32 ladder fights against Protoss staged with the old and the new army, 64 in all, everyone made to stay:
 three were called "go in" and lost badly, one of them 3,300 against 5 immortals and a stalker with 3,150 lost for 925
 killed. With the barrier counted none is, and the score at the start agrees a little better with the result (correlation
-0.79 instead of 0.77, and 0.88 instead of 0.83 against four or more immortals).
+0.78 instead of 0.76, and 0.88 instead of 0.83 against four or more immortals).
+
+Shield batteries at their bases are not the reason our attacks trade badly: in 97 ladder fights against Protoss from 6:00
+on (old army), 13 were at one of their bases, 5 of those with a battery in reach, and these went no worse. Most was lost in
+the middle of the map: 55 fights, 0.90 killed per lost although our whole army was worth 1.5 times theirs.
 
 ## Tried and dropped
 

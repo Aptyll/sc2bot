@@ -42,11 +42,13 @@ from bot import config
 from bot.airsupport import AIR_TYPES
 from bot.answer import Answer
 from bot.build_read import LIFTED, TOWNHALLS, WORKERS
+from bot.chase import Chase
 from bot.cliffs import Cliffs, Plan
 from bot.combat import Beating, Side, Stance, battery_hp, choose_point, decide, probes_needed, sentry_cap, strength_ratio
 from bot.engage import DIVE_TARGETS, Engage
 from bot.judge import Judge
 from bot.lance import best_line, colossus
+from bot.march import WALKERS, March
 from bot.per_step import per_step
 from bot.posts import VISION_ROLES, Posts, RoverDuty
 from bot.power import can_start
@@ -64,7 +66,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-ARMY_TYPES = {U.ZEALOT, U.STALKER, U.SENTRY, U.IMMORTAL, U.COLOSSUS, U.HIGHTEMPLAR, U.ARCHON} | AIR_TYPES
+ARMY_TYPES = {U.ZEALOT, U.STALKER, U.SENTRY, U.IMMORTAL, U.COLOSSUS, U.DISRUPTOR, U.HIGHTEMPLAR, U.ARCHON} | AIR_TYPES
 WARP_ABILITY = {
     U.ZEALOT: AbilityId.WARPGATETRAIN_ZEALOT,
     U.STALKER: AbilityId.WARPGATETRAIN_STALKER,
@@ -143,6 +145,8 @@ class Army:
         self._last_siege_log = -99.0
         self._picket_spot: dict[int, Point2] = {}
         self._picket_cooldown: dict[Point2, float] = {}
+        self._tower_cooldown: dict[int, float] = {}    # watchtower tag -> stay away until then
+        self._homeward: dict[int, float] = {}     # lookouts on their way back: tag -> with the army then at the latest
         self._formation_at: dict[int, float] = {}
         # Army preservation: one stance for the whole army while our bases are attacked.
         self.stance = Stance.HOLD
@@ -158,6 +162,7 @@ class Army:
         self._shot_cache: dict[tuple, float] = {}
         self.fallbacks = 0
         self.judge = Judge(self)
+        self.chase = Chase(self.bot)
         self.answer = Answer(self)        # who goes where when our bases are attacked
         self.way_home = WayHome(self)
         self.strike = Strike(self)
@@ -170,6 +175,7 @@ class Army:
         self.warpin = WarpIn(self)
         self.recall = Recall(self)       # a nexus brings a group home at once
         self.cliffs = Cliffs(self)       # their army is below a cliff: wait, or all go round the same way
+        self.march = March(bot)          # an attack on its way walks past buildings
         self._leaving_until = -99.0      # an attack was just called off: everyone is on the way home...
         self._called_home = False        # ...because our bases are attacked
         self._home_fight_at = -99.0       # last time a real group of enemies was at our bases
@@ -179,6 +185,11 @@ class Army:
     def on_unit_destroyed(self, tag: int) -> None:
         self.worker_defenders.discard(tag)
         self._seen.pop(tag, None)
+        # Whatever killed a lookout is still there: the next one used to walk into it two frames later.
+        if tag in self._picket_spot:
+            self._picket_cooldown[_key(self._picket_spot[tag])] = self.bot.time + config.LOOKOUT_COOL_OFF
+        if tag in self._tower_of:
+            self._tower_cooldown[self._tower_of[tag]] = self.bot.time + config.LOOKOUT_COOL_OFF
         self.rush.on_unit_destroyed(tag)
         self.strike.on_unit_destroyed(tag)
         self.rovers.on_unit_destroyed(tag)
@@ -541,13 +552,15 @@ class Army:
         self._look_for_a_beating(ours)
         if threats and self.value(threats) > 0.8 * ours:
             self.outmatched_at = bot.time
-        # A raid that one half of the army handles is no reason to call the lookouts home.
-        if threats.amount >= 4 and not self.posts.local:
+        # A raid that one half of the army handles is no reason to call the lookouts home. Counting heads, 4 zerglings
+        # called them all and 3 colossi nobody.
+        if self.value(threats) >= config.ALARM_SHARE * ours and threats and not self.posts.local:
             self._alarm_until = bot.time + config.ALARM_SECONDS
         everyone_home = bot.time < self._alarm_until or self.rush.all_hands
         self.rovers.run(everyone_home)
         self._pickets(everyone_home)
         self._vision_duty(everyone_home)
+        self._walk_home()
         self._hunters()
         for_the_army = self._home_guard(threats)
         fighters = self.enemy_fighters()
@@ -998,9 +1011,11 @@ class Army:
         if bot.time < 4 * 60 or everyone_home:
             # Under real attack everyone fights.
             if everyone_home:
-                self.detached = {t: r for t, r in self.detached.items() if r not in VISION_ROLES | {"hunt"}}
+                for tag in [t for t, r in self.detached.items() if r in VISION_ROLES | {"hunt"}]:
+                    self.send_home(tag)
                 self._tower_of.clear()
             return
+        push = bot.scouting.incoming() is not None     # the pickets just came home for it: don't send others out instead
         units = self.units()
         enemies = self.enemy_fighters()
 
@@ -1009,10 +1024,10 @@ class Army:
         towers = bot.watchtowers.sorted_by_distance_to(rally)[:2] if bot.watchtowers else []
         held = set(self._tower_of.values())
         for tower in towers:
-            if tower.tag in held:
+            if tower.tag in held or bot.time < self._tower_cooldown.get(tower.tag, 0):
                 continue
             free = units.tags_not_in(self.detached).of_type({U.ZEALOT, U.STALKER})
-            if free.amount < 6 or self.vision_room() <= 0:
+            if free.amount < 6 or self.vision_room() <= 0 or push:
                 break
             pick = (free.of_type(U.ZEALOT) or free).closest_to(tower)
             self.detached[pick.tag] = "tower"
@@ -1028,8 +1043,8 @@ class Army:
             if danger and self.value(danger) > self.value([u]) * 1.5:
                 # Outnumbered: give the tower up, rejoin the army, try again later.
                 self._tower_of.pop(tag)
-                self.detached.pop(tag, None)
-                u.move(rally)
+                self._tower_cooldown[tower_tag] = bot.time + config.LOOKOUT_COOL_OFF
+                self.send_home(tag)
                 continue
             spot = tower.position.towards(rally, 1.5)
             if u.distance_to(spot) > 1.5:
@@ -1038,7 +1053,7 @@ class Army:
         # Poke: two stalkers run to the front of the enemy natural, look, and come back.
         pokers = [t for t, r in self.detached.items() if r == "poke"]
         if pokers:
-            done = bot.time - self._poke_started > 40
+            done = push or bot.time - self._poke_started > 40
             for tag in pokers:
                 u = units.find_by_tag(tag)
                 if u is None:
@@ -1046,8 +1061,7 @@ class Army:
                 near = enemies.closer_than(10, u)
                 hurt = u.shield < u.shield_max * 0.5
                 if done or hurt or near.amount >= 3:
-                    self.detached.pop(tag, None)
-                    u.move(rally)
+                    self.send_home(tag)
                     continue
                 enat = bot.scouting.enemy_natural() or bot.scouting.enemy_main_guess
                 look = enat.towards(rally, 12)
@@ -1059,7 +1073,7 @@ class Army:
                     u.move(look)
             return
         # Rovers do this job continuously once they are out.
-        if (self.mode is Mode.DEFEND and not self.in_combat and bot.time >= self._next_poke
+        if (self.mode is Mode.DEFEND and not self.in_combat and bot.time >= self._next_poke and not push
                 and not self.rovers.side and self.vision_room() >= 2):
             stalkers = units.tags_not_in(self.detached).of_type(U.STALKER)
             if stalkers.amount >= 6:
@@ -1099,13 +1113,35 @@ class Army:
             spots.append(free[1].towards(enemy_main, PICKET_OFFSET))
         return spots[: config.MAX_PICKETS]
 
-    def _release_pickets(self, to: Point2 | None = None) -> None:
+    def _release_pickets(self) -> None:
         for tag in [t for t, r in self.detached.items() if r == "picket"]:
-            self.detached.pop(tag, None)
             self._picket_spot.pop(tag, None)
-            u = self.bot.units.find_by_tag(tag)
-            if u is not None and to is not None:
-                u.move(to)
+            self.send_home(tag)
+
+    def send_home(self, tag: int) -> None:
+        """A lookout gives up its place. It stays out of the army until it is back: the army's order used to replace its
+        escape in the same step, so it turned round and fought alone, and the army left its formation for that fight."""
+        self.detached[tag] = "homeward"
+        self._homeward[tag] = self.bot.time + config.HOMEWARD_SECONDS
+
+    def _walk_home(self) -> None:
+        if not self._homeward:
+            return
+        units, enemies, home = self.units(), self.enemy_fighters(), self.rally_point()
+        army = units.tags_not_in(self.detached)
+        for tag, until in list(self._homeward.items()):
+            u = units.find_by_tag(tag)
+            if u is None or self.detached.get(tag) != "homeward":
+                del self._homeward[tag]
+                continue
+            if self.bot.time > until or u.distance_to(home) < 12 or army and army.closest_distance_to(u) < 6:
+                del self._homeward[tag], self.detached[tag]
+                continue
+            danger = enemies.closer_than(11, u)
+            if danger:
+                self.rovers.leave(u, danger)
+            else:
+                u.move(home)
 
     def _pickets(self, everyone_home: bool) -> None:
         """Spread a few stalkers out as eyes. They leave their spot when outnumbered and rejoin the army."""
@@ -1117,7 +1153,7 @@ class Army:
             # A push is coming: everyone home.
             if any(r == "picket" for r in self.detached.values()):
                 log.info("[%s] intel: enemy army closing in, pickets back to the army", bot.time_formatted)
-            self._release_pickets(self.defense_point())
+            self._release_pickets()
             return
         units = self.units()
         enemies = self.enemy_fighters()
@@ -1147,10 +1183,9 @@ class Army:
                 continue
             danger = enemies.closer_than(11, u)
             if danger and self.value(danger) > config.PICKET_FLEE_RATIO * self.value([u]):
-                self._picket_cooldown[_key(spot)] = bot.time + 30
-                self.detached.pop(tag, None)
+                self._picket_cooldown[_key(spot)] = bot.time + config.LOOKOUT_COOL_OFF
                 self._picket_spot.pop(tag, None)
-                self.rovers.leave(u, danger)
+                self.send_home(tag)
                 continue
             in_range = danger.filter(lambda e: u.target_in_range(e))
             if in_range and loaded(u):
@@ -1186,7 +1221,7 @@ class Army:
         enemy = facing or bot.scouting.enemy_main_guess
         front = army.of_type({U.ZEALOT, U.IMMORTAL, U.ARCHON})
         mid = army.of_type(U.STALKER)
-        back = army.of_type({U.SENTRY, U.COLOSSUS, U.HIGHTEMPLAR} | AIR_TYPES)
+        back = army.of_type({U.SENTRY, U.COLOSSUS, U.HIGHTEMPLAR, U.DISRUPTOR} | AIR_TYPES)
         if bot.early.holding(center):
             spots = bot.early.hold_slots({"front": front.amount, "mid": mid.amount, "back": back.amount})
             for name, group in (("front", front), ("mid", mid), ("back", back)):
@@ -1253,6 +1288,7 @@ class Army:
         if pull_back or meet is not None:
             self._pull_back(army, enemies, target if pull_back else meet, blink)
             return
+        marching = config.WALK_PAST and self.mode is Mode.ATTACK and not away and not self.engage.slots
         for u in army:
             if gather is not None:
                 u.move(gather)
@@ -1266,11 +1302,15 @@ class Army:
                     if u.distance_to(target) > config.CLIFF_ROOM:
                         u.move(target)
                     continue
-            if u.type_id == U.STALKER:
+            if marching and not near and u.type_id in WALKERS and self.march.passes(u, target):
+                u.move(target)
+            elif u.type_id == U.STALKER:
                 self._stalker(u, near, target, rally, blink)
             elif u.type_id == U.ZEALOT:
                 ground = near.filter(lambda e: not e.is_flying)
-                if ground:
+                if away and self.chase.on:
+                    self.chase.order(u, ground, target)
+                elif ground:
                     u.attack(ground.closest_to(u))
                 else:
                     u.attack(target)
@@ -1278,6 +1318,8 @@ class Army:
                 self._sentry(u, army, near, target)
             elif u.type_id == U.HIGHTEMPLAR:
                 bot.templar.templar(u, army, near, target)
+            elif u.type_id == U.DISRUPTOR:
+                bot.nova.walk(u, army, enemies.closer_than(config.NOVA_SEES, u), target)
             elif u.type_id == U.ARCHON:
                 # Splash, tanky, short range: walks at whatever is closest, air included.
                 u.attack(near.closest_to(u) if near else target)
@@ -1322,12 +1364,16 @@ class Army:
         for u in army:
             near = enemies.closer_than(12, u)
             goal = min(known, key=lambda p: p.distance_to(u.position)) if known and not near else target
-            if u.type_id == U.STALKER:
+            if config.WALK_PAST and not near and u.type_id in WALKERS and self.march.passes(u, goal):
+                u.move(goal)
+            elif u.type_id == U.STALKER:
                 self._stalker(u, near, goal, rally, blink, close_in=True)
             elif u.type_id == U.SENTRY:
                 self._sentry(u, army, near, goal)
             elif u.type_id == U.HIGHTEMPLAR:
                 self.bot.templar.templar(u, army, near, goal)
+            elif u.type_id == U.DISRUPTOR:
+                self.bot.nova.walk(u, army, enemies.closer_than(config.NOVA_SEES, u), goal)
             elif u.type_id == U.ZEALOT:
                 ground = near.filter(lambda e: not e.is_flying)
                 u.attack(ground.closest_to(u) if ground else goal)
@@ -1791,12 +1837,15 @@ class Army:
         return room
 
     def immortal_supply(self) -> int:
-        """The same for the immortals against Protoss: gateways fill the last supply long before two robos do."""
+        """The same for immortals and disruptors against Protoss: gateways fill the last supply long before two robos do."""
         plan = self.bot.pvp
         if plan is None:
             return 0
         robos = self.bot.structures(U.ROBOTICSFACILITY).ready.amount
-        return int(4 * min(robos, max(0, plan.immortals - self.bot.macro.immortals())))
+        macro = self.bot.macro
+        missing = max(0, plan.immortals - macro.immortals()) + (
+            max(0, plan.disruptors - macro.disruptors()) if self.bot.structures(U.ROBOTICSBAY).ready else 0)
+        return int(4 * min(robos, missing))
 
     def _leaves_room(self, t: U) -> bool:
         return t == U.HIGHTEMPLAR or 200 - self.bot.supply_used - 2 >= self.held_supply() + self.immortal_supply()
