@@ -1,0 +1,36 @@
+name: match-requests
+# By hand only: asks AI Arena for unranked test matches of Bulwark against bots of our choice
+# (tools/request_matches.py). A free account may ask for 30 matches in 30 days.
+on:
+  workflow_dispatch:
+    inputs:
+      bots:
+        description: "Names of the bots, separated by commas"
+        required: true
+      count:
+        description: "Games against each of them"
+        default: "1"
+      dry_run:
+        description: "Only look the bots up, ask for nothing"
+        type: boolean
+        default: false
+
+jobs:
+  request:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Ask for the matches
+        env:
+          AIARENA_API_TOKEN: ${{ secrets.AIARENA_API_TOKEN }}
+          BOTS: ${{ inputs.bots }}
+          COUNT: ${{ inputs.count }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: |
+          pip install requests
+          python tools/request_matches.py --bots "$BOTS" --count "$COUNT" $DRY_RUN
