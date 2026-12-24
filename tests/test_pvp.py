@@ -591,6 +591,20 @@ def test_we_step_up_to_them_near_our_place_only(closest, upon):
     assert not army._upon_us(ours, foes, config.PVP_TETHER + 1)
 
 
+def test_we_fall_back_to_where_we_stood_not_to_another_base(monkeypatch):
+    army, _, _ = early([Soldier(U.STALKER, 0)], [Soldier(U.STALKER, 10)])
+    stood, front, between = Point2((96, 35)), Point2((84, 34)), Point2((95, 36))
+    army.posts, army._stood = SimpleNamespace(middle=between), (stood, army.bot.time - 5)
+    assert army._place(front) == stood
+    army._stood = stood, army.bot.time - config.PVP_KEEP_PLACE               # long ago: where everybody would wait now
+    assert army._place(front) == between
+    army.posts.middle = None                                                 # two bases
+    assert army._place(front) == front
+    army._stood = stood, army.bot.time
+    monkeypatch.setattr(config, "PVP_KEEP_PLACE", 0)
+    assert army._place(front) == front
+
+
 @pytest.mark.parametrize("minerals, seconds, progress, gateways, cancelled", [
     (300, 9, 0.2, True, True), (300, 4, 0.2, True, False), (300, 9, 0.5, True, False), (config.PVP_HOLD_BANK, 9, 0.2, True, False),
     (300, 9, 0.2, False, False)])           # only the size of their army speaks for an attack
