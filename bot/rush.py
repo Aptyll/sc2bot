@@ -30,6 +30,7 @@ from sc2.units import Units
 
 from bot import config
 from bot.build_read import WORKERS
+from bot.cannon_watch import CannonWatch
 from bot.combat import Side, strength_ratio
 from bot.power import can_start
 from bot.shots import loaded
@@ -159,6 +160,7 @@ class RushDefense:
         self._guns: list[Point2] = []         # their finished cannons, bunkers and spine crawlers near our bases
         self._biters: dict[int, float] = {}   # enemy workers that hit one of ours, and when they last did
         self._bitten: dict[int, float] = {}   # hit points of our probes that have an enemy worker next to them
+        self.cannons = CannonWatch(self)
 
     @property
     def early(self) -> bool:
@@ -169,6 +171,7 @@ class RushDefense:
         """Once per step, before anything is decided: how strong are they, against what we have?"""
         self._guns = self._find_guns()
         self._proxy = self.foothold() if config.RUSH_DEFENSE and self.bot.time < config.CLEAR_UNTIL else None
+        self.cannons.step()
         if not self.early:
             return
         self._watch_workers()
@@ -443,6 +446,8 @@ class RushDefense:
         one, and each of them died to three cannons there.
         """
         bot = self.bot
+        if not threats and self.cannons.units_go(army):
+            return True
         if not self._guns or not self.early or threats or not bot.townhalls:
             return False
         ramp = bot.main_base_ramp.top_center
@@ -647,6 +652,12 @@ class RushDefense:
                 if bot.time - self._biters.get(e.tag, -999.0) < config.BITER_MEMORY
                 and bot.townhalls.closest_distance_to(e) < config.BITER_REACH]
 
+    def _beside_us(self, s: Unit) -> bool:
+        """Next to one of our bases, or to the place for our second one, whether it stands already or not."""
+        bot = self.bot
+        return (bot.townhalls.closest_distance_to(s) < 25
+                or config.CANNON_WATCH and bot.natural is not None and s.distance_to(bot.natural) < config.CANNON_NEAR_NATURAL)
+
     def _building_jobs(self) -> list[tuple[Unit, int]]:
         """What probes go for when they build next to our bases, and how many probes each. Most urgent first.
 
@@ -656,7 +667,7 @@ class RushDefense:
         third for five minutes, and the first unit came at 6:15.
         """
         bot = self.bot
-        near = bot.enemy_structures.filter(lambda s: bot.townhalls.closest_distance_to(s) < 25)
+        near = bot.enemy_structures.filter(self._beside_us)
         fighters = self.army.enemy_fighters().exclude_type(WORKERS)
 
         def safe(t: Unit) -> bool:
@@ -677,9 +688,11 @@ class RushDefense:
         if not config.RUSH_DEFENSE or not bot.townhalls:
             return False
         biters = [(e, config.PROBES_ON_BITER) for e in self._biters_here()]
-        jobs = biters + self._building_jobs()
-        room = max(min(config.PROBES_ON_BUILDINGS, bot.workers.amount - config.PROBES_KEEP_MINING),
-                   min(config.PROBES_ON_BITER * len(biters), bot.workers.amount - 2))
+        cannons = self.cannons.rushed
+        most, keep = ((config.CANNON_PROBES, config.CANNON_KEEP_MINING) if cannons
+                      else (config.PROBES_ON_BUILDINGS, config.PROBES_KEEP_MINING))
+        room = max(min(most, bot.workers.amount - keep), min(config.PROBES_ON_BITER * len(biters), bot.workers.amount - 2))
+        jobs = biters + (self.cannons.jobs(room - config.PROBES_ON_BITER * len(biters)) if cannons else self._building_jobs())
         if not jobs or room <= 0:
             return False
         pool = [w for w in self.free_probes() if w.health + w.shield >= 12]
@@ -733,7 +746,7 @@ class RushDefense:
         """
         bot, a = self.bot, self.army
         nobody = Units([], bot)
-        spot = self._proxy
+        spot = self._proxy if not self.cannons.rushed else None     # those are bot/cannon_watch.py's
         raid = threats.filter(lambda e: e.distance_to(spot) > config.CLEAR_LEASH) if spot is not None else nobody
         if self.clearing is not None:
             stay = army.tags_not_in(self._gone)

@@ -291,10 +291,12 @@ class Scouting:
         structures = Counter(s.type_id for s in self.structures.values())
         units = Counter(s.type_id for s in self.units.values())
         home = [th.position for th in bot.townhalls] or [bot.start_location]
+        natural = getattr(bot, "natural", None) if config.CANNON_WATCH else None    # also before we have taken it
         near_us = Counter(
             s.type_id
             for s in self.structures.values()
-            if self._hidden(s) or min(s.position.distance_to(h) for h in home) < 30
+            if self._hidden(s) or (min(s.position.distance_to(h) for h in home) < 30
+                                   or natural is not None and s.position.distance_to(natural) < config.CANNON_NEAR_NATURAL)
             and (self.enemy_main is None or s.position.distance_to(self.enemy_main) > 30)
         )
         workers_near = sum(

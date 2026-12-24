@@ -31,6 +31,7 @@ class Signal(Enum):
     GREEDY = "greedy"                  # fast third base: we can be greedy too
     WORKER_RUSH = "worker_rush"
     LING_FLOOD = "ling_flood"          # every larva becomes a zergling: 20-30 of them from about 3:35
+    CANNONS = "cannon_rush"            # a Protoss forge before anything else, or a cannon next to us
 
 
 PRODUCTION = {U.GATEWAY, U.WARPGATE, U.BARRACKS, U.FACTORY, U.STARPORT, U.STARGATE, U.ROBOTICSFACILITY}
@@ -160,6 +161,26 @@ def money_missing(s: EnemySnapshot) -> bool:
     return looks_empty(s) and not s.searched_our_half and s.time >= 95 and s.main_share_since(90) >= 0.5 and s.natural_seen_at >= 80
 
 
+PYLON_BESIDE_US = "a pylon beside us"
+
+
+def cannon_rush(s: EnemySnapshot) -> str | None:
+    """Why we think that they rush us with cannons, or None. What we do then: bot/cannon_watch.py.
+
+    None of 22 Protoss opponents on the ladder had a forge before 2:23 or a pylon beside our bases before 5:00.
+    """
+    if not config.CANNON_WATCH or s.race != "Protoss" or s.time >= config.CANNON_UNTIL:
+        return None
+    if s.structures_near_us.get(U.PHOTONCANNON, 0):
+        return "a cannon beside us"
+    forge = s.started.get(U.FORGE)
+    if forge is not None and forge < config.CANNON_FORGE_BY and s.time < config.CANNON_FORGE_UNTIL:
+        return "forge started by %ds" % forge
+    if s.structures_near_us.get(U.PYLON, 0) and not _count(s.structures_near_us, PRODUCTION) and s.time < config.CANNON_PYLON_UNTIL:
+        return PYLON_BESIDE_US
+    return None
+
+
 def harmless_pool(s: EnemySnapshot) -> bool:
     """An early pool with a second base and hardly any zerglings is a normal opening, not a rush.
 
@@ -182,10 +203,16 @@ def read_build(s: EnemySnapshot) -> BuildRead:
             r.reasons.append(f"{sig.value}: {why}")
 
     # --- proxies and worker rushes -------------------------------------------------
-    proxied = _count(s.structures_near_us, PRODUCTION | {U.PYLON, U.PHOTONCANNON, U.BUNKER, U.HATCHERY})
+    cannons = cannon_rush(s)
+    if cannons:
+        add(Signal.CANNONS, cannons)
+    pylons = set() if cannons else {U.PYLON, U.PHOTONCANNON}
+    proxied = _count(s.structures_near_us, PRODUCTION | {U.BUNKER, U.HATCHERY} | pylons)
+    # Where the money of an empty main went. A pylon beside us alone does not say that.
+    explained = cannons and cannons != PYLON_BESIDE_US
     if proxied and s.time < 300:  # later on, "near us" is more likely just their far-away base
         add(Signal.PROXY, f"{proxied} enemy structure(s) near our bases or hidden on the map")
-    elif s.time <= 210 and s.race in ("Terran", "Protoss") and (
+    elif s.time <= 210 and s.race in ("Terran", "Protoss") and not explained and (
             # A second base is where the money went, and the scout may have left before their first barracks was started.
             money_missing(s) or s.seen_main and s.time >= 100 and s.bases <= 1 and production_at_home(s) == 0):
         add(Signal.PROXY, "their main is too empty at %ds: %d production, %d gas" % (
@@ -282,11 +309,13 @@ def read_build(s: EnemySnapshot) -> BuildRead:
     # Our first nexus is due at 1:10, while the scout walks through their main. By 1:08 it has seen a gateway or
     # barracks in nearly every normal game. If not, the 400 minerals wait until the tour is over: with hidden
     # gateways the proxy read came 3 seconds after we had placed the nexus.
-    if config.HOLD_NATURAL and s.race != "Zerg" and 55 <= s.time < config.FIRST_LOOK_BY and production_at_home(s) == 0:
+    if (config.HOLD_NATURAL and s.race != "Zerg" and 55 <= s.time < config.FIRST_LOOK_BY and production_at_home(s) == 0
+            and not explained):
         r.response.hold_natural = True
     # Two or more of them with one that we have seen near us, or the money is missing at home: this is no feint.
     found = _count(s.structures_near_us, PRODUCTION) and _count(s.structures, PRODUCTION) >= 2
-    if config.HOLD_NATURAL and r.has(Signal.PROXY) and s.time < config.DROP_NATURAL_UNTIL and (found or money_missing(s)):
+    if (config.HOLD_NATURAL and r.has(Signal.PROXY) and s.time < config.DROP_NATURAL_UNTIL
+            and (found or money_missing(s) and not explained)):
         r.response.drop_natural = True
     return r
 

@@ -883,7 +883,8 @@ class Macro:
         if bot.already_pending(U.NEXUS) or bot.worker_en_route_to_build(U.NEXUS):
             return False
         if n == 1:
-            if resp.hold_natural:
+            cannons = bot.army.rush.cannons
+            if resp.hold_natural or cannons.rushed and not cannons.natural_is_free():
                 return bot.time > 210 and army >= 8
             # Gateway -> nexus (~1:15) -> Cybernetics Core (~1:35). Nothing else can be bought while the first
             # gateway builds: core first left 450 minerals unused at 1:24 and the nexus 20 s later.
@@ -902,6 +903,22 @@ class Macro:
         if config.REPLACE_DRY_BASES and bot.economy.running_dry():
             return True
         return bot.economy.workers_total() >= 66 and bot.economy.mineral_slots_free() < 6
+
+    async def buy_nexus(self) -> bool:
+        """Order the next nexus if we want one. True if it was ordered, or if everything after it waits for its 400 minerals."""
+        bot = self.bot
+        if not self.want_nexus():
+            return False
+        spot, free = await self.next_base_spot()
+        if spot is None and self.bases < 2 and bot.army.rush.cannons.goal is not None:
+            spot = bot.natural       # their cannons and pylons stand in the way there, and we are killing them right now
+        if spot is not None and not (free and bot.can_afford(U.NEXUS)):
+            self.saving_for = U.NEXUS
+            if free:
+                self._walk_ahead(spot)
+            return True
+        # Nowhere to put one right now: nothing else may wait for it, and no money is held back.
+        return spot is not None and self.expand(spot)
 
     def army_before_third(self) -> int:
         """Army supply that has to stand before 400 minerals go into the third nexus."""
@@ -955,6 +972,11 @@ class Macro:
         zealot_first = resp.rushed and not bot.units(U.ZEALOT) and not bot.already_pending(U.ZEALOT)
         gates_up = bot.structures({U.GATEWAY, U.WARPGATE} if config.REPLACE_TECH else U.GATEWAY).ready
         if gates_up and self.count(U.CYBERNETICSCORE) < 1 and not zealot_first:
+            # The nexus comes before the core in every game, unless something stood in its way until now. If that was only a
+            # pylon it still does. With cannons coming the first units matter more (bot/cannon_watch.py).
+            if (bot.army.rush.cannons.only_a_pylon and self.bases < 2 and bot.minerals >= config.PYLON_NEXUS_BANK
+                    and await self.buy_nexus()):
+                return True
             if bot.can_afford(U.CYBERNETICSCORE):
                 return await self.build_near_pylon(U.CYBERNETICSCORE)
             self.saving_for = U.CYBERNETICSCORE
@@ -1009,16 +1031,8 @@ class Macro:
         if self.robo_waits():
             self.saving_for = self.robo_unit_wanted()
             return False
-        if self.want_nexus():
-            spot, free = await self.next_base_spot()
-            if spot is not None and not (free and bot.can_afford(U.NEXUS)):
-                self.saving_for = U.NEXUS
-                if free:
-                    self._walk_ahead(spot)
-                return True
-            if spot is not None and self.expand(spot):
-                return True
-            # Nowhere to put one right now: nothing else may wait for it, and no money is held back.
+        if await self.buy_nexus():
+            return True
         if await self.wall_pylon():
             return True
         if await self.assimilators():
@@ -1554,7 +1568,10 @@ class Macro:
             return False
         if not bot.mineral_field.closer_than(10, spot) or self.hot(spot):
             return True
-        return any(s.position.distance_to(spot) < 10 for s in bot.scouting.structures.values())
+        theirs = [s for s in bot.scouting.structures.values() if s.position.distance_to(spot) < 10]
+        if spot == bot.natural and bot.army.rush.cannons.rushed:
+            theirs = [s for s in theirs if s.type_id not in (U.PYLON, U.PHOTONCANNON)]     # want_nexus() has looked at those
+        return bool(theirs)
 
     def _blocked_for(self, spot: Point2) -> float:
         """How many seconds the game has refused this spot without a break."""

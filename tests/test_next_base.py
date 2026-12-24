@@ -4,6 +4,7 @@ import asyncio
 from types import SimpleNamespace
 
 import pytest
+from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 
 from bot import config
@@ -35,7 +36,8 @@ def macro(monkeypatch):
         time=600.0, time_formatted="10:00", start_location=HOME, townhalls=Things([HOME, NATURAL]), enemy_structures=Things(),
         expansion_locations_list=[FOURTH, THIRD, NATURAL, HOME], EXPANSION_GAP_THRESHOLD=15,
         client=SimpleNamespace(query_pathings=walk), can_place_single=can_place_single,
-        third_base=SimpleNamespace(next_base=lambda: None),
+        third_base=SimpleNamespace(next_base=lambda: None), natural=NATURAL,
+        army=SimpleNamespace(rush=SimpleNamespace(cannons=SimpleNamespace(rushed=False))),
         mineral_field=Things([HOME, NATURAL, THIRD, FOURTH]), scouting=SimpleNamespace(structures={}))
     monkeypatch.setattr(m, "hot", lambda where: False)
     return m
@@ -90,6 +92,18 @@ def test_a_mined_out_a_held_and_a_burning_base_are_skipped(macro, monkeypatch):
     macro.bot.scouting.structures = {}
     monkeypatch.setattr(macro, "hot", lambda where: where == THIRD)
     assert spot(macro) == (FOURTH, True)
+
+
+def test_our_natural_is_not_given_up_because_of_a_cannon_rush(macro):
+    """CannonWatch says when it is free. A lone pylon of theirs at its edge used to rule it out for good."""
+    macro.bot.townhalls.remove(NATURAL)
+    macro.bot.time = 100.0
+    macro.bot.scouting.structures = {1: SimpleNamespace(position=NATURAL.offset((8, 0)), type_id=U.PYLON)}
+    assert spot(macro) == (None, False)
+    macro.bot.army.rush.cannons.rushed = True
+    assert spot(macro) == (NATURAL, True)
+    macro.bot.scouting.structures[2] = SimpleNamespace(position=NATURAL.offset((8, 4)), type_id=U.GATEWAY)
+    assert spot(macro) == (None, False)
 
 
 def test_nothing_waits_when_no_base_works(macro):
