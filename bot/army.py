@@ -61,6 +61,7 @@ from bot.split import gathered
 from bot.strike import Strike, lead_needed, should_press
 from bot.warpin import WarpIn
 from bot.way_home import WayHome
+from bot.worm import Worms
 
 if TYPE_CHECKING:
     from bot.main import BulwarkBot
@@ -177,6 +178,7 @@ class Army:
         self.warpin = WarpIn(self)
         self.recall = Recall(self)       # a nexus brings a group home at once
         self.cliffs = Cliffs(self)       # their army is below a cliff: wait, or all go round the same way
+        self.worms = Worms(self)         # nydus worms at our bases: shot before they open
         self.march = March(bot)          # an attack on its way walks past buildings
         self._leaving_until = -99.0      # an attack was just called off: everyone is on the way home...
         self._called_home = False        # ...because our bases are attacked
@@ -567,6 +569,7 @@ class Army:
         self._vision_duty(no_lookouts)
         self._walk_home()
         self._hunters()
+        self.worms.step()
         for_the_army = self._home_guard(threats)
         fighters = self.enemy_fighters()
         self.recall.step()

@@ -309,6 +309,8 @@ class Strike:
         small = self._recall_value() if self.early else config.STRIKE_RECALL_VALUE
         if army.value([e for e in threats if e.type_id not in WORKERS]) >= small:
             wait = "our bases are under attack"
+        elif army.worms.here():
+            wait = "a nydus worm stands at our bases"
         elif coming and coming.value > config.STRIKE_INCOMING_SHARE * ours:
             wait = "their army is coming"      # meet it at home, then hit back
         elif coming and self._too_big_for_home(coming.value, ours - army.value(group)):

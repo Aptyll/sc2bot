@@ -22,11 +22,12 @@ import argparse
 import itertools
 import json
 import os
+import random
 import subprocess
 import sys
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -45,6 +46,7 @@ class Style:
     waves: list = field(default_factory=list)    # (from second, army value that starts an attack)
     army_from: float = 270                       # before this only the zerglings in `lings`
     react: bool = True                           # answers air units with hydralisks and spore crawlers
+    nydus: float = 0                             # from this second on the army comes out of a nydus worm in our main
 
 
 STYLES = {
@@ -103,6 +105,14 @@ STYLES = {
         mix=[(0, {"ZERGLING": 1}), (165, {"ROACH": 0.42, "RAVAGER": 0.38, "ZERGLING": 0.2})],
         upgrades=[(330, "GLIALRECONSTITUTION")],
         queens=[(0, 2), (330, 3)], waves=[(210, 1200), (330, 2200)], army_from=168),
+    # Roaches and zerglings out of a nydus worm in the main at about 5:00, and out of the next one when that dies.
+    "nydus": Style(
+        build=[(47, "HATCHERY"), (54, "EXTRACTOR"), (62, "SPAWNINGPOOL"), (150, "EXTRACTOR"), (170, "ROACHWARREN"), (190, "LAIR"), (205, "EXTRACTOR"), (250, "NYDUSNETWORK"), (420, "HATCHERY")],
+        drones=[(0, 13), (120, 20), (150, 26), (200, 33), (300, 37), (450, 50)],
+        lings=[(110, 4), (240, 8)],
+        mix=[(0, {"ZERGLING": 1}), (228, {"ROACH": 0.7, "ZERGLING": 0.3})],
+        upgrades=[(360, "GLIALRECONSTITUTION")],
+        queens=[(0, 2), (240, 3), (330, 4)], waves=[(285, 1000), (420, 2200)], army_from=230, nydus=285),
     # Mutalisks behind zerglings (top bots Eris and Atlas mix them in; our phoenix guards are meant for these).
     "muta_ling": Style(
         build=[(48, "HATCHERY"), (62, "SPAWNINGPOOL"), (66, "EXTRACTOR"), (150, "HATCHERY"), (200, "EVOLUTIONCHAMBER"), (210, "EXTRACTOR"), (225, "LAIR"), (240, "EXTRACTOR"), (285, "SPIRE"), (290, "EXTRACTOR"),
@@ -113,6 +123,8 @@ STYLES = {
         upgrades=[(110, "ZERGLINGMOVEMENTSPEED"), (260, "ZERGMELEEWEAPONSLEVEL1"), (430, "ZERGMELEEWEAPONSLEVEL2"), (440, "ZERGFLYERWEAPONSLEVEL1")],
         waves=[(400, 2200), (560, 3500)]),
 }
+# The army of roach_hydra stays home until 8:20 and then comes out of worms in our main, while ours stands at the outer bases.
+STYLES["nydus_late"] = replace(STYLES["roach_hydra"], build=sorted([*STYLES["roach_hydra"].build, (430, "NYDUSNETWORK")]), waves=[(640, 4500)], nydus=500)
 EARLY_DRONES = [(0, 14), (20, 15), (45, 17), (90, 19), (120, 20)]   # every normal opening; a pool before 0:30 has its own numbers
 COST = {"ZERGLING": 25, "BANELING": 50, "ROACH": 100, "RAVAGER": 200, "HYDRALISK": 150, "MUTALISK": 200, "CORRUPTOR": 250, "LURKERMP": 300}
 
@@ -143,6 +155,7 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
     from sc2.ids.upgrade_id import UpgradeId
     from sc2.main import run_game
     from sc2.player import Bot
+    from sc2.position import Point2
 
     from bot.main import BulwarkBot
 
@@ -164,6 +177,11 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
             self.next_help = 0.0
             self.bile_ready: dict[int, float] = {}
             self.free_units: list = []
+            self.worm_at: Point2 | None = None
+            self.next_worm = style.nydus
+            self.worms = 0
+            self.worm_seen = self.helped = False
+            self.ordered_at = 0.0
 
         async def on_step(self, iteration: int) -> None:
             if iteration % 5 == 0:
@@ -174,7 +192,7 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
                 return
             self.air_seen = max(self.air_seen, self.enemy_units.of_type(air).filter(lambda e: not e.is_hallucination).amount)
             await self.catch_up()
-            self.reserve = [0, 0]
+            self.reserve = [100, 100] if 0 < style.nydus < self.time + 10 and self.worms < 4 and self.worm_at is None else [0, 0]
             await self.buildings()
             self.queens()
             self.larvae()
@@ -189,7 +207,8 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
                     w.gather(m)
             for w in self.workers.idle:
                 w.gather(self.mineral_field.closest_to(self.townhalls.ready.closest_to(w) if self.townhalls.ready else w))
-            self.fight(iteration)
+            if not await self.nydus(iteration):
+                self.fight(iteration)
             if self.free_units:
                 await self.client.debug_create_unit(self.free_units)
                 self.free_units = []
@@ -245,7 +264,7 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
                 theirs["next"] = name
                 if name in ("LAIR", "ROACHWARREN", "EVOLUTIONCHAMBER") and not self.structures(U.SPAWNINGPOOL).ready:
                     continue
-                if name in ("HYDRALISKDEN", "SPIRE") and not self.structures({U.LAIR, U.HIVE}).ready:
+                if name in ("HYDRALISKDEN", "SPIRE", "NYDUSNETWORK") and not self.structures({U.LAIR, U.HIVE}).ready:
                     continue
                 cost = self.calculate_cost(kind if name != "LAIR" else U.LAIR)
                 need = (150, 100) if name == "LAIR" else (cost.minerals, cost.vespene)
@@ -450,6 +469,67 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
                         u.attack(near.position)
                 elif u.distance_to(rally) > 9 and (u.is_idle or iteration % 30 == 0):
                     u.move(rally)
+
+        async def nydus(self, iteration: int) -> bool:
+            """Everyone into the network and out of a worm in their main, up to four worms. True while this gives the orders."""
+            nets = self.structures(U.NYDUSNETWORK).ready
+            worm = next(iter(self.structures(U.NYDUSCANAL)), None)
+            army = self.units.of_type(army_types)
+            home = self.enemy_start_locations[0]
+            out = army.filter(lambda u: u.distance_to(home) < 32)
+            if not nets or self.time < style.nydus:
+                return False
+            net = nets.first
+            if self.worms >= 4 and not worm and not out:
+                if net.cargo_used:
+                    net(AbilityId.UNLOADALL_NYDASNETWORK)
+                return False
+            if worm is None and self.worm_at is not None:
+                if not self.worm_seen and self.time > self.ordered_at + 1.5:
+                    print(f"WORM order refused at {self.time:.0f} s", flush=True)
+                    self.worms, self.worm_at, self.next_worm = self.worms - 1, None, self.time + 1
+                elif self.worm_seen:
+                    print(f"WORM #{self.worms} gone at {self.time:.0f} s, {out.amount} units in their base", flush=True)
+                    self.worm_at, self.next_worm = None, self.time + 15
+            elif worm is not None and not self.worm_seen:
+                self.worm_seen = True
+                print(f"WORM #{self.worms} started at {self.time:.0f} s", flush=True)
+            if iteration % 4:
+                return True
+            if worm is None and self.worm_at is None and self.time >= self.next_worm and self.worms < 4:
+                rich = self.minerals >= 100 and self.vespene >= 100     # a worm is 75 of each
+                height = self.get_terrain_height(home)
+                cells = [Point2((home.x + dx, home.y + dy)) for dx in range(-21, 22, 3) for dy in range(-21, 22, 3)]
+                cells = [c for c in cells if 11 < c.distance_to(home) < 22 and self.in_pathing_grid(c) and abs(self.get_terrain_height(c) - height) <= 6]
+                random.shuffle(cells)
+                seen = [c for c in cells if self.is_visible(c)]
+                if not seen:                                # an overlord that floated in over the edge of the main
+                    if cells and rich:
+                        await self.client.debug_create_unit([[U.OVERLORD, 2, cells[0], self.player_id]])
+                    return True
+                free = await self.can_place(AbilityId.BUILD_NYDUSWORM, seen)
+                spot = next((c for c, ok in zip(seen, free) if ok), None)
+                if spot is not None and rich:
+                    net(AbilityId.BUILD_NYDUSWORM, spot)
+                    self.worms, self.worm_at, self.worm_seen, self.ordered_at = self.worms + 1, spot, False, self.time
+                    inside = self.value(army) - self.value(out)
+                    print(f"WORM #{self.worms} at {self.time:.0f} s at {spot.rounded}, {spot.distance_to(home):.0f} from their nexus, {inside:.0f} army", flush=True)
+                    if not self.helped:
+                        self.helped = True
+                        self.free_units = [[k, round(bonus * n), net.position.towards(self.start_location, 4), self.player_id]
+                                           for k, n in Counter(u.type_id for u in army).items() if round(bonus * n)]
+            if worm is not None and worm.is_ready:
+                worm(AbilityId.UNLOADALL_NYDUSWORM)
+            raiders = self.enemy_units.filter(lambda e: e.can_attack_ground and self.townhalls.closest_distance_to(e) < 24)
+            for u in army:
+                if u in out:
+                    if u.is_idle:
+                        u.attack(home)
+                elif raiders.amount >= 3:
+                    u.attack(raiders.closest_to(u).position)
+                elif self.worm_at is not None:
+                    u.smart(net)
+            return True
 
     class Reporter(BulwarkBot):
         lines: list = []
