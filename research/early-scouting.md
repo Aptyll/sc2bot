@@ -89,6 +89,28 @@ with it. The 300 minerals back at about 1:30 are three zealots when the first at
 **Checks go by the clock.** At normal game speed the bot skips game loops, and "every 8th loop" may not come for minutes.
 Two scouting checks stood still that way (`bot.state.game_loop % 8`).
 
+## On the ladder
+
+The first six games with this scout (2026-12-24, 03:47 to 07:39 UTC: five wins, one loss at 23:06), replayed with both
+sides' vision:
+
+| Opponent | Warning | First 200 worth of army near our main or natural |
+|---|---|---|
+| Neonka (Terran) | 0:56, second barracks started by 0:48 | 4:26 |
+| TYPHON (Zerg) | 3:21, 13 zerglings (it had 23) | 5:07, left again after a skirmish |
+| BigCheese (Terran) | 4:28, third barracks | 5:21 |
+| NexusPrime (Protoss) | none | 5:43, held |
+| Slenderina (Protoss) | 1:02, second gateway started by 0:53 | not before 7:30. It had no unit at all until 5:00 |
+| LFUX (Terran) | 4:08, third barracks | not before 7:30 |
+
+- The scout died at 2:54, 2:59 and 3:28, and in the other three games it walked home at 3:44 to 4:15. The old one was
+  mostly dead by 1:30 to 2:40.
+- No false read of hidden buildings, one base or an early pool. Our natural was started at 1:12 to 1:15 in all six.
+- NexusPrime was the one attack without a warning. At 4:06 the first phoenix saw three of its four gateways, a robotics
+  facility and a twilight council. Counting three gateways and a robotics facility as an attack would have fitted this game
+  and an older one (LiquidP, 5:44 as well), and would have been wrong once (ElenaP). It is not in: without it, tonight's bot
+  beat a copy of NexusPrime and was far ahead of a copy of LiquidP, one game each ([pvp-army.md](pvp-army.md)).
+
 ## Invisible units
 
 One cloaked Banshee killed 29 probes in 48 s on the ladder (yenniku): the tech lab stood at 3:09, the attack came at 5:12,

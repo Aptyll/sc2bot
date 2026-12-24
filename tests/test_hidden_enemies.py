@@ -96,6 +96,25 @@ def test_spines_give_burrowed_lurkers_away():
     assert "hidden" in Strike(army_with(effects=spines))._blind(strike_group(14), Point2((52, 21)))
 
 
+def test_in_a_fight_the_judge_decides_about_the_hidden_ones():
+    spines = [SimpleNamespace(id=EffectId.LURKERMP, positions={Point2((52, 20))}) for _ in range(2)]
+    strike, group, middle = Strike(army_with(effects=spines)), strike_group(14), Point2((52, 21))
+    assert "LURKER" in strike._blind(group, middle)
+    assert strike._blind(group, middle, judged=True) is None
+
+
+def test_a_base_that_falls_in_seconds_is_worth_the_shots():
+    mine = [Thing(U.WIDOWMINEBURROWED, 55, hidden=True)]
+    strike, group, middle = Strike(army_with(mine)), strike_group(12), Point2((52, 21))
+    assert "WIDOWMINEBURROWED" in strike._blind(group, middle)      # 20 seconds beside it for nothing
+    hall = Thing(U.HATCHERY, 54)
+    hall.health = 1500
+    strike.bot.enemy_structures, strike.target = Units([hall], strike.bot), hall.position
+    assert strike._seconds_left(group, middle) < 8
+    assert strike._blind(group, middle) is None
+    assert strike._seconds_left(group, Point2((52, 80))) > 15       # still has to walk there
+
+
 def test_losing_units_to_nothing_we_can_see_ends_a_strike():
     strike = Strike(army_with())
     strike._start_value, strike._fell = 14 * 175.0, [(598.0, 175.0), (599.0, 175.0), (599.5, 175.0)]

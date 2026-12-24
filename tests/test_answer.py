@@ -3,10 +3,12 @@
 from types import SimpleNamespace
 
 import numpy as np
+from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
+from sc2.units import Units
 
 from bot import config
-from bot.answer import Answer, pick_main, split_groups, squad_budget, squad_size, touching_share
+from bot.answer import Answer, _Memory, pick_main, split_groups, squad_budget, squad_size, touching_share
 from bot.army import Army, Mode
 
 STALKER = 175.0
@@ -93,6 +95,24 @@ def test_the_army_our_attack_is_fighting_is_not_behind_a_raid():
     assert raid(68) == (12, 1)                       # most of them are close to our attack: a raid of one zergling
     assert raid(60) == (4, 17)                       # most of them are past us: it is the front of an army
     assert raid(66, Mode.DEFEND) == (0, 21)          # nobody of ours is out there
+
+
+def test_a_squad_keeps_its_raid_when_another_one_is_worth_the_same():
+    def unit(tag, x, y):
+        u = FakeUnit(tag, x, y)
+        u.type_id, u.can_attack_air, u.can_attack_ground, u.is_flying = U.STALKER, True, True, True
+        u._proto = SimpleNamespace(pos=u.position)      # what Units.center reads
+        return u
+
+    bot = SimpleNamespace(time=600.0, time_formatted="10:00", buried=SimpleNamespace(spots={}))
+    army = SimpleNamespace(bot=bot, value=lambda units: STALKER * len(units), _seen={}, _micro=lambda *a, **k: None)
+    answer, memory = Answer(army), _Memory()
+    ours = Units([unit(i, 50, 50) for i in range(4)], bot)                # enough for one of them
+    raids = [[unit(100, 20, 50)], [unit(101, 80, 50)]]
+    for groups in (raids, raids[::-1], raids, raids[::-1]):
+        answer._squads(memory, ours, groups, [STALKER, STALKER], [{e.tag for e in g} for g in groups], None, 0.0, Point2((50, 50)))
+        assert [theirs for theirs, _, _ in memory.squads] == [{100}]
+    assert answer.squads_sent == 1
 
 
 def test_no_squad_for_a_part_of_their_army():

@@ -13,6 +13,7 @@ from bot.strike import Phase, Strike, early_lead
 
 class _Units(list):
     amount = property(len)
+    tags = property(lambda self: {u.tag for u in self})
 
     def tags_not_in(self, tags):
         return _Units(u for u in self if u.tag not in tags)
@@ -171,6 +172,64 @@ def test_a_small_attack_can_call_it_home():
     assert strike._recall_value() < config.STRIKE_RECALL_VALUE
 
 
+# ------------------------------------------------------------- the same rule later in the game --
+def _later(stalkers, supply=150, seen=0.0, lead=False, **about):
+    """After 10:00 with a base of theirs known. seen: what we saw of their army in the last minute. lead: full and ahead."""
+    strike = _army(stalkers=stalkers, **{"time": config.STRIKE_FROM + 60, **about})
+    bot, army = strike.bot, strike.army
+    bot.supply_used, bot.townhalls = supply, NS(ready=NS(amount=3))
+    bot.scouting.units = {1: NS(type_id=U.MARINE, value=seen)}
+    bot.scouting.incoming_army = lambda: None
+    bot.state.score = NS(killed_value_units=0, killed_value_structures=0)
+    army.has_lead, army.worms = lambda ours: lead, NS(here=lambda: False)
+    strike._bases = lambda: [NS(position=Point2((100, 100)))]
+    strike._next_target = lambda bases, middle=None: bases[0]
+    strike._maybe_launch(_Units())
+    return strike
+
+
+def _left(strike):
+    return sum(role == "strike" for role in strike.army.detached.values())
+
+
+def test_everyone_goes_when_far_ahead_also_below_full_supply():
+    # TYPHON on the ladder, 11:43: 7,225 of army against 3,750, and 2,100 left. Everyone went at 12:45 and won.
+    strike = _later(stalkers=41, estimate=3750, seen=3000)
+    assert strike.phase is Phase.GATHER and strike.pressing
+    assert _left(strike) == 41 - config.PRESS_HOME_MIN
+
+
+def test_a_part_stays_home_when_everyone_would_be_too_few(monkeypatch):
+    about = {"stalkers": 41, "estimate": 5500, "seen": 3000}
+    assert _later(**about).phase is Phase.IDLE
+    full = _later(supply=config.PRESS_SUPPLY, **about)
+    assert full.phase is Phase.GATHER and not full.pressing and 20 < _left(full) < 35      # we can't grow: a part goes
+    # Double-income Protoss, 11:19: a second after "not enough" the last look was too old, and 19 units left all the same.
+    assert _later(located=False, **about).phase is Phase.IDLE
+    monkeypatch.setattr(config, "ALL_OR_NOBODY", False)
+    assert _later(**about).phase is Phase.GATHER
+
+
+def test_a_part_looks_for_an_army_we_should_beat_but_lost_sight_of():
+    strike = _later(stalkers=41, estimate=3750, seen=3000, located=False)
+    assert strike.phase is Phase.GATHER and not strike.pressing and 20 < _left(strike) < 35
+
+
+def test_full_and_ahead_is_still_enough():
+    strike = _later(stalkers=41, supply=190, estimate=5000, seen=5000, lead=True)
+    assert strike.pressing and _left(strike) == 41 - config.PRESS_HOME_MIN
+
+
+def test_an_early_attack_goes_on_with_everyone_after_ten_minutes():
+    strike = _army(stalkers=20, time=config.STRIKE_FROM)
+    strike.phase, strike.early, strike.army.mode = Phase.RETREAT, True, None
+    strike.units = lambda: strike.army.units()
+    strike.bot.calculate_unit_value = lambda _: NS(minerals=125, vespene=50)
+    strike._retreat = lambda group: None
+    strike.step(_Units())
+    assert strike.pressing and not strike.early
+
+
 # ---------------------------------------------------------------- what they hit --
 def _on_the_way(early=True, **bases):
     """A group on its way to a main at (150, 50). bases: name -> (x, y) of their other town halls we know of."""
@@ -198,7 +257,7 @@ def test_later_attacks_keep_the_base_they_chose():
 
 
 def _spots(kind, *points):
-    units = [NS(type_id=kind, position=Point2(p)) for p in points]
+    units = [NS(type_id=kind, position=Point2(p), can_be_attacked=True) for p in points]
     for u in units:
         u.distance_to = lambda o, u=u: u.position.distance_to(getattr(o, "position", o))
         u.target_in_range = lambda o, bonus=0.0, u=u: u.distance_to(o) <= 7 + bonus
@@ -206,6 +265,9 @@ def _spots(kind, *points):
 
 
 class _Field(_Units):
+    def filter(self, keep):
+        return _Field(u for u in self if keep(u))
+
     def closer_than(self, radius, where):
         return _Field(u for u in self if u.distance_to(where) < radius)
 

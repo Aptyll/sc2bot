@@ -157,6 +157,7 @@ class Strike:
         self._bases_hit = 0
         self._logged = -99.0
         self._looked = -99.0
+        self._enough = True             # could everyone together beat what they probably have?
         self._ended = -999.0
         self._waited = 0.0        # seconds the leaders have been waiting for the rest
         self._stepped = 0.0
@@ -286,8 +287,9 @@ class Strike:
         raid = [e for e in threats if e.type_id not in WORKERS]
         self._raid = self.army.value(raid)
         self._raid_at = _middle(main_group(raid, self.army.value)) if raid else None
-        if self.bot.time >= config.STRIKE_FROM:
-            self.early = False      # from here on the usual rules say who may go and when to leave
+        if self.early and self.bot.time >= config.STRIKE_FROM:
+            # From here on the usual rules say when to leave. Who is out is still nearly everyone, so new units follow too.
+            self.early, self.pressing = False, config.ALL_OR_NOBODY
         if self.phase is not Phase.RETREAT:
             reason = self._home_in_trouble(threats)
             if reason:
@@ -303,7 +305,7 @@ class Strike:
     def _maybe_launch(self, threats: Units) -> None:
         bot, army = self.bot, self.army
         ours = army.value(army.units())
-        self.pressing = army.has_lead(ours)
+        self.pressing = army.has_lead(ours) or self._ahead_late()
         first, pause_over = config.STRIKE_FROM_GREEDY, self.next_at
         if self.pressing:
             first, pause_over = config.PRESS_FROM, min(self.next_at, self._ended + config.PRESS_PAUSE)
@@ -340,6 +342,8 @@ class Strike:
             wait = "no enemy base known"
         elif not group:
             wait = "not enough units to spare"
+        elif self._not_enough():
+            wait = f"everyone goes or nobody, and they have about {bot.scouting.army_estimate():.0f}"
         elif not self.pressing and army.value(group) < config.STRIKE_ARMY_RATIO * their_army:
             wait = f"they have more army ({their_army:.0f} seen, {army.value(group):.0f} to send)"
         if wait:
@@ -362,19 +366,38 @@ class Strike:
                  if self.pressing or self.early else "")
 
     def _ahead_early(self) -> bool:
-        """Before STRIKE_FROM: is what we could send now far more than their whole army, and have we just seen it?"""
-        sc, now = self.bot.scouting, self.bot.time
-        if not config.EARLY_LEAD or not config.EARLY_LEAD_FROM <= now < config.STRIKE_FROM or self.army.rush.unfinished:
+        """Before STRIKE_FROM: far ahead?"""
+        if (not config.EARLY_LEAD or not config.EARLY_LEAD_FROM <= self.bot.time < config.STRIKE_FROM
+                or self.army.rush.unfinished):
             return False
         self.early = True       # decides who may go
-        group = self.army.value(self._spare(config.EARLY_LEAD_UNITS))
+        return self._ahead()
+
+    def _ahead_late(self) -> bool:
+        """The same from STRIKE_FROM on, also when we are not full: right after a fight we won, for example."""
+        if not config.ALL_OR_NOBODY or self.bot.time < config.STRIKE_FROM:
+            return False
+        self.early, self.pressing = False, True
+        return self._ahead()
+
+    def _not_enough(self) -> bool:
+        """We can still grow, and all we could send is too little for what they probably have: then a part stays home as well."""
+        return (config.ALL_OR_NOBODY and not self.pressing and not self.early
+                and self.bot.supply_used < config.PRESS_SUPPLY and not self._enough)
+
+    def _ahead(self) -> bool:
+        """Is what we could send now far more than their whole army, and have we just seen it?"""
+        sc, now = self.bot.scouting, self.bot.time
+        group = self.army.value(self._spare(self._fewest()))
         theirs, known = sc.army_estimate(), sc.army_info_fresh() and sc.army_located()
         there = theirs + config.ARMY_GROWTH * config.EARLY_LEAD_WALK / 60
         if now - self._looked > 15:
             self._looked = now
-            log.info("[%s] early lead? %.0f could go, they have about %.0f, %.0f when we get there%s", self.bot.time_formatted,
-                     group, theirs, there, "" if known else ", but we have not seen enough of it lately")
-        return known and group > 0 and early_lead(group, there)
+            log.info("[%s] %s lead? %.0f could go, they have about %.0f, %.0f when we get there%s", self.bot.time_formatted,
+                     "early" if self.early else "clear", group, theirs, there,
+                     "" if known else ", but we have not seen enough of it lately")
+        self._enough = group > 0 and early_lead(group, there)
+        return known and self._enough
 
     def _fewest(self) -> int:
         return config.EARLY_LEAD_UNITS if self.early else config.STRIKE_MIN_UNITS
@@ -459,14 +482,16 @@ class Strike:
         # stalkers against zerglings and roaches half of what they do.
         judging = judge.on or early and judge.enabled
         verdict = judge.look("strike", list(core), late) if judging else None
-        blind = self._blind(body, middle)
+        blind = self._blind(body, middle, judged=judging and config.HIDDEN_COUNT and judge.decides("strike"))
         if blind:
             if not (self.early and config.EARLY_HITS) or army.hidden_enemies():
-                self.needs_eyes, self._eyes_until = True, bot.time + config.STRIKE_EYES_SECONDS
+                self._ask_for_eyes()
             self._go_home(blind)
         elif judging:
             if verdict is not None and verdict.way is Way.LEAVE:
                 f = verdict.forecast
+                if judge.hidden(middle):
+                    self._ask_for_eyes()
                 self._go_home(f"this fight would cost {f.lost:.0f} for {f.killed:.0f}")
         elif contact and ratio < (config.STRIKE_LEAVE_RATIO_RICH if rich else config.STRIKE_LEAVE_RATIO):
             self._go_home(f"their army is stronger here ({ratio:.2f})")
@@ -545,11 +570,19 @@ class Strike:
             self.target = middle.closest(found)
             log.info("[%s] strike: a base on the way, at (%.0f, %.0f)", self.bot.time_formatted, self.target.x, self.target.y)
 
-    def _blind(self, body: list[Unit], middle: Point2) -> str | None:
+    def _ask_for_eyes(self) -> None:
+        """The next strikes take an observer, and wait for one for a while."""
+        self.needs_eyes, self._eyes_until = True, self.bot.time + config.STRIKE_EYES_SECONDS
+
+    def _blind(self, body: list[Unit], middle: Point2, judged: bool = False) -> str | None:
         """Why the group should leave: what hits it can't be shot, and no observer is here to change that.
 
         Hidden enemies read as 0 health, so the odds against them are always perfect. Staged: 14 stalkers lost 11 to
         3 burrowed Lurkers without firing at them, and 3 with an observer.
+
+        judged: there are others here that can be shot, and bot/judge.py decides about that fight. It counts the hidden ones.
+        Halfway through a fight half of our health is gone, and then a single lurker or widow mine was enough for the rule
+        here: 4 of 40 test games had an attack that turned round while it was winning.
         """
         bot, army = self.bot, self.army
         if any(o.distance_to(middle) < 13 for o in bot.units({U.OBSERVER, U.OBSERVERSIEGEMODE})):
@@ -559,8 +592,9 @@ class Strike:
         # Burrowed Lurkers are not listed at all, but we see their spines.
         spines = [e for e in bot.state.effects if e.id is EffectId.LURKERMP and any(p.distance_to(middle) < 14 for p in e.positions)]
         dps += len(spines) * FLAT_LURKER_DPS
-        if dps * config.STRIKE_BLIND_SECONDS > config.STRIKE_BLIND_SHARE * sum(u.health + u.shield for u in body):
-            return f"{len(hidden) + len(spines)} hidden enemies and no observer"
+        if not judged and dps * self._seconds_left(body, middle) > config.STRIKE_BLIND_SHARE * sum(u.health + u.shield for u in body):
+            kinds = {e.type_id.name for e in hidden} | ({"LURKER"} if spines else set())
+            return f"{len(hidden) + len(spines)} hidden enemies and no observer ({', '.join(sorted(kinds))})"
         self._fell = [(at, value) for at, value in self._fell if bot.time - at < 6]
         fell = sum(value for _, value in self._fell)
         # One stalker is 15% of an early group, and shots from high ground are no lurkers: it turned back from a won fight.
@@ -570,6 +604,19 @@ class Strike:
             if not static and army.value(seen) < fell:
                 return f"we lose units ({fell:.0f}) to something we can't see"
         return None
+
+    def _seconds_left(self, body: list[Unit], middle: Point2) -> float:
+        """How long the group has to stay to bring the base down, 30 stalkers need 6 seconds for a hatchery. No longer than
+        config.STRIKE_BLIND_SECONDS, whatever comes after that is another decision."""
+        most = config.STRIKE_BLIND_SECONDS
+        halls = [s for s in self.bot.enemy_structures if s.distance_to(self.target) < 3] if self.target is not None else []
+        if not halls or not config.HIDDEN_COUNT:
+            return most
+        hall = max(halls, key=lambda s: s.radius)
+        health = hall.health + hall.shield or hall.health_max + hall.shield_max
+        dps = sum(self.army._dps(u, hall) for u in body)
+        walk = max(0.0, middle.distance_to(self.target) - 8) / config.STRIKE_WALK_SPEED
+        return min(most, walk + health / max(dps, 1.0))
 
     def _observer_in_time(self, start: Point2) -> bool:
         """Will the observer be at the base when the group is? It is slower and left when we started to gather."""
@@ -597,6 +644,8 @@ class Strike:
     def _fighting(self, group: Units) -> Units:
         """Units with something to shoot at nearby. The army's own micro (bot/army.py) controls these."""
         enemies = self.army.enemy_fighters()
+        if config.HIDDEN_COUNT:      # we stay although something hidden is here (_blind): on with it, instead of stepping aside
+            enemies = enemies.filter(lambda e: e.can_be_attacked)
         if self.early and config.EARLY_HITS:
             # Workers only once they can be hit: whoever turned to one 10 away left the group for it.
             soldiers, workers = enemies.exclude_type(WORKERS), enemies.of_type(WORKERS)
