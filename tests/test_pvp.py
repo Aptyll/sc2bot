@@ -536,6 +536,9 @@ class Soldier(SimpleNamespace):
     def target_in_range(self, other):
         return self.distance_to(other) <= 6
 
+    def has_buff(self, buff):
+        return False
+
     def attack(self, where):
         self.order = where.position if isinstance(where, Soldier) else where
 

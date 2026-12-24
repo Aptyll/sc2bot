@@ -1274,6 +1274,7 @@ OUTRANGE_NEAR = 30.0              # nobody waits for siege tanks and cyclones th
 PVT_BLINK_AT_LATEST = 6 * 60 + 10     # Twilight Council and Blink wait for colossi and their longer range, but not longer than this
 PVT_FORGE_AFTER = 2 if PVT_EARLY else 0         # the forge waits until this many colossi are out or on their way...
 PVT_FORGE_AT_LATEST = 6 * 60                    # ...or until this second
+PVT_SECOND_EYES_AFTER = _number("BULWARK_PVT_SECOND_EYES_AFTER", 1)    # a Banshee was seen: so many immortals or colossi before the second observer
 PVT_COLOSSI = 6
 # This many before immortals and colossi take turns, unless this much of their ground army is armored: then from the start. A person
 # makes as many marauders as marines (0.65). Against that army three colossi and three immortals beat every other use of the same gas
@@ -1652,6 +1653,23 @@ GUARD_ALONE_RATIO = 1.3           # guards take on intruders worth up to this mu
 GUARD_ALONE_FROM_ARMY = 4         # with fewer other units, they help the guard
 GUARD_HELP_RADIUS = 12.0          # other stalkers this close to an intruder they can see shoot it too
 GUARD_JOINS_VALUE = 250           # an attack elsewhere worth more than this: guards fight with the army
+# Against Terran: as many stalkers as the raid needs go after it, and nobody else. One Reaper in our main drew all four units in circles for
+# 28 s while a Cyclone and three Marines walked into the natural (Phobos, lost at 6:00).
+GUARDS_BY_NEED = _flag("BULWARK_GUARDS_BY_NEED", True)
+GUARD_NEED = 1.2                  # they are worth this many times the raid...
+GUARD_BANSHEE = 2.0               # ...where a Banshee counts double: it beats one stalker and is a match for two
+GUARD_PACK = 3                    # fewer than this don't go near one: they wait this far away until...
+GUARD_OFF = 8.0
+GUARD_NEAR = 11.0                 # ...the others are this close to it, and an observer shows it
+GUARD_PRESSING = 13.0             # enemies in front are at our buildings when they are this close. While nobody is, everybody helps
+GUARD_FRONT = 1.0                 # what stays with the army is worth at least this many times the enemies in front of our bases...
+GUARD_FRONT_SEEN = 12.0           # ...in sight, or seen there this many seconds ago
+GUARD_STAY_AFTER = 6.0            # a Reaper comes and goes: the additional ones stay this long
+GUARD_BEHIND = 32.0               # a flyer this close to our main nexus, and to no other one, is its guards' business
+GUARD_FLYER_NEAR = 10.0           # a flyer over ground where nobody can walk is left alone unless it is this close to our buildings
+GUARD_FIT = 80.0                  # hit points and shields a stalker should have for it
+LOCKON_BACK = _flag("BULWARK_LOCKON_BACK", True)     # who is in the grip of a Cyclone walks away until it is free (bot/lockon.py)
+LOCKON_REACH = 15.0
 
 # Third base: the one with the fewest and narrowest ways in (bot/third_base.py).
 CHOOSE_THIRD_BASE = _flag("BULWARK_CHOOSE_THIRD", True)

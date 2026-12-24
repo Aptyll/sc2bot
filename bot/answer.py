@@ -38,6 +38,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
+EARLY = -2          # the key under which Answer.front remembers its choice
 # Never sent after a raid: they can't shoot, or are too slow or too valuable to be on their own.
 STAY = {U.SENTRY, U.HIGHTEMPLAR, U.OBSERVER, U.WARPPRISM, U.WARPPRISMPHASING, U.COLOSSUS, U.DISRUPTOR}
 
@@ -190,6 +191,21 @@ class Answer:
         if landing is not None:
             return Answered(rest, landing, landing, group)
         return Answered(rest, group.closest_to(home).position, group.closest_to(rest.center if rest else rally).position, group)
+
+    def front(self, ours: Units, threats: Units) -> Units:
+        """Before ANSWER_FROM everybody goes for one group, against Terran the biggest: the one closest to the middle of our bases was
+        a Banshee over our main, while two Cyclones shot the new stalkers in front of the natural one by one."""
+        groups = split_groups([e.position for e in threats], config.ANSWER_LINK)
+        if len(groups) < 2 or not ours:
+            return threats
+        mem = self._memory.setdefault(EARLY, _Memory())
+        foes = [[threats[i] for i in g] for g in groups]
+        shared = [len({e.tag for e in g} & mem.main) for g in foes]
+        here = xy(ours)
+        main = pick_main([self.army.value(g) for g in foes], shared.index(max(shared)) if max(shared) else None,
+                         [touching_share(here, xy(g), config.ANSWER_CONTACT) for g in foes])
+        mem.main = {e.tag for e in foes[main]}
+        return Units(foes[main], self.bot)
 
     def _same_army(self, ours: Sequence[Unit], main: list[Unit] | None, group: list[Unit], worth: float) -> bool:
         """Not a raid but a part of their army: most of it is out of sight, it stands beside the big group, or the way
