@@ -21,29 +21,48 @@ window.ANNOTATIONS = [
     id: "mining",
     clip: "mining-compare",
     title: "Speed mining",
-    text: "Probes normally brake before they arrive. An extra order just short of the target keeps them at full speed.",
+    text: "Workers normally brake before they arrive. An extra order just short of the target keeps them at full speed.",
     stat: "+10.6%",
-    statLabel: "minerals per probe, 16 probes",
-    caveat: "Trails are red where a probe is slow, blue where it is fast."
+    statLabel: "minerals per worker, with 16 workers",
+    caveat: "Trails are red where a worker is slow, blue where it is fast."
   },
   {
     id: "scout",
     clip: "scout",
-    title: "Hallucinated scout",
-    text: "A sentry makes a fake phoenix. It flies in, sees ravagers, and backs out when shot at.",
+    title: "The fake scout",
+    text: "A sentry makes a phoenix that isn't real. It can't shoot, but it sees. It flies in, spots ravagers, and backs out when shot at.",
     stat: "65%",
-    statLabel: "of the time from 7:00 to 9:00 had a scout up, middle result of 7 ladder games",
-    caveat: "Against Blizzard's AI it was 100%. On the ladder it ranged from 8% to 100%.",
+    statLabel: "of the time from 7:00 to 9:00 one was in the air, middle result of 7 ladder games up to 22 December",
+    caveat: "It should be always. The worst game had 8%, the best 100%.",
     source: 5222119
+  },
+  {
+    id: "ramp",
+    image: "images/ramp.jpg",
+    title: "Waiting below the ramp",
+    text: "Enyo's army has to come down a narrow ramp a few at a time. Our stalkers stand below, where all of them can shoot.",
+    stat: "20 for 1",
+    statLabel: "units killed and lost in 8 seconds",
+    caveat: "Enyo had beaten us before.",
+    source: 5230096
+  },
+  {
+    id: "blink",
+    image: "images/blink.jpg",
+    title: "Jumping onto the tanks",
+    text: "Siege tanks hit hard from far away, but not what stands right beside them. So our stalkers use Blink, a short jump, to land next to them.",
+    stat: "26 for 8",
+    statLabel: "units killed and lost in 18 seconds",
+    source: 5230503
   },
   {
     id: "wall",
     clip: "wall",
     title: "Building at the choke",
-    text: "The bot finds the narrowest way into its second base, then puts a gateway and batteries behind it.",
+    text: "The bot finds the narrowest way into its second base, called a choke, and makes it narrower with a gateway and a pylon.",
     stat: "15 maps",
-    statLabel: "planned correctly, 24 starting spots",
-    caveat: "It is a partial wall. The army needs a way out.",
+    statLabel: "planned correctly, from 24 starting spots",
+    caveat: "Filmed on 21 December. The shield batteries in the clip are no longer built.",
     source: 5222096
   },
   {
@@ -52,25 +71,27 @@ window.ANNOTATIONS = [
     title: "Same rule, eight maps",
     text: "Nothing here is written by hand for a map. Point at or tap a number.",
     markers: [
-      { x: 17.5, y: 18, note: "Gateways and forge across the choke, with a gap for our army" },
-      { x: 14.8, y: 23.5, note: "Shield battery between the wall and the nexus" },
-      { x: 68, y: 60, note: "Very narrow choke: only a pylon and a battery" }
+      { x: 17.5, y: 18, note: "Buildings across the choke, with a gap for our own army" },
+      { x: 14.8, y: 23.5, note: "A shield battery between the wall and the main building of the base. No longer built" },
+      { x: 68, y: 60, note: "Here the way in is so narrow that a pylon is enough" }
     ]
   },
   {
     id: "hold",
     clip: "hold-early",
     title: "Holding at a battery",
-    text: "The army waits inside the circle, where the shield battery can heal it.",
+    text: "The old way to defend: wait inside the circle, where a shield battery can heal the army.",
     stat: "13 for 2",
     statLabel: "units killed and lost in 7 seconds",
+    caveat: "Filmed on 21 December. The bot has stopped building batteries since. That money now goes into the army and its scouts.",
     source: 5222096
   },
   {
     id: "guard",
     clip: "guard",
     title: "Phoenix guards",
-    text: "Two real phoenixes circle the mineral lines and chase whatever flies in.",
+    text: "Two real phoenixes circle our workers and chase transports that try to unload soldiers there.",
+    caveat: "Against Zerg they are only built once flyers are seen.",
     source: 5224578
   },
   {
@@ -80,14 +101,14 @@ window.ANNOTATIONS = [
     text: "Our stalkers are packed into a ramp, so few can shoot. The hydralisks stand in an arc and all can.",
     stat: "1 for 6",
     statLabel: "units killed and lost in 6 seconds",
-    caveat: "Bulwark still won this match. Fixing this is open work.",
+    caveat: "Bulwark still won this match. Its attacks now wait for the slower units, but they still arrive too narrow.",
     source: 5222096
   },
   {
     id: "finish",
     clip: "finish",
     title: "Finishing",
-    text: "Far ahead, the army stops retreating and clears every base. One hidden building would keep the game going.",
+    text: "Far ahead, the army stops retreating and clears every base. A match only ends when the last building is gone, so one hidden building would keep it going.",
     source: 5222096
   }
 ];
