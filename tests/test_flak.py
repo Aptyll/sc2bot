@@ -13,7 +13,7 @@ from bot.army import Army, Mode
 from bot.flak import Flak
 from bot.scouting import ComingArmy
 from bot.strike import Strike
-from tests.stand_ins import NO_DROPS, NO_SHIPS
+from tests.stand_ins import NO_DROPS, NO_SHIPS, NO_TEMPESTS
 
 VALUE = {U.BANSHEE: 250.0, U.STALKER: 175.0, U.ZEALOT: 100.0, U.IMMORTAL: 375.0, U.MARINE: 50.0}
 BASE, THEIRS = Point2((20, 20)), Point2((120, 120))
@@ -176,6 +176,6 @@ def test_a_raid_without_walkers_is_worth_nothing_on_the_ground():
     army = an_army([], [])
     army.bot.buried, army._seen = NS(spots={}), {7: (Fake(7, U.MARINE, THEIRS), army.bot.time)}
     army.answer, army._fought, army.posts = Answer(army), lambda: [], NS(behind=lambda group: 0.0)
-    army.airwatch, army.shipwatch = NS(prey=frozenset()), NO_SHIPS
+    army.airwatch, army.shipwatch, army.tempests = NS(prey=frozenset()), NO_SHIPS, NO_TEMPESTS
     assert Army._raid_value(army, []) == 0.0
     assert Army._raid_value(army, crowd(U.BANSHEE, 2, BASE, 900)) == 500.0

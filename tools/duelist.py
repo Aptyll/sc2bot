@@ -4,7 +4,8 @@ Plays the way the best ladder bots do in early fights (seen unit by unit in the 
 negativeZero): everybody shoots the same target, steps out of reach while reloading, hurt ones leave until their shields are
 back, nobody stands in front alone, and the whole group leaves when it is weaker and comes back later. Our bot of that day beat
 attack-moving copies of the same armies, and lost 1,800 and 1,725 of army without a kill to these: that is what bot/skirmish.py is for.
-It does not lock on with Cyclones, cast spells or fly.
+Tempests keep their distance (`fly`), as those of ArgoBot did in test match 5231592: six of them killed 12,350 of our units from 6:40
+to 12:00 for 1,425. It does not lock on with Cyclones or cast spells.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ NO_FIGHTERS = WORKERS | {U.OBSERVER, U.OVERLORD, U.OVERSEER, U.LARVA, U.EGG, U.I
 SHOOTERS = {U.STALKER, U.IMMORTAL, U.ADEPT, U.SENTRY, U.ARCHON, U.MARINE, U.MARAUDER, U.REAPER, U.HELLION, U.CYCLONE, U.ROACH,
             U.HYDRALISK, U.QUEEN, U.RAVAGER}
 FRAMES = 22.4
+FLYERS = {U.TEMPEST}
 
 
 class Duelist:
@@ -30,6 +32,8 @@ class Duelist:
     HURT = 0.45         # with less health and shields than this share a unit leaves...
     HEALED = 0.6        # ...until this much of its shields is back (units without shields stay in the second row)
     TOGETHER = 5.0      # nobody goes first with less than half of the group this close
+    FLY_OFF = 2.5       # flyers leave when somebody who can shoot them is this close to having them in range...
+    TOO_CLOSE = -1.0    # ...and don't take the time for a shot when he has had them there for a while
 
     def __init__(self, bot: BotAI):
         self.bot = bot
@@ -79,6 +83,28 @@ class Duelist:
                 u.move(home)
             else:
                 u.attack(foes.closest_to(u))
+
+    def fly(self, units: Units, goal: Point2, home: Point2) -> None:
+        """One look for flyers with a long range: shoot whoever is in it, stay out of the reach of all who can shoot up, come back at once."""
+        seen = self.bot.enemy_units.filter(lambda e: e.type_id not in NO_FIGHTERS and not e.is_hallucination)
+        foes = seen.filter(lambda e: not e.is_flying)
+        for u in units:
+            near = [e for e in foes if e.position.distance_to(u.position) < 18]
+            danger = [e for e in seen if (e.can_attack_air or e.type_id is U.SENTRY) and e.position.distance_to(u.position) < 18]
+            in_range = [e for e in near if self._gap(u, e) <= u.ground_range]
+            room = min((self._gap(u, e) - max(e.air_range, 5.0) for e in danger), default=99.0)
+            if in_range and u.weapon_cooldown <= 2 and room > self.TOO_CLOSE:
+                u.attack(self._focus(in_range, units))
+            elif room < self.FLY_OFF:
+                closest = min(danger, key=lambda e: self._gap(u, e) - e.air_range)
+                off = u.position.towards(closest.position, -4) if u.position != closest.position else home
+                u.move(off.towards(home, 1.5))
+            elif in_range:
+                u.stop()
+            elif near:
+                u.move(min(near, key=lambda e: self._gap(u, e)).position)
+            else:
+                u.attack(goal)
 
     # ------------------------------------------------------------------ one unit --
     def _gap(self, u: Unit, e: Unit) -> float:

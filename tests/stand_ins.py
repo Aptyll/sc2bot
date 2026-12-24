@@ -13,6 +13,9 @@ NO_NEST = SimpleNamespace(covers=lambda spot: False, sheltered=lambda enemy: Fal
 NO_SHIPS = SimpleNamespace(known=lambda: 0, wanted=lambda: 0, short=lambda: 0, void_rays=lambda: 0, meeting=lambda: None,
                            ships=lambda enemies: set(), prey=frozenset(), fights=0)
 
+# bot/tempests.py while no Tempests keep their distance from us.
+NO_TEMPESTS = SimpleNamespace(prey=frozenset(), hunts=0)
+
 # bot/two_gates.py in a game against somebody who doesn't start two gateways early.
 NO_TWO_GATES = SimpleNamespace(on=False, above=False, waited=False, over=lambda: False, most_probes=lambda: 99, sentry_due=lambda: False)
 
