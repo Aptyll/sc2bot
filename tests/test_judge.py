@@ -278,3 +278,18 @@ def test_nobody_left_in_the_fight_is_no_error():
     assert not judge.closing_in("army", Units([], None)) and not judge.leaving("army", Units([], None))
     bot.time += 0.1
     assert judge.leaving("army", ours[4:])      # back together: the four are not forgotten
+
+
+def test_colossi_that_shoot_at_our_buildings_are_at_our_base():
+    class Buildings:
+        def closest_distance_to(self, p):
+            return p.distance_to(Point2((0, 0)))
+
+    army = Army.__new__(Army)
+    army.bot = SimpleNamespace(structures=Buildings())
+    colossus, stalker = FakeUnit(1, 11, 0, False), FakeUnit(2, 11, 0, False)
+    colossus.type_id = U.COLOSSUS
+    assert army._shelled([stalker, colossus])
+    assert not army._shelled([stalker])             # comes closer before it can shoot
+    colossus.position = Point2((15, 0))
+    assert not army._shelled([colossus])

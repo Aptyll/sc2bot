@@ -86,6 +86,8 @@ FLAT_DPS = {
 }
 OUTRANGES_US = {U.SIEGETANK, U.SIEGETANKSIEGED, U.LURKERMPBURROWED, U.COLOSSUS, U.DISRUPTOR, U.TEMPEST, U.BROODLORD}
 ARMED_STRUCTURES = {U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.PLANETARYFORTRESS}
+# Walk up and shoot at our buildings from up to 12 away (tanks and lurkers: Judge.worth has its own rule for them).
+SHELLS = {U.COLOSSUS, U.TEMPEST, U.BROODLORD, U.RAVAGER}
 # Pickets watch a future base from this far off its centre: a unit standing where the nexus goes blocks it
 # (Ley Lines: every try at the 4th base failed with "location invalid" while a stalker stood 3 cells off).
 PICKET_OFFSET = 7
@@ -620,7 +622,7 @@ class Army:
                             self.stay(army, self.defense_point())
                         self._observers(army, rally)
                         return
-                close = bot.structures.closest_distance_to(spot) <= 8
+                close = bot.structures.closest_distance_to(spot) <= 8 or self._shelled(known)
                 if not close and not self._can_take_fight(army, spot):
                     # Fall back into battery range, if there is any, and make them come to us; else to the rally point.
                     fallback = self.battery_point(spot)
@@ -914,6 +916,11 @@ class Army:
             return False
         enemy = list(local_enemy) + list(bot_structures.closer_than(12, center))
         return strength_ratio(self._side(list(near), enemy), self._side(enemy, list(near))) < config.ATTACK_RETREAT_RATIO
+
+    def _shelled(self, foes: Units) -> bool:
+        """Do they shoot at our buildings from further away than the 8 cells that count as "at our base"?"""
+        ours = self.bot.structures
+        return any(ours.closest_distance_to(e.position) <= config.SHELL_REACH for e in foes if e.type_id in SHELLS)
 
     def _fight_at_home(self) -> Point2 | None:
         """Where to stand if the main army's fight is at one of our own bases, else None. Leaving a base we stand at gives

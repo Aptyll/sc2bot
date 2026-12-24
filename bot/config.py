@@ -294,6 +294,7 @@ DEFENSE_CLUSTER_DISTANCE = 5.5    # from nexus centre towards the enemy
 # ---------------------------------------------------------------- army ------
 
 THREAT_RADIUS = 20.0              # enemy units this close to our buildings are a threat
+SHELL_REACH = 12.0                # Colossi, Tempests, Brood Lords and Ravagers this close to a building are shooting at it
 ENGAGE_RATIO_AWAY = 1.15          # fight away from home only when this much stronger
 RETREAT_RATIO = 0.8               # leave a fight away from home below this ratio
 ATTACK_SUPPLY = 185               # push out only when (nearly) maxed...
