@@ -79,6 +79,13 @@ WEAKER_FROM = 6 * 60              # and from here on, also while the enemies see
 WEAKER_MIN_WORTH = 1000           # ...worth at least this much...
 WEAKER_RATIO = 1.0                # ...would beat our whole army (damage and health, 1.0 is an even fight)
 WEAKER_SECONDS = 10.0
+# The robotics facility's turn: supply for its next unit stays free, and from this supply on its money comes first.
+ROOM_FOR_ROBO = _flag("BULWARK_ROOM_FOR_ROBO", True)
+ROBO_FIRST_SUPPLY = 160
+PYLON_PER_BASE = _flag("BULWARK_PYLON_PER_BASE", True)    # one at every new base, for warping in there
+PYLON_AT_PROGRESS = 0.75          # ordered when the nexus is this far along: a pylon takes 18 s, a nexus 71 s
+CORE_BEFORE_GAS = _flag("BULWARK_CORE_BEFORE_GAS", True)  # the second geyser waits for the Cybernetics Core
+SKIP_FULL_FROM = 6 * 60           # from here on a building there is no room for does not hold up the ones after it
 LAST_PROBES = 8                   # with fewer probes than this, the money for one more is never spent on anything else
 # Pylons up to 200 supply and no further. We used to reach 212 to 236 by 9:00: up to 4 pylons, while the army was small.
 SUPPLY_TO_THE_POINT = _flag("BULWARK_SUPPLY_POINT", True)
