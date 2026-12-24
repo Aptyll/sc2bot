@@ -11,7 +11,7 @@ from sc2.units import Units
 from bot import config
 from bot.army import Army
 from bot.fight_sim import Fighter, Forecast, simulate
-from bot.judge import Judge, Way
+from bot.judge import Judge, Way, fighter
 from bot.main import BulwarkBot
 
 
@@ -152,6 +152,15 @@ def test_short_ranged_enemies_are_fought_at_a_distance_when_others_make_us_leave
         u.ground_range = 4.0
     judge, _ = judge_with(ours, same)
     assert judge.look("army", ours).way is not Way.LEAVE
+
+
+def test_a_fresh_immortal_takes_a_hundred_more():
+    fresh, hurt = crowd(2, 54, 40, False)
+    for u in (fresh, hurt):
+        u.type_id, u.shield_percentage = U.IMMORTAL, 1.0
+    hurt.shield, hurt.shield_percentage = 60, 0.6
+    assert fighter(fresh, [], 375.0)[0].hp == 80 + 80 + 100       # the barrier comes up at the first hit
+    assert fighter(hurt, [], 375.0)[0].hp == 80 + 60              # and has already been used
 
 
 def test_the_head_of_a_long_column_waits_for_the_rest():

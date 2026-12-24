@@ -1,11 +1,12 @@
 import math
+import random
 from types import SimpleNamespace
 
 import pytest
 from sc2.position import Point2
 
 from bot import config
-from bot.army import formation_slots
+from bot.army import closest_places, formation_slots
 from bot.recon import Recon, _segment_distance, spread, worst_place
 
 
@@ -45,6 +46,19 @@ def test_careful_scout_steps_out_when_inside():
 def test_segment_distance():
     assert _segment_distance(Point2((0, 0)), Point2((10, 0)), Point2((5, 3))) == 3
     assert _segment_distance(Point2((0, 0)), Point2((10, 0)), Point2((13, 4))) == 5
+
+
+def test_units_keep_their_place_in_the_formation():
+    """Two rows behind each other: an inch of movement must not make front and back row change places."""
+    places = formation_slots(Point2((50, 50)), Point2((90, 50)), [16], spacing=1.7)[0]
+    rng = random.Random(1)
+    standing = [Point2((p.x + rng.uniform(-0.6, 0.6), p.y + rng.uniform(-0.6, 0.6))) for p in places]
+    assert closest_places(standing, places) == places
+    # Coming from the left, nobody ends up with a much longer way than in the best order.
+    coming = [Point2((10, 40 + i)) for i in range(16)]
+    given = closest_places(coming, places)
+    assert sorted(given) == sorted(places)
+    assert max(u.distance_to(p) for u, p in zip(coming, given)) < 48
 
 
 def test_formation_spreads_and_orders_rows():
