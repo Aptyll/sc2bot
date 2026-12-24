@@ -137,9 +137,35 @@ out of 4, killing 3.4 per 1 lost. With 2 or 5 phoenixes or 3 archons instead of 
 zerglings with 20 mutalisks 4 times out of 4. What mutalisks cost us in full games is probes.
 
 A person doesn't fight with them. `muta_harass` in `tools/zerg_lab.py` flies like one: from 8 mutalisks on (7:12) from mineral line to
-mineral line, around the stalkers it saw in the last 12 seconds, away as soon as they come, home to heal below 45% health. Two games,
-both won (10:53 and 13:00). On Torches it killed 3 probes, on Persephone 55: while our army met theirs at the third base, 10 to 20 mutalisks
-were over the main and the natural for up to 16 seconds without a stalker near.
+mineral line, around the stalkers it saw in the last 12 seconds, away as soon as they come, home to heal below 45% health. Four games,
+all won (10:29 to 13:00). Three cost 2 or 3 probes, the one on Persephone 59, a few of them to zerglings.
+
+Three things went wrong there. While half of our army was attacking, 11 mutalisks came to the natural and a few hydralisks to the third
+base, and all 19 to 26 units at home went to the hydralisks for half a minute, because a squad for the mutalisks (`bot/answer.py`) had to be
+worth 1.6 times as much as them. Smaller squads alone changed nothing: they walk after the flock from base to base, 5 to 8 seconds
+behind. And the fight forecast counts everybody within 30 cells, so with their ground army at the next base it told 13 stalkers to keep
+away from 11 mutalisks.
+
+Now (`bot/airwatch.py`, `BULWARK_AIRWATCH`), once 5 or more mutalisks have been over one of our bases without their ground army:
+
+- Stalkers worth as much as the flock wait where the longest way to an inner mineral line is as short as possible. Never more than 45% of who
+  is at home, and nobody while the others are too weak against the ground army at our bases.
+- They step up to the mineral line the flock will reach first and shoot from there. On the way they blink over the cliff between two bases.
+  A base where the army stands needs none of them.
+- Everybody else ignores the mutalisks: the home defence, the squads, and an attack that is out doesn't come back for them.
+- 90 seconds after the last visit they join the army again.
+
+Three moments of that game played on for 60 seconds, the mutalisks thinking for themselves (one row, one moment, 11 mutalisks each):
+
+| From | Probes lost before | Probes lost now | Mutalisks dead before | Mutalisks dead now |
+|---|---|---|---|---|
+| 10:28, our army on its way out | 18, 16 | 19, 9, 10, 16 | 4, 3 | 4, 3, 3, 3 |
+| 10:44, half of it out, theirs at our third base | 10, 14 | 7, 15, 11, 0 | 3, 1 | 7, 10, 4, 4 |
+| 11:04, half of it out, a few hydralisks at our third base | 26 | 9, 20, 11 | 2 | 7, 9, 5 |
+
+The runs of "now" are four versions of it while it was being built, a few rules apart. The same game from the start: 17 mutalisks came at
+8:02, 19 stalkers waited for them, and at 8:30 three were left. Won at 11:47 instead of 13:00, with 4 probes lost instead of 59. One game,
+and a person flies better than our practice Zerg.
 
 **Lurkers** that walk at us lose: 37 stalkers beat 6 of them with 18 hydralisks, 8 roaches and 40 zerglings 4 times out of 4, and so do 27
 stalkers with 3 colossi. Dug in they are about even at the same cost (0.9 to 1.1 killed per 1 lost), with an observer there. The fight
