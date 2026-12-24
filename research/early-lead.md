@@ -34,6 +34,30 @@ was 0.9 times our estimate (median) and 1.15 times in the worst tenth. A recent 
 of the time.
 That is why 1.35 by our estimate is enough: it is about 1.5 in truth.
 
+**Scouting phoenixes look at their army first** (`Recon.army_looks` in `bot/recon.py`, `SCOUT_ARMY_*`,
+`BULWARK_SCOUT_ARMY=0` turns it off). The attack needs a recent look, and in 7 of 9 test games against copies of ladder
+opponents there was none between 5:00 and 6:45. The second phoenix (5:10 to 5:55) went round expansions that nobody had
+taken: a place never seen counted as the most urgent one. From 4:30 on a phoenix now goes to their army when most of it has
+not been seen for 30 s: where it was last seen, in front of their natural, at the natural, then at their other bases. From
+5:00 to 7:30 on the ladder half of their army or more stood in front of the natural in 41% of 128 looks, on our half in 22%
+(our own units see it there), and mostly around the natural otherwise. It flies closer than before (7 instead of 10 away),
+because from the edge of its sight it counted half of them. A group worth less than a quarter of all we know of is not
+followed: one scout ran after a single zergling. The first phoenix (3:35) still goes for their main.
+
+How much of the time the bot knew enough, in test games against copies of ladder opponents (one game each, a check every
+15 s; Zerg copies were not played before the change):
+
+| Opponent | 5:00 to 6:45 before | after | 6:45 to 8:30 before | after |
+| --- | --- | --- | --- | --- |
+| Terran (v1) | 0% (5 games) | 86%, 0%, 0% | 86% | 100% (3 games) |
+| Protoss (NexusPrime) | 43% | 57% (2 games) | 100% | 100% |
+| Zerg (Enyo) | | 71% | | 67% |
+| Zerg (Murmur) | | 43% (3 games) | | 33%, 86%, 100% |
+| Zerg (WITHOUTNUMBER) | | 57% | | 75% |
+
+In the two Terran games without a look the copy's army stood at a third base we had not seen yet. On the ladder that was the
+case in 2% of the looks.
+
 ## What it did in real games played on
 
 Six moments from ladder losses, set up again as they were (units, buildings, workers, and what our scouts knew), then played

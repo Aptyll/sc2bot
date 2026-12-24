@@ -151,7 +151,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   per transfer so we can measure it; switch with `PRISM_TRANSFER_MODE` in `bot/config.py`.
 - **Hallucinated phoenix rotation.** A sentry spends 75 energy for a fake phoenix (lives 42.8 s,
   measured). Casts are spaced by energy, 75 / (0.7875 x sentries) s apart, so 3 sentries keep one in
-  the air at all times. Each scout picks the most useful place to look, scored by how long ago we
+  the air at all times. From 4:30 on a scout first looks for their army when most of it has not been seen for 30 s
+  (`research/early-lead.md`). Otherwise it picks the most useful place, scored by how long ago we
   last saw it: their army's last position, tank/contain spots around our bases, their bases and
   likely next bases, and four places that together show their whole main. It flies in until it takes fire, backs out of range for 2.5 s and
   moves on; at low hp it orbits around anti-air instead. In a fight sentries keep 75 energy for
