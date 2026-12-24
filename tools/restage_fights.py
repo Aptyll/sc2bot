@@ -79,6 +79,11 @@ class Ours(BulwarkBot):
         await self.client.debug_all_resources()
         p = self.start_location.towards(self.game_info.map_center, 8)
         await self.client.debug_create_unit([[U.PYLON, 1, p, 1], [U.TWILIGHTCOUNCIL, 1, p.offset((3, 3)), 1]])
+        # The game ends for a side without a building, and with it the fight: both get spare ones where nobody fights.
+        busy = [Point2((x, y)) for _, fight in self.todo for _, _, x, y in fight["units"]]
+        spare = [e for e in self.expansion_locations_list if all(e.distance_to(b) > 25 for b in busy)][:4]
+        if spare:
+            await self.client.debug_create_unit([[U.PYLON, 1, e, 1 + i % 2] for i, e in enumerate(spare)])
 
     async def on_step(self, iteration: int) -> None:
         self.scouting.update_memory()

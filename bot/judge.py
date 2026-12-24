@@ -202,8 +202,9 @@ class Judge:
                 row.x, row.y = others[i % len(others)].x, others[i % len(others)].y
 
     # ----------------------------------------------------------- the decision --
-    def worth(self, name: str, group: Units, where: Point2) -> bool:
-        """Should `group` walk over to `where` and fight what is there? Counts the walk: who is far away arrives late."""
+    def worth(self, name: str, group: Units, where: Point2, at_home: bool = False) -> bool:
+        """Should `group` walk over to `where` and fight what is there? Counts the walk: who is far away arrives late.
+        at_home: that is one of our own bases, so an even fight is good enough."""
         now = self.bot.time
         said, at, spot = self._worth.get(name, (False, -99.0, where))
         if now - at < config.JUDGE_EVERY and spot.distance_to(where) < 8:
@@ -214,8 +215,11 @@ class Judge:
         unseen = self.unseen(where, theirs)
         f = self.forecast(list(group), theirs, config.JUDGE_SECONDS + 10, unseen=unseen)
         fresh = now - at < config.JUDGE_FORGET and spot.distance_to(where) < 20
-        short = self._short_ranged(theirs + unseen)
-        said = f.score + config.JUDGE_DISTANCE * short >= (config.JUDGE_STAY if said and fresh else config.JUDGE_GO)
+        go, stay = config.JUDGE_GO_OUT, config.JUDGE_GO
+        if at_home or any(e.type_id in ROOTED for e in theirs):
+            go, stay = config.JUDGE_GO, config.JUDGE_STAY       # tanks shell us from where they stand: waiting is no better
+        score = f.score + config.JUDGE_DISTANCE * self._short_ranged(theirs + unseen)
+        said = score >= (stay if said and fresh else go)
         self._worth[name] = (said, now, where)
         return said
 

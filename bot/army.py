@@ -87,6 +87,8 @@ FLAT_DPS = {
 }
 OUTRANGES_US = {U.SIEGETANK, U.SIEGETANKSIEGED, U.LURKERMPBURROWED, U.COLOSSUS, U.DISRUPTOR, U.TEMPEST, U.BROODLORD}
 ARMED_STRUCTURES = {U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.PLANETARYFORTRESS}
+# Walk up and shoot at our buildings from up to 12 away (tanks and lurkers: Judge.worth has its own rule for them).
+SHELLS = {U.COLOSSUS, U.TEMPEST, U.BROODLORD, U.RAVAGER}
 # Pickets watch a future base from this far off its centre: a unit standing where the nexus goes blocks it
 # (Ley Lines: every try at the 4th base failed with "location invalid" while a stalker stood 3 cells off).
 PICKET_OFFSET = 7
@@ -566,7 +568,7 @@ class Army:
 
         rally = self.rally_point()
         recall_share = 0.5 if self.closing_out() else 0.25  # closing out: only a real counter-attack recalls
-        if self.mode is Mode.ATTACK and threats and self.value(threats) > max(800.0, recall_share * self.value(army)):
+        if self.mode is Mode.ATTACK and threats and self._raid_value(threats) > max(800.0, recall_share * self.value(army)):
             # Defensive identity: a real counter-attack on our bases beats any attack of ours.
             log.info("[%s] bases under attack, army recalled", bot.time_formatted)
             self.mode = Mode.DEFEND
@@ -595,9 +597,13 @@ class Army:
                 log.info("[%s] attack called off, back to defense", bot.time_formatted)
                 self.mode = Mode.DEFEND
                 self._attack_cooldown_until = bot.time + 90
-                self._leaving_until, self._called_home = bot.time + 25, False
-                pull_back = self.judge.on
-                target = self.way_home.point("army", army) if pull_back else rally
+                stand = self._fight_at_home() if self.judge.on else None
+                if stand is not None:
+                    target = stand      # they met us at our own door: stay, the next step defends it
+                else:
+                    self._leaving_until, self._called_home = bot.time + 25, False
+                    pull_back = self.judge.on
+                    target = self.way_home.point("army", army) if pull_back else rally
             if late and threats:
                 self._micro(late, threats.closest_to(rally).position, rally, name="followers")
             elif late:
@@ -617,7 +623,7 @@ class Army:
                             self.stay(army, self.defense_point())
                         self._observers(army, rally)
                         return
-                close = bot.structures.closest_distance_to(spot) <= 8
+                close = bot.structures.closest_distance_to(spot) <= 8 or self._shelled(known)
                 if not close and not self._can_take_fight(army, spot):
                     # Fall back into battery range, if there is any, and make them come to us; else to the rally point.
                     fallback = self.battery_point(spot)
@@ -670,7 +676,7 @@ class Army:
         recon = bot.recon
         # A drop or air harass the phoenix guards spotted at one of our bases.
         if recon.alert is not None and bot.time < recon.alert_until and (
-                not self.judge.on or self._can_take_fight(army, recon.alert)):
+                not self.judge.on or self._can_take_fight(army, recon.alert, at_home=True)):
             return recon.alert
         # Tanks, lurkers, liberator zones... setting up on our bases: break the contain while it is small.
         siege = bot.scouting.siege_threats()
@@ -686,6 +692,11 @@ class Army:
         return None
 
     # ----------------------------------------------------------- home guard --
+    def _raid_value(self, raid: Units | list[Unit]) -> float:
+        """What hits our bases, with those we saw right behind it: the first few units of an army look like a raid, and
+        the attack went on while 12,000 walked into our front base behind a "raid" worth 900."""
+        return self.answer.total(list(raid)) if self.answer.on else self.value(raid)
+
     def _home_guard(self, threats: Units) -> Units:
         """The army is away and something hits our bases: send back enough to beat it, and let the rest go on.
 
@@ -709,7 +720,7 @@ class Army:
         if raid:
             spot = max(raid, key=lambda e: sum(o.distance_to(e) < 10 for o in raid)).position
             near = [u for u in everyone if u.tag in guard or (u.tag not in self.detached and u.distance_to(spot) < 25)]
-            need = guard_need(self.value(raid), self.value(near), self.value(everyone))
+            need = guard_need(self._raid_value(raid), self.value(near), self.value(everyone))
             if need is None:
                 for t in guard:
                     self.detached.pop(t, None)
@@ -907,9 +918,23 @@ class Army:
         enemy = list(local_enemy) + list(bot_structures.closer_than(12, center))
         return strength_ratio(self._side(list(near), enemy), self._side(enemy, list(near))) < config.ATTACK_RETREAT_RATIO
 
-    def _can_take_fight(self, army: Units, where: Point2) -> bool:
+    def _shelled(self, foes: Units) -> bool:
+        """Do they shoot at our buildings from further away than the 8 cells that count as "at our base"?"""
+        ours = self.bot.structures
+        return any(ours.closest_distance_to(e.position) <= config.SHELL_REACH for e in foes if e.type_id in SHELLS)
+
+    def _fight_at_home(self) -> Point2 | None:
+        """Where to stand if the main army's fight is at one of our own bases, else None. Leaving a base we stand at gives
+        it away and gets us shot in the back: behind it are only probes and the next base."""
+        fight, bases = self.judge.groups.get("army"), self.bot.townhalls
+        if fight is None or fight.where is None or not bases:
+            return None
+        base = bases.closest_to(fight.where).position
+        return base.towards(fight.where, 3) if base.distance_to(fight.where) < config.JUDGE_HOME else None
+
+    def _can_take_fight(self, army: Units, where: Point2, at_home: bool = False) -> bool:
         if self.judge.on:
-            return self.judge.worth("army", army, where)
+            return self.judge.worth("army", army, where, at_home)
         if not config.GATHER:
             seen = self.enemy_fighters().closer_than(14, where)
             static = self.bot.structures.of_type(ARMED_STRUCTURES | {U.SHIELDBATTERY}).ready.closer_than(10, where)
