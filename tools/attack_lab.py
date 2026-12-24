@@ -38,6 +38,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "tools" / "ladder_attacks.json"
 UPGRADES_AT = {"Speedling-Flood-V0": 210, "Speedling-Flood-V0-2": 210}   # first level of everything, else at 6:00
 SKIP = {"HighTemplar", "Disruptor", "Observer", "WarpPrism"}              # no use without orders the copy can't give
+COUNTED_UNFINISHED = {"Hatchery", "Nexus", "CommandCenter", "Gateway", "Barracks", "Extractor", "Assimilator", "Refinery"}
 SPEED = 3.15                                                             # of most ground units
 # What the bot has spent on army units by then, in minerals and gas: 12 quiet games against the built-in AI, 2026-12-24.
 OUR_ARMY = [(180, 220), (240, 940), (300, 2120), (360, 3140), (420, 4530), (480, 6620), (540, 8750), (600, 11380)]
@@ -90,10 +91,10 @@ def play(name: str, seed: int, limit: int, strength: float, bot_dir: str, env: d
             self.client.game_step = 8
             self.to_come = [(t, u) for t, u in spec["units"] if u not in SKIP]
             # Buildings appear finished, so they come when the real ones were done: a pool that is done at 0:50 reads as
-            # an early pool. Bases come when they were started, because the scout counts unfinished ones too.
+            # an early pool. Those that a scout counts unfinished come when they were started: a main without a barracks
+            # at 1:15 reads as hidden barracks, and we stay on one base until 3:40.
             def seen_at(t: float, name: str) -> float:
-                return t if name in ("Hatchery", "Nexus", "CommandCenter") else (
-                    t + self.game_data.units[U[name.upper()].value].cost.time / 22.4)
+                return t if name in COUNTED_UNFINISHED else t + self.game_data.units[U[name.upper()].value].cost.time / 22.4
             self.to_build = sorted((seen_at(t, b), b, x, y) for t, b, x, y in spec["buildings"])
             self.owed = 0.0
             self.upgraded = 0
