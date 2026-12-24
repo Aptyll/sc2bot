@@ -11,7 +11,7 @@ NO_NEST = SimpleNamespace(covers=lambda spot: False, sheltered=lambda enemy: Fal
 
 # bot/shipwatch.py in a game without Battlecruisers.
 NO_SHIPS = SimpleNamespace(known=lambda: 0, wanted=lambda: 0, short=lambda: 0, void_rays=lambda: 0, meeting=lambda: None,
-                           ships=lambda enemies: set(), prey=frozenset(), fights=0)
+                           ships=lambda enemies: set(), prey=frozenset(), fights=0, tempests=lambda: 0, next_building=lambda *have: None)
 
 # bot/tempests.py while no Tempests keep their distance from us.
 NO_TEMPESTS = SimpleNamespace(prey=frozenset(), hunts=0)

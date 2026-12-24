@@ -199,6 +199,10 @@ class BulwarkBot(BotAI):
             self.reserve_minerals = self.reserve_vespene = 0
         if self.macro.gas_for_blink:
             self.reserve_vespene = max(self.reserve_vespene, self.calculate_cost(UpgradeId.BLINKTECH).vespene)
+        if self.macro.tempest_due():
+            cost = self.calculate_cost(U.TEMPEST)
+            self.reserve_minerals = max(self.reserve_minerals, cost.minerals)
+            self.reserve_vespene = max(self.reserve_vespene, cost.vespene)
         if self.macro.last_probes():
             self.reserve_minerals += 50
 

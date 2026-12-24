@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 
 AIR_REACH = {U.VOIDRAY: 6.0, U.CARRIER: 8.0, U.TEMPEST: 10.0}
 AIR_TYPES = set(AIR_REACH)
+SCOUTS_UP = {U.OVERLORD, U.OVERSEER, U.OBSERVER, U.INTERCEPTOR, U.OVERLORDTRANSPORT}      # no targets for a Tempest
 STATIC_ANTI_AIR = {U.SPORECRAWLER, U.MISSILETURRET, U.PHOTONCANNON}
 # Can hit flyers although the game data shows no weapon for it.
 HIDDEN_ANTI_AIR = {U.VOIDRAY: 6.0, U.CARRIER: 12.0, U.BATTLECRUISER: 6.0, U.INFESTOR: 9.0, U.VIPER: 8.0, U.HIGHTEMPLAR: 8.0,
@@ -91,6 +92,8 @@ class AirSupport:
     def fight(self, u: Unit, army: Units, near: Units, target: Point2) -> None:
         """One step for one unit. near: enemies within 12 of it. target: where the army is going."""
         self.update()
+        if u.type_id is U.TEMPEST and config.TEMPEST_FAR and self._tempest(u):
+            return
         static = self.bot.enemy_structures.of_type(STATIC_ANTI_AIR).ready
         if static:
             near = near + static.closer_than(12, u)
@@ -128,6 +131,29 @@ class AirSupport:
             self._behind(u, ground, target)
         else:
             u.attack(target)
+
+    def _tempest(self, u: Unit) -> bool:
+        """Against flyers it reaches 13, much further than against the ground, and hits big ships for 52. A Battlecruiser reaches 6 and is
+        slower: shoot from the edge, step back while reloading, also from Marines below the ships. All shoot at the ship that is closest to
+        its end. True if it got its order."""
+        reach = u.air_range + u.radius
+        flyers = [e for e in self.bot.enemy_units if e.is_flying and e.can_be_attacked and e.type_id not in SCOUTS_UP
+                  and e.distance_to(u) < reach + e.radius + config.TEMPEST_STEP_UP]
+        if not flyers:
+            return False
+        threat = [e for e in self.bot.enemy_units if reach_up(e) and e.distance_to(u) < reach_up(e) + e.radius + u.radius + config.TEMPEST_ROOM]
+        hurt = u.shield <= config.AIR_LEAVE_SHIELD * u.shield_max and u.health < config.AIR_LEAVE_HEALTH * u.health_max
+        if threat and (hurt or u.weapon_cooldown > 5):
+            self._leave(u, threat)
+            return True
+        in_range = [e for e in flyers if e.distance_to(u) <= reach + e.radius]
+        if in_range:
+            u.attack(min(in_range, key=lambda e: (not e.is_massive, e.health + e.shield)))
+        elif any(e.is_massive for e in flyers):
+            u.attack(min((e for e in flyers if e.is_massive), key=lambda e: e.distance_to(u)))
+        else:
+            return False
+        return True
 
     def _carrier(self, u: Unit, shooters: list[Unit]) -> bool:
         """Step back when something that can shoot up comes close. The interceptors stay out and hit just as hard
