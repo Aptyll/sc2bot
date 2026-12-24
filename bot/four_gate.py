@@ -203,6 +203,7 @@ class FourGate:
         self.gone = False                  # the first group has left our base
         self.meeting: Point2 | None = None     # on the way to their third base: where the group steps back to
         self.home_door: Point2 | None = None   # where the first ones wait for each other
+        self._road: list[Point2] = []      # from our second base to their third, one point per step
         self._forward_spot: Point2 | None = None   # the pylon there, where new units arrive
         self._builder: int | None = None   # the probe that builds it
         self._built = False                # done, or given up
@@ -220,6 +221,7 @@ class FourGate:
         self._quick_looks = 0
         self._ways: dict[int, tuple[Point2, float]] = {}   # pack -> where it gives way to
         self._sent: set[int] = set()       # units that have left our base
+        self._leaders: set[int] = set()    # those in front, whom the others follow
         self._third_gone = False           # their third base is dead or was never there
         self._gathered = False             # the first group is together at the meeting place
 
@@ -264,7 +266,7 @@ class FourGate:
         self.thirds = third_bases(bot.game_info.map_name, enemy, natural, bot.start_location, spots)
         theirs = [enemy, natural, self.thirds[0]]
         start = bot.natural or bot.start_location
-        way = [Point2(p) for p in ground.walk_between(tuple(start), tuple(self.thirds[0]))]
+        way = self._road = [Point2(p) for p in ground.walk_between(tuple(start), tuple(self.thirds[0]))]
         self.home_door = way[min(len(way) - 1, 6)] if way else bot.start_location
         self.meeting = way[len(way) // 2] if way else bot.game_info.map_center
         for i, p in enumerate(way):
@@ -582,6 +584,23 @@ class FourGate:
             left = [u for u in left if head.distance_to(u) >= reach]
         return packs
 
+    def _leader_first(self, out: list[Unit]) -> list[list[Unit]]:
+        """Its packs, first the one that the others walk to: the biggest. Of two about as big it stays the same one, else they turn round for each
+        other again and again."""
+        packs = self._packs(out)
+        lead = max(packs, key=lambda pack: len(pack) + 0.5 * sum(u.tag in self._leaders for u in pack))
+        self._leaders = {u.tag for u in lead}
+        return [lead, *(pack for pack in packs if pack is not lead)]
+
+    def _by_road(self, middle: Point2, goal: Point2) -> Point2:
+        """The next place on the road to their third base, if it leads to the goal. Where two ways are about as long, a group that is only told the
+        goal splits in two: that cost 30 seconds on Magannatha."""
+        road, ahead = self._road, config.FOUR_GATE_ROAD_AHEAD
+        if not road:
+            return goal
+        here, there = (min(range(len(road)), key=lambda i: road[i].distance_to(p)) for p in (middle, goal))
+        return road[here + ahead] if there - here > ahead and road[here].distance_to(middle) < 10 else goal
+
     def _at_home(self, group: Units) -> list[Unit]:
         """Those that haven't left our base yet. They wait for each other behind the door: alone on the way they would be caught."""
         here = [u for u in group if u.tag not in self._sent]
@@ -611,6 +630,7 @@ class FourGate:
         if foes:
             self._control(pack, middle, goal, foes, back=self._holds(pack, middle) < self._worth(foes))
             return
+        goal = self._by_road(middle, goal)
         for u in pack:
             if u.distance_to(goal) > 2.5:
                 u.move(goal)
@@ -634,7 +654,7 @@ class FourGate:
     def _attack(self, out: list[Unit], all_of_us: int) -> None:
         """The biggest pack leads, the others walk to it."""
         bot = self.bot
-        packs = self._packs(out)
+        packs = self._leader_first(out)
         ball = packs[0]
         middle = Point2.center([u.position for u in ball])
         ours = self._holds(ball, middle)
@@ -714,6 +734,7 @@ class FourGate:
         way = self._way_back(ball, middle, biters) if biters else None
         taken: dict[int, float] = {}       # damage that the shots of this look will do
         spread = config.FOUR_GATE_BALL * 0.5 + 0.12 * len(ball)
+        goal = goal if back else self._by_road(middle, goal)
         for u in sorted(ball, key=lambda u: u.weapon_cooldown):
             loaded = u.weapon_cooldown < config.FOUR_GATE_LOADED
             if loaded:

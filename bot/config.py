@@ -1044,6 +1044,7 @@ FOUR_GATE_PACK = 3                # later ones follow in groups of this size
 FOUR_GATE_GO = 8                  # so many at the meeting place go on to their third base...
 FOUR_GATE_GO_AT = 3 * 60 + 46     # ...or three fewer from now on
 FOUR_GATE_BALL = 7.0              # units this close to each other are one group
+FOUR_GATE_ROAD_AHEAD = 12         # a group walks to the place on the road that is this far ahead
 FOUR_GATE_RAID = 16.0             # two enemies this close to a nexus of ours: whoever is still at home goes there
 FOUR_GATE_STEP_BACK = 1.0         # their strength as a share of ours at which the group walks back to the next units...
 FOUR_GATE_COME_BACK = 0.75        # ...and at which it turns round again

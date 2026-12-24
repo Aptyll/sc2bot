@@ -212,7 +212,7 @@ class Glaives(FourGate):
 
     def _attack(self, out: list[Unit], all_of_us: int) -> None:
         """A handful that lost the others goes home and leaves again with the next ones: in Deimos's lost games they died in small groups."""
-        ball = self._packs(out)[0]
+        ball = self._leader_first(out)[0]
         middle = Point2.center([u.position for u in ball])
         if len(ball) < config.GLAIVES_TOO_FEW and self.gone and not self._foes(middle, 15) and len(ball) < all_of_us and self._may_step_back(middle):
             self._say("only %d together at %s, they wait for the others at home", len(ball), middle.rounded)

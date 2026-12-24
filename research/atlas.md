@@ -1,8 +1,8 @@
 # Beating Atlas
 
 Atlas is the best bot on the AI Arena ladder (a Zerg, about 2,380 Elo, we have about 1,700). Our first eight games against it were lost, at
-9:39 to 15:05. The ninth was won at 9:46, with the third version of the Adept attack below. This page is what its recorded games say, and what
-we do about it. Started 2026-12-24.
+9:39 to 15:05. The next two were won, at 9:46 and 9:42, with the Adept attack below. This page is what its recorded games say, and what we do
+about it. Started 2026-12-24.
 
 ## What it does
 
@@ -59,6 +59,8 @@ its Stargate and Void Ray, so the upgrade is done at about 4:15 instead of 5:15,
 
 - **16 leave together** at about 4:35, or 12 from 4:45 on. New ones follow in groups of eight. Before a group goes in, it waits for those who
   walk a few steps behind.
+- **All on the same road.** Told only the goal, a group splits where two ways are about as long. On Magannatha that made two groups of eight,
+  each of them turned round for the other, and they arrived 30 seconds late (one of twelve practice games there).
 - **They go where most drones stand**, and shoot these first as long as there are few zerglings around, otherwise zerglings, drones, queens,
   buildings. When no crowd of drones is near for 1.5 seconds they go to the next base: third base, second base, main.
 - **Then its buildings:** they don't leave its main before the spawning pool is dead, because without it there are no more zerglings. Once
@@ -88,9 +90,18 @@ and into the main at 5:58:
 | 6:00 | 24 | 37 and 5 | 33 |
 | 6:20 | 6 | 42 and 6 | 32 |
 
-We lost 9 of 39 Adepts until 7:40. Its bases fell from 6:53 to 9:15. That was slower than needed: from 6:17 on 22 Adepts hunted the last six drones instead of
-tearing down buildings, the last seven waited at home for an eighth that was never made, and the attack counted as over at 7:32 although two
-far bases stood, because nobody had seen them. All three are repaired since.
+We lost 9 of 39 Adepts until 7:40. Its bases fell from 6:53 to 9:15. That was slower than needed: from 6:17 on 22 Adepts hunted the last six
+drones instead of tearing down buildings, the last seven waited at home for an eighth that was never made, and the attack counted as over at
+7:32 although two far bases stood, because nobody had seen them. All three are repaired since.
+
+**Second win** (5231612, 2026-12-24, 9:42 on Pylon), with these repairs. This time its zerglings didn't stay away: at 5:17 57 of them and four
+queens went for our 16. Twelve seconds later eight Adepts and 16 zerglings were left, and the next eight Adepts were there. 46 drones at 5:05,
+37 at 5:20, 2 at 6:20. Its three main bases were dead at 6:33, 6:49 and 7:04. In both matches none of the Adepts that jumped died in the
+next six seconds (16 jumps).
+
+**Leaving later with more** (20 at about 4:46): six practice games each on three maps against copies that have 60 zerglings at 5:00. At 5:40 both ways
+had killed about 12,900 worth, the 20 had lost 4,375 and the 16 7,000, but as many drones lived (35 a game), and both were done at about the
+same time. The 16 have won two real matches, so it stays at that. Persephone is the hardest map for both.
 
 The practice before the first match, against copies of recorded games of Atlas (its economy, its zerglings, its rule for when to fight), on all seven maps: 21 of 21
 went our way. In 15 of them the copy had at most 5 drones and less than 1,000 worth of army at 5:22 to 6:51, which ended the game. Six
