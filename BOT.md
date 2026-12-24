@@ -12,14 +12,14 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/prism.py` | **Warp prism worker transfers** to each new base. |
 | `bot/scouting.py` | Remembers every enemy unit/structure seen, finds their army (biggest recent group) and siege units near our bases. Says when an army is **coming**: a group that has walked towards us for some seconds, or stands right in front of a base, with its base, place and value (`incoming_army`). |
 | `bot/early_scout.py` | **The probe scout until 4:40:** leaves with the first pylon, tours their main without crossing the mining lanes, backs off before anything can hit it, and goes back in when a rush would show. A second probe searches our half of the map when their main looks too empty. See `research/early-scouting.md`. |
-| `bot/split.py`, `bot/posts.py` | **Army position between fights:** two halves at our two outermost bases when we are ahead, together between them when not. |
+| `bot/split.py`, `bot/posts.py` | **Army position between fights:** two halves at our two outermost bases when we are ahead, together between them when not, and together where both are in reach when their army could be at one before our other half (`BULWARK_TOGETHER=0`). |
 | `bot/rovers.py` | **Roaming stalkers** for vision of the middle, left and right, with a blink escape. |
 | `bot/recon.py` | **Hallucinated phoenix rotation** (sentries cast as energy allows, staggered, so one scout is always up from ~7:00) and **two real phoenix guards** over our mineral lines and drop paths. |
 | `bot/midgame.py`, `bot/templar.py`, `bot/hunters.py` | **On against Terran only** (`BULWARK_TECH=auto` or `none` overrides): High Templar with Storm, Archons, extra immortals and a phoenix hunting group, chosen by scouting. Results per race: `research/mid-game-units.md`. |
 | `bot/pvz.py` | **What to build against Zerg:** stalkers first, then up to three colossi, or Void Rays if the enemy is mostly roaches, and Carriers once 28 stalkers stand. `BULWARK_PVZ=0` turns it off, `BULWARK_PVZ_COLOSSI=0` only the colossi. Results: `research/against-zerg.md`. |
 | `bot/airsupport.py` | How Void Rays, Carriers and Tempests fight: behind the stalkers' front line, what can shoot up first, out when their shields are gone. Carriers step back while their interceptors keep hitting. |
 | `bot/pvp.py` | **Army against Protoss:** immortals from an early robotics facility, later disruptors, zealots with charge and archons beside the stalkers, stalkers again when their army flies. `BULWARK_PVP_ARMY=0` turns it off. Results: `research/pvp-army.md`. |
-| `bot/pvt.py` | **Army against Terran:** colossi and immortals from two robotics facilities beside the stalkers, immortals only against many Vikings, stalkers when their army flies. `BULWARK_PVT_ROBO=0` turns it off. Results: `research/against-terran.md`. |
+| `bot/pvt.py` | **Army against Terran:** four colossi first, then colossi and immortals by turns, from two robotics facilities beside the stalkers; immortals only against many Vikings, stalkers when their army flies. `BULWARK_PVT_ROBO=0` turns it off, `BULWARK_PVT_SPLASH=0` only the early colossi. Results: `research/against-terran.md`. |
 | `bot/lance.py` | Colossi: aim where the beam burns the most, keep their distance while they reload. `BULWARK_LANCE=0` turns it off. |
 | `bot/chase.py` | Zealots without Charge on an attack: whoever runs two seconds and gets no closer hits a building instead. `BULWARK_CHASE=0` turns it off. |
 | `bot/build_read.py` | Turns sightings into a read of the opponent's plan (proxy, 12 pool, zergling flood, one base, timing attack, air, cloak, banelings, greed, worker rush) and a response. |
@@ -28,6 +28,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/base_spots.py` | Asks the game at the start whether a nexus fits on every base spot and moves the wrong ones (Ley Lines, Magannatha, sometimes Torches). Spots that get blocked later are skipped for a while (`Macro.next_base_spot`). |
 | `bot/openings.py`, `bot/third_base.py` | **Ways in:** every opening ground armies can use into a set of bases, with its width. Picks the third base that leaves the least to defend, and has probes mine away a mineral wall in front of it (Torches). |
 | `bot/layout.py` | **Main base layout from terrain, any map:** blocks of four buildings around a column of three pylons, 3-cell lanes between them, a wide road to the ramp, mining lanes free. Before each order it checks that nothing gets sealed in. Tested on 24 starting positions in random build orders (`tests/test_layout.py`, `tools/layout_preview.py` draws them). |
+| `bot/front.py` | **Room to fight at the other bases:** pylons and gateways that don't fit in the main stand beside the way from a base to the enemy, not in it (`BULWARK_CLEAR_FRONT=0`). |
 | `bot/defense.py` | Pylon + shield batteries + cannons at each base facing the enemy, extra cannons by the mineral lines vs air/cloak, Battery Overcharge in fights. |
 | `bot/engage.py` | **Group fights:** gather before attacking, blink onto siege units, wide arc with flanks (off by default). |
 | `bot/judge.py`, `bot/fight_sim.py` | **Which fights to take:** once armies meet, plays the fight out over the real terrain and decides for the whole group: go in, keep the distance, or leave together. See [research/fight-choices.md](research/fight-choices.md). |
@@ -97,6 +98,9 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
     stands at each of our two outermost bases, measured by walking distance from the enemy. A raid is handled by one half
     if it clearly wins; anything bigger, and siege units near our bases, brings both halves together at once, also when scouts only see it coming.
   - **We don't:** the whole army waits together between those two bases, instead of all at the newest one.
+  - **Their army is close** and could be at one of the two bases before the other half of ours: everyone waits together, at the
+    base it goes to, or in between while it can still go to either. The first few units that walk towards us count for all of
+    their army that could have walked there since we last saw it (up to two minutes ago).
 - **Who a stalker shoots:** the enemy whose death saves us the most damage per shot it still takes, counting the shots of the other stalkers that are on their way. `BULWARK_FOCUS=0` brings back "the weakest first".
 - **Carriers and Brood Lords:** stalkers go straight for the ship, past what stands in front of it, and leave its Interceptors and
   Broodlings alone (archons too), unless they would have to walk around a cliff. Before, 4 Carriers beat 16 stalkers in staged fights
@@ -231,6 +235,9 @@ Results up to 2026-12-22. Samples are small.
   lead is required. Attacks that left straight from the two halves arrived in pieces and traded badly against Terran
   (0.66 killed per lost in 6 games); with everyone gathering first it is 1.68 in 12 games, against 1.09 in 18 without the
   split. The difference to the version without is not statistically certain (p = 0.2).
+- **A Terran who fights like a person** (2026-12-24): `python tools/bio_lab.py REPLAY --push 500` plays against Marines, Marauders and
+  Medivacs with Stimpack that step between two shots. The built-in AI and the copies of ladder bots only attack-move. See
+  [research/against-terran.md](research/against-terran.md).
 - **An army in two places** (2026-12-24): `python tools/called_home.py` plays 90 real ladder attacks again while 60% of our army is out.
   With the recall we killed 1.46 per 1 lost instead of 1.04 (12 fights), see [research/army-losses.md](research/army-losses.md). `tools/restage.py`
   plays any moment of a ladder replay on with today's bot, but one run says little: two runs of the same moment differ by up to 3,600.

@@ -6,6 +6,8 @@ open (Noah, 2026-12-22). Now:
 - Nothing going on and we have the bigger army: half of it at each of the two outermost bases, from SPLIT_FROM on,
   with SPLIT_MIN_BASES bases and at least SPLIT_MIN_GROUP units per half.
 - No army lead: everyone together, but between those two bases instead of at the newest one, so both are close.
+- Their army stands or walks where it could be at one post before the other half is there: everyone waits together, at the
+  post it goes to, or in between while it can still go to either.
 - A raid that one half clearly beats: only that half goes, the other keeps its post.
 - Anything bigger: both halves join and Army._defend() decides, as for an undivided army.
 
@@ -25,6 +27,7 @@ from scipy.sparse.csgraph import dijkstra
 from bot.wall import Cell, nearest_walkable
 
 Pos = tuple[float, float]
+OUR_SPEED = 4.0     # cells a second, a group of stalkers around corners. Zealots without Charge are slower (3.15)
 STEPS = [(1, 0, 1.0), (-1, 0, 1.0), (0, 1, 1.0), (0, -1, 1.0),
          (1, 1, 1.4142), (1, -1, 1.4142), (-1, 1, 1.4142), (-1, -1, 1.4142)]
 
@@ -234,6 +237,20 @@ def local_answer(ratios: list[float | None], already_local: bool, start: float, 
     """
     bar = stay if already_local else start
     return all(r is None or r >= bar for r in ratios)
+
+
+def waiting_place(their_walks: list[float], their_speed: float, seen_ago: float, between: float, spare: float) -> float | None:
+    """How far from the first post, on the way to the second one, everyone waits together. None: their army is so far away
+    that wherever it goes, the half at the other post is there `spare` seconds before it.
+
+    their_walks: from where we last saw them to each post. between: from one post to the other. We wait where we have the
+    same time left to both posts: an army that can still go either way finds us in the middle, one that has chosen finds us
+    at the post it goes to.
+    """
+    first, second = (walk / their_speed - seen_ago for walk in their_walks)
+    if min(first, second) >= between / OUR_SPEED + spare:
+        return None
+    return min(between, max(0.0, (between + OUR_SPEED * (first - second)) / 2))
 
 
 def gathered(units: list[Pos], where: Pos, radius: float, share: float) -> bool:

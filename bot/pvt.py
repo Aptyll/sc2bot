@@ -5,8 +5,11 @@ Marauders and tanks beat stalkers, and marines come in numbers. In our long ladd
 storm was ready between 10:20 and 12:10. Our biggest ladder fights against Terran, staged again with a part of the stalkers
 swapped for other units of the same cost, went best with colossi and immortals (research/against-terran.md).
 
-- Immortals come first, colossi as soon as the Robotics Bay stands, then by turns.
-- The bay waits for about 22 stalkers and then comes before more of them, the second robotics facility for about 40.
+- Colossi come first: the bay as soon as the robotics facility stands, one immortal while it is built if there is time, four
+  colossi, then by turns. A practice Terran who fights like a person (tools/bio_lab.py) beat 36 stalkers with its push at 8:20
+  to 9:00 in eight of nine games. In staged fights at the same cost two colossi in place of five stalkers turn that round.
+  Against an army of tanks and marauders immortals and colossi take turns from the start.
+- The phoenix guards wait for the second colossus: their stargate and gas pay for it.
 - Storm waits for three colossi, or for gas that nothing else uses.
 - Vikings hunt nothing but colossi: when they have many, only immortals. An army that flies gets stalkers.
 
@@ -31,6 +34,9 @@ GROUND = {
 }
 
 
+ARMORED = (U.MARAUDER, U.CYCLONE, U.SIEGETANK, U.SIEGETANKSIEGED, U.THOR, U.THORAP)
+
+
 @dataclass(frozen=True)
 class TerranPlan:
     robos: int = 0            # robotics facilities wanted by now
@@ -38,14 +44,22 @@ class TerranPlan:
     colossi: int = 0          # keep up to this many
     immortals: int = 0
     air: bool = False         # their army flies: stalkers
+    first: int = 0            # this many colossi before immortals get a turn
 
-    def next_unit(self, colossi: float, immortals: float, bay_ready: bool) -> U | None:
-        """What a free robotics facility builds next."""
-        colossus = bay_ready and colossi < self.colossi
+    def next_unit(self, colossi: float, immortals: float, bay_in: float | None) -> U | None:
+        """What a free robotics facility builds next. bay_in: seconds until the Robotics Bay stands, None without one."""
+        first = colossi < min(self.first, self.colossi)
+        colossus = bay_in is not None and bay_in <= (config.PVT_WAIT_FOR_BAY if first else 0) and colossi < self.colossi
         immortal = immortals < self.immortals
-        if colossus and (colossi <= immortals or not immortal):
+        if colossus and (first or colossi <= immortals or not immortal):
             return U.COLOSSUS
         return U.IMMORTAL if immortal else None
+
+
+def armored_share(units: Counter) -> float:
+    """How much of the Terran ground army we know of is armored, 0 to 1. With little seen: marines."""
+    ground = sum(v * units[t] for t, v in GROUND.items())
+    return sum(GROUND[t] * units[t] for t in ARMORED) / max(ground, config.PVT_ARMORED_MIN_EVIDENCE)
 
 
 def air_share(units: Counter) -> float:
@@ -72,4 +86,5 @@ def plan(time: float, bases: int, army_supply: float, calm: bool, units: Counter
         bay=had.bay or due(config.PVT_BAY),
         colossi=config.PVT_COLOSSI if units[U.VIKINGFIGHTER] < config.PVT_VIKINGS else 0,
         immortals=config.PVT_IMMORTALS,
+        first=config.PVT_COLOSSI_FIRST if armored_share(units) < config.PVT_ARMORED else 0,
     )

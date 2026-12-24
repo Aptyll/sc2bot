@@ -410,6 +410,19 @@ class Scouting:
                 best = (center, value, max(s.last_seen for s in group))
         return best
 
+    def could_be_at(self, where: Point2, max_age: float) -> float:
+        """Value of the enemy fighters seen in the last `max_age` seconds that stand here, or had the time to walk here since."""
+        now, data = self.bot.time, self.bot.game_data.units
+        total = 0.0
+        for s in self.units.values():
+            ago = now - s.last_seen
+            if s.type_id in WORKERS or s.type_id in NOT_ARMY or ago > max_age:
+                continue
+            speed = 1.4 * data[s.type_id.value]._proto.movement_speed if s.type_id.value in data else 3.15
+            if s.position.distance_to(where) <= 12 + speed * ago:
+                total += s.value
+        return total
+
     def incoming(self) -> Point2 | None:
         """The base an enemy push is heading for, if one is on its way."""
         army = self.incoming_army()

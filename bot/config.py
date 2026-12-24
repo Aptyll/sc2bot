@@ -61,6 +61,10 @@ COUNT_ALL_PROBES = _flag("BULWARK_COUNT_ALL_PROBES", True)
 # New bases when the old ones run dry. Before, that needed 66 probes, so after losing some we mined out and starved.
 REPLACE_DRY_BASES = _flag("BULWARK_REPLACE_BASES", True)
 PATCH_NEARLY_DRY = 300            # minerals; two probes empty this in about the time a new nexus takes
+# Buildings at other bases than the main stand beside the way out of the base, not in it (bot/front.py).
+CLEAR_FRONT = _flag("BULWARK_CLEAR_FRONT", True)
+CLEAR_FRONT_BUILDING = 8.0        # from the middle of a gateway to the walk from that base's nexus towards the enemy
+CLEAR_FRONT_PYLON = 5.0
 # Money piles up at full supply. More gateways turn it back into an army faster after a big fight.
 BANK_GATEWAYS = _flag("BULWARK_BANK_GATEWAYS", True)
 BANK_GATEWAYS_FROM = 1000         # minerals banked before adding any...
@@ -710,6 +714,15 @@ MUSTER_SHARE = 0.85               # an attack leaves once this share of the army
 MUSTER_RADIUS = 12.0              # ...is this close to the rally point...
 MUSTER_SECONDS = 25.0             # ...or after this long
 SPLIT_REJOIN_SECONDS = 8.0        # stay together this long after a big attack is gone
+# Two posts can be 70 cells apart on foot, 17 seconds. Practice pushes of marines met 10 to 16 of our 40 units first, and the rest
+# in small groups. When everybody happened to stand there already, the same push lost 3,650 for 2,300 of ours.
+TOGETHER = _flag("BULWARK_TOGETHER", True)
+TOGETHER_SPARE = 6.0              # seconds the other half should be there before them
+TOGETHER_STEP = 6.0               # a new waiting place must be this far from the old one, or be one of the two posts
+TOGETHER_HOLD = 8.0               # stay together this long after the last sign of danger
+TOGETHER_MEMORY = 40.0            # seconds since we saw their army; until then it may have walked on
+TOGETHER_REMEMBER = 120.0         # with the front of an army in sight, who else may be there: everyone seen this recently
+TOGETHER_SHARE = 0.4              # a group worth this much of our army is their army
 
 # Rovers (bot/rovers.py): stalkers that keep walking the middle of the map for vision.
 ROVERS = os.environ.get("BULWARK_ROVERS", "1") == "1"
@@ -912,13 +925,26 @@ PVP_MEMORY_SECONDS = 180.0        # judge their army by the most of each unit se
 
 # Against Terran (bot/pvt.py): colossi and immortals next to the stalkers. Measured in staged fights: research/against-terran.md.
 PVT_ROBO = _flag("BULWARK_PVT_ROBO", True)
+# Splash by 8:00: a practice Terran who fights like a person (tools/bio_lab.py) broke 36 stalkers at 8:20 to 9:00 in eight of nine
+# games. At equal cost two colossi in that army win the same fight. They come first now, paid with what the phoenix guards cost.
+PVT_SPLASH = _flag("BULWARK_PVT_SPLASH", True)
 PVT_FROM = 4 * 60                 # nothing changes before this
-PVT_ROBO_TIME = 5 * 60
-PVT_BAY = (6 * 60, 44, 2)         # Robotics Bay: second, army supply that must stand, bases
-PVT_SECOND_ROBO = (8 * 60, 80, 3)
+PVT_ROBO_TIME = 4 * 60 + 10 if PVT_SPLASH else 5 * 60
+PVT_BAY = (4 * 60 + 50, 18, 2) if PVT_SPLASH else (6 * 60, 44, 2)      # Robotics Bay: second, army supply that must stand, bases
+PVT_SECOND_ROBO = (6 * 60 + 10, 34, 3) if PVT_SPLASH else (8 * 60, 80, 3)
 PVT_COLOSSI = 6
+PVT_COLOSSI_FIRST = 4 if PVT_SPLASH else 0      # this many before immortals and colossi take turns...
+PVT_ARMORED = 0.65                # ...unless this much of their ground army is armored: that is what immortals are for
+PVT_ARMORED_MIN_EVIDENCE = 2000.0
+PVT_WAIT_FOR_BAY = 25.0           # no immortal in the last seconds before the bay stands: with chrono boost it takes 26
+BAY_SECONDS = 46.4                # Robotics Bay
+PVT_LANCE_COLOSSI = 2 if PVT_SPLASH else 1      # the longer range comes with this one
+PVT_PHOENIXES_AFTER = 2 if PVT_SPLASH else 0    # stargate for the phoenix guards after this many colossi, unless air units are seen...
+PVT_PHOENIXES_BY = 8 * 60                       # ...or from this second on
 PVT_IMMORTALS = 5
 PVT_ROBO_ARMY = 24                # with less army supply than this no money is held back for a robotics facility
+PVT_CHARGE_ARMY = 40 if PVT_SPLASH else 999     # Charge right after Blink from this much army supply on: the colossi's gas makes zealots
+PVT_TECH_ARMY = 18 if PVT_SPLASH else PVT_ROBO_ARMY     # the same against Terran
 PVT_SAVE_AHEAD = 0.8              # save for its next unit once the current one is this far along
 PVT_PRISM_FROM = 8                # the probe-carrying warp prism waits for this many colossi and immortals
 PVT_COLOSSI_BEFORE_STORM = 3      # Templar Archives after this many colossi...
