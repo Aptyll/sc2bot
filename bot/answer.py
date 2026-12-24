@@ -177,6 +177,7 @@ class Answer:
         mem.main, mem.main_value, mem.main_seen = tags[main], values[main], now
         rest = self._squads(mem, ours, groups, values, tags, main, values[main], rally)
         group = Units(groups[main], self.bot)
+        landing = army.drops.goal(groups[main])
         if config.FLAK and all(e.is_flying for e in group):
             # Nobody walks under what he can't hit: 8 Zealots stood below a Banshee for 25 seconds.
             others = rest.filter(lambda u: u.type_id not in SHOOTERS)
@@ -185,6 +186,8 @@ class Answer:
                 rest = rest.tags_not_in(others.tags)
             if not rest:
                 return Answered(rest, None, None)
+        if landing is not None:
+            return Answered(rest, landing, landing, group)
         return Answered(rest, group.closest_to(home).position, group.closest_to(rest.center if rest else rally).position, group)
 
     def _same_army(self, ours: Sequence[Unit], main: list[Unit] | None, group: list[Unit], worth: float) -> bool:
@@ -255,8 +258,10 @@ class Answer:
             known = [(mine, number) for theirs, mine, number in before if theirs & tags[i]]
             sent = {t for mine, _ in known for t in mine}
             free = [u for u in rest.values() if u.type_id not in STAY and (u.can_attack_air if air else u.can_attack_ground)]
-            free.sort(key=lambda u: u.distance_to(center) + (config.ANSWER_BUSY if u.tag in busy else 0.0)
-                      - (100.0 if u.tag in sent else 0.0))
+            landing = army.drops.goal(groups[i])        # a drop flies on to the next base: then others may be closer
+            keep = 100.0 if landing is None else config.DROP_KEEP
+            free.sort(key=lambda u: (u.distance_to(center) if landing is None else army.drops.walk(u, landing))
+                      + (config.ANSWER_BUSY if u.tag in busy else 0.0) - (keep if u.tag in sent else 0.0))
             worth = [army.value([u]) for u in free]
             count = squad_size(worth, values[i], budget)
             if not count:
@@ -274,6 +279,6 @@ class Answer:
                          self.bot.time_formatted, count, len(groups[i]), values[i], center.x, center.y, len(rest),
                          "in position" if main is None else "on the big one")
             mine = Units(squad, self.bot)
-            target = army.drops.goal(groups[i]) or min(groups[i], key=lambda e: e.distance_to(mine.center)).position
+            target = landing or min(groups[i], key=lambda e: e.distance_to(mine.center)).position
             army._micro(mine, target, rally, name=f"squad {number}")
         return Units(list(rest.values()), self.bot)

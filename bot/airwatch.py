@@ -180,7 +180,7 @@ class AirWatch:
             self._lines[nexus.tag] = nexus.position.towards(minerals.center, LINE) if minerals else nexus.position
         return self._lines[nexus.tag]
 
-    def _way(self, line: Point2) -> np.ndarray:
+    def way(self, line: Point2) -> np.ndarray:
         """The walk from every cell to this mineral line."""
         if line not in self._ways:
             self._ways[line] = np.array(self.army.posts.ground.map.distance(line))
@@ -192,7 +192,7 @@ class AirWatch:
         inner = [h for h in halls if h.tag not in outer and self.mined(h)]
         key = tuple(sorted(h.tag for h in inner))
         if key != self._halls:
-            cell = middle_of([self._way(self.line(h)) for h in inner]) if inner else None
+            cell = middle_of([self.way(self.line(h)) for h in inner]) if inner else None
             self._halls, self._place = key, Point2((cell[0] + 0.5, cell[1] + 0.5)) if cell else None
         return self._place
 
@@ -242,7 +242,7 @@ class AirWatch:
 
     def _shortcut(self, at: Point2, stand: Point2) -> Point2 | None:
         """Where to blink to: the cell in reach with the shortest walk left, if that saves enough."""
-        way, walk = self._way(stand), self.army.posts.ground.walk
+        way, walk = self.way(stand), self.army.posts.ground.walk
         cell = nearest_walkable(walk, (int(at.x), int(at.y)), radius=2)
         if cell is None:
             return None

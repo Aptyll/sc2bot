@@ -11,11 +11,14 @@ So one that comes near our bases without its army counts from the first moment
 - as the best target there is, as long as somebody is inside: who has not got out yet dies with it;
 - for the probes as those who will get out of it: they leave the mineral line it flies to before the first shot (bot/probe_safety.py).
 
+Before bot/answer.py sends out squads (6:30) everybody stays together. `Drops.meet` sends Stalkers to an early drop, and only those.
+
 The game doesn't tell what an enemy transport carries. We take it for full, and count who gets out of it, and who of those dies.
 """
 
 from __future__ import annotations
 
+import logging
 import math
 from collections.abc import Iterable
 from typing import TYPE_CHECKING
@@ -23,6 +26,7 @@ from typing import TYPE_CHECKING
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 from sc2.unit import Unit
+from sc2.units import Units
 
 from bot import config
 from bot.build_read import WORKERS
@@ -31,6 +35,9 @@ from bot.per_step import per_step
 if TYPE_CHECKING:
     from bot.army import Army
 
+log = logging.getLogger(__name__)
+
+ROLE = "dropguard"       # in Army.detached
 PRISMS = {U.WARPPRISM, U.WARPPRISMPHASING}
 TRANSPORTS = {U.MEDIVAC, U.OVERLORDTRANSPORT} | PRISMS
 BESIDE = 8.0             # transports this close to each other fly together
@@ -90,11 +97,14 @@ class Drops:
         self.last = -99.0                                     # when we last saw one
         self._with_army_at: dict[int, float] = {}
         self._seen_at: dict[int, float] = {}
+        self._came_at: dict[int, float] = {}
         self._hangs: dict[int, tuple[Point2, float]] = {}     # it has been around this place since then
         self._track: dict[int, list[tuple[float, Point2]]] = {}
         self._from: dict[int, tuple[int, float]] = {}         # who got out: its tag -> (transport, what it is worth)
         self._died: dict[int, float] = {}                     # transport -> what those of its load were worth that died
         self._inside: dict[int, float] = {}                   # transport -> what it still carries
+        self._stay_until = -99.0                              # those who met one wait for the next until then...
+        self._line: Point2 | None = None                      # ...at this mineral line
 
     # ----------------------------------------------------------- who comes --
     @per_step
@@ -102,7 +112,7 @@ class Drops:
         """The transports near our bases that are not there with their army."""
         bot, now = self.bot, self.bot.time
         flying = [e for e in bot.enemy_units.of_type(TRANSPORTS) if not e.is_hallucination] if self.on else []
-        self._inside = {}
+        self._inside = {t: load for t, load in self._inside.items() if now - self._came_at.get(t, -99.0) < config.DROP_STAY}
         if not flying or not bot.structures:
             return []
         ground = [(u, at) for u, at in self.army._seen.values()
@@ -117,19 +127,31 @@ class Drops:
                 self._with_army_at[e.tag] = now
             if now - self._with_army_at.get(e.tag, -99.0) < config.DROP_AFTER_ARMY:
                 continue
-            if bot.structures.closest_distance_to(e) > config.THREAT_RADIUS:
+            if not self._close(e, now):
                 continue
             if near:
                 self._hangs[e.tag] = e.position, now
             if now - self._hangs[e.tag][1] > config.DROP_IDLE:
                 continue        # it hangs around, for its sight or because it is empty
             out.append(e)
+            self._came_at[e.tag] = now
         if out:
             if now - self.last > 20.0:
                 self.count += 1
             self.last = now
             self._count_the_load(out, [u for u, _ in ground])
         return out
+
+    def _close(self, e: Unit, now: float) -> bool:
+        """Near our bases, or on its way there. From one base to the next they fly around outside."""
+        gap = self.bot.structures.closest_distance_to(e)
+        if gap <= config.THREAT_RADIUS:
+            return True
+        if gap > config.DROP_FAR:
+            return False
+        speed = self.speed(e)
+        return now - self._came_at.get(e.tag, -99.0) < config.DROP_STAY or speed is not None and closest_pass(
+            e.position, speed, self.bot.structures.closest_to(e).position, config.DROP_SOON) <= config.THREAT_RADIUS
 
     def _watch(self, e: Unit, now: float) -> None:
         if now - self._seen_at.get(e.tag, now) > config.DROP_REFILL:
@@ -163,8 +185,7 @@ class Drops:
     # -------------------------------------------------------- what it means --
     def inside(self, units: Iterable[Unit]) -> float:
         """What the transports among these still carry, in resources."""
-        if not self.coming():
-            return 0.0
+        self.coming()
         return sum(self._inside.get(u.tag, 0.0) for u in units)
 
     def menace(self, e: Unit) -> float:
@@ -173,10 +194,8 @@ class Drops:
 
     def is_drop(self, group: list[Unit]) -> bool:
         """Are most of these transports, or units that just got out of one?"""
-        coming = {e.tag for e in self.coming()}
-        if not coming:
-            return False
-        dropped = [u for u in group if u.tag in coming or self._from.get(u.tag, (0,))[0] in coming]
+        self.coming()
+        dropped = [u for u in group if u.tag in self._inside or self._from.get(u.tag, (0,))[0] in self._inside]
         inside = self.inside(group)
         return self.army.value(dropped) + inside > 0.7 * (self.army.value(group) + inside)
 
@@ -187,6 +206,44 @@ class Drops:
             return None
         (t0, a), (t1, b) = track[0], track[-1]
         return (b.x - a.x) / (t1 - t0), (b.y - a.y) / (t1 - t0)
+
+    def meet(self, threats: Units) -> None:
+        """An early drop, before anybody else sends squads: the closest Stalkers go, unless there is a fight somewhere else."""
+        army, now = self.army, self.bot.time
+        coming = [] if army.answer.on else self.coming()
+        if coming:
+            self._stay_until, self._line = now + config.DROP_STAY, self.goal(coming)
+        everyone = army.units()
+        team = everyone.filter(lambda u: army.detached.get(u.tag) == ROLE)
+        ours = army.value(everyone)
+        fight = army.value([e for e in threats if e.tag not in self._from])
+        if self._line is None or now > self._stay_until or army.answer.on or fight > config.DROP_FIGHT * ours:
+            for u in team:
+                del army.detached[u.tag]
+            return
+        if coming:
+            worth, had, team = army.value(coming) + self.inside(coming), team.tags, []
+            need = min(config.ANSWER_SQUAD * worth, config.DROP_RAID * ours)
+            free = [u for u in everyone if u.type_id is U.STALKER and (u.tag in had or u.tag not in army.detached)]
+            for u in sorted(free, key=lambda u: self.walk(u, self._line) - (config.DROP_KEEP if u.tag in had else 0.0)):
+                if need > 0:
+                    need -= army.value([u])
+                    army.detached[u.tag] = ROLE
+                    team.append(u)
+                else:
+                    army.detached.pop(u.tag, None)
+            if team and not had:
+                log.info("[%s] %d stalkers go to meet a drop (%.0f) at (%.0f, %.0f)", self.bot.time_formatted, len(team), worth, *self._line)
+        if team:
+            army._micro(Units(team, self.bot), self._line, army.rally_point(), name=ROLE)
+
+    def walk(self, u: Unit, line: Point2) -> float:
+        """How far u has to walk to a mineral line. The way over a cliff looks short: seven Stalkers once followed two Medivacs along
+        the edge of the main into a dead end, and these landed in the natural."""
+        way = self.army.airwatch.way(line)
+        x, y = int(u.position.x), int(u.position.y)
+        far = float(way[y, x]) if 0 <= y < way.shape[0] and 0 <= x < way.shape[1] else math.inf
+        return far if math.isfinite(far) else config.DROP_DETOUR * u.distance_to(line)
 
     @per_step
     def landings(self) -> list[Landing]:
@@ -204,8 +261,8 @@ class Drops:
 
     def goal(self, group: list[Unit]) -> Point2 | None:
         """The mineral line a group of transports flies to, for those who go to meet it. None: somebody is on the ground already."""
-        coming = {e.tag for e in self.coming()}
-        if not group or any(e.tag not in coming for e in group):
+        self.coming()
+        if not group or any(e.tag not in self._inside for e in group):
             return None
         halls = [h for h in self.bot.townhalls.ready if self.army.airwatch.mined(h)]
         if not halls:

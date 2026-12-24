@@ -316,3 +316,21 @@ old rule).
 
 **Tried and dropped:** Force Fields through the middle of their army (they land behind the units that matter), stalkers that go in with the zealots (a little better against this mix, a little
 worse against Marines), colossi that keep less distance, shooting at Vikings first, 3 or 4 sentries instead of one at 6:20, more zealots, Archons.
+
+## Drops
+
+A person doesn't only push. `tools/bio_lab.py REPLAY --even --drops 345` also flies two Medivacs with 16 supply of Marines and Marauders at a time along the edge of the map
+into the mineral line with the fewest of our units around, shoots probes, gets back on board when we come, and lands at the next base.
+
+Nothing in the bot was ready for that. A Medivac has no weapon, so it was no enemy at all. At 7:07 in one game we had been looking at two of them for 22 seconds when they landed.
+Two stalkers left when the first two Marines stood between the probes, the army came 9 seconds after the landing, and by then the drop was on its way to the next base. Nobody ever
+shot at a Medivac.
+
+Now (`bot/drops.py`, `BULWARK_DROPS=0` for the old way) one that comes near our bases without its army is an enemy worth its probable load, 400 on top of its own cost:
+
+- a squad of the right size leaves for the mineral line it flies to as soon as we see it, and the gateways make stalkers next to that base,
+- stalkers shoot it before those who are out already, as long as somebody is inside: who has not got out yet dies with it,
+- the probes leave the mineral line 2.5 seconds before it is there, unless enough of ours wait for it.
+
+It counts as "with its army" while ground units worth more than 1.25 times the load stand within 10 of it, and for 12 seconds after that. One that hangs around for 20 seconds
+without letting anyone out is no drop either.

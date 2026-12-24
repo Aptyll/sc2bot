@@ -3,6 +3,7 @@
 import math
 from types import SimpleNamespace as NS
 
+import numpy as np
 import pytest
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
@@ -10,7 +11,13 @@ from sc2.units import Units
 
 from bot import config
 from bot.answer import Answer
-from bot.drops import Drops, closest_pass, lands_at
+from bot.drops import ROLE, Drops, closest_pass, lands_at
+
+def straight(line):
+    """The walk to it from every cell, over open ground."""
+    y, x = np.mgrid[0:90, 0:90]
+    return np.hypot(x - line[0], y - line[1])
+
 
 VALUE = {U.MEDIVAC: 200.0, U.WARPPRISM: 250.0, U.MARINE: 50.0, U.MARAUDER: 125.0, U.STALKER: 175.0, U.ZEALOT: 100.0}
 MAIN, NATURAL = Point2((20, 20)), Point2((60, 20))
@@ -58,8 +65,11 @@ class Things(list):
     def of_type(self, kinds):
         return Things(t for t in self if t.type_id in kinds)
 
+    def closest_to(self, where):
+        return min(self, key=lambda t: t.distance_to(where))
+
     def closest_distance_to(self, where):
-        return min(t.distance_to(where) for t in self)
+        return self.closest_to(where).distance_to(where)
 
 
 class Sky:
@@ -70,7 +80,7 @@ class Sky:
         self.bot = NS(time=600.0, time_formatted="10:00", state=NS(game_loop=0), structures=halls, townhalls=halls,
                       buried=NS(spots={}), _distance_units_to_pos=lambda units, p: [u.distance_to(p) for u in units])
         self.army = NS(bot=self.bot, _seen={}, value=lambda units: sum(VALUE[u.type_id] for u in units), sent=[],
-                       airwatch=NS(line=lambda h: h.position.offset((0, -4)), mined=lambda h: True, prey=frozenset()),
+                       airwatch=NS(line=lambda h: h.position.offset((0, -4)), way=straight, mined=lambda h: True, prey=frozenset()),
                        posts=NS(behind=lambda group: 0.0), stay=lambda *a, **k: None)
         self.army._micro = lambda team, target, rally, name: self.army.sent.append((len(team), target))
         self.army.drops = self.drops = Drops(self.army)
@@ -127,6 +137,20 @@ def test_one_that_only_hangs_around_is_not():
     assert not sky.look()
     sky.transports[0].position = Point2((30 - config.DROP_HANGS - 1, 5))      # there it comes
     assert sky.look()
+
+
+def test_it_counts_a_little_before_it_is_here_and_between_two_bases():
+    sky = Sky(medivac(x=20, y=20 + config.THREAT_RADIUS + 12))
+    assert not sky.look()
+    sky.fly(-3.5, 0, 0.5)
+    assert not sky.look()                                            # it flies past
+    sky.fly(0, -3.5, 0.6)
+    assert sky.look()                                                # here in three seconds
+    sky.transports[0].position = Point2((20, 20 + config.THREAT_RADIUS + 5))
+    sky.fly(0, 3.5, 2.0)
+    assert sky.look()                                                # out of reach, and still our business
+    sky.transports[0].position = Point2((20, 20 + config.DROP_FAR + 1))
+    assert not sky.look()
 
 
 def test_a_prism_brings_more_than_it_carries():
@@ -189,11 +213,23 @@ def test_enough_leave_before_anybody_is_out():
     assert answered.rest.amount == 25 - sent and answered.spot is None
 
 
+def test_whoever_has_the_shortest_walk_goes():
+    """Those in the natural are closer to it as the crow flies, with a cliff between them and the mineral line it flies to."""
+    sky = Sky(medivac(x=48), medivac(8, 49))
+    around = lambda line: straight(line) + 60 * (np.mgrid[0:90, 0:90][1] > 38)
+    sky.army.airwatch.way = around
+    main, natural = ([Thing(first + i, U.STALKER, x, 30) for i in range(20)] for first, x in ((200, 10), (300, 45)))
+    ours = Units([*natural, *main], sky.bot)
+    sky.fly(-3.5, 0, 0.5)
+    rest = Answer(sky.army).send(ours, sky.drops.coming(), MAIN, NATURAL).rest
+    assert {u.tag for u in rest} >= {u.tag for u in natural}
+
+
 def test_the_whole_army_goes_if_it_has_to():
     sky = Sky(medivac(), medivac(8, 31), medivac(9, 32))
     ours = Units([Thing(200 + i, U.STALKER, 60, 40) for i in range(12)], sky.bot)
     answered = Answer(sky.army).send(ours, sky.look(), MAIN, NATURAL)
-    assert not sky.army.sent and answered.rest.amount == 12 and answered.target is not None
+    assert not sky.army.sent and answered.rest.amount == 12 and answered.target == answered.spot == LINE
 
 
 def test_their_army_with_a_medivac_is_no_drop():
@@ -201,3 +237,67 @@ def test_their_army_with_a_medivac_is_no_drop():
     army = marines(30, 45, 5)
     assert sky.drops.is_drop(sky.transports) and not sky.drops.is_drop([*sky.transports, *army])
     assert math.isclose(sky.drops.inside([*sky.transports, *army]), config.DROP_LOAD)
+
+
+# --------------------------------------------------------------- before 6:30 --
+def early(sky, stalkers=12, on=False):
+    ours = Units([Thing(200 + i, U.STALKER, 40 + i, 30) for i in range(stalkers)], sky.bot)
+    sky.army.units, sky.army.detached, sky.army.answer = lambda: ours, {}, NS(on=on)
+    sky.army.rally_point = lambda: NATURAL
+    return ours
+
+
+def test_a_few_stalkers_meet_an_early_drop():
+    sky = Sky(medivac())
+    early(sky)
+    sky.fly(-3.5, 0, 0.5)
+    sky.drops.meet([])
+    guards = [t for t, role in sky.army.detached.items() if role == ROLE]
+    assert guards == [200, 201, 202, 203, 204, 205]                       # the closest ones: 1.6 times 600
+    assert sky.army.sent == [(6, LINE)]
+    sky.transports = []
+    sky.look()
+    sky.drops.meet([])
+    assert sky.army.sent == 2 * [(6, LINE)] and len(sky.army.detached) == 6           # it is just out of sight
+    assert sky.drops.inside([medivac()]) == config.DROP_LOAD
+    sky.look(config.DROP_STAY + 0.1)
+    sky.drops.meet([])
+    assert not sky.army.detached
+    sky = Sky(medivac())
+    early(sky, stalkers=0)
+    sky.drops.meet([])
+    assert not sky.army.sent                                              # nobody there who can shoot up
+
+
+def test_when_it_flies_on_others_may_be_closer():
+    sky = Sky(medivac(x=30))
+    main, natural = ([Thing(first + i, U.STALKER, x, 24) for i in range(8)] for first, x in ((200, 20), (300, 60)))
+    early(sky)
+    sky.army.units = lambda: Units([*main, *natural], sky.bot)
+    sky.fly(-3.5, 0, 0.5)
+    sky.drops.meet([])
+    assert set(sky.army.detached) == {200, 201, 202, 203, 204, 205}
+    sky.fly(6.0, 0, 3.0)                                                  # it picked them up and flies to the natural
+    sky.drops.meet([])
+    assert set(sky.army.detached) == {300, 301, 302, 303, 304, 305}
+
+
+def test_nobody_leaves_an_early_fight_for_a_drop():
+    sky = Sky(medivac())
+    early(sky)
+    sky.look()
+    push = marines(20, 60, 60)
+    sky.drops.meet(push)
+    assert not sky.army.detached
+    sky.drops.meet(push[:8])                                              # a few of them don't count
+    assert sky.army.detached
+    sky.drops.meet(push)
+    assert not sky.army.detached
+
+
+def test_later_the_squads_do_it():
+    sky = Sky(medivac())
+    early(sky, on=True)
+    sky.look()
+    sky.drops.meet([])
+    assert not sky.army.detached and not sky.army.sent
