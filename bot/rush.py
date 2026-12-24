@@ -375,6 +375,14 @@ class RushDefense:
         somewhere on the map as lookouts, and the other four went for the gateways alone, five times in a row."""
         return self.early and (self.weaker or self.fighting or self._proxy is not None)
 
+    @property
+    def unfinished(self) -> bool:
+        """An enemy building still stands on our side of the map: no early attack of ours before it is gone.
+
+        In a practice game 8 of 9 units left for their main at 5:00 while four gateways stood next to our natural. Three
+        waves of zealots killed 7 probes behind their back."""
+        return self._proxy is not None
+
     def contested(self, spot: Point2, radius: float = config.RUSH_NO_BUILDING) -> bool:
         """Enemy fighters stand where we want to build, or cannons cover it: the probe would die on its way, again and
         again."""
