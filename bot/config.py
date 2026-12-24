@@ -536,8 +536,10 @@ THIRD_AFTER_ARMY = _flag("BULWARK_THIRD_AFTER_ARMY", True)
 THIRD_ARMY_SUPPLY = 20            # with a timing attack read, this much army stands before the third nexus...
 THIRD_AT_LATEST = 315             # ...or it is this late
 FIRST_LOOK_BY = 82                # our nexus waits until then if we have not seen any production of theirs
-FAST_STARPORT = 175               # a starport started by then is a banshee opening until we know better (2:31 in the one that beat us)
-FAST_STARPORT_WAIT = 55           # its first banshee is over our probes 120 s after the starport, and an observer takes us 60 to 67 s
+# A starport's first banshee is over our probes 120 s after the starport was started, and an observer takes us 60 to 67 s.
+# (Until a reactor shows that it makes medivacs.) Later starports get no special treatment: our robotics facility comes at 5:30 anyway.
+STARPORT_TO_ROBO = 55
+STARPORT_MATTERS_UNTIL = 270
 DROP_NATURAL_UNTIL = 140          # a natural started before hidden production was found is cancelled until then...
 DROP_NATURAL_PROGRESS = 0.8       # ...unless it is this far along
 ONE_BASE_WAIT_FOR_LOOK = 165          # until then a slow expander gets the benefit of the doubt

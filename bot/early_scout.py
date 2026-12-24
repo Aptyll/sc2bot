@@ -170,15 +170,17 @@ def safe_step(pos: tuple[float, float], threats: list[Threat], steps_to_goal, fr
 #   natural  is there a second base, and which units stand there
 #   gas      Terran and Protoss with one production building, no gas and no second base so far: another tour of
 #            the main tells whether the money went into hidden buildings
+#   warren   a Zerg: the main once more, just before its first zerglings are out. The scout's first tour is over before
+#            a roach warren can stand (its pool must be finished first), and the next one, the count, is a minute later
 #   main     still no second base: what is it making instead?
 #   third    a Zerg on two bases: walk past the two places for a third one. With a third base it is no early attack
 #   count    a Zerg on two bases: the whole main once more, counting zerglings, even if that costs the probe. At 3:00
 #            the floods we lost to had 10 and every other Zerg on the ladder had 6 or fewer. Ten seconds earlier the
 #            floods have 6 as well, so going in sooner tells nothing. They stand anywhere: behind the hatchery on
 #            the ladder, at the front edge in our practice games.
-LOOKS = ((90, "gas"), (100, "natural"), (125, "natural"), (138, "main"), (143, "third"), (172, "natural"), (178, "count"),
-         (190, "natural"), (207, "natural"), (225, "natural"))
-TOURS = ("gas", "main", "third", "count")
+LOOKS = ((90, "gas"), (100, "natural"), (112, "warren"), (125, "natural"), (138, "main"), (143, "third"), (172, "natural"),
+         (178, "count"), (190, "natural"), (207, "natural"), (225, "natural"))
+TOURS = ("gas", "warren", "main", "third", "count")
 
 
 class EarlyScout:
@@ -494,8 +496,8 @@ class EarlyScout:
                 return None
             kind = self.looks.pop(0)[1]
             if kind in TOURS:
-                self.note({"count": "going in to count zerglings", "third": "looking for a third base"}.get(
-                    kind, "another tour of their main"))
+                self.note({"count": "going in to count zerglings", "third": "looking for a third base",
+                           "warren": "looking for an early roach warren"}.get(kind, "another tour of their main"))
                 self.kind, self.kind_since = kind, now
                 self.stops, self._closest = list(self.thirds if kind == "third" else self.tour_plan), None
                 return self.stops[0] if self.stops else None
@@ -513,6 +515,8 @@ class EarlyScout:
             return s.bases <= 1
         if kind == "gas":
             return looks_empty(s)
+        if kind == "warren":
+            return s.race == "Zerg" and U.ROACHWARREN not in s.structures
         if kind in ("third", "count"):
             return s.race == "Zerg" and s.bases <= 2 and not self._flood_known()
         return True
