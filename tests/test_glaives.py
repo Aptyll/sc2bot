@@ -12,6 +12,7 @@ from bot.glaives import Glaives
 
 ATLAS = next(iter(config.FOUR_GATE_AGAINST))
 THIRD, NATURAL, MAIN = Point2((90, 30)), Point2((120, 30)), Point2((140, 40))
+HOME, DOOR = Point2((20, 100)), Point2((28, 92))
 
 
 class Some(list):
@@ -64,8 +65,9 @@ class Bot(NS):
         ground = NS(walks=far, walks_from=lambda start: lambda end: Point2(start).distance_to(Point2(end)))
         super().__init__(time=time, time_formatted="05:00", opponent_id=ATLAS, enemy_race=Race.Zerg, enemy_start_locations=[MAIN],
                          already_pending_upgrade=lambda up: upgrade, is_visible=lambda p: p in visible,
-                         enemy_units=drones_at(*drones), mineral_field=Some(), in_pathing_grid=lambda p: True, shades=Some(),
-                         army=NS(posts=NS(ground=ground), fighters=[], enemy_fighters=lambda: self.army.fighters))
+                         enemy_units=drones_at(*drones), mineral_field=Some(), in_pathing_grid=lambda p: True, shades=Some(), enemy_structures=[],
+                         townhalls=[Thing(1, U.NEXUS, HOME)],
+                         army=NS(posts=NS(ground=ground), fighters=[], enemy_fighters=lambda: self.army.fighters, detached={}))
 
     def units(self, kind):
         return self.shades
@@ -74,7 +76,7 @@ class Bot(NS):
 def plan(**about):
     it = Glaives(Bot(**about))
     it.on_start()
-    it.thirds, it.natural = [THIRD], NATURAL
+    it.thirds, it.natural, it.home_door = [THIRD], NATURAL, DOOR
     return it
 
 
@@ -90,7 +92,27 @@ def test_our_normal_units_stay_with_the_army():
     it = plan()
     assert it._joins(NS(type_id=U.ADEPT)) and it._joins(NS(type_id=U.STALKER))
     it._grow("test")
-    assert it._joins(NS(type_id=U.ADEPT)) and not it._joins(NS(type_id=U.STALKER))
+    assert not it._joins(NS(type_id=U.STALKER)) and not it._joins(NS(type_id=U.ADEPT))
+
+
+def test_nobody_waits_at_home_for_a_group_that_never_gets_full():
+    def left(many, opening):
+        it, group = plan(), Some(Thing(10 + i, U.ADEPT, DOOR) for i in range(many))
+        it.gone, it.opening = True, opening
+        it.bot.army.detached = {u.tag: "attack" for u in group}
+        return len(it._at_home(group)), len(it._sent), len(it.bot.army.detached)
+    assert left(7, opening=True) == (7, 0, 7)           # the eighth is being made
+    assert left(7, opening=False) == (0, 7, 7)          # no more are made: these leave
+    assert left(3, opening=False) == (0, 0, 0)          # too few to go alone: they belong to our army now
+
+
+def test_those_at_home_defend_our_bases():
+    it = plan()
+    assert it._raid() is None
+    it.bot.army.fighters = [Thing(50, U.ZERGLING, HOME.offset((5, 0)))]
+    assert it._raid() is None                           # one is a scout
+    it.bot.army.fighters += [Thing(51, U.ZERGLING, HOME.offset((9, 0))), Thing(52, U.ZERGLING, HOME.offset((60, 0)))]
+    assert it._raid() == HOME.offset((5, 0))
 
 
 def test_the_first_group_waits_for_the_upgrade():
@@ -119,7 +141,40 @@ def test_it_goes_where_the_drones_are():
     assert it._next_hall(NATURAL) == MAIN
     it._next_hall(MAIN)
     it.bot.time += config.GLAIVES_QUIET + 0.1
-    assert it._next_hall(MAIN) == THIRD         # every base is empty: the one we left first
+    # We have been everywhere: their pool, then one hatchery after the other.
+    pool = Thing(70, U.SPAWNINGPOOL, MAIN.offset((9, 3)))
+    it.bot.enemy_structures = [Thing(71, U.HATCHERY, MAIN), pool]
+    assert it._next_hall(MAIN) == pool.position == it._spot_at(pool.position, MAIN)
+    it.bot.enemy_structures = [Thing(71, U.HATCHERY, MAIN)]
+    assert it._next_hall(MAIN) == MAIN == it._spot_at(MAIN, MAIN)
+    it.bot.enemy_structures, it._gone = [], {MAIN}
+    assert it._next_hall(MAIN) == NATURAL == it._next_hall(THIRD)       # and not another one on the way
+    it.bot.enemy_units = drones_at(*(NATURAL.offset((3, k)) for k in range(4)))
+    assert it._spot_at(NATURAL, NATURAL).distance_to(NATURAL.offset((3, 1.5))) < 1        # drones that come back are hunted first
+
+
+def test_their_pool_dies_before_we_leave_their_main():
+    it = plan(time=350.0)
+    it.target = MAIN
+    it.bot.enemy_structures = [Thing(70, U.SPAWNINGPOOL, MAIN.offset((9, 3)))]
+    it._next_hall(MAIN)
+    it.bot.time += config.GLAIVES_QUIET + 0.1
+    assert it._next_hall(MAIN) == MAIN.offset((9, 3))
+    it.bot.enemy_structures = []
+    assert it._next_hall(MAIN) == NATURAL and it._razing is None        # nobody has been there yet
+
+
+def test_it_looks_for_bases_that_nobody_has_seen():
+    far = [Point2((60, 10)), Point2((100, 90))]
+    it = plan(visible=[THIRD, NATURAL, MAIN])
+    it.thirds = [THIRD, *far]
+    assert it._their_bases() == far and not it._no_base_left()
+    it.bot.is_visible = lambda p: p != far[1]
+    assert it._next_hall(MAIN) == far[1]
+    it._hall_spots = [far[0]]                           # there is one after all
+    assert it._their_bases() == [far[0]]
+    it._hall_spots, it.bot.is_visible = [], lambda p: True
+    assert it._no_base_left()
 
 
 def test_a_place_without_a_base_is_no_goal():

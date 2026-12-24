@@ -536,7 +536,7 @@ class FourGate:
             return
         home = self._at_home(group)
         for pack in self._packs(home):
-            self._walk(pack, self.home_door)
+            self._walk(pack, self._raid() or self.home_door)
         out = [u for u in group if u.tag in self._sent]
         if out:
             self._attack(out, group.amount)
@@ -591,6 +591,14 @@ class FourGate:
             self._sent |= {u.tag for u in ready}
             self._say("%d units leave our base", len(ready))
         return [u for u in here if u.tag not in self._sent]
+
+    def _raid(self) -> Point2 | None:
+        """Where they are in a base of ours: those who still wait there for the next group to leave are all that we have at home."""
+        halls = [n.position for n in self.bot.townhalls]
+        raiders = [e for e in self.bot.army.enemy_fighters() if not e.is_flying and any(e.distance_to(p) < config.FOUR_GATE_RAID for p in halls)]
+        if len(raiders) < 2:
+            return None
+        return min(raiders, key=lambda e: min(e.distance_to(p) for p in halls)).position
 
     def _enough_to_leave(self) -> tuple[int, int]:
         """How many leave our base together: (the first group, later ones)."""

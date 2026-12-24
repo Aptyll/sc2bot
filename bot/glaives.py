@@ -34,6 +34,7 @@ from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.ids.upgrade_id import UpgradeId as Up
 from sc2.position import Point2
 from sc2.unit import Unit
+from sc2.units import Units
 
 from bot import config
 from bot.build_read import WORKERS
@@ -52,13 +53,14 @@ class Glaives(FourGate):
         self.probes = config.GLAIVES_PROBES
         self.gateways = config.GLAIVES_GATEWAYS
         self.builder_at = 1e9                  # no pylon over there: at home a new unit arrives in 4 seconds instead of 11
-        self._empty: dict[Point2, float] = {}  # base of theirs -> when we stood there and saw no drone any more
+        self._been_at: list[Point2] = []       # bases of theirs where we stood and saw no drone any more
         self._gone: set[Point2] = set()
         self._quiet_since: float | None = None
         self._cast: dict[int, float] = {}      # Adept -> when it sent its last shade
         self._jumps: list[dict] = []           # shades on their way: who sent them, where to, when they jump
         self._bold = False                     # few zerglings around: drones first
         self._waits = -99.0                    # when the group last stood still for those behind it
+        self._razing: Point2 | None = None     # no drones to hunt: the building that goes down now
 
     def on_start(self) -> None:
         super().on_start()
@@ -185,7 +187,20 @@ class Glaives(FourGate):
 
     # ------------------------------------------------------------ the attack --
     def _joins(self, u: Unit) -> bool:
-        return u.type_id is U.ADEPT if not self.opening else super()._joins(u)
+        return self.opening and super()._joins(u)
+
+    def _at_home(self, group: Units) -> list[Unit]:
+        """Once no more Adepts are made, those at home stop waiting for a full group: a few of them stay with our army."""
+        home = super()._at_home(group)
+        if self.opening or not home:
+            return home
+        if len(home) >= config.GLAIVES_TOO_FEW and self.gone:
+            self._sent |= {u.tag for u in home}
+            self._say("the last %d leave our base", len(home))
+        else:
+            for u in home:
+                self.bot.army.detached.pop(u.tag, None)
+        return []
 
     def _after(self) -> None:
         self._grow("the attack is over")
@@ -244,6 +259,8 @@ class Glaives(FourGate):
         crowd = self._crowd(middle, config.GLAIVES_PREY)
         if crowd is not None:
             return crowd[0]
+        if hall == self._razing:
+            return hall
         fields = self.bot.mineral_field.closer_than(9, hall)
         return hall.towards(fields.center, 4.5) if fields else hall
 
@@ -253,6 +270,8 @@ class Glaives(FourGate):
             e = super()._pick(u, [], drones, [], [], taken)
             if e is not None:
                 return e
+        if self._razing is not None:
+            halls = [s for s in buildings if s.position.distance_to(self._razing) < 1] or halls
         return super()._pick(u, fighters, drones, halls, buildings, taken)
 
     # ------------------------------------------------------------ the shades --
@@ -358,25 +377,28 @@ class Glaives(FourGate):
         return self._ours(pack)
 
     def _their_bases(self) -> list[Point2]:
-        """Those we saw, and those that every Zerg has, until we looked and nothing stands there."""
+        """Those we saw, and those that every Zerg has, until we looked and nothing stands there. When all of these are dead: the places close to
+        them, one after the other."""
         bot = self.bot
-        for p in (self.thirds[0], self.natural, bot.enemy_start_locations[0]):
-            seen = any(p.distance_to(q) < 5 for q in self._hall_spots)
-            if not seen and p not in self._gone and bot.is_visible(p):
+        first, others = (self.thirds[0], self.natural, bot.enemy_start_locations[0]), self.thirds[1:config.GLAIVES_SEARCH]
+        for p in (*first, *others):
+            if p not in self._gone and bot.is_visible(p) and all(p.distance_to(q) > 5 for q in self._hall_spots):
                 self._gone.add(p)
-        guessed = [p for p in (self.thirds[0], self.natural, bot.enemy_start_locations[0]) if p not in self._gone]
-        return guessed + [q for q in self._hall_spots if all(q.distance_to(p) > 5 for p in guessed)]
+        guessed = [p for p in first if p not in self._gone]
+        known = guessed + [q for q in self._hall_spots if all(q.distance_to(p) > 5 for p in guessed)]
+        return known or [p for p in others if p not in self._gone]
 
     def _no_base_left(self) -> bool:
         return not self._their_bases()
 
     def _next_hall(self, middle: Point2) -> Point2 | None:
-        """Where the drones are: their third base first, and on to the next one when no crowd of them is in sight any more."""
-        bot, now = self.bot, self.bot.time
+        """Where the drones are: their third base first, and on to the next one when no crowd of them is in sight any more. Before we leave their
+        main it is the pool's turn, without it there are no more zerglings. Once we have been everywhere, one hatchery after the other goes down."""
+        now, ground = self.bot.time, self.bot.army.posts.ground
         bases = self._their_bases()
         if not bases:
             return None
-        if self.target in bases:
+        if self.target in bases and self._razing is None:
             here = self.target
             if self._crowd(middle, config.GLAIVES_PREY) is not None or middle.distance_to(here) > 10:
                 self._quiet_since = None
@@ -384,13 +406,28 @@ class Glaives(FourGate):
             self._quiet_since = self._quiet_since or now
             if now - self._quiet_since < config.GLAIVES_QUIET:
                 return here
-            self._empty[here] = now
+            self._been_at.append(here)
         self._quiet_since = None
-        fresh = [p for p in bases if now - self._empty.get(p, -999.0) > config.GLAIVES_EMPTY_FOR] or [min(bases, key=lambda p: self._empty.get(p, -999.0))]
+        fresh = [p for p in bases if p not in self._been_at]
+        pools = [s.position for s in self.bot.enemy_structures if s.type_id == U.SPAWNINGPOOL]
+        if self._razing in pools + bases and middle.distance_to(self._razing) < 10:
+            return self._razing         # this one to its end
+        near = [p for p, walk in zip(pools, ground.walks(tuple(middle), [tuple(p) for p in pools])) if walk < config.GLAIVES_POOL]
+        if near or not fresh:
+            return self._raze(middle, near or bases)
+        self._razing = None
         if self.target is None and self.thirds[0] in fresh:
             self.target = self.thirds[0]
             return self.target
-        walks = bot.army.posts.ground.walks(tuple(middle), [tuple(p) for p in fresh])
+        walks = ground.walks(tuple(middle), [tuple(p) for p in fresh])
         self.target = min(zip(walks, fresh))[1]
         self._say("on to %s", self.target.rounded)
         return self.target
+
+    def _raze(self, middle: Point2, places: list[Point2]) -> Point2:
+        """The closest one, until it is gone."""
+        if self._razing not in places:
+            walks = self.bot.army.posts.ground.walks(tuple(middle), [tuple(p) for p in places])
+            self._razing = min(zip(walks, places))[1]
+            self._say("no drones here, now their building at %s", self._razing.rounded)
+        return self._razing
