@@ -269,7 +269,8 @@ def test_blink_forge_and_second_observer_wait_for_the_colossi():
     (1, 361, (), BIO, False),                       # an early Starport is all we know: the second colossus was 45 s late
     (2, 361, (), BIO, True),
     (1, 361, (U.BANSHEE,), BIO, True),              # it is real
-    (0, 361, (), MECH, True),                       # no colossi first against these
+    (0, 361, (U.BANSHEE,), BIO, False),             # Phobos: both observers came before the first immortal
+    (1, 361, (), MECH, True),                       # no colossi first against these
     (1, config.SECOND_OBSERVER_FROM + 1, (), BIO, True)])
 def test_the_second_observer_waits_for_the_second_colossus(colossi, time, seen, units, due):
     m = robotics(colossi=colossi, time=time, units=units)

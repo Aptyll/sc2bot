@@ -474,3 +474,46 @@ What is different is what they bring and when:
 - 44 of 60 came with half of their army or more before 10:00, half of these before 5:35, a quarter before 5:05. Typical before 6:00: 10 to 25 Marines with 1 to 3 siege tanks and a Liberator, with 2 to 4 Cyclones,
   or with 2 Medivacs and a Widow Mine or two; Marauders are rare before 7:00.
 - 115 attacks of 300 and more near a Protoss base in 53 games, the small ones mostly one or two Medivacs with Marines or Widow Mines, a Liberator, or two to four Cyclones.
+
+## Cyclones and Banshees before 6:00
+
+Phobos, one of the ten best bots of the ladder, beat us by 6:00 in a test match (24 December, 16:00 UTC): two Reapers at 2:33 and 3:06, a Cyclone and three Marines at 3:40, a cloaked
+Banshee at 4:30, three to five Cyclones from then on. People do this too: two to four Cyclones are a usual first attack in the human games above.
+
+**Lock On.** A Cyclone takes hold of a unit from 7 cells away and deals 400 damage in 14 seconds, up to a distance of 15. It drives away from Zealots and Stalkers while it does that.
+Our units fought on until they were dead. Now a Stalker, Zealot or Sentry in its grip walks towards our main, behind the others, until it is free, about two seconds (`bot/lockon.py`, `BULWARK_LOCKON_BACK`).
+With Blink it blinks. The same Cyclone is in the live game again since patch 5.0.14.
+
+Small fights in front of our third base, the Cyclones hold their distance as well as a computer can (lab script, 6 to 9 fights each):
+
+| ours | theirs | before: killed / lost | now: killed / lost |
+|---|---|---|---|
+| 5 Stalkers, Zealot, Sentry (1,125) | 3 Cyclones, 2 Marines (850) | 100 / 1,125 | 850 / 275 |
+| 7 Stalkers, 2 Zealots, Sentry (1,575) | 4 Cyclones (1,000) | 778 / 1,044 | 1,000 / 317 |
+| 5 Stalkers, Zealot, Sentry (1,125) | 4 Cyclones (1,000) | not played | 667 / 842 |
+| 4 Stalkers, Zealot, Sentry (950) | 4 Cyclones (1,000) | not played | 250 / 950 |
+| 4 Stalkers, Immortal, Sentry (1,200) | 4 Cyclones (1,000) | not played | 958 / 596 |
+
+What we tried around it, in the same fights:
+
+- waiting at our place until they come: worse than going for them (694 killed for 1,214 lost instead of 1,000 for 317), so nobody waits for Cyclones, as before,
+- Immortals that walk away too: worse, they are too slow (542 for 946 instead of 917 for 579),
+- Zealots that walk away too: better with many of them (4 Stalkers, 5 Zealots, Sentry, 15 fights: 917 for 658 instead of 800 for 1,008), the same with two, so they do,
+- Zealots that stay at the base instead of running after the Cyclones: much worse (208 for 1,350), they keep them busy,
+- going in without stepping back between shots: about the same.
+
+**Who goes after a raider.** One Reaper in our main drew all four of our units in circles for 28 seconds while the others took the natural. Later a Banshee over ground where nobody can walk held
+three Stalkers for 30 seconds. Now, against a Terran before 6:30 (`BULWARK_GUARDS_BY_NEED`):
+
+- as many Stalkers as the raid needs go after it, the army stays in front and faces the biggest group there, not the enemy closest to our main,
+- a Reaper gets one. A Banshee gets four, three if that is all we can spare, and everybody if we can't spare three and nobody is at our buildings in front. It beats one Stalker and is a match for two,
+- they stay out of a Banshee's range until three are there and an observer shows it,
+- nobody waits under one that hovers behind the edge of our main,
+- one Immortal or Colossus comes before the second observer.
+
+The first version sent one or two Stalkers to a Banshee: 15 of them died for seven Banshees in three practice games. With the version above none died to one before 5:00 in six games.
+A practice opponent that repeats Phobos' match, every unit where it was then, is held as well as before (7,625 killed for 5,125 lost in three games, before 8,450 for 4,450). It does not use its chances like the real one, so it could not
+show the mistakes above either.
+
+**Tried and dropped:** the robotics facility on time although Reapers are here. One Reaper counts as "we are outmatched" while we have a single Stalker, and gateway units come first for half a minute. That looks
+like a mistake, but with the facility at 2:45 instead of 3:15 we had two or three Stalkers fewer at 4:30, and all three games went worse.

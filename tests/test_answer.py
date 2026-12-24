@@ -97,6 +97,18 @@ def test_the_first_unit_of_an_army_counts_with_the_army_behind_it():
     assert Answer(army)._worth([[first], [zergling]])[0] == 60 * STALKER
 
 
+def test_early_everybody_goes_for_the_biggest_group():
+    """Phobos, 4:38: the Banshee behind our main was closest to the middle of our bases, and two Cyclones shot the new stalkers one by one."""
+    price = {U.BANSHEE: 250.0, U.CYCLONE: 250.0}
+    army = SimpleNamespace(bot=SimpleNamespace(time=280.0), value=lambda units: sum(price.get(u.type_id, STALKER) for u in units))
+    answer = Answer(army)
+    banshee, cyclones = FakeUnit(1, 19, 21, U.BANSHEE), [FakeUnit(i, 78 + 2 * i, 45, U.CYCLONE) for i in (2, 3)]
+    stalkers = [FakeUnit(i, 70, 36 + i % 3, U.STALKER) for i in range(10, 14)]
+    assert {e.tag for e in answer.front(stalkers, [banshee, *cyclones])} == {2, 3}
+    assert {e.tag for e in answer.front(stalkers, [banshee, cyclones[0]])} == {2}      # one of them stepped back: no turning round
+    assert {e.tag for e in answer.front(stalkers, [banshee])} == {1}
+
+
 def test_the_army_our_attack_is_fighting_is_not_behind_a_raid():
     # One zergling near our third base, their army in a fight with our attack: half of the attack was sent home.
     zergling = FakeUnit(1, 100, 50)
