@@ -152,7 +152,8 @@ footer { margin-top: 48px; padding: 20px 0 28px; border-top: 1px solid var(--lin
 .units > div { background: var(--raise); border-radius: var(--r); overflow: hidden; }
 .units .media { border-radius: 0; }
 .units .cap { padding: 10px 12px 14px; }
-.units { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 20px 14px; }
+.units { display: grid; grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); gap: 20px 14px; }
+.units + .versus { margin-top: 20px; }
 .units .media img { aspect-ratio: 1; }
 .units p { color: var(--muted); font-size: .92rem; line-height: 1.35; }
 
