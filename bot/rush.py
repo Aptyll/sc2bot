@@ -19,6 +19,7 @@ normal way (bot/army.py). Probes that run from a fight they can't win are bot/pr
 from __future__ import annotations
 
 import logging
+import math
 from typing import TYPE_CHECKING
 
 from sc2.ids.ability_id import AbilityId
@@ -388,12 +389,28 @@ class RushDefense:
             if in_range and (u.weapon_cooldown <= 0 or u.type_id == U.SENTRY):
                 u.attack(min(in_range, key=lambda e: (e.health + e.shield, e.distance_to(u))))
                 return
+            chasing = close.filter(lambda e: e.type_id == U.ZEALOT and e.distance_to(u) < config.RUSH_BACK_OFF)
+            if config.RUSH_KITE and chasing and not close.of_type(U.ZERGLING).closer_than(6, u):
+                u.move(self._back_off(u, close))
+                return
             if in_range:
                 # Reloading. A melee unit on us: a step towards the probes, not away from everyone.
                 if min(e.distance_to(u) for e in in_range) < 2 and u.shield < 0.5 * u.shield_max and u.distance_to(self.stand) > 2:
                     u.move(self.stand)
                 return
         u.attack(close.closest_to(u))
+
+    def _back_off(self, u: Unit, foes: Units) -> Point2:
+        """A few steps away from zealots while reloading. They are slower than a stalker, so it comes back into range
+        unhurt. Not into the minerals, where it would be caught, and not far from the group."""
+        bot = self.bot
+        minerals = bot.mineral_field.closer_than(10, self.stand)
+        spots = [u.position.offset((3 * math.cos(a), 3 * math.sin(a))) for a in (math.pi * i / 6 for i in range(12))]
+        spots = [p for p in spots if bot.in_map_bounds(p) and bot.in_pathing_grid(p)
+                 and all(m.distance_to(p) > 2 for m in minerals) and bot.townhalls.closest_distance_to(p) > 3.2]
+        if not spots:
+            return self.stand
+        return max(spots, key=lambda p: min(foes.closest_distance_to(p), 5.0) - 0.15 * p.distance_to(self.stand))
 
     def _probes(self, base: Unit, ground: Units, foes: list[Unit], side: Side, theirs: Side, army: Units) -> None:
         """Which probes fight, and whether everyone goes out to meet the attackers."""
