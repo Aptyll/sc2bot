@@ -42,9 +42,12 @@ from bot.combat import Beating, Side, Stance, battery_hp, choose_point, decide, 
 from bot.engage import DIVE_TARGETS, Engage
 from bot.judge import Judge
 from bot.posts import VISION_ROLES, Posts, RoverDuty
+from bot.recall import Recall
+from bot.regroup import Packs, Regroup, main_group
 from bot.rush import RushDefense
 from bot.split import gathered
 from bot.strike import Strike
+from bot.warpin import WarpIn
 from bot.way_home import WayHome
 
 if TYPE_CHECKING:
@@ -148,6 +151,14 @@ class Army:
         self._muster_until = -99.0        # an attack waits for everyone until then, at the latest
         self.rush = RushDefense(self)     # early attacks that are a match for us
         self.posts = Posts(self)          # two halves at our two outermost bases
+        self.regroup = Regroup(self)      # after a lost fight: gather first, then go back together
+        self.packs = Packs(self)         # new units follow an attack in groups
+        self.warpin = WarpIn(self)
+        self.recall = Recall(self)       # a nexus brings a group home at once
+        self._leaving_until = -99.0      # an attack was just called off: everyone is on the way home...
+        self._called_home = False        # ...because our bases are attacked
+        self._home_fight_at = -99.0       # last time a real group of enemies was at our bases
+        self._going_to: Point2 | None = None    # home under attack: where the whole army goes
         self.rovers = RoverDuty(self)     # stalkers walking the middle of the map for vision
 
     def on_unit_destroyed(self, tag: int) -> None:
@@ -159,7 +170,7 @@ class Army:
     @property
     def giving_ground(self) -> bool:
         """Our bases are attacked and we are not strong enough to go out: no moment to pay for another nexus."""
-        return self.strongpoint is not None and self.stance is not Stance.FIGHT
+        return self.regroup.active or self.strongpoint is not None and self.stance is not Stance.FIGHT
 
     # -------------------------------------------------- judging a fight --
     def _dps(self, attacker: Unit, target: Unit) -> float:
@@ -410,6 +421,8 @@ class Army:
 
     def rally_point(self) -> Point2:
         bot = self.bot
+        if self.regroup.active:
+            return self.regroup.point    # a strike on its way home and lookouts come here too
         enemy = bot.scouting.enemy_main_guess
         # A nexus being built is the most exposed thing we own: stand on it until it finishes,
         # so units sent to snipe it meet the army instead of a lone building.
@@ -488,9 +501,9 @@ class Army:
     def play_safe(self) -> None:
         """Something in here failed. It would fail again at every step and the army would stand still, so the newest parts
         are off for the rest of this game."""
-        if self.judge.enabled or self.answer.enabled:
-            log.error("[%s] fight choices off, the old rules from here on", self.bot.time_formatted)
-            self.judge.enabled = self.answer.enabled = False
+        if self.judge.enabled or self.answer.enabled or self.regroup.on or self.recall.on:
+            log.error("[%s] fight choices, regroup and recall off, the old rules from here on", self.bot.time_formatted)
+            self.judge.enabled = self.answer.enabled = self.regroup.on = self.recall.on = False
 
     # ---------------------------------------------------------------- step --
     async def step(self) -> None:
@@ -513,14 +526,17 @@ class Army:
         self._vision_duty(everyone_home)
         self._hunters()
         fighters = self.enemy_fighters()
+        self.recall.step()
         self.strike.step(threats)
         army = self.units().tags_not_in(self.detached)
-        self._leash = None
+        self._leash = self._going_to = None
         bot.economy.unsafe_bases = {n.tag for n in bot.townhalls.ready.tags_in(bot.economy.unsafe_bases)
                                     if self._enemies_around(n.position, 16.0)}
         self.in_combat = bool(threats) or (bool(fighters) and any(fighters.closer_than(10, u) for u in army))
         if self.in_combat:
             self._last_combat = bot.time
+        if threats.amount >= 4:
+            self._home_fight_at = bot.time
 
         gone = self.rush.clear_out(army, threats) if self.mode is Mode.DEFEND else None
         if gone:
@@ -543,10 +559,13 @@ class Army:
             log.info("[%s] bases under attack, army recalled", bot.time_formatted)
             self.mode = Mode.DEFEND
             self._attack_cooldown_until = bot.time + 60
+            self._leaving_until, self._called_home = bot.time + 25, True
         known = self._with_recent(threats) if self.answer.on else threats
         if self.posts.run(army, known):
             self._observers(army, rally)
             return
+        if self.mode is not Mode.ATTACK:
+            self.packs.end()
         pull_back = False
         if self.mode is Mode.ATTACK:
             target = self._attack_target()
@@ -557,12 +576,20 @@ class Army:
                     self._formation(army, rally)
                 self._observers(army, rally)
                 return
+            late = None
+            if config.PACKS:
+                army, late = self.packs.split(army, rally)
             if self._should_retreat(army):
                 log.info("[%s] attack called off, back to defense", bot.time_formatted)
                 self.mode = Mode.DEFEND
                 self._attack_cooldown_until = bot.time + 90
+                self._leaving_until, self._called_home = bot.time + 25, False
                 pull_back = self.judge.on
                 target = self.way_home.point("army", army) if pull_back else rally
+            if late and threats:
+                self._micro(late, threats.closest_to(rally).position, rally, name="followers")
+            elif late:
+                self._formation(late, rally)
         elif known:
             early = bot.time < config.GATHER_FROM and self.army_supply() < config.GATHER_MIN_SUPPLY
             if early or not config.GATHER:
@@ -604,8 +631,26 @@ class Army:
         if not threats and bot.time - self._stance_at > 5:
             self.stance, self.strongpoint = Stance.HOLD, None
 
+        if self.mode is Mode.DEFEND and known:
+            self._going_to = target
+        waiting = None
+        if self.mode is Mode.DEFEND and not config.GATHER:
+            army, waiting = self.regroup.split(army, known)
+        if waiting:
+            self._formation(waiting, self.regroup.point)
+        if self.mode is Mode.DEFEND and bot.time < self._leaving_until:
+            army = army.tags_not_in(self._recall_army(army, threats, target if pull_back else rally))
         self._micro(army, target, rally, pull_back=pull_back)
-        self._observers(army, target)
+        self._observers(waiting or army, target)
+
+    def _recall_army(self, army: Units, threats: Units, rally: Point2) -> set[int]:
+        """An attack was called off a moment ago. Tags of the units a recall takes care of."""
+        raid = main_group([e for e in threats if e.type_id not in WORKERS], self.value)
+        if not raid:
+            return self.recall.bring("army", army, rally)
+        base = self.bot.townhalls.closest_to(Point2.center([e.position for e in raid])).position if self.bot.townhalls else rally
+        need = config.RECALL_ENOUGH * self.value(raid) - self.value(self.units().closer_than(35, base))
+        return self.recall.bring("army", army, base, self._called_home, need)
 
     def _intel_target(self, army: Units) -> Point2 | None:
         """Nothing is hitting our buildings yet, but the scouts or guards saw something worth moving for."""
@@ -1559,6 +1604,11 @@ class Army:
         if bot.time < config.EARLY_ZEALOT_UNTIL and bot.macro.under_threat():
             # A rush is coming: units that shoot first, then one sentry for every three of them.
             return min(n, self.units().exclude_type(U.SENTRY).amount // 3)
+        if config.FIGHTERS_FIRST and bot.time >= config.EARLY_ZEALOT_UNTIL and (
+                self.regroup.active or bot.macro.rebuilding() or bot.time - self._home_fight_at < config.FIGHTERS_FIRST_SECONDS):
+            # What replaces a lost army has to shoot. In the 3 minutes after a lost fight 28% of our new units were
+            # sentries, 15% since 2026-12-23, and half of them died within half a minute.
+            return min(n, self.units().exclude_type(U.SENTRY).amount // config.FIGHTERS_PER_SENTRY)
         if n > config.SCOUT_SENTRIES:
             others = self.units().exclude_type(U.SENTRY).amount
             if bot.macro.under_threat() or others < 6 * n:
@@ -1644,17 +1694,13 @@ class Army:
         return self.waiting_production > 0 and self.bot.minerals < 400
 
     def _warp_pylon(self) -> Unit | None:
-        """A ready pylon near the rally point, so new units join the army right away."""
-        bot = self.bot
-        pylons = bot.structures(U.PYLON).ready
-        if not pylons:
-            return None
+        """Where new units warp in, so that they join the army right away (bot/warpin.py)."""
         # During an attack new units gather at the strongpoint, not at the front one by one.
-        rally = self.strongpoint or self.posts.reinforce_point() or self.rally_point()
+        goal = self.strongpoint or (None if self.regroup.active else self.posts.reinforce_point()) or self.rally_point()
+        if config.FAST_WARP and self._going_to is not None and not self.regroup.active and self.bot.townhalls:
+            goal = self.bot.townhalls.closest_to(self._going_to).position    # the base the army is defending
         # Avoid warping into an ongoing fight unless that is all we have.
-        fighters = self.enemy_fighters()
-        safe = pylons.filter(lambda p: not fighters.closer_than(10 if config.GATHER else 8, p))
-        return (safe or pylons).closest_to(rally)
+        return self.warpin.pylon(goal, 14 if self.regroup.active else 10 if config.GATHER else 8)
 
 
 def _can_hit(enemy: Unit, ours: Unit, margin: float) -> bool:
