@@ -97,6 +97,9 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
     if it clearly wins; anything bigger, and siege units near our bases, brings both halves together at once, also when scouts only see it coming.
   - **We don't:** the whole army waits together between those two bases, instead of all at the newest one.
 - **Who a stalker shoots:** the enemy whose death saves us the most damage per shot it still takes, counting the shots of the other stalkers that are on their way. `BULWARK_FOCUS=0` brings back "the weakest first".
+- **Carriers and Brood Lords:** stalkers go straight for the ship, past what stands in front of it, and leave its Interceptors and
+  Broodlings alone (archons too), unless they would have to walk around a cliff. Before, 4 Carriers beat 16 stalkers in staged fights
+  without losing one. `BULWARK_MAKERS_FIRST=0` turns it off.
 - **Enemies we can't see properly.** Units that shoot from fog or high ground are shown by the game with their exact place, so they count and are attacked like any other. Dark Templar, Banshees and Ghosts without detection are shown too, but can't be attacked: our units leave their range, and an observer goes there. A strike takes an observer along when it has to expect them, and goes home if it loses units to something it can't hit. Burrowed lurkers are not shown at all without an observer, so the bot remembers them (`bot/buried.py`). When the last observer is dead and such enemies are near, a colossus in production is stopped for a new one, and from 8:00 there are two: one over the army, one at our bases. `BULWARK_BURIED=0`, `BULWARK_EYES_AT_ONCE=0` and `BULWARK_SECOND_OBSERVER=0` turn these off.
 - **Lookouts:** at most a quarter of the army (or 2 units). Pickets watch our next expansion and the enemy's road to each
   army post, half way down it once we have 16 units. From 5:30, with 8 and 14 stalkers, one and then two **rovers**
@@ -141,6 +144,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   nearly everyone attacks (a big bank lowers that). The guess is every army unit we saw and did not see die. Before 10:00 a
   strike needs a recent look at their army. A raid at home gets just enough units back instead of the whole attack.
   Against next to nothing we finish the game: bases first, then every building, phoenixes for the ones that fly.
+  When the game is won and a strike is out, it takes the closest base next, and the units at home take another one as a second
+  group, if they alone are 1.5 times their whole army (`BULWARK_FINISH_TOGETHER=0`).
   Lone stalkers search the map for hidden buildings only once hardly any army of theirs is left (`BULWARK_HUNT_LAST`).
   Evidence: [research/finishing.md](research/finishing.md).
 - **On the way** (`bot/march.py`, `BULWARK_WALK_PAST=0`): until 10 cells from its target every attack walks past buildings that can't shoot,

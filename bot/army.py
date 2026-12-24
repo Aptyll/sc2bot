@@ -100,6 +100,8 @@ FLAT_DPS = {
 }
 OUTRANGES_US = {U.SIEGETANK, U.SIEGETANKSIEGED, U.LURKERMPBURROWED, U.COLOSSUS, U.DISRUPTOR, U.TEMPEST, U.BROODLORD}
 ARMED_STRUCTURES = {U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.PLANETARYFORTRESS}
+MAKERS = {U.CARRIER, U.BROODLORD}
+MADE = {U.INTERCEPTOR, U.BROODLING}
 # Walk up and shoot at our buildings from up to 12 away (tanks and lurkers: Judge.worth has its own rule for them).
 SHELLS = {U.COLOSSUS, U.TEMPEST, U.BROODLORD, U.RAVAGER}
 # Pickets watch a future base from this far off its centre: a unit standing where the nexus goes blocks it
@@ -135,6 +137,7 @@ class Army:
         self._next_comparison = 0.0
         self._ordered_now: dict[U, int] = {}      # units ordered in this step
         self._closeout = False
+        self.second_front = False            # the attack of those at home is a second group beside a strike that is out
         self._raid_at = -99.0             # last time enemy units were at our bases
         self._collapsed = False           # closing out because they have next to no army left
         self._hunt_target: dict[int, Point2] = {}
@@ -881,12 +884,14 @@ class Army:
     def _choose_mode(self, army: Units) -> None:
         bot = self.bot
         if self.mode is not Mode.ATTACK and self.closing_out() and bot.time >= self._attack_cooldown_until - 40:
-            if config.LEAD and self.strike.attacking:
+            self.second_front = config.LEAD and self.strike.attacking
+            if self.second_front and not self._strong_alone(army):
                 return  # already in their base: calling everyone home to gather first would only give them time
             self.mode = Mode.ATTACK
             self._muster_until = bot.time + config.MUSTER_SECONDS
             self._attack_start_supply = self.army_supply()
-            log.info("[%s] closeout attack (army supply %d)", bot.time_formatted, self._attack_start_supply)
+            log.info("[%s] closeout attack (army supply %d)%s", bot.time_formatted, self._attack_start_supply,
+                     ", a second group beside the strike" if self.second_front else "")
             return
         if self.strike.level >= 2 and self.strike.attacking:
             return  # the strike is doing the job and gets the new units; home stays guarded
@@ -919,11 +924,20 @@ class Army:
             # Not into a bigger army: that cost 11,000 for 6,000 in one trip. Strikes trade where their army isn't.
             remax = remax and our_value >= enemy_value
         if maxed or far_ahead or remax:
-            self.mode = Mode.ATTACK
+            self.mode, self.second_front = Mode.ATTACK, False
             self._muster_until = bot.time + config.MUSTER_SECONDS
             self._attack_start_supply = self.army_supply()
             log.info("[%s] moving out (army supply %d, value %.0f vs %.0f)",
                      bot.time_formatted, self._attack_start_supply, our_value, enemy_value)
+
+    def _strong_alone(self, army: Units) -> bool:
+        """A strike is taking their bases and the game is won. Can the units at home take another base at the same time?
+
+        Counted against what we have seen: the usual growth since then (army_estimate) made 4,000 of the last 600, three
+        minutes after their economy was gone."""
+        sc = self.bot.scouting
+        return (config.FINISH_TOGETHER and bool(army) and sc.army_info_fresh()
+                and self.value(army) >= config.SECOND_FRONT * sc.army_seen())
 
     def has_lead(self, our_value: float) -> bool:
         """Nearly full and ahead (or rich) by what we know of them: time to go with everyone (bot/strike.py)."""
@@ -998,6 +1012,8 @@ class Army:
         bot = self.bot
         structures = [s for s in bot.scouting.structures.values()]
         army = self.units()
+        if self.second_front:
+            army = army.tags_not_in(self.detached)
         origin = army.center if army else bot.start_location
         if config.LEAD:
             # Buildings that lifted off may hang where we can't walk: the army would stand under them forever.
@@ -1006,6 +1022,8 @@ class Army:
                 # Bases first: with the workers dead nothing new comes. Closest building first took 4 to 6 minutes on
                 # the ladder, with a full army against next to nothing, because their economy kept going.
                 structures = [s for s in structures if s.type_id in TOWNHALLS] or structures
+                if self.second_front and self.strike.attacking:
+                    structures = [s for s in structures if s.position.distance_to(self.strike.target) > 8] or structures
         if structures:
             if self.judge.on:
                 structures = [s for s in structures if not self.judge.avoid(s.position)] or structures
@@ -1336,7 +1354,7 @@ class Army:
                 bot.nova.walk(u, army, enemies.closer_than(config.NOVA_SEES, u), target)
             elif u.type_id == U.ARCHON:
                 # Splash, tanky, short range: walks at whatever is closest, air included.
-                u.attack(near.closest_to(u) if near else target)
+                u.attack(self._makers_first(near).closest_to(u) if near else target)
             elif u.type_id in AIR_TYPES:
                 bot.air.fight(u, army, near, target)
             else:
@@ -1345,8 +1363,9 @@ class Army:
     def _pull_back(self, army: Units, enemies: Units, point: Point2, blink: bool) -> None:
         """Everyone leaves together. Before, only stalkers and sentries did: zealots, immortals and archons attacked
         whatever was near and died alone. A shot that is ready is still fired, it costs almost no time."""
+        worth = self._makers_first(enemies)     # Interceptors are always in range
         for u in army:
-            in_range = enemies.filter(lambda e, u=u: u.target_in_range(e)) if loaded(u) else None
+            in_range = worth.filter(lambda e, u=u: u.target_in_range(e)) if loaded(u) else None
             if u.distance_to(point) < 5 or in_range and u.ground_range > 2:
                 if in_range:
                     if u.type_id == U.STALKER:
@@ -1392,7 +1411,7 @@ class Army:
                 ground = near.filter(lambda e: not e.is_flying)
                 u.attack(ground.closest_to(u) if ground else goal)
             elif u.type_id == U.ARCHON:
-                u.attack(near.closest_to(u) if near else goal)
+                u.attack(self._makers_first(near).closest_to(u) if near else goal)
             elif u.type_id in AIR_TYPES:
                 self.bot.air.fight(u, army, near, goal)
             else:
@@ -1437,6 +1456,7 @@ class Army:
             blink = self.bot.already_pending_upgrade(Up.BLINKTECH) == 1
             self._stalker(u, intruders.closer_than(12, u), intruders.closest_to(u).position, self.bot.early.spot, blink)
             return
+        intruders = self._makers_first(intruders)
         in_range = intruders.filter(lambda e: u.target_in_range(e))
         if loaded(u):
             u.attack(min(in_range, key=lambda e: e.health + e.shield) if in_range else intruders.closest_to(u))
@@ -1496,6 +1516,8 @@ class Army:
         if self._to_battery(u, near):
             return
         in_range = near.filter(lambda e: u.target_in_range(e))
+        if config.MAKERS_FIRST and self._at_the_maker(u, near, in_range):
+            return
         if in_range and loaded(u):
             u.attack(self._stalker_target(u, in_range))
             return
@@ -1510,6 +1532,8 @@ class Army:
             return
         # Walking away from a probe only gives it time to run or mine.
         soldiers = near.exclude_type(WORKERS) if config.STAND_BY_WORKERS else near
+        if config.MAKERS_FIRST:
+            soldiers = soldiers.filter(lambda e: e.type_id not in MADE)     # nobody gets away from Interceptors
         if soldiers and not loaded(u):
             closest = soldiers.closest_to(u)
             # Step back from units that are shorter-ranged than us; otherwise hold ground.
@@ -1522,6 +1546,41 @@ class Army:
             u.move(slot)
             return
         u.attack(target)
+
+    def _makers_first(self, near: Units) -> Units:
+        """Without the Interceptors and Broodlings, if a Carrier or Brood Lord is near."""
+        if not config.MAKERS_FIRST or not near.of_type(MAKERS):
+            return near
+        return near.filter(lambda e: e.type_id not in MADE)
+
+    def _at_the_maker(self, u: Unit, near: Units, in_range: Units) -> bool:
+        """Carriers and Brood Lords fight with what they make, and there is always more of it. True when u goes for the maker.
+
+        Also past what stands in front of it: with one Carrier among 18 stalkers and 4 immortals that cost a quarter of
+        shooting what is in range first."""
+        makers = near.of_type(MAKERS)
+        if not makers:
+            return False
+        reached = in_range.of_type(MAKERS)
+        maker = min(makers, key=u.distance_to)
+        if reached and loaded(u):
+            u.attack(self._stalker_target(u, reached))
+        elif reached and u.distance_to(maker) - u.radius - maker.radius > config.CLOSE_IN_GAP:
+            u.move(maker.position)      # room for the ones behind
+        elif reached or self._gets_near(u, maker):
+            u.attack(maker)
+        else:
+            return False
+        return True
+
+    def _gets_near(self, u: Unit, ship: Unit) -> bool:
+        """Is there ground at u's height from which it can shoot the ship? One behind a cliff would keep it running around."""
+        bot, height = self.bot, self.bot.get_terrain_z_height(u.position)
+        for step in (0.0, 2.0, 4.0):    # a building may stand on one of the spots
+            p = ship.position.towards(u.position, u.air_range + u.radius + ship.radius - step)
+            if bot.in_map_bounds(p) and bot.in_pathing_grid(p) and abs(bot.get_terrain_z_height(p) - height) < 1.0:
+                return True
+        return False
 
     def blink_ready(self, u: Unit) -> bool:
         return self.bot.time >= self._blink_ready.get(u.tag, 0)

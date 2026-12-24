@@ -7,9 +7,9 @@ from sc2.position import Point2
 from sc2.units import Units
 
 from bot import config
-from bot.army import guard_need
+from bot.army import Army, guard_need
 from bot.scouting import Sighting, estimate_army
-from bot.strike import Strike, group_size, lead_needed, should_press
+from bot.strike import Base, Strike, group_size, lead_needed, should_press
 
 FULL = config.PRESS_SUPPLY
 
@@ -125,3 +125,49 @@ def test_spare_sends_nearly_everyone_when_pressing():
     sent = strike._spare(6)
     assert len([u for u in sent if u.type_id is U.STALKER]) == 40 - config.PRESS_HOME_MIN
     assert len([u for u in sent if u.type_id is U.SENTRY]) == 5
+
+
+def _bases_at(*places):
+    return [Base(Point2(p), Point2(p).distance_to(Point2((150, 150))), None, 0.0, 0) for p in places]
+
+
+def _winning(won: bool) -> Strike:
+    strike = Strike.__new__(Strike)
+    strike.pressing = strike.early = False
+    ground = NS(walks=lambda start, ends: [Point2(start).distance_to(Point2(e)) for e in ends])
+    strike.army = NS(judge=NS(on=False), posts=NS(ground=ground), closing_out=lambda: won)
+    return strike
+
+
+def test_a_group_that_finishes_the_game_takes_the_closest_base_next():
+    # Torches, 12:58: from (112, 42) it went to (124, 76), (90, 76), (124, 48), (132, 80) and (128, 54).
+    middle, bases = Point2((112, 42)), _bases_at((124, 76), (90, 76), (124, 48))
+    assert _winning(True)._next_target(bases, middle).position == Point2((124, 48))
+    # Before the game is won, how exposed a base is still counts, with the way there from where the group is.
+    assert _winning(False)._next_target(_bases_at((149, 149), (60, 60)), Point2((100, 100))).position == Point2((60, 60))
+
+
+def _finisher(home_value: float, theirs: float, fresh: bool = True):
+    army = Army.__new__(Army)
+    army.bot = NS(scouting=NS(army_info_fresh=lambda: fresh, army_seen=lambda: theirs))
+    army.value = lambda units: home_value
+    return army._strong_alone([1])
+
+
+def test_those_at_home_take_another_base_when_they_are_strong_enough_alone():
+    assert _finisher(3450, 2200)
+    assert not _finisher(2250, 3200)
+    assert not _finisher(3450, 2200, fresh=False)
+
+
+def test_the_second_group_does_not_go_where_the_strike_is():
+    army = Army.__new__(Army)
+    near, far = NS(position=Point2((60, 60)), type_id=U.HATCHERY), NS(position=Point2((90, 90)), type_id=U.LAIR)
+    army.bot = NS(scouting=NS(structures={1: near, 2: far}), start_location=Point2((20, 20)), in_pathing_grid=lambda p: True)
+    army.detached, army.second_front, army.judge = {}, True, NS(on=False)
+    army.units = lambda: Units([], army.bot)
+    army.closing_out = lambda: True
+    army.strike = NS(attacking=True, target=Point2((61, 61)))
+    assert army._attack_target() == far.position
+    army.strike = NS(attacking=False, target=None)
+    assert army._attack_target() == near.position
