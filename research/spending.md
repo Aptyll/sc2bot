@@ -75,6 +75,16 @@ at 7:00):
 | Nobody looks at their army from 4:21 to 5:13 | The second sentry's first energy was kept for Guardian Shield | It goes into a scout, unless an attack is read or here (`Recon._cast`) | the same |
 | Slow zealots | Zealots from spare minerals: 13 to 18 at 8:00 in quiet games, Charge done at 10:35 | With 8 zealots Charge follows Blink directly (`Macro.charge_due`) | `BULWARK_CHARGE_FOR_ZEALOTS` |
 
+The first ladder game with all of this (TYPHON, Zerg, won at 16:55) showed one more. A zergling flood was read at 3:21 and never came:
+
+| Leak | How big | Now | Switch |
+| --- | --- | --- | --- |
+| Both nexuses idle although money lies there | 4:05 to 4:45 on 230 to 530 minerals: with probes off the gas and no third nexus yet, 40 probes were all we wanted | With 250 minerals banked, up to 10 probes for the next base are made early, until 6:30 | `BULWARK_PROBES_FROM_BANK` |
+| One pylon at a time below 60 supply | Full or nearly full three times from 3:48 to 4:31 | One more on its way with 250 minerals banked | `BULWARK_PYLON_FROM_BANK` |
+
+A copy of that game with and without the fix: 47 probes instead of 40 at 4:45, 60 instead of 54 at 6:11, 3% more minerals collected by 6:00.
+The army is the same size or slightly bigger all the way to 7:45, the third nexus comes 11 s later.
+
 "The army is being beaten" (`Army.beaten`) means one of two things. We lost a fifth of the army within 20 seconds, at least 300, and
 more than we killed. Or, from 6:00 to 7:30, the enemies seen in the last 40 seconds would beat our whole army, by damage
 and health. On paper the first rule was on for 32 s a game in the 14 recent wins and for 180 s in the 9 recent losses. Against Zerg the
@@ -150,3 +160,30 @@ base" it held that attack and had five bases and 190 supply at 15:00. Zerg: won 
 which took its natural a minute earlier after the first fight. It then lost its army in an attack from 12:28 on, and "units first"
 stayed on for six minutes. Dead probes were not replaced, 64 became 29, and at 20:00 it was losing. Since then the rule ends after
 90 seconds, because a probe pays for itself in 70.
+
+## The long games, played again
+
+The nine long ladder games we did not win on 2026-12-22 and 23 (17:53 to 45:00), against copies of the same opponents: the same units
+at the same times, 30% more of them (`tools/ghost.py REPLAY --strength 1.3`), one game each, version of 2026-12-24 05:09 UTC. All
+nine were won:
+
+| Opponent | On the ladder | The copy | Killed / lost |
+| --- | --- | --- | --- |
+| Prodoc | lost 17:53 | won 12:10 | 20,200 / 1,200 |
+| Vesper | lost 18:36 | won 12:02 | 28,925 / 4,425 |
+| Vesper | lost 31:42 | won 11:59 | 29,425 / 5,975 |
+| Blinkstep | lost 21:10 | won 13:11 | 23,950 / 4,125 |
+| Enyo | lost 30:00 | won 12:29 | 24,175 / 2,825 |
+| LoveBuzz | lost 25:24 | won 14:47 | 30,350 / 4,050 |
+| v1 | lost 19:52 | won 17:44 | 25,250 / 4,025 |
+| PaperCuts | tie 45:00 | won 17:45 | 29,050 / 11,800 |
+| Voltron | lost 35:29 | won 19:32 | 32,600 / 3,700 |
+
+Read this as "nothing stalls any more", not as nine wins. A copy only walks at us: no focus fire, no spells, no upgrades, tanks never
+siege, and it does not answer what we do. Copied attacks between 4:30 and 8:00 are harder (4 of 7 held), and what decides those is the
+fight at home, not the money: it was spent in all seven.
+
+**Tried and dropped: let a full bank pay for worse fights.** At 200 supply the bank grows by almost 2,000 minerals a minute, so with
+3,000 banked and 12 gateways a trade of one for two could be worth it. Letting the fight judge accept that made two copies shorter by 50 s
+(Voltron 18:40, v1 16:54), and a third (BigDaddy, won at 16:10 without it) was still open at 20:00. The judge already accepts about 0.7
+killed per lost when we are full and rich.
