@@ -186,3 +186,34 @@ The same game played three ways, at 8:00 (one game each):
 | Without the rule | 5,625 | 2,425 | 3 | 45 | 60 |
 
 The fixed rule did not act in this game, so it says that the mistake is gone, not that meeting first helps.
+
+## An army around a cliff
+
+Our 4th base on Ley Lines lies on a plateau with two ways up. An army below its cliff is 20 to 26 cells away in a straight
+line and 36 to 47 on foot, whichever way round. When ours is sent to meet it, every unit takes its own shortest way, so some
+go left and some go right.
+
+- Test game against the built-in Terran (cheating AI, timing attack), 8:48 to 9:32: 32 of our units on one side of the cliff and 11
+  to 12 on the other. All of them together were worth 6,825 against 4,100, and we lost 7,050 for 2,475.
+- Ladder loss to Vesper, 14:22: 20 units on one side and 15 on the other for 40 seconds, 6,075 lost for 3,625.
+- It is rare. In 22 ladder games the army came apart 71 times, 24 times with enemies near, twice around a cliff.
+
+`bot/cliffs.py` now acts while they are close in a straight line and much further on foot. The army waits at the base they
+are closest to on foot, 25 seconds at most. If they are in a base or shell it, everybody takes the same way round.
+
+The same attack was staged on the real map, below that base, with the armies of 20 ladder attacks, ours worth 1.3 times
+theirs, one run each:
+
+| | Killed | Lost | Killed per 1 lost | Attacks beaten off | Bases lost |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Before | 64,175 | 37,800 | 1.70 | 16 | 3 |
+| With it | 66,325 | 30,000 | 2.21 | 19 | 3 |
+
+That is 498 per fight with a standard error of 523, better in 9 and worse in 7, so it may be luck. The 7 were played once more
+with it, to look for a fault in the rule: all beaten off, no base lost. In 5 full games it acted in one and caused no errors.
+`BULWARK_CLIFFS=0` turns it off, and the match tag `cliff_...` says when it acted for the first time.
+
+## Tried and dropped: the recall for half of the army
+
+An army at two bases could also be brought together by the Nexus. In 37 staged attacks that saved bases (14 lost instead of 22), but we
+killed 1.11 per 1 lost instead of 1.22, worse in 17 and better in 10. The change is not in the code.
