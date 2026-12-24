@@ -2,11 +2,23 @@
 
 import math
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from sc2.ids.unit_typeid import UnitTypeId as U
+from sc2.position import Point2
 
-from bot.early_positions import DEPTHS, arc_slots, cliff_entry, ground_distance, guard_spot, guards_wanted, inside_choke
+from bot.early_positions import (
+    DEPTHS,
+    EarlyPositions,
+    arc_slots,
+    cliff_entry,
+    ground_distance,
+    guard_spot,
+    guards_wanted,
+    inside_choke,
+)
 from bot.wall import bfs, plan_gateway
 
 DATA = sorted((Path(__file__).parent / "data" / "walls").glob("*.npz"))
@@ -80,6 +92,80 @@ def test_guard_covers_the_mineral_line_without_blocking_it():
     for spot in (north, south):
         assert max(math.dist(spot, m) for m in minerals) < 12
     assert north.y > south.y  # on the side the attacker comes from
+
+
+class Units(list):
+    amount = property(len)
+
+    def filter(self, keep):
+        return Units(u for u in self if keep(u))
+
+    def of_type(self, kind):
+        return self.filter(lambda u: u.type_id == kind)
+
+    def tags_in(self, tags):
+        return self.filter(lambda u: u.tag in tags)
+
+    def tags_not_in(self, tags):
+        return self.filter(lambda u: u.tag not in tags)
+
+    @property
+    def tags(self):
+        return {u.tag for u in self}
+
+    def closest_to(self, p):
+        return min(self, key=lambda u: u.distance_to(p))
+
+    def closest_distance_to(self, p):
+        return min(u.distance_to(p) for u in self)
+
+    def __getitem__(self, i):
+        return Units(super().__getitem__(i)) if isinstance(i, slice) else super().__getitem__(i)
+
+
+class Unit:
+    def __init__(self, tag, kind, x, visible=True):
+        self.tag, self.type_id, self.position = tag, kind, Point2((x, 0))
+        self.is_flying, self.can_be_attacked, self.shoots, self.sent_to = kind == U.BANSHEE, visible, None, None
+
+    def distance_to(self, other):
+        return self.position.distance_to(getattr(other, "position", other))
+
+    def move(self, spot):
+        self.sent_to = spot
+
+
+def raid(banshee, stalkers):
+    """Who shoots a Banshee that has come to our mineral line at x=0, guarded from x=5."""
+    army = SimpleNamespace(units=lambda: stalkers, detached={}, value=lambda units: 175 * len(units),
+                           rush=SimpleNamespace(all_hands=False),
+                           guard_attack=lambda u, enemies: setattr(u, "shoots", {e.tag for e in enemies}))
+    bot = SimpleNamespace(army=army, start_location=Point2((0, 0)), time=305.0,
+                          scouting=SimpleNamespace(read=SimpleNamespace(has=lambda signal: True),
+                                                   snapshot=lambda: SimpleNamespace(race="Terran")))
+    early = EarlyPositions(bot)
+    early.spot = Point2((5, 0))
+    early.leave_to_guards(Units())                 # quiet: the two closest take up their post
+    left = early.leave_to_guards(Units([banshee]))
+    return early, army, left
+
+
+def test_stalkers_next_to_a_banshee_keep_shooting_it_at_our_main():
+    # yenniku, 5:06: four of them turned around when it became the guards' business, and it killed 28 probes.
+    stalkers = Units([Unit(1, U.STALKER, 4), Unit(2, U.STALKER, 6)] + [Unit(i, U.STALKER, 24) for i in (3, 4)]
+                     + [Unit(i, U.STALKER, 60) for i in (5, 6, 7)])
+    early, army, left = raid(Unit(99, U.BANSHEE, 15), stalkers)
+    assert left == [] and early.guards == {1, 2}
+    assert {u.tag for u in stalkers if u.shoots} == {1, 2, 3, 4}
+    assert set(army.detached) == {1, 2, 3, 4}
+    early.leave_to_guards(Units())                 # it is gone: only the guards stay behind
+    assert set(army.detached) == {1, 2}
+
+
+def test_nobody_leaves_the_army_for_a_banshee_they_cannot_shoot():
+    stalkers = Units([Unit(1, U.STALKER, 4), Unit(2, U.STALKER, 6)] + [Unit(i, U.STALKER, 24) for i in (3, 4, 5, 6)])
+    _, army, _ = raid(Unit(99, U.BANSHEE, 15, visible=False), stalkers)
+    assert set(army.detached) == {1, 2}
 
 
 def test_guards_wanted():

@@ -413,8 +413,9 @@ class ProbeSafety:
             # Alone in a mineral line they have nothing else to shoot at, so they come closer to what their weapons can do.
             rate = ((config.RAID_PRIOR_SECONDS * config.STAND_THEORY * theory + config.PROBE_WORTH * killed)
                     / (config.RAID_PRIOR_SECONDS + watched))
-            other = min(stay_cost(line.crew, rate, seconds),
-                        math.inf if len(halls) < 2 or not line.costs[0] else line.costs[1])
+            other = stay_cost(line.crew, rate, seconds)
+            if len(halls) > 1 and line.costs[0] and not standing:
+                other = min(other, line.costs[1])        # once they fight, that price counts on them winning
             crew = crews[tag] + (len(self.bot.army.worker_defenders) if standing else 0)
             probes, cost, takes = self._stand_plan(foes, crew, 0.5 if standing else config.STAND_GAP)
             gain = other * (config.STAND_KEEP if standing else 1.0) - cost - (0.0 if standing else config.STAND_MARGIN)
@@ -649,11 +650,18 @@ class ProbeSafety:
         return sum(1 for t in line.deaths if at - seconds <= t <= at), seconds
 
     def _defenders(self, close: list[Unit], probes_help: bool = True) -> list[tuple[Unit, float]]:
-        """(unit of ours, seconds until it can shoot at the closest raider), for everyone who can be here soon."""
+        """(unit of ours, seconds until it can shoot at the closest raider), for everyone who can be here soon.
+
+        probes_help=False: who would come if the probes did nothing. Units with enemies of their own to fight don't.
+        """
         bot = self.bot
         ours = [u for u in bot.units if u.type_id in FIGHTERS and not u.is_hallucination]
         if probes_help:
             ours += [w for w in bot.workers if w.tag in bot.army.worker_defenders]
+        else:
+            tags = {r.tag for r in close}
+            elsewhere = [e for e in self._armed if e.tag not in tags]
+            ours = [u for u in ours if all(u.distance_to(e) > config.STAND_BUSY for e in elsewhere)]
         out = []
         for u in ours:
             gap = min(u.distance_to(r) - (u.air_range if r.is_flying else u.ground_range) for r in close) - 1.0

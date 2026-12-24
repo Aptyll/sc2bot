@@ -188,20 +188,21 @@ GUARD_UNITS = 3                   # ...this many units
 
 # The probes of a base attack one or two raiders together where that is cheaper than mining on or leaving.
 PROBES_STAND = _flag("BULWARK_PROBES_STAND", True)
-STAND_MARGIN = 50.0               # only when it saves this much
+STAND_MARGIN = 20.0               # only when it saves this much
 STAND_KEEP = 1.3                  # once they fight, turning around gives free hits: go on until it costs this much more
 STAND_MOST = 20                   # never more probes than this
 STAND_GAP = 1.5                   # seconds until they reach the raiders
 STAND_NEXT = 1.0                  # and from one to the next
 STAND_THEORY = 0.7                # they kill this share of what their weapons could: one Adept killed 14 probes in 33 s
 STAND_NOBODY_COMES = 30.0         # with no army near, raiders go on for this long
-STAND_HITS = 0.7                  # they do this share of what their weapon could: they get in each other's way
+STAND_HITS = 0.65                 # they do this share of what their weapon could: they get in each other's way
 STAND_ROOM = 6                    # this many have room around one raider
-STAND_LONGEST = 15.0              # a fight that takes longer than this is not worth starting
+STAND_LONGEST = 18.0              # a fight that takes longer than this is not worth starting
 STAND_PATIENCE = 2.0              # twice as long as expected and still not won: give up...
 STAND_PAUSE = 30.0                # ...and don't try again at that base for this long
 STAND_WALK_BACK = 3.0             # seconds until they mine again
 STAND_CATCH = 0.95                # raiders with a gun that are faster than this share of a probe's speed are not chased
+STAND_BUSY = 10.0                 # an army unit with other enemies this close won't come to help the probes
 STAND_ALL_WITHIN = 12.0           # enemies this close to the raiders join the fight
 
 # --------------------------------------------------------------- prism ------
