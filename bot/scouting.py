@@ -77,6 +77,11 @@ def mirrored_base(our_main: Point2, our_base: Point2, their_main: Point2, bases:
     return None
 
 
+def estimate_army(known: list[float]) -> float:
+    """Their army's value from the units we know of. A bit is always out of sight, and more is on the way."""
+    return config.ARMY_UNSEEN_FACTOR * sum(known) + config.ARMY_UNSEEN
+
+
 class Scouting:
     def __init__(self, bot: BulwarkBot) -> None:
         self.bot = bot
@@ -92,6 +97,7 @@ class Scouting:
         self.natural_seen_at = -1.0
         self.enemy_natural_at: float | None = None  # when we first saw a townhall on their natural
         self.peak_enemy_army_value = 0.0
+        self.army_book: dict[int, Sighting] = {}     # enemy army units not seen to die; see army_estimate()
         self.location_seen: dict[Point2, float] = {}
         self._hunt_points: list[Point2] | None = None
 
@@ -128,6 +134,7 @@ class Scouting:
     # ----------------------------------------------------------------- memory --
     def on_unit_destroyed(self, tag: int) -> None:
         self.units.pop(tag, None)
+        self.army_book.pop(tag, None)
         self.structures.pop(tag, None)
         if tag == self.scout_tag:
             self._release_scout()
@@ -140,6 +147,8 @@ class Scouting:
                 continue
             self.first_seen.setdefault(u.type_id, now)
             self.units[u.tag] = Sighting(u.type_id, u.position, now, self._value(u.type_id))
+            if u.type_id not in WORKERS and u.type_id not in NOT_ARMY and not u.is_hallucination:
+                self.army_book[u.tag] = self.units[u.tag]
         for s in bot.enemy_structures:
             if s.type_id not in self.first_seen:
                 # Build progress at first sight dates the start: early-game timing research.
@@ -168,6 +177,9 @@ class Scouting:
         cutoff = now - config.ENEMY_UNIT_MEMORY_SECONDS
         for tag in [t for t, s in self.units.items() if s.last_seen < cutoff]:
             del self.units[tag]
+        old = now - config.ARMY_BOOK_SECONDS
+        for tag in [t for t, s in self.army_book.items() if s.last_seen < old]:
+            del self.army_book[tag]
         if self.enemy_main is not None and not self.seen_main and bot.is_visible(self.enemy_main):
             self.seen_main = True
         nat = self.enemy_natural() if self.enemy_main is not None else None
@@ -270,6 +282,21 @@ class Scouting:
     def enemy_army_value(self) -> float:
         """Rough value of enemy fighting units seen in the last minute."""
         return sum(s.value for s in self.units.values() if s.type_id not in WORKERS)
+
+    def army_estimate(self) -> float:
+        """Value of their whole army right now: every unit we have seen and not seen die, plus what we usually miss.
+
+        Checked against ladder replays (research/finishing.md): this follows their real army closely, up and down.
+        The biggest army ever seen does not go down when it dies, and a guess from the clock knows nothing about it.
+        """
+        return estimate_army([s.value for s in self.army_book.values()])
+
+    def army_info_fresh(self) -> bool:
+        """Have we looked at their army, main or natural lately? If not, an empty book means nothing."""
+        now = self.bot.time
+        looks = [s.last_seen for s in self.army_book.values()]
+        looks += [self.location_seen.get(p, -999.0) for p in (self.enemy_main_guess, self.enemy_natural()) if p is not None]
+        return now - max(looks) <= config.ARMY_INFO_SECONDS
 
     # ------------------------------------------------------------ probe scout --
     async def step(self) -> None:

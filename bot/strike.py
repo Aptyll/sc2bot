@@ -38,6 +38,8 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 ROLE = "strike"
+# Pressing a lead takes everyone, also the slow and the short-ranged ones: they soak up shots and cast shields.
+PRESS_TYPES = {U.STALKER, U.IMMORTAL, U.COLOSSUS, U.ARCHON, U.ZEALOT, U.SENTRY, U.HIGHTEMPLAR}
 # Shoots at ground units: counted as part of the defence of a base.
 STATIC_GROUND = {U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.PLANETARYFORTRESS}
 
@@ -68,10 +70,20 @@ def is_greedy(their_bases: int, our_bases: int, their_army: float, our_army: flo
     return their_bases > our_bases or (their_bases >= 3 and their_bases >= our_bases and their_army < 0.6 * our_army)
 
 
-def group_size(available: int, at_home: int) -> int:
+def group_size(available: int, at_home: int, press: bool = False) -> int:
     """How many of the `available` strikers may go, out of `at_home` army units, so that home keeps enough."""
-    keep = max(config.STRIKE_HOME_MIN, round(config.STRIKE_HOME_SHARE * at_home))
+    least, share = ((config.PRESS_HOME_MIN, config.PRESS_HOME_SHARE) if press
+                    else (config.STRIKE_HOME_MIN, config.STRIKE_HOME_SHARE))
+    keep = max(least, round(share * at_home))
     return max(0, min(available, at_home - keep))
+
+
+def should_press(ours: float, theirs: float, supply: float, minerals: float) -> bool:
+    """(Nearly) full with a bigger army than theirs, or full with a bank that rebuilds ours. Waiting only helps them:
+    they keep growing and we can't."""
+    if supply < config.ATTACK_SUPPLY:
+        return False
+    return ours >= (config.PRESS_BANK_LEAD if minerals >= config.PRESS_BANK else config.PRESS_LEAD) * theirs
 
 
 def too_far_ahead(distance: dict[int, float], spread: float) -> set[int]:
@@ -113,8 +125,10 @@ class Strike:
         self._next_reinforce = 0.0
         self._bases_hit = 0
         self._logged = -99.0
+        self._ended = -999.0
         self._waited = 0.0        # seconds the leaders have been waiting for the rest
         self._stepped = 0.0
+        self.pressing = False     # nearly everyone goes, and home gets by on what warps in
         self.history: list[dict] = []
 
     # --------------------------------------------------------------- queries --
@@ -127,6 +141,8 @@ class Strike:
         return self.phase in (Phase.GATHER, Phase.ATTACK)
 
     def _striker_types(self) -> set[U]:
+        if self.pressing:
+            return set(PRESS_TYPES)
         types = {U.STALKER, U.IMMORTAL, U.COLOSSUS}
         if Up.CHARGE in self.bot.state.upgrades:
             types.add(U.ZEALOT)     # without Charge they never reach anything
@@ -187,14 +203,18 @@ class Strike:
     # ---------------------------------------------------------------- launch --
     def _maybe_launch(self, threats: Units) -> None:
         bot, army = self.bot, self.army
-        if bot.time < max(config.STRIKE_FROM_GREEDY, self.next_at):
+        ours = army.value(army.units())
+        self.pressing = army.has_lead(ours)
+        first, pause_over = config.STRIKE_FROM_GREEDY, self.next_at
+        if self.pressing:
+            first, pause_over = config.PRESS_FROM, min(self.next_at, self._ended + config.PRESS_PAUSE)
+        if bot.time < max(first, pause_over):
             return
         bases = self._bases()
         their_army = sum(s.value for s in bot.scouting.units.values()
                          if s.type_id not in WORKERS and s.type_id not in NOT_ARMY)
-        ours = army.value(army.units())
         greedy = is_greedy(len(bases), bot.townhalls.ready.amount, their_army, ours)
-        if bot.time < config.STRIKE_FROM and not greedy:
+        if bot.time < config.STRIKE_FROM and not greedy and not self.pressing:
             return
         cluster = bot.scouting.enemy_army_cluster(max_age=20.0)
         group = self._spare(config.STRIKE_MIN_UNITS)
@@ -212,7 +232,7 @@ class Strike:
             wait = "no enemy base known"
         elif not group:
             wait = "not enough units to spare"
-        elif army.value(group) < config.STRIKE_ARMY_RATIO * their_army:
+        elif not self.pressing and army.value(group) < config.STRIKE_ARMY_RATIO * their_army:
             wait = f"they have more army ({their_army:.0f} seen, {army.value(group):.0f} to send)"
         if wait:
             if bot.time - self._logged > 20:
@@ -227,17 +247,19 @@ class Strike:
         self._joining.clear()
         for u in group:
             army.detached[u.tag] = ROLE
-        log.info("[%s] strike #%d: %d units (value %.0f, seen of theirs %.0f) at base (%.0f, %.0f), they have %d bases%s",
+        log.info("[%s] strike #%d: %d units (value %.0f, seen of theirs %.0f) at base (%.0f, %.0f), they have %d bases%s%s",
                  bot.time_formatted, len(self.history) + 1, len(group), self._start_value, their_army,
-                 target.position.x, target.position.y, len(bases), ", greedy" if greedy else "")
+                 target.position.x, target.position.y, len(bases), ", greedy" if greedy else "",
+                 f", pressing our lead (about {bot.scouting.army_estimate():.0f} in all)" if self.pressing else "")
 
     def _spare(self, minimum: int, from_one_post: bool = False) -> list[Unit]:
         """Units we can send without leaving home too weak, closest to the rally point first. Empty if fewer than `minimum`.
 
         from_one_post: while the army stands split at two bases, take them all from the half that has more to give."""
         home = self.army.units().tags_not_in(self.army.detached)
-        fit = home.of_type(self._striker_types()).filter(lambda u: u.shield > 0.6 * u.shield_max)
-        n = group_size(fit.amount, home.amount)
+        fit = home.of_type(self._striker_types()).filter(
+            lambda u: u.shield > (0.3 if self.pressing else 0.6) * u.shield_max)
+        n = group_size(fit.amount, home.amount, self.pressing)
         posts = self.army.posts
         if from_one_post and posts.active:
             halves = [fit.filter(lambda u, g=g: posts.group.get(u.tag) == g) for g in (0, 1)]
@@ -377,16 +399,24 @@ class Strike:
     def _too_big_for_home(their_value: float, home_value: float) -> bool:
         return their_value > max(config.STRIKE_RECALL_VALUE, config.STRIKE_INCOMING_RECALL * home_value)
 
+    def _recall_value(self) -> float:
+        """Attacks on our bases worth less than this never call the strike back. Pressing, home is nearly empty on
+        purpose: only a good part of their army is worth turning everyone around for."""
+        if not self.pressing:
+            return config.STRIKE_RECALL_VALUE
+        return max(config.STRIKE_RECALL_VALUE, config.PRESS_RECALL_SHARE * self.bot.scouting.army_estimate())
+
     def _home_in_trouble(self, threats: Units) -> str | None:
         army = self.army
+        least = self._recall_value()
         attackers = [e for e in threats if e.type_id not in WORKERS]
         cluster = self.bot.scouting.enemy_army_cluster(max_age=8.0)
         if not attackers and cluster and self.bot.scouting.incoming() is not None:
             # Their army walks to our bases and slipped past the strike: go back before it arrives, not after.
             home_value = army.value(army.units().tags_not_in(army.detached))
-            if self._too_big_for_home(cluster[1], home_value):
+            if cluster[1] >= least and self._too_big_for_home(cluster[1], home_value):
                 return f"their army is heading for us ({cluster[1]:.0f} against {home_value:.0f} at home)"
-        if not attackers or army.value(attackers) < config.STRIKE_RECALL_VALUE:
+        if not attackers or army.value(attackers) < least:
             return None
         home = list(army.units().tags_not_in(army.detached))
         static = army._static_side(_middle(attackers), attackers)
@@ -397,6 +427,7 @@ class Strike:
     # ------------------------------------------------------------------- end --
     def _go_home(self, reason: str) -> None:
         self.phase, self._since = Phase.RETREAT, self.bot.time
+        self._ended = self.bot.time
         killed = self._killed() - self._killed_at_start
         good = killed >= self._lost
         self.next_at = self.bot.time + (config.STRIKE_PAUSE if good else config.STRIKE_PAUSE_BAD)

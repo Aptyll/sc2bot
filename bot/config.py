@@ -285,6 +285,27 @@ LIFT_REACH = 18.0                 # look this far for something to lift while ou
 GRAVITON_SECONDS = 7.0            # how long a phoenix that lifts is left alone
 HUNT_MAX_COVER = 0.8              # hunt where enemy anti-air is worth at most this share of the group
 
+# Pressing a lead (research/finishing.md). BULWARK_LEAD=0 brings the old rules back for comparing.
+# We fill up at 9 to 10 minutes with about 1.5 times their army. From then on ours can't grow and theirs does, so
+# that is the moment to go, with everybody.
+LEAD = _flag("BULWARK_LEAD", True)
+ARMY_BOOK_SECONDS = 240.0         # an enemy unit counts until we see it die, or have not seen it for this long
+ARMY_UNSEEN_FACTOR = 1.1          # their army is usually a bit bigger than what we know of...
+ARMY_UNSEEN = 500.0               # ...by this factor plus this much (ladder replays, 7:00 to 20:00)
+ARMY_INFO_SECONDS = 75.0          # without a look at their army, main or natural this recent we know too little
+PRESS_LEAD = 1.2                  # nearly full and this much more army than them: go now, whatever the clock says
+PRESS_FROM = 7 * 60 + 30
+PRESS_HOME_MIN = 3                # pressing, only this many units stay home (new ones warp in there anyway)...
+PRESS_HOME_SHARE = 0.06           # ...or this share
+PRESS_RECALL_SHARE = 0.4          # pressing, an attack on our bases by less than this share of their army is left to home
+PRESS_PAUSE = 30.0                # full again with the lead: this long after a bad trade is enough
+PRESS_BANK = 3000                 # full with this much banked: even a somewhat losing trade is rebuilt...
+PRESS_BANK_LEAD = 0.9             # ...so go with less
+CLOSEOUT_LEAD = 1.5               # the older closeout rule (kills against losses) also needs this much more army today
+COLLAPSED_LEAD = 3.0              # this many times their army: finish it off, whatever the fights before cost...
+COLLAPSED_OVER = 1.5              # ...until they turn out to have more than ours divided by this
+COLLAPSED_FROM = 9 * 60
+
 # Closeout: when far ahead, attack without retreating and sweep the map for every last building.
 CLOSEOUT_EARLIEST = 12 * 60
 CLOSEOUT_START_ARMY = 60          # army supply to start
