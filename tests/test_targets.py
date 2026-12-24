@@ -9,9 +9,10 @@ from sc2.units import Units
 from bot import config
 from bot.army import Army
 from bot.shots import loaded
+from tests.stand_ins import NO_DROPS
 
 # type -> (our stalker's damage per shot, its damage per shot against a stalker, seconds between its shots)
-ENEMIES = {U.MARINE: (13, 5, 0.61), U.ZEALOT: (12, 14, 0.86), U.IMMORTAL: (17, 49, 1.04)}
+ENEMIES = {U.MARINE: (13, 5, 0.61), U.ZEALOT: (12, 14, 0.86), U.IMMORTAL: (17, 49, 1.04), U.MEDIVAC: (17, 0, 0)}
 
 
 def enemy(tag, type_id, hp):
@@ -78,6 +79,15 @@ def test_a_nearly_dead_unit_goes_first():
     assert Fight(enemy(0, U.ZEALOT, 12), enemy(1, U.IMMORTAL, 300)).shoot(100) == 0
 
 
+def test_a_loaded_medivac_goes_before_those_who_are_out():
+    fight = Fight(enemy(0, U.MARINE, 45), enemy(1, U.MEDIVAC, 150))
+    fight.army.drops = SimpleNamespace(menace=lambda e: 95.0)
+    assert fight.shoot(100) == 1
+    fight = Fight(enemy(0, U.MARINE, 45), enemy(1, U.MEDIVAC, 150))
+    fight.army.drops = SimpleNamespace(menace=lambda e: 0.0)          # nobody is inside any more
+    assert fight.shoot(100) == 0
+
+
 def order_near(*enemies, cooldown=0.0, ground=lambda p: True):
     """What a stalker at (0, 0) is told to do about (type, distance) enemies. None: this rule has nothing to say."""
     fight, given = Fight(), []
@@ -89,6 +99,25 @@ def order_near(*enemies, cooldown=0.0, ground=lambda p: True):
     fight.army._stalker_target = lambda u, in_range: in_range[0]
     fight.army._at_the_maker(u, near, near.filter(lambda e: e.position.x < 7.6))
     return given[0] if given else None
+
+
+def test_nobody_follows_a_medivac_over_a_cliff():
+    """It flies on along the edge of the main. They go where it wants to land, and shoot when they can."""
+    flies, marine, orders = enemy(10, U.MEDIVAC, 150), enemy(11, U.MARINE, 45), []
+    fight = Fight(flies)
+    fight.army.drops = NO_DROPS
+    fight.bot.enemy_units, fight.bot._distance_units_to_pos = Units([flies], fight.bot), lambda units, u: [5.0 for _ in units]
+    u = SimpleNamespace(**vars(stalker(100)), shield=80, shield_max=80, health=80, health_max=80, is_flying=False, ground_range=6,
+                        target_in_range=lambda e: e in reach, attack=orders.append, move=orders.append)
+    go = lambda *near: fight.army._stalker(u, Units(near, fight.bot), Point2((50, 50)), Point2((9, 9)), False, close_in=True)
+    reach = []
+    go(flies)
+    assert orders.pop() == Point2((50, 50))
+    go(flies, marine)
+    assert orders.pop() == marine.position
+    reach = [flies]
+    go(flies, marine)
+    assert orders.pop() is flies
 
 
 def test_stalkers_go_for_the_carrier_not_for_its_interceptors():

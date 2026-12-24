@@ -42,6 +42,7 @@ from bot import config
 from bot.army import DPS_FACTOR
 from bot.build_read import WORKERS
 from bot.buried import LURKER_RADIUS, Spot
+from bot.drops import Landing
 from bot.probe_fight import SPLASH, is_swarm
 from bot.safe_way import Plan, SafeWays, Way
 from bot.split import STEPS, walk_distance
@@ -61,7 +62,7 @@ PROBE_COOLDOWN = 1.07
 GAME_SPEED = 1.4                  # the game data counts in "normal" seconds, bot.time in "faster" ones
 ZERGLING_WORTH = math.sqrt(35 * DPS_FACTOR[U.ZERGLING] * 5 / 0.497)     # the root of hit points times damage per second
 # Damage per second against probes, where the plain weapon numbers are missing or miss the point (splash, spells).
-# No medivacs or warp prisms: we cannot see what is inside, and an empty one flying past stopped a base in a test.
+# Medivacs and warp prisms: bot/drops.py. An empty one flying past once stopped a base in a test.
 RAID_DPS = {
     U.ORACLE: 36.0,               # 22 per hit against light, every 0.61 s
     U.VOIDRAY: 17.0,
@@ -719,9 +720,11 @@ class ProbeSafety:
         for lurker in map(HiddenLurker, self.bot.buried.hidden()):
             if any(lurker.distance_to(h) < 32 for h in halls.values()):
                 out.append((lurker, lurker.ground_range + lurker.radius + 0.375, self._dps(lurker)))
-        return out
+        return out + [(spot, spot.ground_range + spot.radius, spot.dps) for spot in self.bot.army.drops.landings()]
 
     def _dps(self, u: Unit) -> float:
+        if isinstance(u, Landing):
+            return u.dps
         kind = u.type_id
         if kind not in self._weapon_dps:
             flat = RAID_DPS.get(kind)
@@ -773,6 +776,11 @@ class ProbeSafety:
     def _raid_lasts(self, line: Line, close: list[Unit], probes_help: bool = True) -> float:
         """How long these raiders will go on, from what we have there or on its way there."""
         ours = self._defenders(close, probes_help)
+        landing = sum(u.worth for u in close if isinstance(u, Landing))
+        if landing:
+            # Nobody is out yet. With enough of ours there they won't get far, without them this is the moment to go.
+            met = self.bot.army.value([o for o, arrives in ours if arrives < config.DROP_MET_SECONDS]) >= config.DROP_MET * landing
+            return 0.0 if met else config.RAID_SECONDS
 
         def theory(units: list[Unit]) -> float:
             return config.PROBE_WORTH / PROBE_HP * sum(self._dps(u) for u in units

@@ -76,6 +76,8 @@ class Report:
             self._once("intruder")
         if bot.army.airwatch.formed:
             self._once("airwatch")
+        if bot.army.drops.count:
+            self._once("drop")
         if bot.unblock.times:
             self._once("unblock")
         if self._checkpoints and bot.time >= self._checkpoints[0]:
