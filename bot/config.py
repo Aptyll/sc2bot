@@ -615,7 +615,10 @@ APPROACH_WINDOW = 4.0             # seconds of movement we judge it by
 APPROACH_SPEED = 1.2              # cells a second towards our base; marines walk 3.1, stalkers 4.1
 APPROACH_SHARE = 0.3              # of the group must be coming
 
+ALARM_SHARE = 0.3                 # enemies at our bases worth this share of our army call the lookouts home
 ALARM_SECONDS = 6.0               # lookouts called home by an attack stay this long after it was last seen
+LOOKOUT_COOL_OFF = 30.0           # nobody goes back for this long to a place a lookout fled from or died at
+HOMEWARD_SECONDS = 25.0           # a lookout that walks home takes orders from the army after this long at the latest
 MAX_VISION_SHARE = 0.25           # at most this share of the army (but at least 2 units) is away watching
 
 # Two army groups between fights (bot/split.py): half at each of our two outermost bases.
@@ -954,6 +957,11 @@ EARLY_ARMED = 11.0                # a cannon, bunker or spine this close is a re
 EARLY_BASE_ON_THE_WAY = 16.0      # a base this close to the group becomes the target
 EARLY_BLIND_SHARE = 0.35          # losing this share in 6 s to something unseen sends them home (later in the game: 0.15)
 EARLY_PACK = 4                    # new units follow in packs of this many, and all but EARLY_LEAD_KEEP go
+
+# The same for every later attack (bot/march.py), and nobody stops on a ramp. An attack order stops at each building in
+# reach: the first four on the enemy's ramp shot at a gateway while 17 units waited below for 45 s.
+WALK_PAST = _flag("BULWARK_WALK_PAST", True)
+RAMP_CLEAR = 3                    # cells around a ramp where nobody waits for the others
 
 # Zealots without Charge that catch nobody hit buildings instead (bot/chase.py). BULWARK_CHASE=0 turns it off.
 CHASE = _flag("BULWARK_CHASE", True)
