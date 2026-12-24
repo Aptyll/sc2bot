@@ -48,6 +48,7 @@ SPLASH: dict[U, tuple[float, float]] = {
     U.SIEGETANKSIEGED: (1.0, 0.5), U.COLOSSUS: (1.3, 0.7), U.ARCHON: (1.0, 0.5), U.LURKERMPBURROWED: (1.0, 0.7),
     U.ULTRALISK: (1.2, 0.33), U.HELLIONTANK: (1.3, 0.6), U.HELLION: (1.0, 0.5), U.BANELING: (2.2, 1.0),
     U.WIDOWMINEBURROWED: (1.75, 0.4), U.DISRUPTOR: (1.5, 1.0), U.HIGHTEMPLAR: (1.5, 0.8), U.INFESTOR: (2.0, 0.8),
+    U.PLANETARYFORTRESS: (1.0, 0.5),
 }
 ROOTED = {U.SIEGETANKSIEGED, U.WIDOWMINEBURROWED, U.LURKERMPBURROWED, U.LIBERATORAG}
 # Ladder bots get more out of these than the simulation does: they keep them behind the others (research/fight-choices.md).
@@ -55,7 +56,8 @@ HARD = {U.IMMORTAL, U.COLOSSUS, U.ARCHON, U.DISRUPTOR, U.SIEGETANK, U.SIEGETANKS
 # About to siege up as soon as we come close: count them as if they had.
 UNPACKS = {U.SIEGETANK: U.SIEGETANKSIEGED, U.WIDOWMINE: U.WIDOWMINEBURROWED}
 # Shoot from where they were built.
-ARMED = {U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.PLANETARYFORTRESS}
+FORT_HP = {U.PHOTONCANNON: 300.0, U.BUNKER: 400.0, U.SPINECRAWLER: 300.0, U.PLANETARYFORTRESS: 1500.0}
+ARMED = set(FORT_HP)
 BARRIER = 100.0      # what an immortal's barrier takes before its shields do. It comes up by itself at the first hit
 TANK = (40, 30, 13, 2.14, False)
 MINE = SPELLS[U.WIDOWMINEBURROWED]
@@ -85,7 +87,7 @@ def fighter(u: Unit, foes: list[Unit], value: float, charge_zealots: bool = Fals
     speed = 0.0 if kind in ROOTED or u.is_structure else 1.4 * u.movement_speed
     if kind is U.ZEALOT and charge_zealots:
         speed = 4.7
-    hp = u.health + u.shield
+    hp = u.health + u.shield or FORT_HP.get(kind, 0.0)      # a building we only remember reads as 0
     if kind is U.IMMORTAL and u.shield_percentage == 1:
         hp += BARRIER
     return Fighter(
@@ -141,6 +143,7 @@ class Judge:
         self.left = 0
         self._walkable: np.ndarray | None = None
         self._usual_hp: dict[U, float] = {}      # type -> health and shield of the best one we saw
+        self._damage: dict[Point2, float] = {}   # where a building that shoots stands -> the part of its cost we shot away
 
     @property
     def on(self) -> bool:
@@ -288,9 +291,12 @@ class Judge:
         if not ours or not theirs:
             return g.verdict
         if (sum(self._value(e) for e in theirs) < config.JUDGE_TRIVIAL * sum(g.values[u.tag] for u in ours)
-                and max(e.ground_range for e in theirs) < 7 and not any(e.type_id in SPELLS or e.type_id in UNPACKS for e in theirs)):
+                and max(e.ground_range for e in theirs) < 7 and not any(
+                    e.type_id in SPELLS or e.type_id in UNPACKS or config.FORTS and e.type_id in ARMED for e in theirs)):
             return None     # a zergling or two: no reason to run out after them, there may be more behind
-        unseen, hidden = self.unseen(where, theirs), self.hidden(where)
+        # Only buildings here: nothing says that their army is on its way. Whoever comes is judged when we see him.
+        unseen = self.unseen(where, theirs) if not config.FORTS or any(not e.is_structure for e in theirs) else []
+        hidden = self.hidden(where)
         f = self.forecast(ours, theirs, unseen=unseen, hidden=hidden)
         # Units walk in and out of the circle, so one look says 0.9 and the next one 0.1. In 14 test games the army changed
         # from charging to stepping back 54 times, often a second after it had gone in.
@@ -414,7 +420,7 @@ class Judge:
         sc = self.bot.state.score
         now = self.bot.time
         g.trail = [x for x in g.trail if now - x[0] <= config.JUDGE_CHECK_SECONDS]
-        g.trail.append((now, g.lost, sc.killed_value_units + sc.killed_value_structures))
+        g.trail.append((now, g.lost, sc.killed_value_units + sc.killed_value_structures + self.damage_done()))
 
     def _going_wrong(self, g: _Group, f: Forecast) -> bool:
         """The simulation can be wrong: units we never saw, a ramp it misreads. Believe the losses then."""
@@ -436,6 +442,7 @@ class Judge:
     def _contact(self, group: list[Unit]) -> tuple[Point2, float] | None:
         """(the spot between the armies, distance of the closest pair) if they are close enough to start shooting."""
         foes = [u for u, at in self._known() if self.bot.time - at <= self._memory(u)]
+        foes += self.forts(group)
         if not foes or not group:
             return None
         a = np.array([u.position_tuple for u in group])
@@ -486,6 +493,25 @@ class Judge:
     def _memory(u: Unit) -> float:
         """Sieged units stay where they are, the rest walks around."""
         return 40.0 if u.type_id in ROOTED else 8.0
+
+    def forts(self, group: list[Unit]) -> list[Unit]:
+        """Their buildings that shoot at `group`, or will in a moment. One without units around it used to be no enemy, only
+        losses to "something we can't see": a Planetary Fortress turned 35 units around, with 238 of its 1,500 health left."""
+        if not config.FORTS:
+            return []
+        return [s for s in self.bot.enemy_structures if s.type_id in ARMED and s.is_ready
+                and any(u.distance_to(s) < config.FORT_REACH + s.radius for u in group)]
+
+    def damage_done(self) -> float:
+        """What they lost of their buildings that shoot and still stand. The score of the game counts a building once it is
+        gone, and a Planetary Fortress takes 10 seconds: until then only our own losses show."""
+        if not config.FORTS:
+            return 0.0
+        standing = [s for s in self.bot.enemy_structures if s.type_id in ARMED]
+        for s in standing:
+            if s.health > 0:        # 0: we only remember it
+                self._damage[s.position] = self._value(s) * (1 - (s.health + s.shield) / (s.health_max + s.shield_max))
+        return sum(self._damage.get(s.position, 0.0) for s in standing)
 
     def enemies(self, where: Point2) -> list[Unit]:
         now = self.bot.time

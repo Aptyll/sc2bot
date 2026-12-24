@@ -199,7 +199,7 @@ class Strike:
 
     def _killed(self) -> float:
         sc = self.bot.state.score
-        return sc.killed_value_units + sc.killed_value_structures
+        return sc.killed_value_units + sc.killed_value_structures + self.army.judge.damage_done()
 
     def _bases(self) -> list[Base]:
         bot = self.bot
@@ -600,7 +600,9 @@ class Strike:
         # One stalker is 15% of an early group, and shots from high ground are no lurkers: it turned back from a won fight.
         if fell > (config.EARLY_BLIND_SHARE if self.early and config.EARLY_HITS else 0.15) * self._start_value:
             seen = [e for e in army.enemy_fighters() if e.can_be_attacked and e.distance_to(middle) < 16]
-            static = bot.enemy_structures.of_type(STATIC_GROUND).closer_than(14, middle)
+            # From the closest of us: the middle of a column in front of a Planetary Fortress is more than 14 away.
+            static = (army.judge.forts(body) if config.FORTS
+                      else bot.enemy_structures.of_type(STATIC_GROUND).closer_than(14, middle))
             if not static and army.value(seen) < fell:
                 return f"we lose units ({fell:.0f}) to something we can't see"
         return None

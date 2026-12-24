@@ -43,7 +43,8 @@ class Seen(list):
 
 def army_with(enemies=(), observers=(), effects=()):
     bot = SimpleNamespace(
-        time=600.0, in_map_bounds=lambda p: True, in_pathing_grid=lambda p: True, state=SimpleNamespace(effects=effects),
+        time=600.0, in_map_bounds=lambda p: True, in_pathing_grid=lambda p: True,
+        state=SimpleNamespace(effects=effects, game_loop=13440),
         calculate_unit_value=lambda kind: SimpleNamespace(minerals=125, vespene=50))
     bot.units = lambda kinds: list(observers)
     bot.enemy_structures = Units([], bot)
@@ -121,6 +122,42 @@ def test_losing_units_to_nothing_we_can_see_ends_a_strike():
     assert "can't see" in strike._blind(strike_group(11), Point2((52, 21)))
     strike._fell = [(590.0, 175.0)] * 3     # long ago
     assert strike._blind(strike_group(11), Point2((52, 21))) is None
+
+
+def fortress(x):
+    fort = Thing(U.PLANETARYFORTRESS, x)
+    fort.radius, fort.is_ready, fort.health, fort.health_max, fort.shield, fort.shield_max = 2.75, True, 1500, 1500, 0, 0
+    return fort
+
+
+def test_a_fortress_in_front_of_a_long_column_is_something_we_see():
+    column = [Thing(U.STALKER, 40 + i) for i in range(14)]      # its middle is 16 away, its head 9
+    strike = Strike(army_with())
+    strike._start_value, strike._fell = 14 * 175.0, [(598.0, 175.0), (599.0, 175.0), (599.5, 175.0)]
+    strike.bot.enemy_structures = Units([fortress(62)], strike.bot)
+    assert strike._blind(column, Point2((46, 20))) is None
+
+
+def test_the_crew_of_a_fortress_dies_first_and_the_front_row_makes_room():
+    fort, scv, marine = fortress(60), Thing(U.SCV, 56.9), Thing(U.MARINE, 57)
+    army = army_with()
+    army.bot.enemy_structures = Units([fort], army.bot)
+    army._stalker_target = lambda u, near: near[0]
+    stalker = Thing(U.STALKER, 52)
+    stalker.weapon_cooldown, stalker.target_in_range = 0, lambda e: stalker.distance_to(e) - stalker.radius - e.radius <= 6
+    orders = []
+    stalker.attack, stalker.move = lambda what: orders.append(("attack", what)), lambda where: orders.append(("move", where))
+    near = lambda *units: Units(units, army.bot)
+    assert not army._storm(stalker, near(marine, scv), close_in=True)       # soldiers first: that is the usual fight
+    assert army._storm(stalker, near(scv), close_in=True) and orders.pop() == ("attack", scv)
+    assert army._storm(stalker, near(), close_in=True) and orders.pop() == ("attack", fort)
+    stalker.weapon_cooldown = 20
+    assert army._storm(stalker, near(scv), close_in=True) and orders.pop() == ("move", fort.position)
+    assert army._storm(stalker, near(scv), close_in=False) and orders.pop() == ("attack", fort)
+    stalker.ground_range = 0.1      # as a zealot: walks up to the crew
+    assert army._storm(stalker, near(scv), close_in=True) and orders.pop() == ("attack", scv)
+    stalker.position = Point2((40, 20))
+    assert not army._storm(stalker, near(), close_in=True)      # too far away to matter
 
 
 def test_the_margin_keeps_us_out_of_a_banshees_range():
