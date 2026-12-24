@@ -387,7 +387,28 @@ near (-479), Zealots that only go for enemies within 4.5 of two shooters (-721),
 practice games 143 of 558 squads after 6:30 went for a few that had an army behind them within 10 seconds, worth at least 2.5 times as much: nine units for three Marines on Disco Bloodbath, with 56 more
 a second behind; 12, 17 and 23 units one after the other on Thunderbird, where five Zealots died out there alone. The older rule, which counts whoever we saw near a group in the last 20 seconds, doesn't
 help when we saw nobody. Now such a group gets no squad while it is within 28 cells of the place where our army waits, not yet within 12 of a nexus or 8 of another building of ours, and as much as half of
-our army's worth of theirs may be behind it.
+our army's worth of theirs may be behind it. The same holds for the last few of a push that we already face: as 60 of them arrived, 11 of our 26 left for two groups that walked 28 cells behind, and met the
+60 on their way.
+
+**One place** (`BULWARK_ONE_PLACE`). Two practice games on Thunderbird were lost that way: a push with 6,150 against our 7,650 at 9:00 cost us 12,225 for 5,475, and a Terran who camps in front of our
+third base 5,925 for 3,175. The version that played was made to watch its own replays, and printed where it wanted the army: four places in the 10 seconds before the push arrived. `Posts` had chosen the
+point between our two outermost bases, but an older rule, from the time before that, sent everybody to whichever base the first few enemies seemed to walk to. Worth 10% of our army was enough, and the few
+changed their direction every other second. So the fight began with our army on the road, 8 to 14 of 35 units in range. Now the older rule only counts while we have fewer than three bases. `Posts` itself
+stays where it is when another place would win less than 2 seconds, and when they could be there in less than 6 seconds.
+
+In three ladder games watched the same way the place jumped 36 times in 21 minutes at home, with the older rule 89 times. Six times an army came at a base that was not one of the two: five times that was
+a nexus still being built, once our natural, 19 cells from the place. Nobody goes to a nexus being built any more to wait for them. Once they are 20 cells from it, the usual rules of a home fight decide.
+
+The two games played again, and two more pushes, one each:
+
+| Practice Terran on Thunderbird | Army when they met, ours / theirs | Killed / lost, first attack |
+| --- | ---: | ---: |
+| Push at 8:20 | 6,825 / 6,150 | 4,525 / 5,725 (before 5,475 / 12,225) |
+| Camps outside from 7:30 on | 5,575 / 4,550 | 3,850 / 3,775 (before 3,175 / 5,925) |
+| Push at 7:20 | 6,050 / 5,075 | 2,900 / 4,125 |
+| Push at 8:20, last few left alone as well | 7,100 / 6,300 | 5,825 / 7,525 |
+
+No base fell, and 5 probes at most. It is the disaster that is gone, not the uneven trade: these armies lose about even fights against Marauders at equal cost (research/against-terran.md).
 
 ## On the ladder, the first night
 

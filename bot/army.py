@@ -574,10 +574,13 @@ class Army:
     def defense_point(self) -> Point2:
         """Where the army waits when nothing is attacking, from what the scouts have seen.
 
-        A push on its way (scouts saw their army closing in): the base it is heading for.
+        With three bases the place that Posts chose from where their army is, and how soon it could be at our two outermost bases.
+        Before that, a push on its way (scouts saw their army closing in): the base it is heading for.
         Otherwise the rally point (front base, or a nexus under construction).
         """
         bot = self.bot
+        if config.ONE_PLACE and self.posts.middle is not None:
+            return self.posts.middle
         coming = None if bot.macro.two_gates.above else bot.scouting.incoming_army()
         if coming is not None:
             heading, toward = coming.base, coming.center
