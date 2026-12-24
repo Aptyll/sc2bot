@@ -97,6 +97,22 @@ def stand(ours: Counter, theirs: Counter) -> bool:
     return front >= max(2, config.PVP_STAND_FRONT * melee) and share <= config.PVP_STAND_ZEALOTS
 
 
+def hold(time: float, held: bool, attack_read: bool, their_bases: int, ours: float, theirs: float, seen: bool) -> bool:
+    """An attack from two bases is on its way: units, and what makes them, before everything else.
+
+    held: what we said last; ours, theirs: what the armies are worth, theirs as far as we know; seen: we looked at it a moment ago.
+    Their gateways give the attack away, or the size of their army while they still have two bases. A third base means they changed
+    their mind, and only a look at their army ends the alarm: in a practice game we guessed 3,600 of the 5,900 that were coming."""
+    if not config.PVP_HOLD or their_bases > 2 or not config.PVP_HOLD_FROM <= time < config.PVP_HOLD_UNTIL:
+        return False
+    if attack_read and time < config.PVP_HOLD_SURE:
+        return True
+    enough = config.PVP_HOLD_ENOUGH if attack_read else config.PVP_HOLD_EVEN
+    if held:
+        return not seen or ours < (enough + config.PVP_HOLD_KEEP) * theirs
+    return (attack_read or time >= config.PVP_HOLD_COUNT_FROM) and ours < enough * theirs
+
+
 def tech(plan: PvpPlan) -> dict[U, int]:
     """Every tech building this army needs in the end, also the ones it is too early for: they all need a place in the main."""
     return {U.ROBOTICSFACILITY: 1 if plan.air else 2, U.ROBOTICSBAY: int(config.PVP_DISRUPTORS > 0 and not plan.air),

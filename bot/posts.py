@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import math
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from sc2.ids.ability_id import AbilityId
@@ -64,6 +65,7 @@ class Posts:
         self.front: tuple[Point2, float, float] | None = None       # the first ones of it: (where, worth of all of it, seen at)
         self._looked_at = -99.0
         self._roads: dict[tuple, list[tuple[float, float]]] = {}
+        self._to_base: dict[Point2, Callable[[Point2], float]] = {}  # base -> the walk to it from anywhere
 
     @property
     def ground(self) -> Ground:
@@ -74,7 +76,22 @@ class Posts:
             self._ground_open = bot.third_base.path_open
             self._ground = Ground(_walk_grid(bot), bot.start_location, bot.scouting.enemy_main_guess)
             self._roads, self._way_key, self._middle_key, self._key = {}, None, None, None
+            self._to_base = {}
         return self._ground
+
+    def first_on_foot(self, bases: list[Point2], start: Point2) -> Point2 | None:
+        """The base somebody walking from `start` gets to first, None where no way leads to any of them.
+
+        On Torches and Persephone our main lies behind a cliff that faces the enemy. An army walking to our second base is closer to the
+        main as the crow flies, and in a practice game all of ours left the opening of the second base for the main 5 s before the attack
+        came through it. They met it one by one on the way back: 1,950 lost for 600 killed, from 4,325 against 4,350."""
+        ground = self.ground
+        for b in bases:
+            if b not in self._to_base:
+                self._to_base[b] = ground.walks_from(b)
+        walks = {b: self._to_base[b](start) for b in bases}
+        first = min(bases, key=walks.__getitem__)
+        return first if math.isfinite(walks[first]) else None
 
     def outer(self) -> list[Unit]:
         """Our two outermost bases, most exposed first. A nexus being built counts (the easiest one to snipe) once the

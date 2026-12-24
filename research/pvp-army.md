@@ -170,6 +170,42 @@ control (0.81 killed per lost instead of 0.94, 1 to 3 rounds each) and no better
 `tools/ladder_attacks.json` has five more early Protoss attacks from the ladder: Minomega, NexusPrime, LiquidP-2, ProbePils and
 Seraph-2. The version before this change held all of them in full games, so it copes when it sees them coming.
 
+## An attack from two bases by somebody who fights like a person
+
+Copies of ladder attacks only attack-move, and the bot beat all of them. So our own bot became the attacker: 34 to 38 probes, two
+bases, a pylon in front of our second base, everything it has goes, and it fights with our own unit control. Three kinds: six gateways
+leaving at 4:35, four gateways and a robotics facility leaving at 5:15, six gateways and Blink leaving at 5:30. The version before this
+change (PR 131) lost two of four such games. It had read the attack at about 4:05 every time and went on as planned: between 3:40 and
+6:10 it spent 3,475 of 6,500 on its army, the attacker 4,800 of 6,075.
+
+What helped, one after the other:
+
+1. **All money into units is not enough.** No third nexus, no Blink, no upgrades and no probes past 42 while the attack is on its way:
+   650 more army at 6:00, one lost game held, but one that was held lost.
+2. **Immortals decide it.** Fights at equal cost (4,250) without upgrades, both sides with our control, share of the army left at the
+   end, ours minus theirs, five fights each against 18 stalkers, 8 zealots, 2 sentries:
+
+   | Ours | Left |
+   | --- | --- |
+   | the same army | -0.01 |
+   | the same army, our sentries without energy for Guardian Shield | -0.07 |
+   | 14 stalkers, 6 zealots, 2 immortals, 2 sentries | **+0.31** (five of five won) |
+
+   So the robotics facility now comes before the Twilight Council (3:20 instead of 3:50), the council after the first immortal has been
+   begun and Blink after the second. The first immortal is out at about 4:55 instead of 5:40, the third at about 6:10, and Blink a minute
+   later than before. It costs nothing at 5:00: the money is the same (`BULWARK_PVP_ROBO_FIRST=0`).
+3. **The size of their army says more than their gateways.** In one game we never saw the fourth gateway, and nothing happened. In our 22
+   ladder games against Protoss their army came close to ours (within a tenth) between 4:15 and 6:45 in 14, and 10 of those attacked before
+   7:10. In the other eight only smaller armies came. So that counts as an attack too while they have two bases. The alarm ends at 6:45, with
+   their third base, or when a look at their army shows that ours is worth 1.7 times as much (1.3 when only the size spoke for it).
+4. **Our army left its place before every bad fight**, and arrived one unit after the other:
+   - On Torches and Persephone the main lies behind a cliff that faces the enemy. The bot took the base nearest to the attackers as the
+     crow flies for their goal, so all units left the opening of the second base for the main. Now it is the base they walk to first
+     (all races, `BULWARK_FIRST_ON_FOOT=0`).
+   - It counted only the enemies in sight, and walked out 30 cells to "beat" the first stalkers of 4,400. Now everybody seen in the last
+     half minute who could be there counts (all races, before 6:30, `BULWARK_EARLY_BEHIND=0`), and their whole army during such an alarm.
+   - 13 units went out for the pylon in front of our base and met all of them 10 seconds before the attack. Not during such an alarm.
+
 ## Whole games against the bot without it
 
 Six games of new against old, with the robotics facility at 3:20 and small differences in the mix: 3 won (11:29, 11:51,

@@ -107,7 +107,7 @@ def test_the_army_is_called_to_one_place_the_base_with_most_enemies():
     assert worst_place(mutalisks + zerglings[:8], [main, natural], before=Point2((22, 26))).distance_to(natural) < 5
 
 
-def _over_there(known=(), last=None, now=330.0, bases=(), worth=500.0):
+def _over_there(known=(), last=None, now=330.0, bases=(), worth=500.0, holding=False):
     """A Recon with their main at (150, 50), their natural at (130, 50) and ours at (30, 50).
     known: (value, seconds since seen) of each of their units. last: the middle of the group seen last. bases: their others."""
     from bot.scouting import Scouting
@@ -120,7 +120,8 @@ def _over_there(known=(), last=None, now=330.0, bases=(), worth=500.0):
         structures={i: SimpleNamespace(type_id=U.HATCHERY, position=p) for i, p in enumerate((main, natural, *bases))})
     sc.army_located = lambda seconds: Scouting.army_located(sc, seconds)
     bot = SimpleNamespace(time=now, time_formatted="05:30", scouting=sc, start_location=home, is_visible=lambda p: True,
-                          army=SimpleNamespace(rally_point=lambda: Point2((40, 50))))
+                          army=SimpleNamespace(rally_point=lambda: Point2((40, 50))), macro=SimpleNamespace(holding=lambda: holding),
+                          expansion_locations_list=[home, Point2((30, 50)), Point2((90, 20)), Point2((120, 20)), Point2((130, 80)), natural, main])
     sc.bot = bot
     recon = Recon(bot)
     recon.points_of_interest = lambda: [(Point2((100, 90)), "base", 1.2)]
@@ -165,6 +166,20 @@ def test_no_look_at_an_army_we_have_just_seen(known, looks):
 def test_their_other_bases_come_last_the_closest_to_us_first():
     third, fourth = Point2((130, 80)), Point2((100, 80))
     assert _over_there(bases=(third, fourth)).army_looks()[1:] == [Point2((130, 50)), fourth, third]
+
+
+def test_a_third_base_of_theirs_would_end_the_alarm_so_scouts_look_there_first():
+    recon = _over_there(known=[(500, 70)], holding=True)
+    scout = SimpleNamespace(tag=1, distance_to=lambda p: p.distance_to(Point2((40, 50))))
+    assert recon.third_looks() == [Point2((130, 80)), Point2((120, 20))]
+    job = recon._pick_target(scout)
+    assert (job.kind, job.target) == ("base", Point2((130, 80)))
+    recon._looked(job)                                                  # also when it was shot at and never got there
+    recon.bot.scouting.location_seen[Point2((120, 20))] = recon.bot.time - 5
+    assert recon._pick_target(scout).kind == "find"                     # both seen: on with their army
+    recon.bot.time += config.PVP_HOLD_THIRD_AGAIN
+    assert recon.third_looks() == [Point2((120, 20))]
+    assert not _over_there(known=[(500, 70)]).third_looks()
 
 
 def test_the_first_scout_still_goes_for_their_main():

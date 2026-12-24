@@ -25,6 +25,16 @@ def _posts(their_place, seen=495.0, value=4000.0, main=(75, 75)):
     return posts
 
 
+def test_they_come_to_the_base_they_walk_to_first():
+    """Our main lies behind a cliff that faces the enemy, and the way to it leads through the second base (Torches, Persephone)."""
+    posts, main, second = _posts(None), Point2((20.5, 30.5)), Point2((70.5, 30.5))
+    walk = np.ones((80, 80), dtype=bool)
+    walk[40:42, :61] = False
+    posts._ground, posts._to_base = Ground(walk, main, (20, 75)), {}
+    assert posts.first_on_foot([main, second], Point2((25.5, 50.5))) == second
+    assert posts.first_on_foot([main, second], Point2((25.5, 35.5))) == main        # they are on our side of the cliff
+
+
 def test_the_road_begins_where_we_saw_their_army():
     post = Point2((10.5, 10.5))
     road = _posts((70, 10)).road(post)

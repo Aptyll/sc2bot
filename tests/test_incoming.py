@@ -15,9 +15,13 @@ class Watch:
     """A scouting memory fed by hand, half a second at a time."""
 
     def __init__(self, our_army=4000.0):
-        army = SimpleNamespace(units=lambda: [], value=lambda units: our_army)
+        army = SimpleNamespace(units=lambda: [], value=lambda units: our_army, posts=SimpleNamespace(first_on_foot=self.first_on_foot))
+        self.first = None       # the base an army walks to first, None: ask the crow
         self.bot = SimpleNamespace(time=600.0, army=army, townhalls=[SimpleNamespace(position=p) for p in (HOME, FRONT)])
         self.scouting = Scouting(self.bot)
+
+    def first_on_foot(self, bases, start):
+        return self.first
 
     def see(self, groups, seconds=3.0, flyers=()):
         """groups: (first tag, how many marauders, start, cells per second). flyers: first tags of the groups that are Banshees."""
@@ -39,6 +43,17 @@ def test_an_army_standing_near_our_base_is_no_alarm():
 def test_an_army_walking_towards_us_is():
     army = Watch().see([(0, 20, Point2((98, 20)), (-3, 0))])
     assert army.base == FRONT and army.value == 2500 and army.center.x < 95
+
+
+def test_it_comes_for_the_base_it_walks_to_first():
+    """Torches: the main lies behind a cliff that faces the enemy, and the way to it leads through the second base."""
+    watch = Watch()
+    watch.first = HOME
+    assert watch.see([(0, 20, Point2((98, 20)), (-3, 0))]).base == HOME
+    flown = Watch()
+    flown.first = HOME
+    army = flown.see([(0, 10, Point2((98, 20)), (-3, 0)), (50, 1, Point2((98, 25)), (-3, 0))], flyers=(0,))
+    assert army is None or army.base == FRONT
 
 
 def test_an_army_walking_home_is_not_even_when_it_is_close():

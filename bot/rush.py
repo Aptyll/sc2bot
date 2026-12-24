@@ -761,7 +761,9 @@ class RushDefense:
         """
         bot, a = self.bot, self.army
         nobody = Units([], bot)
-        spot = self._proxy if not self.cannons.rushed else None     # those are bot/cannon_watch.py's
+        # Cannons are bot/cannon_watch.py's. And a pylon in front of an army that is on its way with more than we have is no rush: 13 units
+        # went out for it, met all of them on open ground and came home 800 poorer than they left, 10 s before the attack.
+        spot = None if self.cannons.rushed or bot.macro.holding() else self._proxy
         raid = threats.filter(lambda e: e.distance_to(spot) > config.CLEAR_LEASH) if spot is not None else nobody
         if self.clearing is not None:
             stay = army.tags_not_in(self._gone)

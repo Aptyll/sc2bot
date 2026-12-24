@@ -3,6 +3,7 @@ from collections import Counter
 from types import SimpleNamespace
 
 from sc2.data import Race
+from sc2.ids.buff_id import BuffId
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 
@@ -17,7 +18,7 @@ THEIRS, THEIR_NATURAL = Point2((140, 140)), Point2((130, 115))
 def scouting(time=150.0, race=Race.Terran, buildings=(), units=(), clearing=lambda where: False):
     bot = SimpleNamespace(time=time, enemy_race=race, start_location=OURS, enemy_start_locations=[THEIRS], natural=OUR_NATURAL,
                           expansion_locations_list=[OUR_NATURAL, THEIR_NATURAL], townhalls=[], unblock=SimpleNamespace(handles=clearing),
-                          state=SimpleNamespace(game_loop=int(22.4 * time)))
+                          state=SimpleNamespace(game_loop=int(22.4 * time)), units=[])
     memory = Scouting(bot)
     memory.on_start()
     for i, (kind, at) in enumerate(buildings):
@@ -101,6 +102,13 @@ def test_a_phoenix_is_real_when_it_lives_on_or_they_are_three_or_have_a_stargate
     assert flies(memory)
 
 
+def test_a_phoenix_that_lifts_one_of_ours_is_real():
+    memory = scouting(time=224.0, race=Race.Protoss)
+    memory.bot.units = [SimpleNamespace(has_buff=lambda buff: False), SimpleNamespace(has_buff=lambda buff: buff == BuffId.GRAVITONBEAM)]
+    look(memory, 224.0, (1, U.PHOENIX))
+    assert flies(memory)
+
+
 def test_other_flyers_count_at_once():
     memory = scouting(time=224.0, race=Race.Protoss)
     look(memory, 224.0, (1, U.ORACLE))
@@ -110,11 +118,11 @@ def test_other_flyers_count_at_once():
 def test_scouts_that_have_run_out_leave_the_books():
     """Their Stargate stands, so Phoenixes count. The ones we saw for a few seconds only may have been hallucinations all the same."""
     doubts, gone = PhoenixDoubts(), config.HALLUCINATION_DURATION + 2
-    doubts.look(500.0, {1, 2}, stargate=True)
-    doubts.look(520.0, {1}, stargate=True)
+    doubts.look(500.0, {1, 2}, proof=True)
+    doubts.look(520.0, {1}, proof=True)
     assert doubts.over and not doubts.ran_out(1, 520.0) and not doubts.ran_out(2, 520.0)
-    doubts.look(500.0 + gone, {2}, stargate=True)
+    doubts.look(500.0 + gone, {2}, proof=True)
     assert doubts.ran_out(1, 500.0 + gone) and not doubts.ran_out(2, 500.0 + gone)
     assert not doubts.ran_out(7, 900.0)                     # not a Phoenix
-    doubts.look(600.0, {3, 4, 5}, stargate=True)            # a real group, seen for a moment
+    doubts.look(600.0, {3, 4, 5}, proof=True)               # a real group, seen for a moment
     assert not doubts.ran_out(3, 900.0)

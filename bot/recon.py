@@ -288,6 +288,19 @@ class Recon:
         looks += sorted((p for p in others if min(p.distance_to(main), p.distance_to(natural)) > 5), key=us.distance_to)
         return [p for p in looks if self.enemy_side(p) and not self._looked_lately(p)]
 
+    def third_looks(self) -> list[Point2]:
+        """Where their third base would stand, while we expect an attack from two bases (Macro.holding): one that is begun ends the alarm.
+
+        In a practice game our scouts flew past it, and we stayed on two bases and 42 probes until 6:45 for nothing."""
+        bot, sc = self.bot, self.bot.scouting
+        if not bot.macro.holding():
+            return []
+        main = sc.enemy_main_guess
+        natural = sc.enemy_natural() or main
+        near = sorted((p for p in bot.expansion_locations_list if min(p.distance_to(main), p.distance_to(natural)) > 5), key=natural.distance_to)
+        seen = {p: max(sc.location_seen.get(p, -120.0), self.poi_seen.get(self._poi_key(p), -120.0)) for p in near[:2]}
+        return [p for p in seen if self.enemy_side(p) and bot.time - seen[p] > config.PVP_HOLD_THIRD_AGAIN]
+
     def _their_group(self, max_age: float) -> Point2 | None:
         """The middle of their biggest group seen in the last max_age seconds, unless it is only a unit or two of many."""
         sc = self.bot.scouting
@@ -307,6 +320,10 @@ class Recon:
         bot = self.bot
         now = bot.time
         taken = {self._poi_key(j.target) for t, j in self.jobs.items() if t != ph.tag}
+        if self.role.get(ph.tag) != "watch":
+            thirds = [p for p in self.third_looks() if self._poi_key(p) not in taken]
+            if thirds:
+                return ScoutJob(thirds[0], "base", now)
         if self.role.get(ph.tag) != "watch" and not any(j.kind == "find" for t, j in self.jobs.items() if t != ph.tag):
             looks = self.army_looks()
             if looks:
