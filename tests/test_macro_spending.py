@@ -158,8 +158,9 @@ def test_nothing_new_where_a_building_was_just_shot_down():
     assert not m.hot(Point2((55, 50)))
 
 
-def pylon_wanted(cap, used, pending=0, nexus_progress=(), minerals=200):
-    m = macro(minerals, time=540)
+def pylon_wanted(cap, used, pending=0, nexus_progress=(), minerals=200, time=540, gates=8, saving=None):
+    m = macro(minerals, time=time)
+    m.saving_for = saving
     built = []
 
     async def build_pylon():
@@ -176,9 +177,10 @@ def pylon_wanted(cap, used, pending=0, nexus_progress=(), minerals=200):
     m.bot.townhalls = SimpleNamespace(
         ready=SimpleNamespace(amount=3),
         not_ready=SimpleNamespace(filter=lambda f: SimpleNamespace(amount=sum(map(f, halls)))))
-    m.bot.supply_cap, m.bot.supply_used, m.bot.supply_left = cap, used, cap - used
+    m.supply_made = lambda: cap
+    m.bot.supply_cap, m.bot.supply_used, m.bot.supply_left = min(cap, 200), used, min(cap, 200) - used    # the game stops at 200
     m.bot.already_pending = lambda t: pending
-    m.bot.structures = lambda t: SimpleNamespace(ready=SimpleNamespace(amount=8), __bool__=lambda s: True)
+    m.bot.structures = lambda t: SimpleNamespace(ready=SimpleNamespace(amount=gates), __bool__=lambda s: True)
     asyncio.run(m.pylons())
     return bool(built)
 
@@ -191,6 +193,23 @@ def test_pylons_stop_at_200_supply():
     assert not pylon_wanted(204, 200)
     assert pylon_wanted(204, 200, minerals=3000)               # spares, once money is no object
     assert not pylon_wanted(235, 200, minerals=3000)
+
+
+def test_our_own_count_of_supply_goes_past_200():
+    """The game's stops there. With 1,500 minerals banked we never had enough: 123 pylons in one test game, 52 on the ladder."""
+    m = macro()
+    m.bot.townhalls = SimpleNamespace(ready=SimpleNamespace(amount=3))
+    m.bot.structures = lambda t: SimpleNamespace(ready=SimpleNamespace(amount=24 if t is U.PYLON else 0))
+    assert m.supply_made() == 3 * 15 + 24 * 8
+
+
+def test_one_more_pylon_while_money_lies_there():
+    """Against a zergling flood on the ladder: 54 of 54 supply at 3:48, one pylon on its way and 300 minerals banked."""
+    assert pylon_wanted(54, 54, pending=1, minerals=300, time=228, gates=3)
+    assert not pylon_wanted(54, 54, pending=1, minerals=200, time=228, gates=3)
+    assert not pylon_wanted(54, 54, pending=2, minerals=300, time=228, gates=3)
+    assert not pylon_wanted(54, 54, pending=1, minerals=300, time=228, gates=3, saving=U.NEXUS)
+    assert not pylon_wanted(23, 17, minerals=300, time=60, gates=0)      # that is for the first nexus
 
 
 # --------------------------------------------------------------- who gets the money first --
@@ -480,7 +499,7 @@ def probes_ordered(minerals, soon=0, waiting=0, supply_left=10, probes=42):
     m.bot.supply_left, m.bot.can_afford = supply_left, lambda t: True
     m.bot.already_pending, m.bot.prism_cargo_workers = lambda t: 0, lambda: []
     m.bot.economy = SimpleNamespace(workers_total=lambda: probes, ideal_worker_count=lambda: 60, closed=set())
-    m.bot.townhalls = SimpleNamespace(ready=SimpleNamespace(
+    m.bot.townhalls = SimpleNamespace(amount=2, ready=SimpleNamespace(
         idle=[SimpleNamespace(tag=i, train=trained.append) for i in range(2)]))
     m.train_probes()
     return len(trained)
@@ -493,6 +512,30 @@ def test_probes_from_what_the_gateways_cannot_use():
     assert probes_ordered(325, soon=2) == 2
     assert probes_ordered(325, soon=2, supply_left=4) == 0
     assert probes_ordered(60, probes=34) == 2       # up to 38 they come anyway
+
+
+def test_probes_for_the_next_base_from_money_that_lies_there():
+    """Against a zergling flood on the ladder: 40 probes were all we wanted on two bases, and both nexuses stood idle for 40
+    seconds on 230 to 530 minerals."""
+    def ordered(minerals, probes, time=250, threat=False, wanted=40, bases=2):
+        m, trained = macro(minerals, time=time), []
+        m.under_threat, m.gates_fed, m.saving_for = lambda: threat, lambda: False, None
+        m.bot.army = SimpleNamespace(waiting_production=0, gates_ready_within=lambda s: 0, army_supply=lambda: 18, rush=NO_RUSH)
+        m.bot.can_afford = lambda t: True
+        m.bot.already_pending, m.bot.prism_cargo_workers = lambda t: 0, lambda: []
+        m.bot.economy = SimpleNamespace(workers_total=lambda: probes, ideal_worker_count=lambda: wanted, closed=set())
+        m.rebuilding = lambda: False
+        halls = [SimpleNamespace(tag=i, train=trained.append) for i in range(bases)]
+        m.bot.townhalls = SimpleNamespace(ready=SimpleNamespace(idle=halls), amount=bases)
+        m.train_probes()
+        return len(trained)
+    assert ordered(300, 40) == 2
+    assert ordered(200, 40) == 0                    # nothing to spare
+    assert ordered(300, 50) == 0                    # ten early ones are enough
+    assert ordered(300, 40, threat=True) == 0       # the gateways need it
+    assert ordered(300, 25, wanted=22, bases=1) == 0
+    assert ordered(300, 60, time=420, wanted=60) == 0
+    assert ordered(300, 70, wanted=70) == 0
 
 
 def test_probes_stay_on_gas_until_the_attack_is_here():

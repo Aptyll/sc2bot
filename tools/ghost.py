@@ -58,6 +58,7 @@ BUILDINGS = {
     "Hatchery", "SpawningPool", "RoachWarren", "HydraliskDen", "BanelingNest", "EvolutionChamber", "SpineCrawler",
     "SporeCrawler", "Spire", "InfestationPit", "Extractor", "LurkerDenMP", "UltraliskCavern",
 }
+SEEN_EARLY = {"Gateway", "Barracks", "Assimilator", "Refinery", "Extractor", "Nexus", "CommandCenter", "Hatchery"}
 ATTACK_RATIO = 1.15
 STEP = 8
 
@@ -76,10 +77,10 @@ def schedule(path: Path, name: str = "Bulwark") -> tuple[str, str, Point2, list[
         key = (e.get("m_unitTagIndex"), e.get("m_unitTagRecycle"))
         if kind == "SUnitDoneEvent" and key in building:
             begun, row = building.pop(key)
-            # The first gateway or barracks stands from the moment it was begun: in an empty main our scout read a proxy at
-            # 1:17, and we opened with three gateways on one base. All others appear when they were finished, because the
-            # scout works out from the progress when a building was begun.
-            first = row[0] in ("Gateway", "Barracks") and not any(r[1] == row[0] for r in rows)
+            # The first gateway or barracks, gas and new base stand from the moment they were begun: in an empty main our
+            # scout read a proxy at 1:17 to 1:37, and we opened with three gateways on one base. All others appear when they
+            # were finished, because the scout works out from the progress when a building was begun.
+            first = row[0] in SEEN_EARLY and not any(r[1] == row[0] and r[0] > 0 for r in rows)
             rows.append((begun if first else t, *row))
         elif kind == "SUnitDiedEvent" and key in alive:
             rows.append((t, "-" + alive.pop(key), float(e["m_x"]), float(e["m_y"])))

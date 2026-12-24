@@ -257,6 +257,9 @@ class Macro:
         if self.under_threat() and not rich and not self.gates_fed():
             # Stop around 2-base saturation and build units; tighter while the army is tiny.
             wanted = min(wanted, 30 if bot.army.army_supply() < 10 else 38)
+        elif (config.PROBES_FROM_BANK and bot.time < config.PROBES_FROM_BANK_UNTIL and self.bases >= 2
+              and bot.minerals >= config.PROBES_FROM_BANK_MINERALS):
+            wanted = min(config.MAX_WORKERS, wanted + config.PROBES_FROM_BANK_EXTRA)
         have = bot.economy.workers_total() + bot.already_pending(U.PROBE) + len(bot.prism_cargo_workers())
         if have >= wanted:
             return
@@ -1034,7 +1037,7 @@ class Macro:
             # A nexus that is nearly done brings 15 too. With money to burn a few spare pylons are welcome: some die.
             nexuses = bot.townhalls.not_ready.filter(lambda n: n.build_progress > config.NEXUS_SUPPLY_SOON).amount
             enough = 200 if bot.minerals < config.SPARE_PYLONS_BANK else config.SUPPLY_WITH_SPARES
-            if bot.supply_cap - self.supply_at_risk() + 8 * pending + 15 * nexuses >= enough:
+            if self.supply_made() - self.supply_at_risk() + 8 * pending + 15 * nexuses >= enough:
                 return False
         if bot.supply_used < 14:
             return False
@@ -1053,6 +1056,9 @@ class Macro:
         # without a single new unit, in the middle of the fight we were regrouping for.
         at_risk = self.supply_at_risk()
         limit = 1 + bot.supply_cap // 60 + min(3, at_risk // 8)
+        if (config.PYLON_FROM_BANK and bot.minerals >= config.PYLON_BANK and bot.time > config.PYLON_BANK_TIME
+                and self.saving_for is not U.NEXUS):
+            burn, limit = burn + 8, limit + 1
         if bot.supply_left - at_risk + pending * 8 < burn and pending < limit:
             return await self.build_pylon()
         return False
@@ -1099,6 +1105,12 @@ class Macro:
                 return True
         return False
 
+    def supply_made(self) -> int:
+        """What all our pylons and nexuses are good for. The game's own number stops at 200: with 1,500 minerals banked we
+        built pylons without end, 123 of them (882 supply) in one test game and 52 in a ladder game."""
+        bot = self.bot
+        return 8 * bot.structures(U.PYLON).ready.amount + 15 * bot.townhalls.ready.amount
+
     def supply_at_risk(self) -> int:
         """Supply from the nexuses and pylons at bases the army has given up for now."""
         bot = self.bot
@@ -1113,8 +1125,10 @@ class Macro:
 
     def _spot_taken(self, spot: tuple[float, float]) -> bool:
         """Something stands on this layout spot, or a probe is on its way to build there."""
-        return (self.bot.time - self._spot_ordered.get(spot, (-99, 0))[0] < 15
-                or (round(2 * spot[0]), round(2 * spot[1])) in self._standing_on())
+        return self.bot.time - self._spot_ordered.get(spot, (-99, 0))[0] < 15 or self._stands_on(spot)
+
+    def _stands_on(self, spot: tuple[float, float]) -> bool:
+        return (round(2 * spot[0]), round(2 * spot[1])) in self._standing_on()
 
     @per_step
     def _standing_on(self) -> set[tuple[int, int]]:
@@ -1138,6 +1152,28 @@ class Macro:
             size = 5 if s.type_id == U.NEXUS else 2 if s.type_id in self.SMALL_TYPES else 3
             cells.update(_footprint((s.position.x, s.position.y), size))
         return cells
+
+    def shut_in(self, spot: tuple[float, float], size: int, new: set[tuple[int, int]] | frozenset = frozenset()) -> bool:
+        """Can no probe get to this building place, because buildings and cliffs close it off? new: cells about to be built on.
+
+        The game says yes to such a place. The probe walks there, the order vanishes, and we send the next one. A pylon place
+        between two gateways and two pylons was ordered 11 times from 6:54 to 12:14, another one 12 times.
+        """
+        if not config.SKIP_SHUT_IN:
+            return False
+        walk = self.bot.game_info.pathing_grid.data_numpy
+        built = self._built_cells() | new
+        inside = set(_footprint(spot, size))
+        seen, todo = set(inside), list(inside)
+        while todo:
+            x, y = todo.pop()
+            for c in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if c not in seen and c not in built and 0 <= c[1] < walk.shape[0] and 0 <= c[0] < walk.shape[1] and walk[c[1], c[0]]:
+                    seen.add(c)
+                    todo.append(c)
+            if len(seen) - len(inside) > config.SHUT_IN_CELLS:
+                return False
+        return True
 
     # ---------------------------------------------------- buildings under fire --
     def cancel_dying(self) -> None:
@@ -1188,7 +1224,12 @@ class Macro:
         size = 2 if type_id in self.SMALL_TYPES else 3
         if bot.army.rush.contested(pos):
             return False
-        if bot.layout is not None and bot.layout.boxes_in(self._built_cells(), set(_footprint(spot, size))):
+        cells = set(_footprint(spot, size))
+        if bot.layout is not None and bot.layout.boxes_in(self._built_cells(), cells):
+            return False
+        # Nor where it would shut in a building place that a probe is still walking to.
+        waiting = [(p, n) for p, (t, n) in self._spot_ordered.items() if bot.time - t < 15 and not self._stands_on(p)]
+        if any(self.shut_in(p, n, new) for p, n, new in [(spot, size, set()), *((p, n, cells) for p, n in waiting if p != spot)]):
             return False
         if not await bot.can_place_single(type_id, pos):
             return False
@@ -1596,6 +1637,11 @@ class Macro:
     async def place(self, type_id: U, near: Point2, max_distance: int = 15) -> bool:
         bot = self.bot
         pos = await bot.find_placement(type_id, near, max_distance=max_distance, placement_step=2)
+        size = 2 if type_id in self.SMALL_TYPES else 3
+        if pos is not None and self.shut_in(pos, size):
+            steps = range(-max_distance, max_distance + 1, 2)
+            around = sorted((near.offset((dx, dy)) for dx in steps for dy in steps), key=near.distance_to)
+            pos = next((p for p in await self._placeable(type_id, around) if not self.shut_in(p, size)), None)
         if pos is None or self.hot(pos):
             return False
         # Keep the mineral lines clear.
