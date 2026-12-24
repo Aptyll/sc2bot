@@ -123,6 +123,10 @@ Nest or a Roach. Until
 then our normal opening buys nothing that the attack can't use, so it leaves at 4:30 to 4:56, at most 20 seconds later than a game played for it from the start. The match tag
 `glaives_0227` says when it was decided (`glaives_0000` is Atlas). Against anybody else nothing changes.
 
+**Where it goes first is different.** Atlas has 10 to 16 drones at its third base at 5:16, so the group begins there. Recorded Masters Zergs had 17 in the main and 16 at the natural at that
+time, and 8 at the third base ([human-zergs.md](human-zergs.md)). So everybody else's natural comes first, then the main, then the third base. On all 14 maps the way to the natural is at most 24
+steps longer, 7 seconds.
+
 Why we think that it is worth it:
 
 - **People:** in recorded Masters games an early attack wins more often against such a Zerg than anything else, 58% to 43% ([human-zergs.md](human-zergs.md)).
