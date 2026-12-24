@@ -608,12 +608,21 @@ class Macro:
                     and self.enough_for_lance() and not self.third_base_first()):
                 return Up.EXTENDEDTHERMALLANCE
         unit = self.robo_unit_wanted()
-        if unit is None or bot.supply_left < bot.calculate_supply_cost(unit) or self._no_gas_for(unit):
+        if unit is None or self._no_gas_for(unit):
+            return None
+        if bot.supply_left < bot.calculate_supply_cost(unit) and not self.early_colossus(unit):
             return None
         if (config.PVT_EARLY and bot.pvt is not None and unit is U.COLOSSUS
                 and self.bay_in() > (0 if self.third_base_first() else config.PVT_SAVE_FOR_BAY)):
             return None
         return unit if self._robo_free(config.PVT_SAVE_AHEAD) else None
+
+    def early_colossus(self, unit: U | None) -> bool:
+        """The first ones against Terran wait for their six supply with the money put aside. Else gateways and probes take every
+        two that come free: the bay stood at 4:32, the first colossus was begun at 5:02."""
+        plan = self.bot.pvt
+        return (config.PVT_FIRST_PUSH and unit is U.COLOSSUS and plan is not None and self.colossi() < plan.first
+                and self.bot.supply_used < config.ROBO_FIRST_SUPPLY)
 
     def third_base_first(self) -> bool:
         """The third nexus is due and not placed yet. It fits in before the first colossus. Once that one held its money back, and then
@@ -1061,7 +1070,7 @@ class Macro:
                 return False
             earliest = 200 if resp.expand_earlier else 225
             return (self.plan_time() > earliest and army >= self.army_before_third() and not self.small_army()
-                    and not resp.hold_expansion)
+                    and not resp.hold_expansion and not self.push_expected())
         if n == 3:
             return (bot.time > 420 and bot.economy.workers_total() >= 50 and not self.small_army()
                     and not self.fight_before_fourth())
@@ -1077,6 +1086,16 @@ class Macro:
         cannons = bot.army.rush.cannons
         cleared = bot.unblock.just_cleared and not cannons.rushed or cannons.only_a_pylon
         return cleared and self.bases < 2 and self.want_nexus()
+
+    def push_expected(self) -> bool:
+        """Against a Terran who stays on two bases: his push can be here at 5:20. A third nexus, Twilight Council and forge, 800 minerals and
+        gas between 4:20 and 5:30, were what we had too little then. So units, an immortal and the first colossus come first, unless our
+        army is as big as what we think he has. That guess is a fifth to a half too high at this time."""
+        bot, plan = self.bot, self.bot.pvt
+        if plan is None or not plan.first or not config.PVT_FIRST_PUSH or bot.scouting.base_count() >= 3 or bot.time >= config.PVT_PUSH_UNTIL:
+            return False
+        return (self.colossi() < 1 or bot.army.in_combat or bot.scouting.incoming_army() is not None
+                or bot.army.value(bot.army.units()) < bot.scouting.army_estimate())
 
     def army_before_third(self) -> int:
         """Army supply that has to stand before 400 minerals go into the third nexus."""
@@ -1264,10 +1283,10 @@ class Macro:
             if (bot.minerals > config.THIRD_FORGE_BANK and t > config.LATE_TECH_TIME
                     and self.upgrade_state(Up.PROTOSSSHIELDSLEVEL2) == 0):
                 wants.append((U.FORGE, 3))
-        small = self.small_army()
+        small, pushed = self.small_army(), self.push_expected()
         flyer_first = bot.pvz is not None and self._save_for_flyer()
         for type_id, n in wants:
-            if self.count(type_id) >= n or small and type_id in LUXURIES:
+            if self.count(type_id) >= n or small and type_id in LUXURIES or pushed and type_id in (U.TWILIGHTCOUNCIL, U.FORGE):
                 continue
             if self.gas_for_blink and bot.calculate_cost(type_id).vespene:
                 continue
@@ -1399,7 +1418,7 @@ class Macro:
             gates = bot.structures({U.GATEWAY, U.WARPGATE}).filter(lambda g: g.build_progress > 0.5).amount
         robos = bot.structures(U.ROBOTICSFACILITY).ready.amount
         stargates = bot.structures(U.STARGATE).ready.amount if bot.pvz is not None else 0
-        burn = bot.townhalls.ready.amount * 1 + gates * 2 + robos * 2 + stargates * 4 + 2
+        burn = bot.townhalls.ready.amount * 1 + gates * 2 + robos * self.robo_burn() + stargates * 4 + 2
         # Supply at a base the army is not holding is about to die. Replace it now: waiting for it cost us 40 s
         # without a single new unit, in the middle of the fight we were regrouping for.
         at_risk = self.supply_at_risk()
@@ -1412,6 +1431,12 @@ class Macro:
         if bot.supply_left - at_risk + pending * 8 < burn and pending < limit:
             return await self.build_pylon()
         return False
+
+    def robo_burn(self) -> int:
+        """Supply a robotics facility takes while a pylon is built. Against Terran it is what the next unit really costs, 4 or 6:
+        with 2 we had less than two supply left for 15 to 19 s between 3:20 and 5:10."""
+        unit = self.robo_unit_wanted() if config.PVT_FIRST_PUSH and self.bot.pvt is not None else None
+        return 2 if unit is None else int(self.bot.calculate_supply_cost(unit))
 
     async def pylon_for_the_dark(self) -> bool:
         """A pylon died and buildings lost power: they do nothing until a new one stands beside them."""

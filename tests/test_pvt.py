@@ -7,10 +7,11 @@ from types import SimpleNamespace
 import pytest
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.ids.upgrade_id import UpgradeId as Up
+from sc2.position import Point2
 
 from bot import config
 from bot.army import Army
-from bot.lance import lance_gain
+from bot.lance import colossus, lance_gain
 from bot.macro import Macro
 from bot.pvt import TerranPlan, air_share, plan
 from bot.pvz import ZergPlan
@@ -37,7 +38,8 @@ def _order(units, n=7):
 def test_three_colossi_come_first_then_by_turns():
     p = _plan()
     assert p.next_unit(0, 0, bay_in=None) is U.IMMORTAL
-    assert p.next_unit(0, 0, bay_in=30) is U.COLOSSUS       # an immortal takes the gas of half a colossus
+    assert p.next_unit(0, 0, bay_in=40) is U.IMMORTAL       # there is time for one, and both together hold the push that leaves at 5:00
+    assert p.next_unit(0, 1, bay_in=20) is U.COLOSSUS       # another takes the gas of half a colossus
     assert _order(BIO) == "CCCIICI"
 
 
@@ -65,12 +67,12 @@ def test_stops_at_the_wanted_numbers():
 
 
 def test_the_bay_comes_right_after_the_robotics_facility():
-    assert _plan(time=180, bases=2, army=12).robos == 0
-    assert _plan(time=190, bases=2, army=12).robos == 1
-    early = _plan(time=235, bases=2, army=12)
+    assert _plan(time=155, bases=2, army=2).robos == 0
+    assert _plan(time=165, bases=2, army=2).robos == 1
+    early = _plan(time=210, bases=2, army=6)
     assert early.bay and early.robos == 1
-    assert not _plan(time=235, bases=2, army=8).bay
-    assert not _plan(time=235, bases=1, army=12).bay
+    assert not _plan(time=210, bases=2, army=4).bay
+    assert not _plan(time=210, bases=1, army=6).bay
     assert _plan(time=400, bases=3, army=36).robos == 2
     assert not _plan(calm=False).bay
 
@@ -117,6 +119,34 @@ def test_a_kill_counts_extra(hp, more):
     e = _marine(8, 0, hp=hp)
     burnt = 50 * min(24, hp) / 55
     assert (lance_gain((0, 0), e, [e], 24) > burnt + 1) is more
+
+
+@pytest.mark.parametrize("lance, distance, cooldown, order", [
+    (False, 6.0, 0.0, "shoot"), (False, 6.0, 10.0, "closer"),       # range 7 against 5: a step back would put it out of its own reach
+    (True, 6.0, 10.0, "back"),                                      # 9 against 5
+    (False, 10.0, 0.0, "closer"), (True, 10.0, 0.0, "shoot")])      # it reaches 9 and both radii
+def test_colossi_step_back_only_from_those_they_clearly_outrange(lance, distance, cooldown, order):
+    class Unit(SimpleNamespace):
+        def distance_to(self, other):
+            return self.position.distance_to(other.position)
+
+    class Crowd(list):
+        def filter(self, keep):
+            return Crowd(u for u in self if keep(u))
+
+        def closest_to(self, to):
+            return min(self, key=lambda u: u.distance_to(to))
+
+    given = []
+    marine = Unit(type_id=U.MARINE, position=Point2((distance, 0)), radius=0.375, is_flying=False, can_attack_ground=True, ground_range=5,
+                  health=55, shield=0, health_max=55, shield_max=0)
+    u = Unit(position=Point2((0, 0)), radius=1.0, weapon_cooldown=cooldown,
+             attack=lambda e: given.append("shoot" if cooldown == 0 and distance <= 7 + 2 * lance + 1.375 else "closer"),
+             move=lambda p: given.append("back" if p.x < 0 else "closer"))
+    bot = SimpleNamespace(state=SimpleNamespace(upgrades={Up.EXTENDEDTHERMALLANCE} if lance else set()), in_map_bounds=lambda p: True,
+                          calculate_unit_value=lambda t: SimpleNamespace(minerals=50, vespene=0))
+    colossus(bot, u, Crowd([marine]), Point2((20, 0)))
+    assert given == [order]
 
 
 class _Buildings(list):
@@ -166,8 +196,18 @@ def test_the_bay_comes_before_more_units():
 
 
 def test_nothing_is_saved_for_a_colossus_while_the_bay_is_far_from_done():
-    assert robotics(bay_in=30.0).robo_due() is None             # the third nexus fits in between
+    assert robotics(bay_in=30.0).robo_due() is U.IMMORTAL       # done before the bay is
+    assert robotics(bay_in=18.0).robo_due() is None             # something for the gateways fits in between
     assert robotics(bay_in=5.0).robo_due() is U.COLOSSUS
+
+
+@pytest.mark.parametrize("colossi, supply_used, due", [(0, 74, U.COLOSSUS), (3, 74, None), (0, 190, None)])
+def test_the_first_colossi_wait_for_their_supply_with_the_money_put_aside(colossi, supply_used, due):
+    # Gateways and probes took every two that came free: the bay stood at 4:32, the first colossus was begun at 5:02.
+    m = robotics(colossi=colossi, supply_left=3, lance=1.0)
+    m.immortals = lambda: 5
+    m.bot.supply_used = supply_used
+    assert m.robo_due() is due
 
 
 def test_a_third_nexus_that_is_due_comes_before_the_first_colossus():
@@ -179,6 +219,20 @@ def test_a_third_nexus_that_is_due_comes_before_the_first_colossus():
     late = {**third, "time": config.PVT_THIRD_FIRST_UNTIL}
     assert robotics(bay_in=5.0, **late).robo_due() is U.COLOSSUS             # the place may be blocked
     assert robotics(colossi=1, progress=0.2, **late).robo_due() is Up.EXTENDEDTHERMALLANCE
+
+
+@pytest.mark.parametrize("change, expected", [
+    ({}, True),                                     # no colossus begun yet
+    ({"colossi": 1}, True), ({"colossi": 1, "ours": 2300}, False),      # one is: until our army is as big as what we think he has
+    ({"colossi": 1, "ours": 2300, "fight": True}, True),
+    ({"their_bases": 3}, False), ({"time": config.PVT_PUSH_UNTIL}, False), ({"units": MECH}, False)])
+def test_units_before_the_third_base_while_a_terran_stays_on_two(change, expected):
+    # The push that left at 5:00 beat us four times out of four. Between 4:20 and 5:30 800 minerals and gas had gone into other things.
+    state = {"colossi": 0, "ours": 1900, "fight": False, "their_bases": 2, "time": 290, "units": BIO} | change
+    m = robotics(colossi=state["colossi"], time=state["time"], units=state["units"])
+    m.bot.scouting.base_count, m.bot.scouting.army_estimate = lambda: state["their_bases"], lambda: 2100
+    m.bot.army.in_combat, m.bot.army.units, m.bot.army.value = state["fight"], list, lambda units: state["ours"]
+    assert m.push_expected() is expected
 
 
 @pytest.mark.parametrize("near_ratio, due", [(99.0, U.COLOSSUS), (0.7, None)])
@@ -267,7 +321,7 @@ def test_the_phoenix_guards_wait_for_the_first_colossi(colossi, seen, units, tim
     assert m.stargate_time() == time
 
 
-@pytest.mark.parametrize("why", [{"losing_early": True}, {"army": 10}, {"supply_left": 3}, {"gas": 20, "gas_income": 0}])
+@pytest.mark.parametrize("why", [{"losing_early": True}, {"army": 5}, {"supply_left": 3, "colossi": 3, "lance": 1.0}, {"gas": 20, "gas_income": 0}])
 def test_nothing_is_held_back_when_it_would_do_harm(why):
     assert robotics(**why).robo_due() is None
 

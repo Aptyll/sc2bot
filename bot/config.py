@@ -1229,15 +1229,22 @@ PVT_SPLASH = _flag("BULWARK_PVT_SPLASH", True)
 # immortal: 3,775) always died and killed 1,340. Five more stalkers: 2,130. Two colossi in place of six units: 2,725 for 3,120.
 # So the robotics facility comes before Twilight Council and forge, with two more geysers for it.
 PVT_EARLY = _flag("BULWARK_PVT_EARLY", True) and PVT_SPLASH
-PVT_FROM = 2 * 60 + 45 if PVT_EARLY else 4 * 60       # nothing changes before this
+# And one of each by 5:15 to 5:30, for a push that leaves home at 5:00: 13 marines, 9 marauders and a medivac with Stimpack (1,975) beat
+# 9 stalkers and 2 sentries (1,875) every time and lost 370 of it. 14 stalkers don't hold them either. A colossus, an immortal,
+# 9 stalkers and 2 sentries do. So the robotics facility comes 20 s earlier still and builds an immortal while the bay goes up, the
+# first colossi get their supply before anything else, and while he stays on two bases the third nexus waits (Macro.push_expected).
+PVT_FIRST_PUSH = _flag("BULWARK_PVT_FIRST_PUSH", True) and PVT_EARLY
+PVT_FROM = 2 * 60 + 35 if PVT_FIRST_PUSH else 2 * 60 + 45 if PVT_EARLY else 4 * 60       # nothing changes before this
 PVT_MIX_FROM = 4 * 60                                 # what gateways make follows the reads of early attacks until then
-PVT_ROBO_TIME = 3 * 60 + 5 if PVT_EARLY else 4 * 60 + 10 if PVT_SPLASH else 5 * 60
-PVT_BAY = (3 * 60 + 45, 10, 2) if PVT_EARLY else (4 * 60 + 50, 18, 2) if PVT_SPLASH else (6 * 60, 44, 2)      # Robotics Bay:
+PVT_ROBO_TIME = _number("BULWARK_PVT_ROBO_TIME", 2 * 60 + 40) if PVT_FIRST_PUSH else 3 * 60 + 5 if PVT_EARLY else 4 * 60 + 10 if PVT_SPLASH else 5 * 60
+PVT_BAY = (3 * 60 + 20, 6, 2) if PVT_FIRST_PUSH else (3 * 60 + 45, 10, 2) if PVT_EARLY else (4 * 60 + 50, 18, 2) if PVT_SPLASH else (6 * 60, 44, 2)      # Robotics Bay:
                                   # second, army supply that must stand, bases
 PVT_SECOND_ROBO = (6 * 60 + 30, 34, 3) if PVT_EARLY else (6 * 60 + 10, 34, 3) if PVT_SPLASH else (8 * 60, 80, 3)
 PVT_GASES = ((2 * 60 + 50, 3), (3 * 60 + 45, 4)) if PVT_EARLY else ()       # (second, geysers): 30 to 45 s earlier than otherwise
 PVT_SAVE_FOR_BAY = 14.0           # nothing is held back for the first colossus until the bay is this close: a nexus fits in between
 PVT_THIRD_FIRST_UNTIL = 5 * 60 + 5    # a third nexus that is due comes first: the money for the colossus once the bay stands, then the lance
+PVT_PUSH_UNTIL = _number("BULWARK_PVT_PUSH_UNTIL", 5 * 60 + 45)     # against a Terran on two bases third nexus, Twilight Council and forge wait for
+                                  # the first colossus and until our army is as big as his, but not longer than this (Macro.push_expected)
 PVT_BLINK_AT_LATEST = 6 * 60 + 10     # Twilight Council and Blink wait for colossi and their longer range, but not longer than this
 PVT_FORGE_AFTER = 2 if PVT_EARLY else 0         # the forge waits until this many colossi are out or on their way...
 PVT_FORGE_AT_LATEST = 6 * 60                    # ...or until this second
@@ -1248,7 +1255,7 @@ PVT_COLOSSI = 6
 PVT_COLOSSI_FIRST = 3 if PVT_SPLASH else 0
 PVT_ARMORED = 0.8
 PVT_ARMORED_MIN_EVIDENCE = 2000.0
-PVT_WAIT_FOR_BAY = 47.0 if PVT_EARLY else 25.0     # no immortal in the last seconds before the bay stands: with chrono boost it
+PVT_WAIT_FOR_BAY = 22.0 if PVT_FIRST_PUSH else 47.0 if PVT_EARLY else 25.0     # no immortal in the last seconds before the bay stands: with chrono boost it
                                   # takes 26, and its gas is half a colossus
 BAY_SECONDS = 46.4                # Robotics Bay
 PVT_LANCE_COLOSSI = int(_number("BULWARK_LANCE_COLOSSI", 1))     # the longer range comes with this one: with the second it was done
@@ -1259,7 +1266,7 @@ PVT_IMMORTALS = 5
 PVT_ROBO_ARMY = 24                # with less army supply than this no money is held back for a robotics facility
 PVT_CHARGE_ARMY = 40 if PVT_SPLASH else 999     # Charge right after Blink from this much army supply on: the colossi's gas makes zealots
 PVT_CHARGE_FROM = 6 * 60 + 45 if PVT_EARLY else 0
-PVT_TECH_ARMY = 12 if PVT_EARLY else 18 if PVT_SPLASH else PVT_ROBO_ARMY     # the same against Terran
+PVT_TECH_ARMY = 6 if PVT_FIRST_PUSH else 12 if PVT_EARLY else 18 if PVT_SPLASH else PVT_ROBO_ARMY     # the same against Terran
 PVT_SAVE_AHEAD = 0.8              # save for its next unit once the current one is this far along
 PVT_PRISM_FROM = 8                # the probe-carrying warp prism waits for this many colossi and immortals
 PVT_COLOSSI_BEFORE_STORM = 3      # Templar Archives after this many colossi...
@@ -1282,7 +1289,11 @@ LANCE_SIDE = 1.4                  # the beam burns this far to each side of its 
 LANCE_DEPTH = 0.15
 LANCE_DAMAGE = 24.0               # both beams, with an upgrade or two
 LANCE_KILL_BONUS = 0.5
-LANCE_KEEP_AWAY = 1.5             # while reloading, step back from units this close to being able to shoot
+LANCE_KEEP_AWAY = 1.5             # while reloading, step back from units this close to being able to shoot...
+LANCE_LONGER = _number("BULWARK_LANCE_LONGER", 2.5)     # ...if we outrange them by this much: roaches (4) always, marines (5) and marauders (6)
+                                  # only with the Extended Thermal Lance
+COLOSSUS_REACH = 7.0
+LANCE_REACH = _number("BULWARK_LANCE_REACH", 9.0)       # with it
 
 # High Templar (bot/templar.py)
 STORM_ENERGY = 75

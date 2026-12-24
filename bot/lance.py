@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import math
 
+from sc2.ids.upgrade_id import UpgradeId as Up
 from sc2.position import Point2
 from sc2.unit import Unit
 from sc2.units import Units
@@ -46,14 +47,26 @@ def best_line(bot, u: Unit, in_range: Units, near: Units) -> Unit:
     return max(in_range, key=lambda e: lance_gain(me, _tuple(bot, e), burnt, config.LANCE_DAMAGE))
 
 
+def reach(bot) -> float:
+    """How far our colossi shoot. python-sc2 only knows the range without the upgrade, so they aimed at what was within 7 and could shoot 9."""
+    return config.LANCE_REACH if Up.EXTENDEDTHERMALLANCE in bot.state.upgrades else config.COLOSSUS_REACH
+
+
+def reached(bot, u: Unit, enemies: Units) -> Units:
+    far = reach(bot) + u.radius
+    return enemies.filter(lambda e: not e.is_flying and e.distance_to(u) <= far + e.radius)
+
+
 def colossus(bot, u: Unit, near: Units, target: Point2) -> None:
     ground = near.filter(lambda e: not e.is_flying)
-    in_range = ground.filter(lambda e: u.target_in_range(e))
+    in_range = reached(bot, u, ground)
     if in_range and loaded(u):
         u.attack(best_line(bot, u, in_range, ground))
         return
+    # Only from those we outrange by enough: a step back from marines with a range of 7 against 5 puts them out of our own reach.
     # Flyers (Vikings) are faster than we are: running from them only costs shots.
-    close = ground.filter(lambda e: e.can_attack_ground and e.ground_range < u.ground_range
+    safe = reach(bot) - config.LANCE_LONGER
+    close = ground.filter(lambda e: e.can_attack_ground and e.ground_range <= safe
                           and e.distance_to(u) < e.ground_range + e.radius + u.radius + config.LANCE_KEEP_AWAY)
     if close and not loaded(u):
         away = u.position.towards(Point2.center([e.position for e in close]), -2)

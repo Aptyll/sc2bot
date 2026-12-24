@@ -51,7 +51,7 @@ from bot.drops import TRANSPORTS, Drops
 from bot.engage import DIVE_TARGETS, Engage
 from bot.flak import RAIDERS, SHOOTERS, Flak
 from bot.judge import Judge
-from bot.lance import best_line, colossus
+from bot.lance import best_line, colossus, reached
 from bot.lookouts import WatchLine
 from bot.march import WALKERS, March
 from bot.parts import part
@@ -884,6 +884,9 @@ class Army:
         """
         if not self.answer.on:
             return self.value(raid)
+        # A drop comes without its army. In a practice game one Medivac over a lone pylon, 25 cells from theirs, turned 21 of 25 attackers round.
+        if all(self.drops.brings(e) for e in raid):
+            return self.value(raid) + self.drops.inside(raid)
         fought = self._fought()
         seen, total = self.value(raid), self.answer.total(list(raid), {u.tag for u in fought})
         return seen if fought and self.value(fought) >= total - seen else total
@@ -1689,7 +1692,8 @@ class Army:
         whatever was near and died alone. A shot that is ready is still fired, it costs almost no time."""
         worth = self._makers_first(enemies)     # Interceptors are always in range
         for u in army:
-            in_range = worth.filter(lambda e, u=u: u.target_in_range(e)) if loaded(u) else None
+            in_range = None if not loaded(u) else reached(self.bot, u, worth) if u.type_id == U.COLOSSUS else worth.filter(
+                lambda e, u=u: u.target_in_range(e))
             if u.distance_to(point) < 5 or in_range and u.ground_range > 2:
                 if in_range:
                     if u.type_id == U.STALKER:
