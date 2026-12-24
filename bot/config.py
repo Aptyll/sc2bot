@@ -74,9 +74,11 @@ BEATEN_SHARE = 0.2                # ...we lost this share of the army...
 BEATEN_MIN_LOSS = 300             # ...at least this much, and more than we killed
 BEATEN_SECONDS = 20.0             # how long that counts
 BEATEN_SECONDS_WEAKER = 90.0      # and while the enemy army we remember is bigger than ours
-WEAKER_FROM = 6 * 60              # and from here on, also while the enemies seen in the last 40 s...
-WEAKER_MIN_WORTH = 1000           # ...worth at least this much...
-WEAKER_RATIO = 1.0                # ...would beat our whole army (damage and health, 1.0 is an even fight)
+# Between these two, also while the enemies seen in the last 40 s would beat our whole army. In our 63 ladder games a
+# bigger enemy army meant a fight within a minute half of the time from 6:00 to 7:30, but only 17 to 27% before and after.
+WEAKER_FROM, WEAKER_UNTIL = 6 * 60, 7.5 * 60
+WEAKER_MIN_WORTH = 1000           # they are worth at least this much
+WEAKER_RATIO = 1.0                # by damage and health, 1.0 is an even fight
 WEAKER_SECONDS = 10.0
 # The robotics facility's turn: supply for its next unit stays free, and from this supply on its money comes first.
 ROOM_FOR_ROBO = _flag("BULWARK_ROOM_FOR_ROBO", True)

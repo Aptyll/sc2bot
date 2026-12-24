@@ -184,8 +184,8 @@ class Army:
             self._next_comparison = bot.time + 1.0
             known = [u for u, _ in self._seen.values()]
             mine = list(self.units())
-            if bot.time > config.WEAKER_FROM and self.value(known) >= config.WEAKER_MIN_WORTH and strength_ratio(
-                    self._side(mine, known), self._side(known, mine)) < config.WEAKER_RATIO:
+            if (config.WEAKER_FROM < bot.time < config.WEAKER_UNTIL and self.value(known) >= config.WEAKER_MIN_WORTH
+                    and strength_ratio(self._side(mine, known), self._side(known, mine)) < config.WEAKER_RATIO):
                 self._weaker_at = bot.time
         self.beaten = (self.beating.on(bot.time, ours, bot.scouting.enemy_army_value())
                        or bot.time - self._weaker_at < config.WEAKER_SECONDS)
