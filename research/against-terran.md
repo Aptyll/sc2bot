@@ -515,8 +515,37 @@ The first version sent one or two Stalkers to a Banshee: 15 of them died for sev
 A practice opponent that repeats Phobos' match, every unit where it was then, is held as well as before (7,625 killed for 5,125 lost in three games, before 8,450 for 4,450). It does not use its chances like the real one, so it could not
 show the mistakes above either.
 
-**Tried and dropped:** the robotics facility on time although Reapers are here. One Reaper counts as "we are outmatched" while we have a single Stalker, and gateway units come first for half a minute. That looks
-like a mistake, but with the facility at 2:45 instead of 3:15 we had two or three Stalkers fewer at 4:30, and all three games went worse.
+**The robotics facility while Reapers are here.** With the facility at 2:45 instead of 3:15 we had two or three Stalkers fewer at 4:30, and three practice games went worse, so it stayed as it was. The next
+section corrects that.
+
+## Raids with an invisible Banshee behind them
+
+The rematch against Phobos (5231601, 24 December) was lost at 7:44 with all of the above live. Two Reapers read as a rush, so units came first, and the robotics facility was begun at 4:47, when we had seen the Banshee.
+From 4:36 on it was over our mineral lines with its cloak on: 16 probes and a Stalker in 40 seconds, while Cyclones took the rest of our Stalkers in front.
+
+**Practice.** The match played on from a moment of it, with the same units and hit points, the same bank and the same units on their way in, against a Terran that is not a recording: his Reapers go where no Stalker is, his
+Cyclones lock on, turn round at once and come back every five seconds, as Phobos's do, and his Banshee is invisible when it was in the match.
+The first version of this practice forgot the cloak. There our Stalkers shot both Banshees, and nothing we changed looked better than the live version.
+
+| from 4:50, to 6:10, three games each | army lost | all lost | killed | army at the end |
+|---|---|---|---|---|
+| as it was | 975, 975, 975 | 1,700, 2,025, 1,675 | 750, 750, 500 | 0, 0, 0 |
+| one Stalker less, but an Observer | 550, 550, 275 | 800, 950, 475 | 1,350, 1,350, 1,350 | 1,221, 1,025, 1,599 |
+
+So the question is only what to give up for it, and when:
+
+| from 2:55, to 5:45, three games each | facility | all lost | killed | army at the end | probes |
+|---|---|---|---|---|---|
+| live version | 4:29 to 4:46 | 1,725, 1,775, 2,000 | 1,100, 1,000, 1,050 | 744, 330, 566 | 28, 33, 36 |
+| after three units, from 3:20 on | 3:52 to 3:56 | 1,025, 2,025, 2,400 | 1,050, 1,100, 1,000 | 1,324, 332, 123 | 37, 35, 18 |
+| **after two Stalkers** | 3:35 to 3:37 | 575, 1,175, 800 | 1,500, 1,050, 1,050 | 1,106, 1,131, 1,183 | 37, 34, 40 |
+
+**What the bot does now** (`Macro._eyes_before_units`, `BULWARK_PVT_EYES_ARMY=99` turns it off): against Terran, from 2:40 on and as long as we have no Observer, the robotics facility comes right after the second Stalker,
+before any gateway unit, also while units come first otherwise. The Observer is its first unit and gets the chrono boost. Without a raid nothing changes, the facility is begun at 2:40 anyway. In a real rush (hidden barracks,
+SCVs, three barracks early, one base without a Starport) units still come first.
+
+**Tried and dropped, all in the same practice:** nobody follows a Cyclone; nobody leaves the group for a Reaper or a Banshee; the group rule we use against Protoss (`bot/skirmish.py`); the rule for big fights three minutes earlier;
+Stalkers that wait at our place until they are stronger, then all go in and chase (two versions, they lost less army and twice as many probes); probes that mine on beside two Reapers; chrono boost for the first Stalker.
 
 ## Battlecruisers from 7:00
 
