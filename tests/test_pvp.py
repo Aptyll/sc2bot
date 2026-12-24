@@ -588,7 +588,7 @@ class Crowd(list):
 def early(ours, theirs):
     army = Army.__new__(Army)
     army.bot = SimpleNamespace(pvp=object(), pvt=None, time=300.0, macro=SimpleNamespace(two_gates=NO_TWO_GATES))
-    army.judge = SimpleNamespace(on=False, targets=lambda group: [e.position for e in theirs])
+    army.judge = SimpleNamespace(on=False, targets=lambda group, without=(): [e.position for e in theirs])
     army.engage, army.march = SimpleNamespace(dive=lambda *a: None), SimpleNamespace(passes=lambda u, goal: False)
     army.forts, army._upon_us_at = lambda: [], -99.0
     army._each = lambda group, control, target: [control(u) for u in group]

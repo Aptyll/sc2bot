@@ -1273,6 +1273,7 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
             self.packs: list[set[int]] = []      # who left home together; a pack waits for its own, not for the ones that come after it
             self.closed, self.wall = False, None     # no way into our natural, and the first building of the wall
             self.next_look = self.said = 0.0
+            self.next_room = 5.0
 
         async def on_unit_destroyed(self, tag: int) -> None:
             u = self._all_units_previous_map.get(tag)
@@ -1308,6 +1309,7 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
             t, halls = self.time, self.townhalls.ready
             if not halls:
                 return
+            await self.room()
             if t >= self.next_look:
                 self.next_look = t + 1.5
                 await self.find_wall()
@@ -1341,6 +1343,13 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
 
         def larvae(self) -> None:
             pass
+
+        async def room(self) -> None:
+            """Overlords for all that appears from nothing. Without them a copy had 53 of 26 supply at 4:20, and none of its queens hatched."""
+            if self.time >= self.next_room and self.supply_left < 10 and self.supply_cap < 200:
+                self.next_room = self.time + 0.5
+                spot = self.start_location.towards(self.game_info.map_center, -5)
+                await self.client.debug_create_unit([[U.OVERLORD, 1 + max(0, -self.supply_left) // 8, spot, self.player_id]])
 
         def fight(self, iteration: int) -> None:
             if iteration % 3:

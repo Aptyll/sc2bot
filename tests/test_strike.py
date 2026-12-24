@@ -5,6 +5,7 @@ from sc2.position import Point2
 
 from bot import config
 from bot.army import Army
+from bot.judge import Way
 from bot.strike import Base, Strike, bad_trade, group_size, is_greedy, pack_size, pick_base, too_far_ahead
 
 
@@ -48,6 +49,17 @@ def test_bad_trade_needs_real_losses():
     assert bad_trade(lost=1600, killed=1000, start_value=4000)
     assert not bad_trade(lost=1600, killed=1000, start_value=4000, pays=1.0)    # our bank replaces it, theirs can't
     assert bad_trade(lost=1600, killed=700, start_value=4000, pays=1.0)
+
+
+def test_an_attack_that_is_winning_stays_whatever_it_has_lost_so_far():
+    strike = Strike(NS(bot=NS(scouting=NS(army_estimate=lambda: 3000.0)), judge=NS(on=True), value=lambda group: 175.0 * len(group)))
+    said = lambda way: NS(way=way)
+    assert strike._winning_now(range(20), said(Way.CLOSE_IN))
+    assert not strike._winning_now(range(20), said(Way.FIGHT))
+    assert not strike._winning_now(range(20), None)      # nobody here: 3,500 is not enough for the 3,000 they have left
+    assert strike._winning_now(range(24), None)
+    strike.army.judge.on = False
+    assert not strike._winning_now(range(24), None)
 
 
 def test_leaders_wait_for_the_slow_ones():

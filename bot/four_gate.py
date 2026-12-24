@@ -536,7 +536,7 @@ class FourGate:
             return
         home = self._at_home(group)
         for pack in self._packs(home):
-            self._walk(pack, self.home_door)
+            self._walk(pack, self._raid() or self.home_door)
         out = [u for u in group if u.tag in self._sent]
         if out:
             self._attack(out, group.amount)
@@ -551,10 +551,12 @@ class FourGate:
         bot = self.bot
         if bot.time < config.FOUR_GATE_OVER_FROM:
             return False
-        halls = [s for s in bot.scouting.structures.values() if s.type_id in TOWNHALLS]
-        if not halls and self.halls_killed:
+        if self.halls_killed and self._no_base_left():
             return True
         return self._ours(group) < 0.5 * self._known_strength()
+
+    def _no_base_left(self) -> bool:
+        return not self._hall_spots
 
     def _known_strength(self) -> float:
         """All of their fighters that we know of, in zerglings."""
@@ -589,6 +591,14 @@ class FourGate:
             self._sent |= {u.tag for u in ready}
             self._say("%d units leave our base", len(ready))
         return [u for u in here if u.tag not in self._sent]
+
+    def _raid(self) -> Point2 | None:
+        """Where they are in a base of ours: those who still wait there for the next group to leave are all that we have at home."""
+        halls = [n.position for n in self.bot.townhalls]
+        raiders = [e for e in self.bot.army.enemy_fighters() if not e.is_flying and any(e.distance_to(p) < config.FOUR_GATE_RAID for p in halls)]
+        if len(raiders) < 2:
+            return None
+        return min(raiders, key=lambda e: min(e.distance_to(p) for p in halls)).position
 
     def _enough_to_leave(self) -> tuple[int, int]:
         """How many leave our base together: (the first group, later ones)."""
@@ -633,7 +643,9 @@ class FourGate:
         touched = sum(1 for e in foes if e.ground_range < 2 and any(e.distance_to(u) < 2.2 for u in ball))
         hall = self._next_hall(middle)
         # Back to the next Stalkers before they are strong enough. Once fast ones are upon us nobody turns his back on them.
-        if self._back:
+        if not self._may_step_back(middle):
+            self._back = False
+        elif self._back:
             self._back = theirs > config.FOUR_GATE_COME_BACK * ours and middle.distance_to(self.meeting) > 6
         else:
             self._back = theirs > config.FOUR_GATE_STEP_BACK * ours and touched < 3 and middle.distance_to(self.meeting) > 10
@@ -642,10 +654,13 @@ class FourGate:
             self._say("%d of %d together at %s (holds %.0f), %.0f zerglings' worth near, %d on us, base %s%s", len(ball),
                      all_of_us, middle.rounded, ours, theirs, touched, "unknown" if hall is None else f"{hall.rounded} {middle.distance_to(hall):.0f} away",
                      ", stepping back" if self._back else "")
-        goal = self.meeting if self._back or not self._together(ball, out, middle) else self._spot_at(hall or bot.enemy_start_locations[0])
+        goal = self.meeting if self._back or not self._together(ball, out, middle) else self._spot_at(hall or bot.enemy_start_locations[0], middle)
         self._control(ball, middle, goal, foes, back=self._back)
         for pack in packs[1:]:
             self._catch_up(pack, middle)
+
+    def _may_step_back(self, middle: Point2) -> bool:
+        return True
 
     def _together(self, ball: list[Unit], out: list[Unit], middle: Point2) -> bool:
         """It goes on from the meeting place once enough of us are there."""
@@ -665,8 +680,8 @@ class FourGate:
         else:
             self._walk(pack, ball)
 
-    def _spot_at(self, hall: Point2) -> Point2:
-        """Where the group stands at a base of theirs."""
+    def _spot_at(self, hall: Point2, middle: Point2) -> Point2:
+        """Where the group goes at a base of theirs."""
         return hall
 
     def _next_hall(self, middle: Point2) -> Point2 | None:

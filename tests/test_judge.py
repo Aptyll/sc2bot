@@ -605,6 +605,29 @@ def test_far_ahead_an_even_fight_is_good_enough(monkeypatch):
     assert judge.look("strike", few).way is Way.LEAVE
 
 
+def test_far_ahead_nobody_turns_round_half_way_up_the_ramp(monkeypatch):
+    # Practice Protoss, 7:23: 5,225 against 3,800, and on the ramp the forecast went from good to bad.
+    ours, theirs = crowd(30, 40, 40, True), crowd(12, 54, 40, False, 100)
+    for going_on in (0.0, 0.5):
+        monkeypatch.setattr(config, "JUDGE_LEAD_IN", going_on)
+        judge, bot = judge_with(ours, theirs)
+        bot.townhalls = Halls(60)
+        assert judge.look("strike", ours).way is Way.CLOSE_IN
+        judge.forecast = lambda *a, **kw: Forecast(4700, 1700, 5225, 3800, 20, 1.2)
+        for _ in range(8):          # the score follows slowly
+            bot.time += 3.1
+            judge.army._seen = {u.tag: (u, bot.time) for u in theirs}
+            last = judge.look("strike", ours).way
+        assert (last is Way.LEAVE) == (not going_on)
+    # Not when they have as much as we do.
+    judge.forecast = lambda *a, **kw: Forecast(3800, 1700, 3800, 3800, 20, 0.8)
+    for _ in range(8):
+        bot.time += 3.1
+        judge.army._seen = {u.tag: (u, bot.time) for u in theirs}
+        last = judge.look("strike", ours).way
+    assert last is Way.LEAVE
+
+
 def test_the_next_pack_is_worth_waiting_for():
     head, pack = crowd(9, 60, 40, True), crowd(10, 20, 40, True, 50)
     theirs = crowd(14, 72, 40, False, 100)
@@ -630,6 +653,30 @@ def test_losses_of_the_small_group_are_forgotten_once_the_pack_is_here():
     bot.time += 3.1
     judge.army._seen = {u.tag: (u, bot.time) for u in theirs}
     assert judge.look("strike", head[3:] + pack).way is Way.CLOSE_IN
+
+
+def test_the_fight_starts_anew_when_the_rest_of_a_long_column_has_arrived(monkeypatch):
+    # Practice Protoss, 6:36: 11 of ours met 12 far in front of the others and lost 1,050 for 350 while they waited. Then all
+    # were there, 4,000 against 2,575, and went home because of what those 11 had lost.
+    theirs = crowd(13, 54, 40, False, 100)
+    for joined in (False, True):
+        monkeypatch.setattr(config, "JUDGE_JOINED", joined)
+        head, tail = crowd(9, 40, 40, True), crowd(14, 0, 40, True, 50)
+        judge, bot = judge_with(head + tail, theirs)
+        assert judge.look("strike", head + tail).way is Way.JOIN
+        bot.time += 3.1
+        alive = head[5:] + tail
+        bot.units.tags -= {u.tag for u in head[:5]}      # five of them die on the spot
+        for u in tail:
+            u.position = Point2((u.position.x + 38, u.position.y))      # and the rest is here
+            u.position_tuple = tuple(u.position)
+        judge.army._seen = {u.tag: (u, bot.time) for u in theirs}
+        assert (judge.look("strike", alive).way is Way.LEAVE) == (not joined)
+    # A bad start of all of them together still ends it.
+    bot.time += 3.1
+    bot.units.tags -= {u.tag for u in alive[-6:]}
+    judge.army._seen = {u.tag: (u, bot.time) for u in theirs}
+    assert judge.look("strike", alive[:-6]).way is Way.LEAVE and judge.groups["strike"].wrong_at == bot.time
 
 
 # ------------------------------------------------------------------ two groups in one fight, and how it goes so far --

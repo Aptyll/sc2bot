@@ -6,6 +6,14 @@ above them (Ultralove, 12:14) while 17 units waited below for 45 seconds.
 And everybody walks as fast as he can, so the longer the way, the longer the column: 13 Stalkers met a base with two tanks
 (Voltron, 7:44), three Colossi came 8 seconds later, and by then 8 of the Stalkers were dead. `March.waiting` lets the front
 stand still while the column is too long.
+
+Nor does it run after a single enemy. A Zealot walked by, 12 cells beside our column (practice Protoss, 6:55), and everybody who
+had nobody closer went after it, 13 of 37 units with four Immortals. The first 12 met 4,300 around the next corner, alone.
+`March.lures` gives such an enemy to a few of ours. The others shoot when it is in range, and walk on.
+
+Nor up a ramp after an army that leaves its base to us. 27 of ours (4,800) stood in front of a Nexus (practice Protoss, 6:48) and
+followed 3,000 to the main above it, a few at a time into all of them: 1,900 lost for 500. The Nexus was never hit. 22 Stalkers
+and four Immortals take one down in five seconds, and whoever wants to save it has to come to us.
 """
 
 from __future__ import annotations
@@ -24,6 +32,7 @@ from sc2.units import Units
 from scipy.ndimage import binary_dilation
 
 from bot import config
+from bot.answer import xy
 from bot.per_step import per_step
 
 if TYPE_CHECKING:
@@ -53,6 +62,34 @@ def head_of_column(units: list[tuple[int, float, float]]) -> set[int]:
     return {tag for tag, at, _ in row if at < last - longest}
 
 
+def hunters(group: Sequence[Unit], foes: Sequence[Unit], known: Sequence[Unit], worth: Callable[[Unit], float]) -> dict[int, set[int]]:
+    """Which of `foes` are nearly alone and worth next to nothing against `group`, and who goes for each of them: the closest,
+    until they are worth twice as much. known: theirs seen a moment ago, they may stand beside it."""
+    ours, theirs = np.array([worth(u) for u in group]), np.array([worth(e) for e in known])
+    at, others, us = xy(foes), xy(known), xy(group)
+    beside = np.hypot(at[:, None, 0] - others[None, :, 0], at[:, None, 1] - others[None, :, 1]) < config.LURE_ALONE
+    out: dict[int, set[int]] = {}
+    for e, spot, there in zip(foes, at, beside @ theirs):
+        there = max(there, worth(e))
+        if there > min(config.LURE_MOST, config.LURE_SHARE * ours.sum()):
+            continue
+        # A slower unit never gets there: taken last.
+        far = np.hypot(*(us - spot).T) + [0.0 if u.movement_speed > e.movement_speed else config.LURE_SLOW for u in group]
+        out[e.tag], sent = set(), 0.0
+        for i in np.argsort(far, kind="stable"):
+            if sent >= config.LURE_ANSWER * there:
+                break
+            if group[i].can_attack_air if e.is_flying else group[i].can_attack_ground:
+                out[e.tag].add(group[i].tag)
+                sent += ours[i]
+    return out
+
+
+def minds(u: Unit, e: Unit, lures: dict[int, set[int]]) -> bool:
+    """Does this enemy concern this unit?"""
+    return e.tag not in lures or u.tag in lures[e.tag] or u.target_in_range(e)
+
+
 def _within(units: Sequence, others: Sequence, reach: float) -> np.ndarray:
     """For each unit (or place): is one of the others closer than this?"""
     if not units or not others:
@@ -77,6 +114,7 @@ class March:
         self.bot = bot
         self._ramps: np.ndarray | None = None      # [y][x]: on a ramp, or nearly
         self._columns: dict[str, _Column] = {}
+        self._lures: dict[str, tuple[float, dict[int, set[int]]]] = {}      # group -> when, and the enemies that few go for
 
     @per_step
     def _armed(self) -> list[Point2]:
@@ -123,6 +161,30 @@ class March:
             c.said = now
             log.info("[%s] %s: %d of %d wait for the rest", self.bot.time_formatted, name, len(front), len(walkers))
         return set(c.standing)
+
+    def lures(self, name: str, group: Units, enemies: Units, hall: Unit | None = None) -> dict[int, set[int]]:
+        """Enemies that only the units named here go for. One answer per step, the one for whoever asks first. hall: the group
+        stands in front of this town hall."""
+        now, (at, before) = self.bot.time, self._lures.get(name, (-99.0, {}))
+        if at == now:
+            return before
+        found: dict[int, set[int]] = {}
+        if config.LURES and group and enemies:
+            army = self.bot.army
+            known = [e for e, at in army._seen.values() if now - at <= config.LURE_SECONDS]
+            found = army._part("lures", hunters, group, enemies, known or list(enemies), lambda u: army.value([u]), otherwise={})
+        found |= dict.fromkeys(self.up_a_ramp(hall), frozenset())
+        self._lures[name] = now, found
+        return found
+
+    def up_a_ramp(self, hall: Unit | None) -> set[int]:
+        """Those who have gone up (or down) from this town hall, in front of which we stand. Nobody follows them while it stands."""
+        if hall is None or not config.HALL_FIRST:
+            return set()
+        height, now, here = self.bot.get_terrain_z_height, self.bot.time, hall.position
+        return {tag for tag, (e, at) in self.bot.army._seen.items()
+                if now - at <= config.HALL_SECONDS and not e.is_flying and e.position.distance_to(here) < config.HALL_ARMY
+                and abs(height(e.position) - height(here)) > config.HALL_LEVEL}
 
     def _met(self, front: list[Unit], much: float) -> bool:
         """Is there a fight for those in front, or something that shoots from where it was built?"""

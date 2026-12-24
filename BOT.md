@@ -61,7 +61,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/drops.py` | **Drops:** a Medivac, Warp Prism or Overlord that comes near our bases without its army counts as an enemy worth what it probably carries, from the moment we see it. A squad of the right size leaves for the mineral line it flies to, Stalkers shoot it before those who are out already, the gateways make Stalkers next to that base, and the probes leave 2.5 seconds before it is there unless enough of ours wait for it. Off with `BULWARK_DROPS=0`. Results: `research/against-terran.md`. |
 | `bot/runby.py` | **Raids at full supply:** full, 1,500 minerals in the bank, and for 10 seconds they had too much army for an attack of ours: 6 to 12 Zealots with Charge walk around their army to the base furthest from it, kill workers, then the townhall, then the next base, and don't come back. The bank replaces them. They leave when a scout has just seen most of his army (or after 30 seconds more), and look at the next 45 cells of their way every 2 seconds: his army there means another way, another base, or home. Off with `BULWARK_RUNBY=0`. |
 | `bot/early_positions.py` | Where the first units stand until 6:30: an arc behind the natural's opening, plus a stalker by the main minerals against reapers, oracles and drops, helped by every stalker that is next to the intruder. Predicts where a reaper enters. See research/early-attacks.md. |
-| `bot/glaives.py` | **One plan for one opponent:** against Atlas, the best bot on the ladder, the bot takes its second base, makes nothing but Adepts with Resonating Glaives, and 12 of them leave together at 4:20. They go from mineral line to mineral line and hunt drones, new ones follow all the time, and from 6:00 on the normal game goes on. `BULWARK_FOUR_GATE`: 0 never, 1 only against the opponents in `FOUR_GATE_AGAINST`, 2 against every Zerg (for tests). Why and results: [research/atlas.md](research/atlas.md) |
+| `bot/glaives.py` | **One plan for one opponent:** against Atlas, the best bot on the ladder, the bot takes its second base, makes nothing but Adepts with Resonating Glaives, and 16 of them leave together at about 4:35. They go from base to base and hunt drones, with shades that run ahead and that the whole group jumps to, then tear down its pool and hatcheries. New ones follow in groups of 8, and from 6:00 on the normal game goes on. `BULWARK_FOUR_GATE`: 0 never, 1 only against the opponents in `FOUR_GATE_AGAINST`, 2 against every Zerg (for tests). Why and results: [research/atlas.md](research/atlas.md) |
 | `bot/four_gate.py` | How the group of such an attack gathers, walks, fights and ends (used by `bot/glaives.py`), and an older plan: gas steal, three gateways on one base, Stalkers at 3:20. It lost its only real match against Atlas and is off (`BULWARK_EARLY_PLAN=gates`) |
 | `bot/skirmish.py` | **Small fights against Protoss until 6:30:** the whole group fights, or the whole group goes back to its place, and up our ramp when they are more than twice as strong. Those who are near count against everybody of theirs seen near the fight in the last 10 seconds. Nobody runs after them, nobody walks up alone, a unit steps back while it reloads when more of theirs reach it than of ours can shoot back, and hurt ones leave until their shields are back if the others are strong enough without them. Off with `BULWARK_SKIRMISH=0`. Why and results: [research/early-attacks.md](research/early-attacks.md). |
 
@@ -147,7 +147,9 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   real terrain. Clearly stronger, everyone goes in and nobody steps back (against Marines and Marauders only far stronger: they walk backwards faster than
   we follow, `BULWARK_CLOSE_IN_BIO`). About even, stalkers keep their distance while they reload. Weaker,
   everyone leaves together, shooting on the way, to one base; at our own bases nobody runs. After leaving, attacks go somewhere else for 90 s.
-  Away from home with more than about 1.4 times what they have there, an even trade is good enough to stay (`BULWARK_JUDGE_LEAD`).
+  Away from home with more than about 1.4 times what they have there, an even trade is good enough to stay (`BULWARK_JUDGE_LEAD`), and
+  once we have gone in, only real losses turn us round (`BULWARK_JUDGE_LEAD_IN=0` for the old rule). What the head of a column lost while
+  it waited for the others doesn't count against all of them (`BULWARK_JOINED`).
   A Planetary Fortress, bunkers, cannons and spines are part of that fight, also without units beside them; the workers that repair
   them are shot first (`BULWARK_FORTS`).
   At full supply, with money banked and more bases than they have, even a losing trade is good enough if our gateways replace it within a
@@ -204,6 +206,10 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 - **Arrives together** (`bot/march.py`, `BULWARK_MARCH_TOGETHER=0`): Stalkers are a third faster than Colossi, Immortals and Sentries. Those in
   front stand still until all but the last tenth of the attack, measured by worth, is within 9 cells of walking (12 units) to 13 cells (40 units). Nobody waits in a
   fight, under fire, on a ramp or for longer than 10 seconds. Why: [research/mid-game-strikes.md](research/mid-game-strikes.md).
+- **Stays on its way** (`bot/march.py`, `BULWARK_LURES=0`): an enemy that is nearly alone and worth less than a tenth of the attack gets
+  the two or three closest of ours. Everybody else shoots when it is in range, and walks on.
+- **Takes the base first** (`BULWARK_HALL_FIRST=0`): in front of a town hall nobody follows their army up or down a ramp. Whoever has no enemy
+  in reach shoots at the town hall, which is gone in about five seconds.
 - **Early strikes:** from 5:00, when what we can send is worth 1.35 times everything they will have when we get there (what our
   scouts know, and they have just looked, plus 45 seconds of building, `BULWARK_EARLY_WALK`), everyone but two units attacks,
   the lookouts too (`BULWARK_EARLY_EVERYONE`).

@@ -174,6 +174,28 @@ def test_the_crew_of_a_fortress_dies_first_and_the_front_row_makes_room():
     assert not army._storm(stalker, near(), close_in=True)      # too far away to matter
 
 
+def test_an_immortal_makes_room_while_it_reloads_only_when_we_go_in():
+    army = army_with()
+    army.bot._distance_units_to_pos = lambda units, p: [u.distance_to(p) for u in units]
+    army._stalker_target = lambda u, near: near[0]
+    immortal, stalker = Thing(U.IMMORTAL, 52), Thing(U.STALKER, 58.5)
+    stalker.is_armored = True
+    immortal.weapon_cooldown, immortal.target_in_range = 20, lambda e: immortal.distance_to(e) - immortal.radius - e.radius <= 6
+    orders = []
+    immortal.attack, immortal.move = lambda what: orders.append(("attack", what)), lambda where: orders.append(("move", where))
+
+    def order(close_in: bool) -> tuple:
+        army._robo_unit(immortal, Units([stalker], army.bot), Point2((90, 20)), close_in=close_in)
+        return orders.pop()
+
+    assert order(True) == ("move", stalker.position)
+    assert order(False) == ("attack", stalker)      # an even fight: it holds its place
+    immortal.weapon_cooldown = 0
+    assert order(True) == ("attack", stalker)       # loaded: the shot comes first
+    immortal.weapon_cooldown, immortal.position = 20, Point2((58.5 - config.CLOSE_IN_GAP - 0.9, 20))
+    assert order(True) == ("attack", stalker)       # close enough
+
+
 def test_the_margin_keeps_us_out_of_a_banshees_range():
     banshee = Thing(U.BANSHEE, 20, hidden=True)
     army = army_with([banshee])

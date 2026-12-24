@@ -672,12 +672,19 @@ GATEWAY_VALUE_A_MINUTE = 450      # about three units
 # which everybody dies on both sides, so it moves only from about 1.4 times their army on (at twice their army by 0.5).
 JUDGE_LEAD = _flag("BULWARK_JUDGE_LEAD", True)
 JUDGE_LEAD_MARGIN = 0.5
+# Once we have gone in it goes down to this much below that score: turning round costs a quarter of the army by itself. Half way up
+# the ramp to a Protoss main (5,775 against 3,525, 7:18) the forecast changed its mind. Five attacks that turned round there killed
+# 750 and lost 1,250 each, 19 that went on killed 3,550 and lost 1,600. Real losses still end it (JUDGE_WRONG_...). 0: as before.
+JUDGE_LEAD_IN = _number("BULWARK_JUDGE_LEAD_IN", 0.5)
 JUDGE_MIN_SECONDS = 3.0           # keep a choice at least this long
 JUDGE_LEAVE_SECONDS = 10.0
 JUDGE_JOIN = _flag("BULWARK_JOIN", True)
 JUDGE_JOIN_SHARE = 0.25           # at least this share of the group is still on its way: the head may wait for it...
 JUDGE_JOIN_SECONDS = 8.0          # ...this long, once per attack or so
 JUDGE_JOIN_PAUSE = 20.0
+# When the rest has arrived the fight starts anew. Before, what the head lost on its own called off the fight of all: 1,050 for
+# 350 in front of a practice Protoss at 6:36, and 26 of ours (4,000 against 2,575) went home right after they had joined up.
+JUDGE_JOINED = _flag("BULWARK_JOINED", True)
 JUDGE_JOIN_STEP = 15.0            # the head steps back this far
 JUDGE_CHECK_SECONDS = 12.0        # a fight that over this long...
 JUDGE_WRONG_SHARE = 0.2           # ...lost this share of the group...
@@ -704,7 +711,10 @@ JUDGE_FORGET = 6.0                # no enemy near for this long: the fight is ov
 HIDDEN_COUNT = _flag("BULWARK_HIDDEN_COUNT", True)
 HIDDEN_NEAR = 13.0                # those this close to the fight. With an observer this close they will be shown in a moment
 WAY_HOME_KEEP = 3.0               # a group on its way home keeps its destination, until nobody asked for this long
-CLOSE_IN_GAP = 3.0                # closing in, stalkers walk up to this gap while they reload
+CLOSE_IN_GAP = 3.0                # closing in, stalkers walk up to this gap while they reload...
+# ...and so do Immortals. They stopped at the edge of their range and shut out those behind them: in a practice attack at 9:55
+# only 4 of 10 Immortals could shoot, and 11 of 23 units.
+IMMORTALS_CLOSE_IN = _flag("BULWARK_IMMORTALS_CLOSE_IN", True)
 # Stalkers go for a Carrier or Brood Lord first and leave its Interceptors and Broodlings alone, archons too. They shot what was
 # in range and stepped back from the Interceptors: in staged fights 4 Carriers killed 16 stalkers and none of them died, and one
 # Carrier with 10 stalkers and 3 immortals cost us 3,275 for 2,788. With this it is 300 to 440, and 500 for all 3,475.
@@ -761,7 +771,10 @@ STRIKE_RICH_BANK = 1200
 # full supply a part still goes: we can't grow any more.
 ALL_OR_NOBODY = _flag("BULWARK_ALL_OR_NOBODY", True)
 STRIKE_TURN_RATIO = 1.4           # on the way home, turn on chasers we beat this clearly
-STRIKE_LOSS_SHARE = 0.35          # lost this share of the group and less killed than lost: go home
+STRIKE_LOSS_SHARE = 0.35          # lost this share of the group and less killed than lost: go home...
+# ...unless what is left is winning. An attack with 5,575 against 3,075 on the spot, that had just killed 1,225 for 350, went home
+# because of what it had lost before.
+TRADE_LOOKS_AHEAD = _flag("BULWARK_TRADE_LOOKS_AHEAD", True)
 STRIKE_HOME_RATIO = 0.75          # home is weaker than this against an attack: the strike comes back
 STRIKE_RECALL_VALUE = 1000.0      # smaller attacks (a few lings, a drop) never recall it
 STRIKE_INCOMING_SHARE = 0.4       # an approaching army worth this share of ours is met at home first
@@ -1031,6 +1044,7 @@ FOUR_GATE_PACK = 3                # later ones follow in groups of this size
 FOUR_GATE_GO = 8                  # so many at the meeting place go on to their third base...
 FOUR_GATE_GO_AT = 3 * 60 + 46     # ...or three fewer from now on
 FOUR_GATE_BALL = 7.0              # units this close to each other are one group
+FOUR_GATE_RAID = 16.0             # two enemies this close to a nexus of ours: whoever is still at home goes there
 FOUR_GATE_STEP_BACK = 1.0         # their strength as a share of ours at which the group walks back to the next units...
 FOUR_GATE_COME_BACK = 0.75        # ...and at which it turns round again
 FOUR_GATE_OPEN_SLOW = 1.35        # off their creep a group holds this much more, as long as their zerglings are slow...
@@ -1046,14 +1060,30 @@ GLAIVES_PROBES = 40              # two bases: 32 on minerals, 6 on gas, 2 that b
 GLAIVES_GATEWAYS = 6
 GLAIVES_FIRST = 2                # so many Adepts before warpgates: gateways and the upgrade come first
 GLAIVES_CHRONO_PROBES = 80       # until then all Chrono Boost goes to probes, then to the upgrade and warpgates
-GLAIVES_LEAVE = 12               # the first group leaves with so many...
+GLAIVES_LEAVE = 16               # the first group leaves with so many...
+GLAIVES_LEAVE_AT = 4 * 60 + 45   # ...and from here on...
+GLAIVES_LEAVE_LATE = 12          # ...with these...
 GLAIVES_LEAVE_WITH = 0.7         # ...once the upgrade is this far: it takes them half a minute to get there
-GLAIVES_PACK = 4                 # later ones follow in groups of this size
+GLAIVES_PACK = 8                 # later ones follow in groups of this size: Atlas hunts small ones with everything it has
 GLAIVES_TOO_FEW = 6              # fewer than this on their own go home and leave again with the next ones
 GLAIVES_HOLDS = 4.2              # how many zerglings one holds with Glaives (10 beat 36 fast ones, 8 don't)...
 GLAIVES_HOLDS_BEFORE = 2.5       # ...and without
-GLAIVES_QUIET = 1.5              # seconds without a drone in sight: on to the next base...
-GLAIVES_EMPTY_FOR = 40           # ...and not back here for this long
+GLAIVES_QUIET = 1.5              # seconds without a drone in sight: on to the next base
+GLAIVES_POOL = 22.0              # their pool this close on foot: we don't leave their main before it is gone
+GLAIVES_SEARCH = 7               # when all bases that we know are dead we look at so many places for others
+GLAIVES_WAIT = 6                 # seconds at most that the group waits for those behind it before it goes in
+GLAIVES_PREY = 18.0              # drones this close to the group are hunted...
+GLAIVES_CROWD = 3                # ...if there are so many
+GLAIVES_BOLD = 0.3               # drones before zerglings while these are worth less than this share of the group
+GLAIVES_SHADES = _flag("BULWARK_GLAIVES_SHADES", True)   # the group sends its shades ahead and jumps to them
+GLAIVES_SHADE_GROUP = 3          # no jumps for fewer than this
+GLAIVES_SHADE_LIFE = 7.1         # seconds until an Adept stands where its shade is...
+GLAIVES_SHADE_AGAIN = 11.6       # ...and until it can send the next one (11.47 measured)
+GLAIVES_SHADE_NEAR = 16.0        # from this far on foot...
+GLAIVES_SHADE_FAR = 36.0         # ...to this far the group jumps right into their mineral line (a shade walks 5.6 a second)
+GLAIVES_SHADE_CROWD = 8          # so many zerglings...
+GLAIVES_SHADE_SEES = 15.0        # ...within this far of us: it jumps away from them...
+GLAIVES_SHADE_STEP = 12.0        # ...by this much
 GLAIVES_UNTIL = 6 * 60           # nothing but Adepts until here, then probes, a third base and our normal army
 EARLY_ROACH_WARREN = 155          # a warren started before this is for an attack, not for the mid game
 RUSH_ZEALOTS = 5
@@ -1708,6 +1738,7 @@ RUNBY_PAUSE = 20.0                # ...is followed by the next one after so many
 RUNBY_PAUSE_BAD = 90.0            # ...and any other one after so many
 FOUGHT_NEAR = 15.0 if _flag("BULWARK_FOUGHT", True) else 0.0     # enemies this close to our attack are in a fight with it...
 FOUGHT_SECONDS = 3.0              # ...if we saw them there this recently
+FOUGHT_SHARE = 0.5                # this share of an "army on its way to our bases" is in that fight: it is not on its way
 # Against a fleet (Carriers and the like) from this bank on: our own bot behind cannons had 5 Carriers at 11:00 and 14 at 15:00,
 # and we stood full beside it with 3,600 and then 7,000 minerals. 1.4: the same bar as against everybody else.
 PRESS_FLEET_LEAD = _number("BULWARK_FLEET_LEAD", 0.75)
@@ -1780,6 +1811,18 @@ COLUMN_GO_ON = 20.0               # ...this long without waiting
 COLUMN_UNDER_FIRE = 6.0           # the same when somebody who stands there is hit
 COLUMN_MET = 14.0                 # an enemy this close to the front, worth a tenth of the army: the fight begins, nobody waits
 COLUMN_THERE = 15.0               # nor this close to the target
+LURES = _flag("BULWARK_LURES", True)
+LURE_SHARE = 0.1                  # an enemy who, with all around it, is worth no more than this share of an attack...
+LURE_MOST = 600.0                 # ...and this much in resources...
+LURE_ALONE = 10.0                 # ...within this distance...
+LURE_SECONDS = 5.0                # ...as far as we saw them this recently, does not stop the attack...
+LURE_ANSWER = 2.0                 # ...only units worth this many times as much go for it
+LURE_SLOW = 8.0                   # whoever is not faster than it goes last (counts as this much more distance)
+HALL_FIRST = _flag("BULWARK_HALL_FIRST", True)
+HALL_NEAR = 16.0                  # an attack this close to a town hall takes it down...
+HALL_LEVEL = 1.0                  # ...and follows nobody to ground this much higher or lower (one ramp is 2)...
+HALL_ARMY = 25.0                  # ...of those this close to it...
+HALL_SECONDS = 8.0                # ...a moment ago
 
 # Zealots without Charge that catch nobody hit buildings instead (bot/chase.py). BULWARK_CHASE=0 turns it off.
 CHASE = _flag("BULWARK_CHASE", True)

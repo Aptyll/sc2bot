@@ -1,7 +1,8 @@
 # Beating Atlas
 
-Atlas is the best bot on the AI Arena ladder (a Zerg, about 2,380 Elo, we have about 1,700). Seven games against it, seven losses, at 9:39
-to 15:05. This page is what its recorded games say, and what we do about it. Started 2026-12-24.
+Atlas is the best bot on the AI Arena ladder (a Zerg, about 2,380 Elo, we have about 1,700). Our first eight games against it were lost, at
+9:39 to 15:05. The ninth was won at 9:46, with the third version of the Adept attack below. This page is what its recorded games say, and what
+we do about it. Started 2026-12-24.
 
 ## What it does
 
@@ -18,6 +19,10 @@ From 1,476 games that Protoss bots played against it since October. They won 113
 | 7:30 | 85 to 88 drones, we never have more than 66 probes |
 | 10:00 | 70 zerglings and 20 hydralisks |
 
+- **What its drones do when we come:** they don't leave the base. They stay within 16 steps of the hatchery, in a crowd of 6 to 13, and keep 5
+  to 9 steps away from the closest Adept (seven recorded Adept attacks). An Adept walks 3.5 steps a second, a drone 3.94, a shade 5.6.
+- **What its zerglings do then:** they hunt our small groups on their way first. In our game 40 of them caught packs of 3 to 5 Adepts one
+  after the other while our 11 at its third base met nobody.
 - **When it fights:** it goes in once it has about three zerglings for each of our Stalkers near them (a queen counts as four). Under two
   it never does. It circles 10 to 14 steps away and lets its bases die.
 - **Its third base** is always on the same spot (all but 12 of 420 games, table in `bot/four_gate.py`), and its first two overlords always
@@ -52,18 +57,47 @@ killed 600 or more of its economy in the next two minutes, and 3 of 100 when it 
 Only against Atlas so far. Two bases, 38 probes, and nothing but Adepts with Resonating Glaives until 6:00. It is Deimos's plan without
 its Stargate and Void Ray, so the upgrade is done at about 4:15 instead of 5:15, and 16 Adepts are out at 4:40, which Deimos had at about 5:20.
 
-- **12 leave together at 4:20**, the upgrade is done when they arrive at about 4:50. New ones follow in groups of four. In the first try
-  groups of three and four walked over and died one after the other, as in the games that Deimos lost.
-- **Whom they go for:** zerglings that are in reach, then drones, then queens, buildings last. When no drone is left at a base for 1.5
-  seconds they go to the next one: third base, second base, main.
-- **Fewer than six on their own** go home and leave again with the next ones.
+- **16 leave together** at about 4:35, or 12 from 4:45 on. New ones follow in groups of eight. Before a group goes in, it waits for those who
+  walk a few steps behind.
+- **They go where most drones stand**, and shoot these first as long as there are few zerglings around, otherwise zerglings, drones, queens,
+  buildings. When no crowd of drones is near for 1.5 seconds they go to the next base: third base, second base, main.
+- **Then its buildings:** they don't leave its main before the spawning pool is dead, because without it there are no more zerglings. Once
+  they have been at every base they tear down one hatchery after the other, the closest first. When all known bases are dead they look at the
+  next closest places before the attack counts as over.
+- **Shades.** Every Adept can send a shade that runs ahead for 7 seconds, and then the Adept stands where the shade is. The whole group
+  does it every 11.5 seconds and leads the shades after the drones, so it lands in the middle of them. Just before the jump the bot counts
+  drones and zerglings at both places and stays if it is worse over there.
+- **Fewer than six on their own** go home and leave again with the next ones. Those who wait at home defend our bases meanwhile.
 - **At 6:00** the normal game goes on: probes to 66, a third base, tech, our normal army. The Adepts that live fight on.
 
-Practice games against copies of recorded games of Atlas (its economy, its zerglings, its rule for when to fight), on all seven maps: 21 of
-21 went our way. In 15 of them the copy had at most 5 drones and less than 1,000 worth of army at 5:22 to 6:51, which ended the game. Six
-were played until its last building fell, at 9:04 to 11:16. In the hard ones it had 35 to 40 fast zerglings and four queens at 4:50, or
-turned every larva into zerglings when we came (78 to 85 of them). Then the first 12 Adepts died for about as much as they killed, and the
-second group won. The copy is not the real one, and the attack below had looked good against it too.
+**First real match** (5231610, 2026-12-24, before the shades): lost at 12:17. 12 left at 4:20 and reached its third base at 4:56, where
+nobody stopped them. At 5:20 we had 23 Adepts and that base had just died, against 39 zerglings and 47 drones. Then the bot took the attack for
+finished, because it had not seen another base yet, and went home. Before that the group had shot at the hatchery for 20 seconds while 9
+drones stood 11 steps away. Both are repaired, and that match is now one of the copies we practise against, with drones and zerglings that
+behave as described above. The first jump lands among 4 to 16 drones there. Seven quick games against copies with all their queens: in five
+of them the copy had at most 5 drones and less than 1,000 worth of army at 5:53 to 6:31, in two, both on Persephone, we were ahead at 7:00.
+
+**First win** (5231611, 2026-12-24, 9:46 on Ley Lines). 16 Adepts left at 4:42, jumped into the third base at 5:15, into the second one at 5:38
+and into the main at 5:58:
+
+| Time | Its drones | Its zerglings and queens | Our Adepts |
+| --- | --- | --- | --- |
+| 5:15 | 53 | 44 and 6 | 26 |
+| 5:20 | 35 | 47 and 6 | 27 |
+| 5:40 | 30 | 42 and 6 | 32 |
+| 6:00 | 24 | 37 and 5 | 33 |
+| 6:20 | 6 | 42 and 6 | 32 |
+
+We lost 9 of 39 Adepts until 7:40. Its bases fell from 6:53 to 9:15. That was slower than needed: from 6:17 on 22 Adepts hunted the last six drones instead of
+tearing down buildings, the last seven waited at home for an eighth that was never made, and the attack counted as over at 7:32 although two
+far bases stood, because nobody had seen them. All three are repaired since.
+
+The practice before the first match, against copies of recorded games of Atlas (its economy, its zerglings, its rule for when to fight), on all seven maps: 21 of 21
+went our way. In 15 of them the copy had at most 5 drones and less than 1,000 worth of army at 5:22 to 6:51, which ended the game. Six
+were played until its last building fell, at 9:04 to 11:16. In the hard ones it had 35 to 40 fast zerglings at 4:50, or turned every larva
+into zerglings when we came (78 to 85 of them). Then the first 12 Adepts died for about as much as they killed, and the second group won.
+**These copies were too easy:** `tools/zerg_lab.py` gave them drones and zerglings but no overlords, so none of their queens ever hatched, and
+the real Atlas has six of them at 5:00. Repaired on 2026-12-24, after match 7. The attack below had looked good against them too.
 
 ## The Stalker attack that failed (`bot/four_gate.py`)
 
