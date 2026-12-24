@@ -44,6 +44,7 @@ team chat messages like `Tag:v_1762e9b` (`bot/report.py`; other bots do the same
 | `cliff_1422` | The army waited for an army behind a cliff (`bot/cliffs.py`), and when for the first time |
 | `runby_1103` | The first Zealot raid at full supply (`bot/runby.py`) left at 11:03 |
 | `unblock_0110` | At 1:10 probes went to clear an enemy building or worker from the spot of our second nexus (`bot/unblock.py`) |
+| `held-33s_0645` | Against Protoss, until 6:45: 33 seconds in which we expected an attack from two bases and put everything into units (`Macro.holding`). Long in a quiet game = false alarm |
 | `intruder_1225` | The first squad of Stalkers went for an enemy building beside our bases (`bot/spies.py`) at 12:25 |
 | `t06_w42_a28_b2_k5_l3` | At 6:00: probes, army supply, bases, killed and lost in hundreds of resources |
 | `x08_rg1_rc0_st1_sq3_pf2_uf60` | Until 8:00: regroups, Nexus recalls, strikes that are over, squads sent against raids, times probes ran away, seconds in which units came before everything else |

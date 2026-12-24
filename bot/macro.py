@@ -93,6 +93,7 @@ class Macro:
         self._losing_since = self._losing_last = -999.0
         self.most_bases = 0                  # finished ones we had at the same time
         self._held, self._held_since = False, 0.0                    # what holding() said last, and since when
+        self.held_for = 0.0                  # seconds, for the match tags
         self._base_pylon_at: dict[int, float] = {}                   # nexus -> when we last ordered its first pylon
         self._power_pylon_at = -99.0
         self._saved_for: U | Up | None = None                        # what `saving_for` was half a second ago
@@ -230,6 +231,7 @@ class Macro:
         on = hold(bot.time, self._held, sc.read.has(Signal.TIMING_ATTACK), sc.base_count(), army.value(army.units()),
                   sc.army_estimate(), looked)
         if on != self._held:
+            self.held_for += 0.0 if on else bot.time - self._held_since
             self._held, self._held_since = on, bot.time
             log.info("[%s] %s: our army %.0f, theirs about %.0f", bot.time_formatted,
                      "everything into units, an attack from two bases is coming" if on else "back to the normal plan",

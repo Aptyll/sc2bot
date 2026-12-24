@@ -14,7 +14,7 @@ def fake_bot(**changes):
               cliffs=NS(times=0), runby=NS(times=0), spies=NS(buildings=0),
               airwatch=NS(formed=0), drops=NS(count=0))
     bot = NS(time=0.0, errors={}, scouting=NS(read=NS(signals=set())), stats=lambda: stats, army=army,
-             safety=NS(left=2), macro=NS(units_first_seconds=60.4), unblock=NS(times=0),
+             safety=NS(left=2), macro=NS(units_first_seconds=60.4, held_for=0.0), unblock=NS(times=0),
              prism=NS(front=NS(brought=0)))
     bot.__dict__.update(changes)
     return bot
@@ -42,6 +42,10 @@ def test_errors_and_reads_with_their_first_time():
     assert r.step() == ["cliff_0350"]
     bot.time, bot.army.cliffs.times = 235.0, 2
     assert r.step() == []
+    bot.time, bot.macro.held_for = 300.0, 27.6
+    assert "t04" in r.step()[0]                 # the alarm may come back
+    bot.time, bot.macro.held_for = 405.5, 33.1
+    assert "held-33s_0645" in r.step()
     bot.time, bot.army.runby.times = 663.0, 1
     assert "runby_1103" in r.step()
     bot.time, bot.army.spies.buildings = 665.0, 2

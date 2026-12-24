@@ -462,8 +462,9 @@ def test_the_first_few_in_front_of_our_base_dont_end_the_alarm(over_there, kille
         scouting=SimpleNamespace(read=SimpleNamespace(has=lambda signal: True), base_count=lambda: 2, army_estimate=lambda: 1518.0,
                                  army_located=lambda: True, army_over_there=lambda: over_there))
     m = Macro.__new__(Macro)
-    m.bot, m._held, m._held_since = bot, True, 210.0
+    m.bot, m._held, m._held_since, m.held_for = bot, True, 210.0, 5.0
     assert m.holding() is holding
+    assert m.held_for == (5.0 if holding else 121.0)
 
 
 @pytest.mark.parametrize("immortals, air, time, council, blink", [
