@@ -438,7 +438,7 @@ a rule from the same day does (research/pvp-army.md). Now the same rule holds ag
 
 - the army waits in rows at the opening until half of it has somebody within 12, and then goes in together. Before that it only shoots at who is in range or within 11 of its place,
 - it goes out only when it is 1.5 times stronger than everything that could stand behind the first few in sight. That is his whole army, unless we have just seen it on his side of the map,
-- nobody waits for siege tanks within 30 of our buildings: they reach further than we do,
+- nobody waits for siege tanks or Cyclones within 30 of our buildings: they reach further than we do,
 - a Medivac with two Marines beside it more than 20 from our buildings is with its army, and no drop.
 
 The practice Terran now has `--bases 2` too. Most replays he copies begin a third base at 4:40, which ended our waiting before the push came.

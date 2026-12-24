@@ -113,7 +113,7 @@ MAKERS = {U.CARRIER, U.BROODLORD}
 MADE = {U.INTERCEPTOR, U.BROODLING}
 # Walk up and shoot at our buildings from up to 12 away (tanks and lurkers: Judge.worth has its own rule for them).
 SHELLS = {U.COLOSSUS, U.TEMPEST, U.BROODLORD, U.RAVAGER}
-TANKS = {U.SIEGETANK, U.SIEGETANKSIEGED}
+OUTRANGE = {U.SIEGETANK, U.SIEGETANKSIEGED, U.CYCLONE}      # hit a unit that waits from further away than stalkers shoot
 # Pickets watch a future base from this far off its centre: a unit standing where the nexus goes blocks it
 # (Ley Lines: every try at the 4th base failed with "location invalid" while a stalker stood 3 cells off).
 PICKET_OFFSET = 7
@@ -1198,14 +1198,14 @@ class Army:
         """Against Protoss and Terran, before bot/judge.py decides: an army that is too big for us is met at our place and not followed from there.
 
         Terran: 4,200 of ours left the opening of the second base for the first three marines of 3,250. These stepped back, the stalkers turned
-        round, and the immortal, the colossus and five zealots stood there alone. Nobody waits for siege tanks: they reach further than we do."""
+        round, and the immortal, the colossus and five zealots stood there alone. Nobody waits for siege tanks and cyclones: they reach further."""
         if config.PVP_TETHER <= 0 or self.judge.on:
             return False
-        return self.bot.pvp is not None or config.PVT_WAITS and self.bot.pvt is not None and not self._tanks_out()
+        return self.bot.pvp is not None or config.PVT_WAITS and self.bot.pvt is not None and not self._outranged()
 
-    def _tanks_out(self) -> bool:
+    def _outranged(self) -> bool:
         ours, now = self.bot.structures, self.bot.time
-        return bool(ours) and any(u.type_id in TANKS and now - at <= config.EARLY_BEHIND and ours.closest_distance_to(u.position) < config.TANKS_NEAR
+        return bool(ours) and any(u.type_id in OUTRANGE and now - at <= config.EARLY_BEHIND and ours.closest_distance_to(u.position) < config.OUTRANGE_NEAR
                                   for u, at in self._seen.values())
 
     def _reach(self) -> float:

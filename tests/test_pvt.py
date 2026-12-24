@@ -424,7 +424,7 @@ class Crowd(list):
         return self.closest_to(to).distance_to(to)
 
 
-def waiting(ours, theirs, *, time=360.0, seen=700.0, estimate=3400.0, over_there=False, tank=None):
+def waiting(ours, theirs, *, time=360.0, seen=700.0, estimate=3400.0, over_there=False, tank=None, gun=U.SIEGETANK):
     """An Army against Terran before the judge decides, with a nexus at 0 and what we know of his army."""
     army = Army.__new__(Army)
     army.bot = SimpleNamespace(
@@ -432,13 +432,14 @@ def waiting(ours, theirs, *, time=360.0, seen=700.0, estimate=3400.0, over_there
         scouting=SimpleNamespace(could_be_at=lambda where, seconds: seen, army_estimate=lambda: estimate, army_located=lambda: over_there,
                                  army_over_there=lambda: over_there))
     army.judge = SimpleNamespace(on=time >= config.JUDGE_FROM)
-    army._seen = {} if tank is None else {1: (Soldier(U.SIEGETANK, tank), time - 5)}
+    army._seen = {} if tank is None else {1: (Soldier(gun, tank), time - 5)}
     army._upon_us_at = -99.0
     return army, Crowd(ours), Crowd(theirs)
 
 
-@pytest.mark.parametrize("change, waits", [({}, True), ({"time": config.JUDGE_FROM}, False), ({"tank": config.TANKS_NEAR - 1}, False), ({"tank": config.TANKS_NEAR + 9}, True)])
-def test_his_army_is_met_at_our_place_but_nobody_waits_for_siege_tanks(change, waits, monkeypatch):
+@pytest.mark.parametrize("change, waits", [({}, True), ({"time": config.JUDGE_FROM}, False), ({"tank": config.OUTRANGE_NEAR - 1}, False),
+                                           ({"tank": config.OUTRANGE_NEAR + 9}, True), ({"tank": 12, "gun": U.CYCLONE}, False)])
+def test_his_army_is_met_at_our_place_but_nobody_waits_for_tanks_and_cyclones(change, waits, monkeypatch):
     army, _, _ = waiting([], [], **change)
     assert army._waits_early() is waits
     monkeypatch.setattr(config, "PVT_WAITS", False)
