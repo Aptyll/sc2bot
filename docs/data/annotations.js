@@ -28,6 +28,26 @@ window.ANNOTATIONS = [
     caveat: "Trails are red where a worker is slow, blue where it is fast."
   },
   {
+    id: "atlas",
+    clip: "atlas-jump",
+    title: "Hunting the best bot's workers",
+    text: "An adept can send a ghost of itself ahead, called a shade, and then jump to where it stands. All of them do it at once and land among the workers of Atlas, the best bot of the league.",
+    stat: "35 to 14",
+    statLabel: "enemy workers alive, 14 seconds apart",
+    caveat: "Third win over Atlas, on 24 December. Test games: they don't count for the rating.",
+    source: 5231613
+  },
+  {
+    id: "atlas-map",
+    clip: "atlas-map",
+    title: "The same win from above",
+    text: "Small dots are workers, big dots are soldiers, squares are buildings, crosses are deaths. Watch the red line: without workers there is no money, and without money no army.",
+    stat: "50 to 5",
+    statLabel: "enemy workers alive, from 5:06 to 6:24",
+    caveat: "The whole match in half a minute, slower while the attack runs.",
+    source: 5231613
+  },
+  {
     id: "scout",
     clip: "scout",
     title: "The fake scout",
@@ -60,11 +80,11 @@ window.ANNOTATIONS = [
     id: "wall",
     clip: "wall",
     title: "Building at the choke",
-    text: "The bot finds the narrowest way into its second base, called a choke, and makes it narrower with a gateway and a pylon.",
+    text: "The bot finds the narrowest way into its second base, called a choke (yellow), and makes it narrower with a gateway and a pylon.",
     stat: "15 maps",
     statLabel: "planned correctly, from 24 starting spots",
-    caveat: "Filmed on 21 December. The shield batteries in the clip are no longer built.",
-    source: 5222096
+    caveat: "Filmed in the win over Enyo on 24 December. A gap stays open on purpose: our own army has to get out.",
+    source: 5230096
   },
   {
     id: "wall-maps",
@@ -80,12 +100,12 @@ window.ANNOTATIONS = [
   {
     id: "hold",
     clip: "hold-early",
-    title: "Holding at a battery",
-    text: "The old way to defend: wait inside the circle, where a shield battery can heal the army.",
-    stat: "13 for 2",
-    statLabel: "units killed and lost in 7 seconds",
-    caveat: "Filmed on 21 December. The bot has stopped building batteries since. That money now goes into the army and its scouts.",
-    source: 5222096
+    title: "Holding the second base",
+    text: "Zerglings are cheap and fast, but they have to get close. Zealots step in front, and the stalkers behind them shoot.",
+    stat: "24 for 0",
+    statLabel: "units killed and lost in 6 seconds",
+    caveat: "Against Eris, the second best bot of the league, on 24 December. Bulwark won.",
+    source: 5231586
   },
   {
     id: "guard",
