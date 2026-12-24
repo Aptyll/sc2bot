@@ -79,3 +79,89 @@ Restaged ladder attacks (the enemy army from a real loss, spawned at the real ti
   always play full games too.
 
 Next to try: fall back only from slower armies, and count position (ramps, a wide arc), which the fight judge ignores.
+
+# After a lost fight (2026-12-24)
+
+Do new units still walk in one at a time? Yes, but nearly only after a lost fight. In 9 recent ladder losses 19% of the army
+value we lost was units that joined with at most 4 friends against at least 1.5 times their value. Three quarters of that
+fell in the 3 minutes after a lost fight. So this looks at those minutes: 30 moments in 18 ladder games
+(`tools/restage_moments.py --list`) where 35% of the army or more died within 40 seconds for little in return, with two bases and 30
+probes left.
+
+## What those three minutes cost
+
+- On average we lost another 6,100 resources of army and killed 2,900. In 26 of 30 nearly nothing was left of the army.
+- **Waiting would rarely have helped.** Had every new unit stayed away, we would have caught up with their army within 3 minutes
+  in 6 of the 30 (counted from what we really built and what they really had).
+- **New units trade better than theory says.** By the square law small groups should kill next to nothing. They killed 0.47 per 1 lost,
+  as much as one group of three quarters of their size would in a single fight. Staying away also hands over bases and probes.
+- **A fifth of the losses were Sentries.** The scouting schedule replaces them first, so they were rebuilt again and again.
+
+Killed per 1 lost, by unit (last hit, all 63 ladder games up to 2026-12-24):
+
+| | In wins | In losses | In the 3 minutes after a lost fight |
+| --- | ---: | ---: | ---: |
+| Stalker | 2.42 | 0.98 | 0.61 |
+| Zealot | 0.50 | 0.28 | 0.30 |
+| Sentry | 0.02 | 0.01 | 0.01 |
+| Immortal | 1.67 | 0.93 | 0.84 |
+| Colossus | 4.56 | 1.63 | 0.58 |
+
+The gas of one Sentry pays for two Stalkers.
+
+## Slow warp-ins
+
+A pylon next to a finished nexus or gateway warps units in within 3.8 seconds, any other pylon takes 11.4. Measured in the
+game: 6.96 from a nexus is fast and 7.11 is slow, 6.36 from a gateway is fast and 6.52 is slow. We placed base pylons 7 from
+the nexus, so rounding decided. In 24 ladder games 36% of warp-ins before 7:00 were slow and 17% of all, mostly on Ultralove,
+where 86% of those before 7:00 were.
+
+## An army in parts
+
+The bigger leak: our army is strong enough, but not where the fight is. In 22 ladder games (9 lost, 13 won) their main group
+attacked one of our bases 20 times. In 8 of them our units near it were worth less than three quarters of that group while
+all of ours together were worth more:
+
+| | Attacks | Army in parts | Lost in the next 40 s | Killed |
+| --- | ---: | ---: | ---: | ---: |
+| Lost games | 14 | 4 | 19,350 | 10,750 |
+| Won games | 6 | 4 | 1,575 | 5,650 |
+
+In the won games all of ours together were 1.6 to 2.4 times theirs, so parts were enough. In the lost ones it was 1.1 to
+1.8 times. The clearest case: yenniku at 9:57. 11 units at home (1,850) fought 3,225 alone while the 18 of our strike (3,150) were
+42 cells away. Then the 18 came home and lost as well.
+
+`bot/regroup.py` now compares joining in parts with meeting first. The recall below brings the strike home in time.
+
+## Bringing a group home: the recall of the Nexus
+
+Measured in the 4.10 client: 50 energy, anywhere on the map, 3.57 seconds, and it takes every unit that touches a circle of 2.5.
+From a clump of 30 stalkers that is 17 to 20. Which units it takes is settled at the cast, so until then they can walk and
+shoot. All our nexuses share one cooldown of 130 seconds. Liquipedia lists the same cost, radius and cooldown for the live game.
+In the 26 ladder fights far from home that we should have left, one cast would have taken 15.4 of 31.8 units as they stood, and 18 after one
+second of moving together.
+
+## What the changes did in tests
+
+`tools/called_home.py` plays real ladder attacks again. 60% of our army is out as a strike that was just called home, and all of it
+together is worth 1.0, 1.3 or 1.6 times the attack. 12 fights on two maps:
+
+| | Killed per 1 lost | Attacks beaten off | Bases lost |
+| --- | ---: | ---: | ---: |
+| Before | 1.04 | 8 | 8 |
+| With the recall | 1.46 | 8 | 5 |
+
+Per fight that is 927 resources (standard error 236), better in 11 and worse in none. It also adds to `bot/judge.py`: 1.68 against 1.09 in 7 of
+these fights.
+
+The other four changes are on because each fixes something measured above, but the tests so far show no clear gain:
+
+- *Meet first* acted in 1 of 6 attacks on an army at two bases: +162 per fight (standard error 575).
+- *No Sentries while attacked or rebuilding*: +544 of army left (standard error 705) in 14 pairs of ladder moments played on.
+- *Fast warp-ins*: two pairs of short games, one the same, one worse (an attack at 4:15 cost 13 more probes).
+- *New units follow an attack in groups*: only part of full games.
+- 4 full games against the cheating AI with everything on: no errors, no clear difference to the version before.
+
+Each has a switch in `bot/config.py` (REGROUP, FIGHTERS_FIRST, FAST_WARP, PACKS, RECALL). The ladder decides the rest.
+
+One moment played on once says little: the same moment differs by up to 3,600 between two runs in which no change acted.

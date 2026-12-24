@@ -1,0 +1,143 @@
+import math
+from types import SimpleNamespace
+
+from sc2.ids.unit_typeid import UnitTypeId
+from sc2.position import Point2
+
+from bot import config
+from bot.regroup import Packs, Part, Regroup, best_wait, fight, meeting_base, passes, reinforcements
+
+
+def test_new_units_are_limited_by_gateways_money_and_supply():
+    plenty = dict(minerals=10000, gas=10000, income_m=2000, income_g=1000, supply_left=100)
+    assert reinforcements(46, 10, **plenty) == 30        # one round at once, one after 23 and one after 46 seconds
+    assert reinforcements(0, 10, **plenty) == 0
+    assert reinforcements(46, 10, **plenty | {"supply_left": 12}) == 6
+    assert reinforcements(60, 10, minerals=250, gas=1000, income_m=1000, income_g=500, supply_left=100) == 10
+    assert reinforcements(60, 10, minerals=5000, gas=0, income_m=1000, income_g=300, supply_left=100) == 6
+
+
+def test_a_fight_favours_the_bigger_side_and_small_groups_still_kill_something():
+    lost, killed = fight([(0.0, 0.3)])
+    assert abs(lost - 0.3) < 1e-9 and 0.1 < killed < 0.15              # 0.45 per 1 lost, as measured near our bases
+    lost, killed = fight([(0.0, 1.0)])
+    assert abs(lost - 1) < 0.05 and abs(killed - 1) < 0.05
+    lost, killed = fight([(0.0, 1.5)])
+    assert lost < 0.7 and killed > 0.98
+    in_parts, together = fight([(0.0, 0.5), (15.0, 0.5)]), fight([(0.0, 1.0)])
+    assert in_parts[1] < 0.75 * together[1]                 # the same units, one half after the other
+    assert fight([(0.0, 1.0)], growth=0.01)[1] < 1.0        # they get new units as well
+
+
+def wait(parts, new=(), back=8.0, value=4000.0):
+    seconds, gain = best_wait(parts, list(new), back, value, value)
+    return seconds if gain > config.REGROUP_GAIN + config.REGROUP_DOUBT * seconds else 0
+
+
+def rounds(strength):
+    return [(8.0 + 12 * i, strength) for i in range(7)]
+
+
+def test_waits_for_units_that_are_on_their_way():
+    # Yenniku, 9:57: 11 units at home, 18 on the way back, together stronger than the 35 that attack.
+    assert 8 <= wait([Part(0.46, 1, 8), Part(0.79, 11, 10)], rounds(0.09)) <= 16
+    assert wait([Part(0.6, 1, 8), Part(0.6, 10, 5)]) == 8   # two halves of the army
+
+
+def test_goes_at_once_when_waiting_changes_nothing():
+    assert not wait([Part(1.2, 3, 8)])                      # everyone is there, and strong enough
+    assert not wait([Part(0.9, 3, 8)])                      # everyone is there, and nobody else comes
+    assert not wait([Part(0.46, 1, 8, engaged=True), Part(0.79, 11, 10)], rounds(0.09))    # the first half fights already
+    assert not wait([Part(2.0, 3, 8), Part(0.1, 30, 30)])   # a few stragglers
+
+
+def test_waits_for_new_units_only_when_they_come_fast():
+    assert not wait([Part(0.15, 3, 6)], rounds(0.08), value=6000.0)      # they grow as fast as we do
+    assert wait([Part(0.4, 3, 6)], rounds(0.2), value=6000.0) >= 40      # 12 gateways and a full bank
+
+
+def test_passes_measures_to_the_way_and_not_beyond_its_ends():
+    assert passes((0, 0), (10, 0), (5, 3)) == 3
+    assert passes((0, 0), (10, 0), (14, 3)) == 5
+    assert passes((2, 2), (2, 2), (2, 6)) == 4
+
+
+ENEMY = [(50, 50), (52, 50)]
+
+
+def test_gathers_at_a_base_out_of_their_reach():
+    assert meeting_base([(55, 60), (50, 90), (40, 45)], ENEMY, [((50, 70), 1)]) == 1
+
+
+def test_no_base_out_of_reach():
+    assert meeting_base([(55, 60), (40, 45)], ENEMY, [((50, 70), 1)]) is None
+
+
+def test_does_not_walk_past_the_enemy():
+    assert meeting_base([(51, 10), (51, 80)], ENEMY, [((51, 75), 1)]) == 1
+    assert meeting_base([(51, 10)], ENEMY, [((51, 75), 1)]) is None
+
+
+def test_a_slightly_safer_base_is_not_worth_a_long_walk():
+    assert meeting_base([(50, 90), (50, 140)], ENEMY, [((50, 85), 1)]) == 0
+
+
+def test_meets_where_it_is_short_for_both_parts():
+    # Enemy in the middle, 10 units to the right of it, 20 to the left: a base on the left, reached without passing them.
+    bases = [(10, 80), (90, 80), (50, 95)]
+    assert meeting_base(bases, ENEMY, [((65, 60), 10), ((15, 60), 20)]) in (0, 2)
+
+
+class Group(list):
+    """Stand-in for python-sc2's Units: (tag, position) pairs."""
+    tags = property(lambda self: {t for t, _ in self})
+    amount = property(len)
+
+    def tags_in(self, tags):
+        return Group(u for u in self if u[0] in tags)
+
+    def tags_not_in(self, tags):
+        return Group(u for u in self if u[0] not in tags)
+
+    def closer_than(self, d, p):
+        return Group(u for u in self if math.dist(u[1], p) < d)
+
+
+def test_new_units_follow_an_attack_in_packs():
+    packs = Packs(SimpleNamespace(bot=SimpleNamespace(time_formatted="10:00")))
+    front = [(i, (100, 100)) for i in range(20)]
+    out, late = packs.split(Group(front), (10, 10))
+    assert out.amount == 20 and not late                    # everyone who is there when it leaves
+    new = [(100 + i, (10, 12)) for i in range(config.ATTACK_PACK - 1)]
+    out, late = packs.split(Group(front + new), (10, 10))
+    assert out.amount == 20 and late.amount == len(new)     # too few: they wait
+    walking = [(200, (60, 60))]
+    out, late = packs.split(Group(front + new + walking), (10, 10))
+    assert late.amount == len(new) + 1                      # the one still on its way does not count
+    new.append((300, (11, 10)))
+    out, late = packs.split(Group(front + new + walking), (10, 10))
+    assert out.amount == 20 + config.ATTACK_PACK and late.tags == {200}
+    packs.end()
+    out, late = packs.split(Group(front + new + walking), (10, 10))
+    assert not late                                         # the next attack starts with everyone again
+
+
+class Remembered:
+    """An enemy seen in an earlier step: python-sc2 can no longer measure from it to another unit."""
+    type_id = UnitTypeId.MARINE
+
+    def __init__(self, x, y):
+        self.position = Point2((x, y))
+
+    def distance_to(self, other):
+        assert not isinstance(other, Remembered), "index out of bounds"
+        return self.position.distance_to(other)
+
+
+def test_enemies_from_an_earlier_step_are_fine():
+    r = Regroup.__new__(Regroup)
+    foes = [Remembered(50 + i, 50) for i in range(6)] + [Remembered(90, 90)]
+    r._focus = None
+    r.army = SimpleNamespace(value=len, _enemies_around=lambda p: [e for e in foes if e.distance_to(p) < 16])
+    assert len(r._foes(foes)) == 6
+    assert r._focus.distance_to(Point2((52.5, 50))) < 0.1

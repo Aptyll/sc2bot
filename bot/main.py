@@ -16,12 +16,13 @@ import time
 from collections import Counter
 
 from sc2.bot_ai import BotAI
-from sc2.data import Result
+from sc2.data import Race, Result
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.ids.upgrade_id import UpgradeId
 from sc2.unit import Unit
 
 from bot import config
+from bot.airsupport import AirSupport
 from bot.army import Army
 from bot.base_spots import repair_base_spots
 from bot.build_read import WORKERS
@@ -34,7 +35,9 @@ from bot.hunters import Hunters
 from bot.macro import Macro
 from bot.midgame import Evidence, MidgamePlan, make_plan, tech_on
 from bot.prism import PrismLogistics
+from bot import pvp
 from bot.probe_safety import ProbeSafety
+from bot.pvz import THEIR_FLYERS, Situation, ZergPlan, ZergWatch, make_zerg_plan, roach_share
 from bot.recon import GUARD_TARGETS, Recon
 from bot.scouting import Scouting
 from bot.templar import TemplarControl
@@ -56,8 +59,14 @@ class BulwarkBot(BotAI):
         self.recon = Recon(self)
         self.hunters = Hunters(self)
         self.templar = TemplarControl(self)
+        self.air = AirSupport(self)     # Void Rays and Carriers
         self.evidence = Evidence()      # most of each enemy unit seen at once
         self.midgame = MidgamePlan()    # extra tech wanted on top of the stalker core
+        self.pvp: pvp.PvpPlan | None = None    # the army against Protoss; None against the other races
+        self._pvp_memory = pvp.Memory()
+        self.pvz: ZergPlan | None = None     # flyers above the stalkers, only against Zerg
+        self._zerg_watch = ZergWatch()
+        self._zerg_plans: set[ZergPlan] = set()
         self.economy = Economy(self)
         self.safety = ProbeSafety(self)
         self.prism = PrismLogistics(self)
@@ -181,9 +190,35 @@ class BulwarkBot(BotAI):
     def midgame_tech(self) -> bool:
         return tech_on(self.enemy_race.name if self.enemy_race else None)
 
+    def _plan_against_zerg(self) -> None:
+        """Which flyers we want by now (bot/pvz.py)."""
+        seen = self.scouting.snapshot()
+        self._zerg_watch.update(seen.units)
+        have = {t: self.units(t).filter(lambda u: not u.is_hallucination).amount for t in (U.VOIDRAY, U.CARRIER)}
+        ground = self.army.army_supply() - 4 * have[U.VOIDRAY] - 6 * have[U.CARRIER]
+        plan = make_zerg_plan(Situation(
+            time=self.time, workers=self.workers.amount, ground_supply=ground,
+            calm=not self.macro.under_threat() and not self.macro.losing_early(),
+            gas=self.vespene, roach_share=roach_share(seen.units),
+            anti_air=self._zerg_watch.anti_air(seen.structures),
+            their_flyers=any(t in self.scouting.first_seen for t in THEIR_FLYERS),
+            stargates=self.structures(U.STARGATE).ready.amount, beacon=bool(self.structures(U.FLEETBEACON).ready),
+            void_rays=have[U.VOIDRAY], carriers=have[U.CARRIER]))
+        if plan not in self._zerg_plans:       # it goes back and forth with the gas in the bank: log each one once
+            self._zerg_plans.add(plan)
+            log.info("[%s] against Zerg: %s (roaches %.2f, anti-air %.0f)", self.time_formatted, plan,
+                     roach_share(seen.units), self._zerg_watch.anti_air(seen.structures))
+        self.pvz = plan
+
     def _plan_midgame(self) -> None:
         """Decide the extra tech about once a second."""
-        if not self.midgame_tech or not self.new_second:
+        if not self.new_second:
+            return
+        if config.PVP_ARMY and self.enemy_race is Race.Protoss:
+            self._plan_pvp()
+        if config.PVZ and self.enemy_race is Race.Zerg and self.time >= config.PVZ_FROM:
+            self._plan_against_zerg()
+        if not self.midgame_tech:
             return
         seen = self.scouting.snapshot()
         self.evidence.update(seen.units)
@@ -192,6 +227,15 @@ class BulwarkBot(BotAI):
             log.info("[%s] mid-game tech: %d immortals, templar %s, %d phoenix hunters (%s)", self.time_formatted,
                      plan.immortals, "yes" if plan.templar else "no", plan.hunters, plan.why)
         self.midgame = plan
+
+    def _plan_pvp(self) -> None:
+        seen = self.scouting.snapshot()
+        self._pvp_memory.update(self.time, seen.units)
+        plan = pvp.plan(self.time, self.townhalls.amount, self._pvp_memory.peak(), seen.structures, self.pvp)
+        if plan != self.pvp:
+            log.info("[%s] army against Protoss: %d robos, %d immortals, %s%s", self.time_formatted, plan.robos, plan.immortals,
+                     ", ".join(f"{v:.0%} {k}s" for k, v in plan.mix.items()), " (they fly)" if plan.air else "")
+        self.pvp = plan
 
     async def _run(self, name: str, fn) -> None:
         try:
@@ -202,6 +246,8 @@ class BulwarkBot(BotAI):
             self.errors[name] = self.errors.get(name, 0) + 1
             if self.errors[name] <= 3 or self.errors[name] % 500 == 0:
                 log.exception("[%s] error in %s (count %d)", self.time_formatted, name, self.errors[name])
+            if name == "army":
+                self.army.play_safe()
             if os.environ.get("BULWARK_STRICT"):
                 raise
 
@@ -212,7 +258,9 @@ class BulwarkBot(BotAI):
         if self.macro.saving_for == type_id:
             return True
         cost = self.calculate_cost(type_id)
-        return self.minerals - cost.minerals >= self.reserve_minerals and self.vespene - cost.vespene >= self.reserve_vespene
+        # What costs no gas can't take any: with 80 gas held back for an immortal, 12 warpgates stood idle on 6,000 minerals.
+        gas_left = not cost.vespene or self.vespene - cost.vespene >= self.reserve_vespene
+        return self.minerals - cost.minerals >= self.reserve_minerals and gas_left
 
     def has_ability(self, ability) -> bool:
         """True if the connected game client knows this ability (older clients lack some)."""
@@ -238,7 +286,9 @@ class BulwarkBot(BotAI):
             "units_first": round(self.macro.units_first_seconds),
             "upgrades": sorted(u.name for u in self.state.upgrades),
             "tech": sorted(t.name for t in {s.type_id for s in self.structures} if t in (
-                U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY, U.ROBOTICSBAY, U.STARGATE, U.TEMPLARARCHIVE)),
+                U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY, U.ROBOTICSBAY, U.STARGATE, U.TEMPLARARCHIVE,
+                U.FLEETBEACON)),
+            "enemy_army_guess": round(self.scouting.army_estimate()),
             "army_value": round(self.army.value(self.army.units())),
             "enemy_workers_killed": self.enemy_workers_killed,
             "probes_lost": self.probes_lost,
@@ -268,6 +318,8 @@ class BulwarkBot(BotAI):
             "wall_built": self.macro.wall_built(),
             "battery_energy_used": round(self.defense.battery_energy_used),
             "fallbacks": self.army.fallbacks,
+            "regroups": [self.army.regroup.times, round(self.army.regroup.seconds)],
+            "recalls": [self.army.recall.times, self.army.recall.brought],
             "strikes": len(self.army.strike.history),
             "forges": self.structures(U.FORGE).amount,
             "split": self.army.posts.active,

@@ -68,6 +68,14 @@ def group_up(ratio: float, before: bool) -> bool:
     return ratio < (config.RUSH_GROUP_UNTIL if before else config.RUSH_GROUP_BELOW)
 
 
+def only_an_opening(ratio: float, supply: float, expanded: bool, before: bool) -> bool:
+    """An early pool whose zerglings our first units beat with ease. ratio: our army against every fighter seen so far and
+    not killed. Once decided, one more zergling that shows up changes nothing."""
+    if before:
+        return ratio >= config.POOL_OVER_UNTIL_RATIO
+    return ratio >= config.POOL_OVER_RATIO and supply >= (config.POOL_OVER_SUPPLY if expanded else config.POOL_OVER_SUPPLY_BLIND)
+
+
 def on_our_side(ours: float, theirs: float, hall: bool) -> bool:
     """Is a building this far from our natural or main, and this far from theirs, a proxy? A base of theirs only
     counts right next to ours: on small maps their third can be closer to us than a proxy."""
@@ -120,6 +128,8 @@ class RushDefense:
         self._fight_at = -999.0
         self._base: int | None = None         # the base being fought for
         self.ratio: float | None = None       # our army against the enemy army seen lately; None: nobody seen
+        self._alive: dict[int, Unit] = {}     # every enemy fighter ever seen that we didn't see die
+        self.pool_over = False                # an early pool was read, but it was only an opening
         self.clearing: Point2 | None = None   # the enemy building on our side that a group is killing
         self._gone: set[int] = set()          # that group
         self._proxy: Point2 | None = None     # an enemy building on our side, whether we can kill it yet or not
@@ -143,9 +153,11 @@ class RushDefense:
         if threats:
             self.under_attack_at = bot.time
         known = self.known_enemies() + [t for t in threats if t.type_id in WORKERS]
+        self._alive.update((e.tag, e) for e in known if e.type_id not in WORKERS)
         lings = sum(1 for e in known if e.type_id == U.ZERGLING)
         if self.flood_read() or (lings >= config.FLOOD_LINGS and mostly_melee(self._worth(known))):
             self._lings_at = bot.time
+        self.pool_over = bot.scouting.pool_over = self._pool_is_over()
         if not known:
             self.ratio = None
             return
@@ -186,6 +198,9 @@ class RushDefense:
         ours = [n.position for n in bot.townhalls] + [p for p in (bot.start_location, bot.natural) if p is not None]
         theirs = [p for p in (scouting.enemy_main_guess, scouting.enemy_natural()) if p is not None]
         return [e for e in known if on_our_half(e.position, ours, theirs)]
+
+    def on_unit_destroyed(self, tag: int) -> None:
+        self._alive.pop(tag, None)
 
     def _watch_workers(self) -> None:
         """Which enemy workers hit our probes?
@@ -263,9 +278,35 @@ class RushDefense:
 
         In practice games against an early pool we had four times their army at 3:45 and still put units first. The
         natural started at 4:34 instead of 4:04."""
+        if self.pool_over:
+            return True
         # Of a zergling flood only the first few have been seen when it is read.
         enough = config.RUSH_AHEAD_FLOOD if self.flood_read() else config.RUSH_AHEAD_SUPPLY
         return self.army.army_supply() >= enough and (self.ratio is None or self.ratio >= config.RUSH_AHEAD_RATIO)
+
+    def _pool_is_over(self) -> bool:
+        """Was their early pool only an opening? Then the read ends (bot/build_read.py) and our economy goes on.
+
+        WITHOUTNUMBER beat us that way on the ladder: a pool at 0:18, a second base at 1:54, six zerglings until 3:00.
+        Our second base came at 3:37 (in the practice copy at 4:07, behind nine zealots), and at 9:00 they had 73
+        drones against 52 probes. How many we saw in the last 40 s is not enough here: the rest may be hiding."""
+        from bot.build_read import Signal
+
+        bot = self.bot
+        if (not config.POOL_OVER or not config.POOL_OVER_FROM <= bot.time <= config.EARLY_POOL_UNTIL or self.proxied
+                or self.flood_read() or not (self.pool_over or bot.scouting.read.has(Signal.EARLY_POOL))):
+            return False
+        ratio = self._against(list(self._alive.values())) if self._alive else 99.0
+        main = bot.scouting.enemy_main_guess
+        halls = [s.position for s in bot.scouting.structures.values() if s.type_id in HALLS]
+        expanded = sum(p.distance_to(main) < p.distance_to(bot.start_location) for p in halls) >= 2   # not a hatchery on our side
+        if not only_an_opening(ratio, self.army.army_supply(), expanded, self.pool_over):
+            return False
+        if not self.pool_over:
+            log.info("[%s] the early pool was only an opening (%d fighters left of it): economy again",
+                     bot.time_formatted, len(self._alive))
+            self.weaker_at = self.army.outmatched_at = -999.0
+        return True
 
     @property
     def proxied(self) -> bool:
@@ -665,7 +706,7 @@ class RushDefense:
         building = next((s for s in bot.enemy_structures if s.distance_to(spot) < 1), None)
         busy = army.filter(lambda u: building is None or u.distance_to(spot) > 12 or bool(fighters.closer_than(10, u)))
         if busy:
-            a._micro(busy, spot, a.rally_point(), away=True)
+            a._micro(busy, spot, a.rally_point(), away=True, name="clear out")
         for u in army.tags_not_in(busy.tags):
             u.attack(building)
         return army

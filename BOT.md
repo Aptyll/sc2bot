@@ -14,6 +14,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/rovers.py` | **Roaming stalkers** for vision of the middle, left and right, with a blink escape. |
 | `bot/recon.py` | **Hallucinated phoenix rotation** (sentries cast as energy allows, staggered, so one scout is always up from ~7:00) and **two real phoenix guards** over our mineral lines and drop paths. |
 | `bot/midgame.py`, `bot/templar.py`, `bot/hunters.py` | **On against Terran only** (`BULWARK_TECH=auto` or `none` overrides): High Templar with Storm, Archons, extra immortals and a phoenix hunting group, chosen by scouting. Results per race: `research/mid-game-units.md`. |
+| `bot/pvz.py` | **What to build against Zerg:** stalkers first, then Void Rays if the enemy is mostly roaches, and Carriers once 28 stalkers stand. `BULWARK_PVZ=0` turns it off. Results: `research/against-zerg.md`. |
+| `bot/airsupport.py` | How Void Rays, Carriers and Tempests fight: behind the stalkers' front line, what can shoot up first, out when their shields are gone. Carriers step back while their interceptors keep hitting. |
 | `bot/build_read.py` | Turns sightings into a read of the opponent's plan (proxy, 12 pool, zergling flood, one base, timing attack, air, cloak, banelings, greed, worker rush) and a response. |
 | `bot/macro.py` | Probes to 70, supply ahead of production, gas, expansions, gateways, forge/twilight/robo, upgrades, chrono boost. While the army is being beaten (`Army.beaten`) only units and pylons are bought. Buildings about to die are cancelled. What leaked and what was fixed: `research/spending.md`. |
 | `bot/wall.py`, `bot/wall_planner.py` | **Natural wall from terrain, any map:** finds the natural's choke as a minimum cut of the ground grid, then puts one gateway and its pylon where they narrow the way in the most, leaving at least 3.5 cells. Tested on 15 maps (`tests/test_wall.py`, `tools/wall_preview.py`). |
@@ -22,8 +24,13 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/layout.py` | **Main base layout from terrain, any map:** blocks of four buildings around a column of three pylons, 3-cell lanes between them, a wide road to the ramp, mining lanes free. Before each order it checks that nothing gets sealed in. Tested on 24 starting positions in random build orders (`tests/test_layout.py`, `tools/layout_preview.py` draws them). |
 | `bot/defense.py` | Pylon + shield batteries + cannons at each base facing the enemy, extra cannons by the mineral lines vs air/cloak, Battery Overcharge in fights. |
 | `bot/engage.py` | **Group fights:** gather before attacking, blink onto siege units, wide arc with flanks (off by default). |
+| `bot/judge.py`, `bot/fight_sim.py` | **Which fights to take:** once armies meet, plays the fight out over the real terrain and decides for the whole group: go in, keep the distance, or leave together. See [research/fight-choices.md](research/fight-choices.md). |
+| `bot/answer.py`, `bot/way_home.py` | **Defence in several places:** the army meets their biggest group, a few units each raid. One fixed way home for a group that leaves a fight. |
 | `bot/combat.py` | Judges a fight from damage and hit points, and picks one answer for the whole army: fight, hold, or fall back together. Off by default (`BULWARK_GATHER=1`): no gain in tests. |
 | `bot/strike.py` | The mid-game attack: when to go, which base, when to come home, reinforcements. |
+| `bot/regroup.py` | **An army in parts meets first:** when we would join a fight at home one group after the other, it compares that with meeting at another base for some seconds. New units follow a whole-army attack in groups of 8. |
+| `bot/recall.py` | **The Nexus brings a group home at once:** a strike or a called-off attack, when they are needed at home or being chased. |
+| `bot/warpin.py` | Picks the pylon from which new units reach the army first: 3.8 s next to a nexus or gateway, 11.4 s elsewhere. |
 | `bot/dodge.py` | Gets units out of storms, ravager and disruptor shots and nukes. Runs last in every step and overrules everything else. Results: `research/dodging.md`. |
 | `bot/army.py` | Gateway production by target mix, warp-ins at the front, defend/attack modes, stalker kiting/focus/blink, zealots, sentries (Guardian Shield), observers, probe pulls vs early rushes and proxies. Units step away from **invisible enemies** until an observer is there. |
 | `bot/rush.py` | **Early rushes, until 6:30:** compares both armies by damage and hit points, buys units before anything else while weaker, fights zerglings and zealots as one group with the probes, then kills enemy buildings on our side of the map. See `research/early-rushes.md`. |
@@ -35,13 +42,14 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   nexus (~1:15), Cybernetics Core (~1:35), second gateway in the main (~2:00), warpgate, stalkers and a
   sentry. At most 2 zealots before 6:00 unless a rush is read.
   An early pool or a proxy gets a second gateway at once and units before everything else, and probes join when that
-  wins the fight. See `research/early-army.md` and `research/early-rushes.md`. Against Terran and Protoss the nexus waits
+  wins the fight. From 2:30 on, once our first units are twice as strong as every zergling seen and not killed, the
+  early pool counts as over and the second base goes down (`BULWARK_POOL_OVER`). See `research/early-army.md` and `research/early-rushes.md`. Against Terran and Protoss the nexus waits
   until 1:22 at most while the scout has not seen a gateway or barracks: then they are hidden, and a nexus that has just
   been started is cancelled once we find them (`research/early-scouting.md`). No probe harass (dropped 2026-12-21: not worth the probes).
   Against a known Protoss the nexus waits for a second gateway (PvP).
 - **Mid game (herO's skeleton, see `research/pro-study/hero.md`):** third nexus ~3:45-4:00,
-  twilight once 8 army supply stands (~3:30) and Blink first against every race (Charge from 9:00), forge and +1 weapons ~4:30, gateways scale with
-  probes to ~10, robo ~5:30 for an observer and the logistics prism (robo and observer first when a starport tech lab, a very early
+  twilight once 8 army supply stands (~3:30) and Blink first against every race (Charge from 9:00, against Protoss 6:30), forge and +1 weapons ~4:30, gateways scale with
+  probes to ~10, robo ~5:30 for an observer and the logistics prism (against Protoss 3:50, for immortals; robo and observer first when a starport tech lab, a very early
   starport, a dark shrine or an invisible unit is seen), fourth ~7:00, second forge.
 - **Natural wall:** pylon at the natural's choke once two gateways are down (~2:05), the third gateway beside
   it (~2:55). Together they leave a way in about 4-5 cells wide. The army waits just behind that gap while
@@ -55,10 +63,15 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 - **No static defense** (Noah, 2026-12-22): no batteries or cannons; vision instead. `BULWARK_STATIC_DEFENSE=1` brings the old natural 2 batteries + 1 cannon, other bases 1 + 1 back for A/B tests. A read of danger adds
   batteries/cannons at the natural, holds the next expansion and adds gateways.
 - **Sentries:** 1 with the core, 2 by 4:30, 3 by ~5:45, so from ~7:00 a hallucinated phoenix is always scouting the enemy half. A 4th and 5th (7:00, 8:20) only while the army is healthy (6 other units per sentry, not under threat); from the 4th on every second phoenix watches the counterattack routes instead of their side. From 2 sentries on one always keeps 75 energy for Guardian Shield.
-- **Stargate ~5:00** (4:00 if air or drop units are seen) for 2 phoenix guards.
+- **Stargate ~5:00** (4:00 if air or drop units are seen) for 2 phoenix guards. Not against Zerg, see the next point.
+- **Against Zerg, stalkers first** (from 4:00): no zealots, phoenix guards, early robotics, second forge or prism until
+  about 9:00. That gives 28 instead of 20 stalkers at 7:00, when the first flood of zerglings and roaches comes. A Stargate
+  follows at 5:00 if more than half of their army is roaches (4 Void Rays) or when mutalisks or a spire are seen (the 2
+  phoenix guards), otherwise from 7:30 with spare gas. The Fleet Beacon waits for 28 stalkers, then up to 8 Carriers.
 - **Stalkers with Blink are the core of the army** (Noah, 2026-12-22): 80% of gateway units, 10% zealots, 10% sentries.
   Zealots fill in when gas runs out, and lead only against an early pool until 5:00. Sentries walk and fight behind the
   middle of the stalkers and cast Guardian Shield when three or more ranged enemies are about to hit them.
+  Against Protoss from 7:20: 50% stalkers, 40% zealots, 10% sentries, beside up to 10 immortals and 6 archons.
 - **Taking a fight** (`bot/engage.py`): when attacking, the first stalkers to arrive wait out of siege range (at most 10
   seconds) until 70% are there, instead of running in one by one. When clearly stronger, groups of 4-5 blink next to
   siege tanks, colossi, disruptors and lurkers. `BULWARK_CONCAVE=1` adds a wide arc with flanks. It wins staged fights
@@ -75,10 +88,25 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   army post, half way down it once we have 16 units. From 5:30, with 8 and 14 stalkers, one and then two **rovers**
   (`bot/rovers.py`) keep walking the left and right side of the middle, always to the place not seen for the longest.
   They leave when something stronger is near and blink away when it is about to shoot. All come home during a big attack.
-- **Fights:** the army goes for the threat closest to home. `BULWARK_GATHER=1` turns on one choice for the whole army (fight,
-  hold or fall back together), see [research/army-losses.md](research/army-losses.md). Siege units near our bases are attacked while the army can win that fight. Moves out at
+- **Fights** (`bot/judge.py`, from 6:30; `BULWARK_JUDGE=0` for the old rules): once a second the bot plays the fight in front of it out over the
+  real terrain. Clearly stronger, everyone goes in and nobody steps back. About even, stalkers keep their distance while they reload. Weaker,
+  everyone leaves together, shooting on the way, to one base; at our own bases nobody runs. After leaving, attacks go somewhere else for 90 s.
+  Their units out of sight count too, if we saw them in the last two minutes and they had the time to walk there.
+- **Defence** (`bot/answer.py`, from 6:30; `BULWARK_ANSWER=0`): the army goes for the most valuable group of attackers, and small groups get a few
+  units each. Before, it went for whatever enemy was closest to the middle of our bases.
+- `BULWARK_GATHER=1` turns on the older fall-back process for the home defence, see [research/army-losses.md](research/army-losses.md).
+- **Whole-army attacks:** siege units near our bases are attacked while the army can win that fight. Moves out at
   185 supply, or with a 2x army value lead on known enemy units after 6:30. It first gathers at the rally point (85% of the army, at most
   25 s), and turns back if half the army is lost.
+- **One army, not several small ones** (from 5:00, [research/army-losses.md](research/army-losses.md)):
+  - *Meet first* (`bot/regroup.py`): a small fight model compares joining the fight as everyone arrives with meeting at a base
+    out of their reach and going together. It waits only when that promises clearly more, 75 seconds at most, and what they
+    destroy meanwhile counts against it. Units already in the fight stay in it. `BULWARK_REGROUP=0` turns it off.
+  - *Recall* (`bot/recall.py`): for 50 energy a nexus brings up to 18 or so units home in 3.6 seconds. Used for groups of 8 or
+    more that are called home or chased, when that saves 5 seconds or more. Of a bigger group only a part comes, if that is enough
+    for home to hold. From 7:30 the nexus at the army keeps 50 energy for it, from 9:00 every nexus does. `BULWARK_RECALL=0`.
+  - *Fighters first:* from 6:00, while our bases are attacked or a lost army is rebuilt, only one unit in seven is a sentry.
+    `BULWARK_FIGHTERS_FIRST=0`.
 - **Strikes** (`bot/strike.py`; Noah, 2026-12-22): from 10:00, or 8:30 when the enemy is greedy (more bases than us, or
   as many with a much smaller army), 10+ stalkers, immortals, colossi and Charge zealots attack the enemy base that is
   furthest from their main and army. They kill it and go on to the next; new units follow in packs of 6+. A quarter of the
@@ -86,6 +114,11 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   value without killing as much, or when home can't hold an attack. Pause: 25 s after a good trade, 75 s after a bad one.
   `BULWARK_STRIKE=0` turns it off, `1` allows one base per trip. With strikes on, the whole army no longer attacks an army
   bigger than ours just because we are maxed and rich. Results: [research/mid-game-strikes.md](research/mid-game-strikes.md).
+- **Using a lead** (2026-12-24, `BULWARK_LEAD=0` turns it off): near full supply and with 1.4 times our guess of their army,
+  nearly everyone attacks (a big bank lowers that). The guess is every army unit we saw and did not see die. Before 10:00 a
+  strike needs a recent look at their army. A raid at home gets just enough units back instead of the whole attack.
+  Against next to nothing we finish the game: bases first, then every building, phoenixes for the ones that fly.
+  Evidence: [research/finishing.md](research/finishing.md).
 
 ## The bot-only tricks
 
@@ -141,6 +174,9 @@ Results up to 2026-12-22. Samples are small.
   Warpgate research, because patches have moved it. AI Arena and the Linux build run game version 4.10, while
   Battle.net installs run the live patch, so `bot/compat.py` tolerates abilities the library doesn't know.
 
+- **What we build against Zerg** (2026-12-24, `BULWARK_PVZ=0` switches it off): 10 pairs of games against practice Zergs that copy
+  ladder opponents (`tools/zerg_lab.py`): 6 won, 2 open, 2 lost, against 4, 2 and 4 before. Details in
+  [research/against-zerg.md](research/against-zerg.md).
 - **Practice attacks from our ladder losses** (2026-12-24): `python tools/attack_lab.py --attacks all` sends the units that beat us
   in 21 ladder games, at the same seconds. Use it when a change is about surviving an attack: the built-in AI doesn't beat us.
 - **Probes that run** (2026-12-24): 42 staged raids cost 11.5 probes each instead of 17.3, at the same income
@@ -151,13 +187,15 @@ Results up to 2026-12-22. Samples are small.
   lead is required. Attacks that left straight from the two halves arrived in pieces and traded badly against Terran
   (0.66 killed per lost in 6 games); with everyone gathering first it is 1.68 in 12 games, against 1.09 in 18 without the
   split. The difference to the version without is not statistically certain (p = 0.2).
+- **An army in two places** (2026-12-24): `python tools/called_home.py` plays 90 real ladder attacks again while 60% of our army is out.
+  With the recall we killed 1.46 per 1 lost instead of 1.04 (12 fights), see [research/army-losses.md](research/army-losses.md). `tools/restage.py`
+  plays any moment of a ladder replay on with today's bot, but one run says little: two runs of the same moment differ by up to 3,600.
 
 ## Known gaps / next ideas
 
 - No forcefields. The natural wall is partial (at least 3.5 cells left open) on purpose: the army has to get out.
-- The prism is only used for logistics; warp-ins happen at the pylon nearest the front.
-- The build read shifts the gateway mix and static defense. Tech is fixed: phoenix guards at ~5:00, immortals and
-  colossi (vs Terran and Zerg) from 8:00.
-- Fights are judged by comparing army value. A judge based on damage and hit points exists (`BULWARK_GATHER=1`) but did not win more;
-  neither looks at position. See [research/army-losses.md](research/army-losses.md).
+- The prism is only used for logistics; warp-ins happen at the pylon from which the army is reached first.
+- The build read shifts the gateway mix and static defense. Tech is fixed against Terran and Protoss: phoenix guards at
+  ~5:00, immortals and colossi (vs Terran) from 8:00. Against Zerg it follows what scouting sees (`bot/pvz.py`).
+- The played-out fight (`bot/fight_sim.py`) knows nothing about blink, storms, forcefields, stim or enemy micro, and only the enemies we have seen.
 - No resign logic; the bot plays every game out.

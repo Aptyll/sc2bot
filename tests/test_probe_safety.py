@@ -398,7 +398,8 @@ def two_bases(workers, closed=()):
     halls = Units([Thing(MAIN, 0), Thing(NATURAL, 40)])
     minerals = Units([Thing(10 + i, -6, i) for i in range(1, 5)] + [Thing(20 + i, 46, i) for i in range(1, 5)])
     bot = SimpleNamespace(townhalls=halls, mineral_field=minerals, gas_buildings=Units(), workers=Units(workers),
-                          reserved_workers=set(), midgame_tech=False, time=300, minerals=0, vespene=0)
+                          reserved_workers=set(), midgame_tech=False, pvz=None, time=300, minerals=0,
+                          vespene=0)
     eco = Economy(bot)
     eco.closed = set(closed)
     eco.speed_mining = False

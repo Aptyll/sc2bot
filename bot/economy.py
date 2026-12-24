@@ -251,8 +251,8 @@ class Economy:
                     unit.stop()
         # Stalkers and immortals cost 2.5 to 2.75 minerals for each gas. With as much gas as minerals we had 27 probes on it.
         rich = config.BANK_GAS and self.bot.minerals > max(config.BANK_GAS_REFILL, 2 * self.bot.vespene)
-        if ((self.bot.midgame_tech or rich) and self.bot.time >= config.REFILL_GAS_FROM
-                or self.bot.time < self.refill_gas_until):
+        tech = self.bot.midgame_tech or self.bot.pvz is not None
+        if (tech or rich) and self.bot.time >= config.REFILL_GAS_FROM or self.bot.time < self.refill_gas_until:
             self._refill_gas(gas)
 
     def _refill_gas(self, gas: dict[int, Unit]) -> None:
