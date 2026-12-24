@@ -193,13 +193,21 @@ STRIKE_GATHER_SECONDS = 25.0      # the group may come from both outer bases (bo
 STRIKE_PAUSE = 25.0               # until the next strike after a good trade...
 STRIKE_PAUSE_BAD = 75.0           # ...and after a bad one
 STRIKE_ARMY_UNKNOWN = 30.0        # distance to assume when we don't know where their army is
+STRIKE_BLIND_SECONDS = 20.0       # hidden enemies near a strike without an observer: go home if in this time...
+STRIKE_BLIND_SHARE = 0.25         # ...they would deal damage worth this share of the group's health
+STRIKE_EYES_SECONDS = 120.0       # after that no strike leaves without an observer, for this long
+STRIKE_WALK_SPEED = 4.13          # stalkers, cells a second
 STRIKE_STATIC_COST = 6.0          # each cannon, bunker or spine makes a base this much less attractive
 STALKER_BLINK_SHIELD_FRACTION = 0.1
 STALKER_BLINK_HP_FRACTION = 0.5
-BLINK_COOLDOWN = 7.0              # Liquipedia (checked 2026-12-20)
+BLINK_COOLDOWN = 7.2              # 160 game frames: the 4.10 client refuses a second one after 158
 BLINK_RANGE = 8.0
 STALKER_AIM_SECONDS = 0.6         # keep one target this long while the shot winds up
-STALKER_VOLLEY_SECONDS = 0.35     # shots fired within this time count together, so they don't overkill one target
+SHOT_SECONDS = 0.35               # from the order until a stalker's shot lands: turn, wind-up...
+SHOT_SECONDS_PER_CELL = 0.045     # ...and flight (measured in the 4.10 client)
+HIDDEN_MARGIN = 2.0               # keep this far outside the reach of enemies we can't see (cloaked, no observer near)
+# Which enemy to shoot: the one that costs us the most damage per shot it takes to kill. Off: the weakest one.
+FOCUS_THREAT = _flag("BULWARK_FOCUS", True)
 
 # Taking a fight as a group (bot/engage.py). Each part has a switch, to compare them in full games.
 ENGAGE_GATHER = _flag("BULWARK_ENGAGE_GATHER", True)
@@ -230,7 +238,14 @@ PICKET_MIN_ARMY = 12 if GATHER else 4              # main army keeps at least th
 MAX_PICKETS = 3
 PICKET_FLEE_RATIO = 1.2           # a picket leaves when the enemy near it is worth this much more
 FORMATION_SPACING = 1.7           # spacing between units in the idle formation (splash: tanks, banelings, storms)
-INCOMING_RADIUS = 45.0            # an enemy army seen this close to our bases, and closing, is a push
+INCOMING_RADIUS = 45.0            # an enemy army seen this close to our bases, and coming closer, is a push
+INCOMING_VALUE = 300.0            # smaller groups are a raid...
+INCOMING_SHARE = 0.1              # ...and so are groups worth less than this share of our army
+INCOMING_MEMORY = 20.0            # seconds since we saw it
+INCOMING_CLOSE = 30.0             # this close it counts even when it stands still
+APPROACH_WINDOW = 4.0             # seconds of movement we judge it by
+APPROACH_SPEED = 1.2              # cells a second towards our base; marines walk 3.1, stalkers 4.1
+APPROACH_SHARE = 0.3              # of the group must be coming
 
 ALARM_SECONDS = 6.0               # lookouts called home by an attack stay this long after it was last seen
 MAX_VISION_SHARE = 0.25           # at most this share of the army (but at least 2 units) is away watching
