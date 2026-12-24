@@ -1350,8 +1350,16 @@ PVZ_LURKER_EYES = _flag("BULWARK_LURKER_EYES", True)   # no attack without an ob
 PVZ_DEN_ROBO = (6 * 60, 40)       # ...a Robotics Facility from here on once a hydralisk den is seen: second, ground army supply
 # Colossi against zerglings and hydralisks. Measured in staged fights: research/against-zerg.md.
 PVZ_COLOSSI = 3 if _flag("BULWARK_PVZ_COLOSSI", True) else 0
-PVZ_ROBO = (5 * 60 + 30, 36)      # Robotics Facility for them: second, ground army supply that must stand
-PVZ_BAY = (6 * 60 + 15, 44)       # Robotics Bay, the same. The first colossus is out about 100 s later, for the floods from 8:00 on
+# Atlas, the ladder's best bot, came at 8:28 with 70 zerglings and 20 hydralisks. Our first colossus was out at 8:40, the second at 9:58,
+# and that fight ended the match. Played on from there with seven stalkers fewer and three colossi more, it was won every time. So
+# they come 80 s sooner, from gas that lay unused: 230 to 400 at 5:00 to 6:30. A good human has half our army then.
+PVZ_EARLY = _flag("BULWARK_PVZ_EARLY", True)
+PVZ_ROBO = (4 * 60 + 50, 22) if PVZ_EARLY else (5 * 60 + 30, 36)     # Robotics Facility for them: second, ground army supply that must stand
+PVZ_BAY = (5 * 60 + 30, 28) if PVZ_EARLY else (6 * 60 + 15, 44)      # Robotics Bay, the same. The first colossus is out 85 to 100 s later
+PVZ_THIRD_FIRST_UNTIL = 6 * 60 + 15 if PVZ_EARLY else 0              # until then a third nexus that is due comes before the bay
+PVZ_SAVE_FOR_BAY = 8.0 if PVZ_EARLY else 0.0                         # money for the first colossus is put aside when the bay is this close...
+PVZ_CHRONO_FOR_BAY = 20.0 if PVZ_EARLY else 0.0                      # ...and the energy for its chrono boost from here on
+PVZ_SECOND_OBSERVER = 9 * 60 if PVZ_EARLY else 0                     # until then the colossi come before a second observer
 PVZ_GUARDS_FIRST = 16             # when mutalisks or a spire are seen, both wait for this much more army
 PVZ_COLOSSI_FIRST = 2             # this many before the first Stargate for Carriers...
 PVZ_CARRIERS_WAIT = 10 * 60       # ...which waits until this second at most

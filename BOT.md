@@ -95,8 +95,9 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 - **Stargate ~5:00** (4:00 if air or drop units are seen) for 2 phoenix guards. Not against Zerg, see the next point.
 - **Against Zerg, stalkers first** (from 4:00): no zealots, phoenix guards, second forge or prism until about 9:00. That gives
   28 instead of 20 stalkers at 7:00, when the first flood of zerglings and roaches comes. The robotics facility follows from
-  5:30 with 18 stalkers and the bay from 6:15 with 22, then up to 3 colossi, because floods of zerglings and hydralisks beat
-  stalkers alone. If more than half of their army is roaches, 4 Void Rays come instead (Stargate from 5:00), and when
+  4:50 with 11 stalkers and the bay from 5:30 with 14, then 3 colossi in a row, the first one out at about 7:20, because floods
+  of zerglings and hydralisks beat stalkers alone (`BULWARK_PVZ_EARLY=0`: a minute later). If more than half of their army is
+  roaches, 4 Void Rays come instead (Stargate from 5:00, or after 2 colossi once the bay is paid for), and when
   mutalisks or a spire are seen the 2 phoenix guards. Carriers, up to 8, come from spare gas after the first 2 colossi and 28
   stalkers.
 - **Stalkers with Blink are the core of the army** (Noah, 2026-12-22): 80% of gateway units, 10% zealots, 10% sentries.

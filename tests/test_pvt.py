@@ -151,6 +151,7 @@ def test_colossi_step_back_only_from_those_they_clearly_outrange(lance, distance
 
 class _Buildings(list):
     ready = property(lambda self: self)
+    amount = property(len)
     idle = property(lambda self: _Buildings(b for b in self if b.is_idle))
 
 
