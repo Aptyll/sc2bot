@@ -20,7 +20,7 @@ Style: show it, then say it in one line. A picture or clip first, one number, an
 
 Ladder numbers come from `data/ladder.js`. Refresh them with `python tools/ladder_status.py --write`.
 
-`assets/nav.js` builds the navbar, the footer list, the link to the next page and, on pages with four or more
+`assets/nav.js` builds the navbar, the link to the next page and, on pages with four or more
 headings, the row of links to them. To add a page, add it to the list there and put
 `<header id="site-nav"></header>` and `<script src="assets/nav.js"></script>` in the new page.
 
