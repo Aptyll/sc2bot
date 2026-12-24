@@ -2503,6 +2503,8 @@ class Army:
             return
         # Before warpgate: train from gateways.
         idle_gates = can_start(bot.structures(U.GATEWAY))
+        if bot.four_gate.attacking and bot.macro.warpgate_done:
+            idle_gates = []     # they are about to become warpgates: a unit begun now would block that for 27 s
         for i, gate in enumerate(idle_gates):
             t = self._next_unit()
             if t is None:

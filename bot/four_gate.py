@@ -51,6 +51,13 @@ ZERGLINGS = {U.ZERGLING: 1.0, U.BANELING: 2.5, U.QUEEN: 4.0, U.ROACH: 4.0, U.RAV
 # ...and how many of them a healthy one of ours holds.
 HOLDS = {U.STALKER: 3.0, U.ZEALOT: 3.0, U.SENTRY: 1.5, U.ADEPT: 3.0, U.IMMORTAL: 6.0}
 FLYING_HALLS = {U.COMMANDCENTERFLYING, U.ORBITALCOMMANDFLYING}
+# Where Atlas takes its third base: the same spot in every one of 420 recorded games but 12. Map, its main, the spot.
+THIRD_BASES = {
+    ("Incorporeal", 32, 139): (88, 138), ("Incorporeal", 123, 24): (67, 25), ("Ley Lines", 42, 40): (43, 96), ("Ley Lines", 155, 133): (154, 77),
+    ("Magannatha", 38, 141): (27, 86), ("Magannatha", 141, 38): (86, 27), ("Persephone", 37, 34): (92, 28), ("Persephone", 37, 145): (92, 151),
+    ("Pylon", 72, 171): (128, 178), ("Pylon", 175, 76): (119, 69), ("Torches", 124, 48): (62, 48), ("Torches", 124, 159): (62, 159),
+    ("Ultralove", 42, 46): (99, 38), ("Ultralove", 141, 137): (84, 145),
+}
 
 
 # ---------------------------------------------------------------- decisions --
@@ -73,6 +80,15 @@ def our_strength(ours: list[tuple[U, float]]) -> float:
 
 def share_left(u: Unit) -> float:
     return (u.health + u.shield) / max(1.0, u.health_max + u.shield_max)
+
+
+def third_bases(map_name: str, main: Point2, natural: Point2, us: Point2, spots: list[Point2]) -> list[Point2]:
+    """Where their third base will be, the likeliest spot first: close to their natural and far from us."""
+    left = sorted((p for p in spots if p.distance_to(main) > 5 and p.distance_to(natural) > 5), key=lambda p: p.distance_to(natural) - p.distance_to(us))
+    for (name, x, y), third in THIRD_BASES.items():
+        if map_name.startswith(name) and main.distance_to(Point2((x, y))) < 5:
+            left.sort(key=lambda p: p.distance_to(Point2(third)) > 5)       # stable: that one first, the others as they were
+    return left
 
 
 class GasSteal:
@@ -154,12 +170,14 @@ class GasSteal:
         log.info("[%s] gas steal: two probes leave, %.0f steps", bot.time_formatted, way)
 
     def _end(self, why: str) -> None:
+        bot = self.bot
         self.over = True
-        log.info("[%s] gas steal: %s", self.bot.time_formatted, why)
-
-    def free(self) -> list[Unit]:
-        """The probes when they are done, for other work over there."""
-        return [p for p in (self.bot.workers.find_by_tag(t) for t in self.jobs) if p is not None] if self.over else []
+        log.info("[%s] gas steal: %s", bot.time_formatted, why)
+        for tag in self.jobs:
+            bot.reserved_workers.discard(tag)
+            probe = bot.workers.find_by_tag(tag)
+            if probe is not None:
+                probe.gather(bot.mineral_field.closest_to(bot.start_location))
 
 
 class FourGate:
@@ -170,14 +188,14 @@ class FourGate:
         self.on = False                    # this game is played this way
         self.opening = False               # until our second nexus is paid for, spend() buys everything
         self.attacking = False             # lead() has the army
-        self.gone = False                  # the group has left the meeting place
-        self.meeting: Point2 | None = None     # where the forward pylons stand and new units arrive
+        self.gone = False                  # the first group has left our base
+        self.meeting: Point2 | None = None     # on the way to their third base: where the group steps back to
         self.home_door: Point2 | None = None   # where the first ones wait for each other
+        self._forward_spot: Point2 | None = None   # the pylon there, where new units arrive
+        self._builder: int | None = None   # the probe that builds it
+        self._built = False                # done, or given up
         self.target: Point2 | None = None
-        self._builder: int | None = None   # the probe that builds the forward pylons
-        self._builder_lost = 0
-        self._looker: int | None = None    # the other thief, on its way past the places for their third base
-        self._look_at: list[Point2] = []
+        self.thirds: list[Point2] = []     # where their third base can be, the likeliest spot first
         self._last_order = -9.0
         self._said = -99.0
         self._back = False                 # stepping back to meet the next Stalkers
@@ -187,9 +205,11 @@ class FourGate:
         self.fast_lings = False            # their zerglings have their speed
         self._seen_at: tuple[dict[int, Point2], float] = ({}, -9.0)
         self._quick_looks = 0
-        self._way: Point2 | None = None    # where the group gives way to
-        self._way_at = -9.0
-        self._begun = 0.0
+        self._ways: dict[int, tuple[Point2, float]] = {}   # pack -> where it gives way to
+        self._sent: set[int] = set()       # units that have left our base
+        self._third_gone = False           # their third base is dead or was never there
+        self._gathered = False             # the first group is together at the meeting place
+        self._join: Point2 | None = None   # where the others are, if some are close by
 
     # ----------------------------------------------------------------- start --
     def on_start(self) -> None:
@@ -208,30 +228,33 @@ class FourGate:
             return
         enemy = bot.enemy_start_locations[0]
         self.over_there = bot.structures.filter(lambda s: s.type_id in {U.ASSIMILATOR, U.PYLON} and (
-            s.distance_to(enemy) < 14 or self.meeting is not None and s.distance_to(self.meeting) < config.FOUR_GATE_THERE))
+            s.distance_to(enemy) < 14 or self._forward_spot is not None and s.distance_to(self._forward_spot) < 3))
         if self.over_there:
             bot.structures = bot.structures.tags_not_in(self.over_there.tags)
             bot.gas_buildings = bot.gas_buildings.tags_not_in(self.over_there.tags)
 
     def _plan(self) -> None:
-        """The meeting place: on the way to them, out of sight of the bases they have by 3:00."""
+        """The meeting place: on the way to their third base, out of sight of what they have by 3:00."""
         bot = self.bot
         ground = bot.army.posts.ground
         enemy = bot.enemy_start_locations[0]
-        spots = sorted(bot.expansion_locations_list, key=ground.walks_from(tuple(enemy)))
-        theirs = spots[:config.FOUR_GATE_THEIR_BASES]
+        spots = list(bot.expansion_locations_list)
+        natural = min((p for p in spots if p.distance_to(enemy) > 5), key=ground.walks_from(tuple(enemy)))
+        self.thirds = third_bases(bot.game_info.map_name, enemy, natural, bot.start_location, spots)
+        theirs = [enemy, natural, self.thirds[0]]
         start = bot.natural or bot.start_location
-        way = [Point2(p) for p in ground.path_to_enemy(tuple(start))]
+        way = [Point2(p) for p in ground.walk_between(tuple(start), tuple(self.thirds[0]))]
         self.home_door = way[min(len(way) - 1, 6)] if way else bot.start_location
-        good = [p for p in way if min(p.distance_to(b) for b in theirs) >= config.FOUR_GATE_MEET_AWAY]
-        self.meeting = good[-1] if good else way[len(way) // 2] if way else bot.game_info.map_center
-        # The first point on the way that is too close ends it: a path may come out of the ring again later.
+        self.meeting = way[len(way) // 2] if way else bot.game_info.map_center
         for i, p in enumerate(way):
             if min(p.distance_to(b) for b in theirs) < config.FOUR_GATE_MEET_AWAY:
                 if i > 5:
                     self.meeting = way[i - 1]
                 break
-        log.info("four gate: meeting at %s, %.0f steps from their closest base spot", self.meeting.rounded, min(self.meeting.distance_to(b) for b in theirs))
+        self._forward_spot = self._pylon_spot(self.meeting)
+        self.meeting = self._forward_spot or self.meeting
+        log.info("four gate: their third base will be at %s, we meet at %s, %.0f steps from their closest base spot", self.thirds[0].rounded,
+                 self.meeting.rounded, min(self.meeting.distance_to(b) for b in theirs))
 
     # ---------------------------------------------------------------- buying --
     async def spend(self) -> None:
@@ -249,7 +272,6 @@ class FourGate:
         macro._part("cancel", macro.cancel_dying)
         macro._part("four_gate_steal", self.steal.step)
         macro._part("four_gate_builder", self._lead_builder)
-        macro._part("four_gate_looker", self._lead_looker)
         if bot.time - self._last_order > 0.35 and await macro._asking("four_gate_buildings", self._buildings):
             self._last_order = bot.time
 
@@ -314,6 +336,11 @@ class FourGate:
         gates = macro.count(U.GATEWAY)
         up = bot.structures({U.GATEWAY, U.WARPGATE}).ready
         cores = macro.count(U.CYBERNETICSCORE)
+        if self._forward_due():
+            if bot.can_afford(U.PYLON):
+                return self._forward_pylon()
+            macro.saving_for = U.PYLON
+            return False
         if self._pylon_due():
             if bot.can_afford(U.PYLON):
                 return await macro.build_pylon()
@@ -325,26 +352,27 @@ class FourGate:
             return await macro.build_near_pylon(U.GATEWAY)
         if self.steal.wants() and t < config.GAS_STEAL_UNTIL:
             return False                    # the next 150 minerals are for their geysers
-        progress = max((g.build_progress for g in bot.structures(U.GATEWAY)), default=0.0)
-        if cores < 1 and progress > config.FOUR_GATE_CORE_SOON:
+        geysers = macro.live_gases() + bot.worker_en_route_to_build(U.ASSIMILATOR)
+        if geysers < 1:
+            return await self._geyser()
+        if gates < 2 and not up:
+            # The second gateway, if the money for the core is there again when the first one is done.
+            left = (1 - max((g.build_progress for g in bot.structures(U.GATEWAY)), default=0.0)) * config.FOUR_GATE_GATEWAY_SECONDS
+            if bot.minerals >= 150 and bot.minerals - 150 + config.FOUR_GATE_INCOME * left >= 150:
+                return await macro.build_near_pylon(U.GATEWAY)
+        if cores < 1:
             if up and bot.can_afford(U.CYBERNETICSCORE):
                 return await macro.build_near_pylon(U.CYBERNETICSCORE)
             macro.saving_for = U.CYBERNETICSCORE
             return False
-        if macro.live_gases() + bot.worker_en_route_to_build(U.ASSIMILATOR) < self._geysers():
+        if geysers < 2:
             return await self._geyser()
-        if gates < 2:
-            return await self._buy(U.GATEWAY)
-        if cores < 1:
-            return False
-        if gates < 3:
-            return await self._buy(U.GATEWAY)
-        if self._forward_due():
+        if bot.structures(U.PYLON).amount + bot.already_pending(U.PYLON) < 2:
             if bot.can_afford(U.PYLON):
-                return self._forward_pylon()
+                return await macro.build_pylon()
             macro.saving_for = U.PYLON
             return False
-        if gates < 4 and bot.structures(U.CYBERNETICSCORE).ready and bot.army.units().amount + bot.already_pending(U.STALKER) >= config.FOUR_GATE_FOURTH_AFTER:
+        if gates < config.FOUR_GATE_GATEWAYS:
             return await self._buy(U.GATEWAY)
         if self._nexus_due():
             spot, free = await macro.next_base_spot()
@@ -360,10 +388,6 @@ class FourGate:
             return await self.bot.macro.build_near_pylon(what)
         self.bot.macro.saving_for = what
         return False
-
-    def _geysers(self) -> int:
-        t = self.bot.time
-        return 2 if t >= config.FOUR_GATE_GAS[1] else 1 if t >= config.FOUR_GATE_GAS[0] else 0
 
     async def _geyser(self) -> bool:
         bot = self.bot
@@ -384,8 +408,10 @@ class FourGate:
         pending = bot.already_pending(U.PYLON)
         if not bot.structures(U.PYLON) and not pending:
             return bot.supply_used >= 14
-        if macro.count(U.CYBERNETICSCORE) < 1 and bot.structures(U.PYLON).amount + pending >= config.FOUR_GATE_PYLONS_BEFORE_CORE:
-            return False
+        if not bot.structures(U.CYBERNETICSCORE).ready:
+            return False                    # the second one has its place in _buildings()
+        if self._builder is not None and not self._built:
+            pending += 1                    # the probe that carries the next one is on its way
         gates = bot.structures({U.GATEWAY, U.WARPGATE}).filter(lambda g: g.build_progress > 0.6).amount
         burn = 2 + 2 * gates * (1 if not macro.warpgate_done else 1.2)
         return bot.supply_left + 8 * pending < burn and pending < 2
@@ -398,100 +424,67 @@ class FourGate:
 
     # ------------------------------------------------------- the forward pylon --
     def _lead_builder(self) -> None:
-        """A probe walks ahead and stays there."""
+        """A probe walks to the meeting place, builds the pylon where new units arrive, and goes home."""
         bot = self.bot
-        there = self.steal.free()
-        if self.meeting is None or self._builder_lost > 2 or not there and bot.time < config.FOUR_GATE_BUILDER_AT:
+        if self._forward_spot is None or self._built or bot.time < config.FOUR_GATE_BUILDER_AT:
             return
         probe = bot.workers.find_by_tag(self._builder) if self._builder is not None else None
+        if self.over_there(U.PYLON) or bot.time > config.FOUR_GATE_BUILDER_UNTIL or self._builder is not None and probe is None:
+            self._built = True
+            log.info("[%s] four gate: forward pylon %s", bot.time_formatted, "stands" if self.over_there(U.PYLON) else "given up")
+            if probe is not None:
+                bot.reserved_workers.discard(probe.tag)
+                probe.gather(bot.mineral_field.closest_to(bot.start_location))
+            return
         if probe is None:
-            if self._builder is not None:
-                self._builder_lost += 1
-                bot.reserved_workers.discard(self._builder)
-            there = [p for p in there if p.tag not in {self._builder, self._looker}]
-            probe = min(there, key=lambda p: p.distance_to(self.meeting)) if there else bot.economy.pick_worker(self.meeting)
+            probe = bot.economy.pick_worker(self._forward_spot)
             if probe is None:
                 return
             self._builder = probe.tag
             bot.reserved_workers.add(probe.tag)
-        if probe.is_constructing_scv or any("PYLON" in o.ability.id.name for o in probe.orders):
+        if any("PYLON" in o.ability.id.name for o in probe.orders):
             return
         near = [e for e in bot.enemy_units if e.type_id in ZERGLINGS and e.distance_to(probe) < 8]
         if near:
             away = probe.position.towards(min(near, key=probe.distance_to).position, -5)
             probe.move(away if bot.in_pathing_grid(away) else self.home_door)
-        elif probe.distance_to(self.meeting) > 3:
-            probe.move(self.meeting)
-
-    def _lead_looker(self) -> None:
-        """The second thief walks past the places where their third base can be until it has seen it, then home."""
-        bot = self.bot
-        if self._looker is None:
-            there = [p for p in self.steal.free() if p.tag != self._builder]
-            if not there or self._builder is None:
-                return
-            self._looker = there[0].tag
-            ground = bot.army.posts.ground
-            order = sorted(bot.expansion_locations_list, key=ground.walks_from(tuple(bot.enemy_start_locations[0])))
-            self._look_at = order[2:5]
-        probe = bot.workers.find_by_tag(self._looker)
-        if probe is None or self._looker not in bot.reserved_workers:
-            return
-        halls = [s.position for s in bot.scouting.structures.values() if s.type_id in TOWNHALLS]
-        third = [p for p in halls if p.distance_to(bot.enemy_start_locations[0]) > 5 and any(p.distance_to(q) < 5 for q in self._look_at)]
-        if third or bot.time > config.FOUR_GATE_LOOK_UNTIL:
-            log.info("[%s] four gate: their third base is %s, the probe goes home", bot.time_formatted, third[0].rounded if third else "unknown")
-            bot.reserved_workers.discard(self._looker)
-            probe.gather(bot.mineral_field.closest_to(bot.start_location))
-            return
-        if probe.distance_to(self._look_at[0]) < 5:
-            self._look_at.append(self._look_at.pop(0))
-        near = [e for e in bot.enemy_units if e.type_id in ZERGLINGS and e.distance_to(probe) < 7]
-        goal = self._look_at[0]
-        if near:
-            away = probe.position.towards(min(near, key=probe.distance_to).position, -5)
-            goal = away if bot.in_pathing_grid(away) else goal
-        probe.move(goal)
-
-    def pylons_there(self) -> Units:
-        return self.over_there(U.PYLON)
+        elif probe.distance_to(self._forward_spot) > 3:
+            probe.move(self._forward_spot)
 
     def _forward_due(self) -> bool:
-        if self.meeting is None or self._builder is None:
-            return False
-        probe = self.bot.workers.find_by_tag(self._builder)
-        return probe is not None and probe.distance_to(self.meeting) < 5 and self.pylons_there().amount < 1 and not self._ordered(probe)
-
-    @staticmethod
-    def _ordered(probe: Unit) -> bool:
-        return any("PYLON" in o.ability.id.name for o in probe.orders)
+        probe = self.bot.workers.find_by_tag(self._builder) if self._builder is not None and not self._built else None
+        return probe is not None and probe.distance_to(self._forward_spot) < 6 and not self.over_there(U.PYLON) \
+            and not any("PYLON" in o.ability.id.name for o in probe.orders)
 
     def _forward_pylon(self) -> bool:
-        bot = self.bot
-        probe = bot.workers.find_by_tag(self._builder)
+        probe = self.bot.workers.find_by_tag(self._builder)
         if probe is None:
             return False
-        for r in (0, 2, 3, 4):
-            for k in range(8 if r else 1):
-                p = Point2((round(self.meeting.x) + r * math.cos(k * math.pi / 4), round(self.meeting.y) + r * math.sin(k * math.pi / 4))).rounded
-                if all(bot.in_placement_grid(p.offset(d)) for d in ((-1, -1), (0, -1), (-1, 0), (0, 0))):
-                    probe.build(U.PYLON, p)
-                    log.info("[%s] four gate: forward pylon at %s", bot.time_formatted, p)
-                    return True
-        return False
+        probe.build(U.PYLON, self._forward_spot)
+        return True
+
+    def _pylon_spot(self, near: Point2) -> Point2 | None:
+        """The closest place where a pylon fits and units fit around it."""
+        bot = self.bot
+        for r in range(0, 11):
+            for k in range(max(1, 2 * r)):
+                a = math.pi * k / max(1, r)
+                p = Point2((round(near.x + r * math.cos(a)), round(near.y + r * math.sin(a))))
+                if all(bot.in_placement_grid(p.offset(d)) for d in ((-1, -1), (0, -1), (-1, 0), (0, 0))) \
+                        and sum(bot.in_pathing_grid(p.offset((4 * math.cos(b * math.pi / 4), 4 * math.sin(b * math.pi / 4)))) for b in range(8)) >= 6:
+                    return p
+        return None
 
     def warp_pylon(self) -> Unit | None:
-        """Where new units arrive: at the front as long as a pylon stands there and they don't stand in it."""
-        if self.meeting is None:
+        """Where new units arrive: at the front, as long as they don't stand in the middle of the enemy there."""
+        there = self.over_there(U.PYLON).ready
+        if not there or self.meeting is None:
             return None
-        there = self.pylons_there().ready
-        if not there:
+        foes = [e for e in self.bot.army.enemy_fighters() if e.distance_to(self.meeting) < 10]
+        guards = [u for u in self.units() if u.distance_to(self.meeting) < 10]
+        if self._worth(foes) > 2 + self._holds(guards, self.meeting):
             return None
-        foes = [e for e in self.bot.army.enemy_fighters() if e.distance_to(self.meeting) < 9]
-        guards = [u for u in self.units() if u.distance_to(self.meeting) < 9]
-        if their_strength([(e.type_id, 1.0) for e in foes]) > 2 + our_strength([(u.type_id, share_left(u)) for u in guards]):
-            return None
-        return there.closest_to(self.meeting)
+        return there.first
 
     # ------------------------------------------------------------ the attack --
     def units(self) -> Units:
@@ -516,10 +509,12 @@ class FourGate:
             for u in group:
                 army.detached.pop(u.tag, None)
             return
-        if not self.gone:
-            self._assemble(group)
-        else:
-            self._attack(group)
+        home = self._at_home(group)
+        for pack in self._packs(home):
+            self._walk(pack, self.home_door)
+        out = [u for u in group if u.tag in self._sent]
+        if out:
+            self._attack(out, group.amount)
 
     def _over(self, group: Units) -> bool:
         bot = self.bot
@@ -545,48 +540,62 @@ class FourGate:
     def _foes(self, where: Point2, reach: float) -> list[Unit]:
         return [e for e in self.bot.army.enemy_fighters() if e.type_id not in WORKERS and e.distance_to(where) < reach]
 
-    def _assemble(self, group: Units) -> None:
-        """First at our door until there are four, then at the forward pylon until everybody is there."""
-        bot = self.bot
-        there = group.closer_than(config.FOUR_GATE_THERE, self.meeting)
-        if there.amount >= config.FOUR_GATE_GO or bot.time >= config.FOUR_GATE_GO_AT and there.amount >= config.FOUR_GATE_GO - 2:
-            self.gone, self._begun = True, bot.time
-            log.info("[%s] four gate: %d units go", bot.time_formatted, there.amount)
-            self._attack(group)
+    @staticmethod
+    def _packs(group: list[Unit]) -> list[list[Unit]]:
+        """Units that stand together, the biggest pack first: everybody has somebody of his pack close by."""
+        left, packs = list(group), []
+        while left:
+            pack = [left.pop()]
+            for u in pack:              # grows while we walk through it
+                close = [v for v in left if u.distance_to(v) < config.FOUR_GATE_BALL]
+                pack += close
+                left = [v for v in left if v not in close]
+            packs.append(pack)
+        return sorted(packs, key=len, reverse=True)
+
+    def _at_home(self, group: Units) -> list[Unit]:
+        """Those that haven't left our base yet. They wait for each other behind the door: alone on the way they would be caught."""
+        here = [u for u in group if u.tag not in self._sent]
+        ready = [u for u in here if u.distance_to(self.home_door) < 9]
+        enough = config.FOUR_GATE_PACK if self.gone else config.FOUR_GATE_LEAVE
+        if len(ready) >= enough or not self.gone and self.bot.time >= config.FOUR_GATE_LEAVE_AT and len(ready) >= enough - 1:
+            self.gone = True
+            self._sent |= {u.tag for u in ready}
+            log.info("[%s] four gate: %d units leave our base", self.bot.time_formatted, len(ready))
+        return [u for u in here if u.tag not in self._sent]
+
+    def _walk(self, pack: list[Unit], goal: Point2) -> None:
+        """To the goal together, fighting on the way."""
+        middle = Point2.center([u.position for u in pack])
+        foes = self._foes(middle, 15)
+        if foes:
+            self._control(pack, middle, goal, foes, back=self._holds(pack, middle) < self._worth(foes))
             return
-        walking = group.filter(lambda u: u.distance_to(self.home_door) < 12 or u.distance_to(bot.start_location) < 40)
-        leave = walking.amount >= config.FOUR_GATE_LEAVE or bot.time >= config.FOUR_GATE_LEAVE_AT or walking.amount < group.amount
-        for u in group:
-            goal = self.meeting if leave else self.home_door
-            self._step(u, goal, self._foes(u.position, 9))
+        for u in pack:
+            if u.distance_to(goal) > 2.5:
+                u.move(goal)
 
-    def _step(self, u: Unit, goal: Point2, foes: list[Unit]) -> None:
-        """Walk there, and shoot whatever comes into range."""
-        in_range = [e for e in foes if u.target_in_range(e)]
-        if in_range and u.weapon_cooldown < 3:
-            u.attack(min(in_range, key=lambda e: e.health + e.shield))
-        elif foes and u.weapon_cooldown >= 3 and min(e.distance_to(u) for e in foes) < 4:
-            u.move(u.position.towards(min(foes, key=u.distance_to).position, -2))
-        elif u.distance_to(goal) > 2.5:
-            u.move(goal)
+    def _holds(self, pack: list[Unit], middle: Point2) -> float:
+        """How many zerglings the pack holds there: more while they are slow and off their creep, where it can step back and shoot for long."""
+        extra = 1.0 if self.bot.has_creep(middle) else config.FOUR_GATE_OPEN_FAST if self.fast_lings else config.FOUR_GATE_OPEN_SLOW
+        return extra * our_strength([(u.type_id, share_left(u)) for u in pack])
 
-    def _ball(self, group: Units) -> list[Unit]:
-        """The biggest group of units that stand together."""
-        reach = config.FOUR_GATE_BALL
-        head = max(group, key=lambda u: sum(u.distance_to(v) < reach for v in group))
-        return [u for u in group if head.distance_to(u) < reach]
+    @staticmethod
+    def _worth(foes: list[Unit]) -> float:
+        return their_strength([(e.type_id, share_left(e)) for e in foes])
 
-    def _attack(self, group: Units) -> None:
-        bot, army = self.bot, self.bot.army
-        ball = self._ball(group)
-        tags = {u.tag for u in ball}
+    def _attack(self, out: list[Unit], all_of_us: int) -> None:
+        """The biggest pack leads, the others walk to it."""
+        bot = self.bot
+        packs = self._packs(out)
+        ball = packs[0]
         middle = Point2.center([u.position for u in ball])
-        ours = our_strength([(u.type_id, share_left(u)) for u in ball])
+        ours = self._holds(ball, middle)
         foes = self._foes(middle, 18)
-        theirs = their_strength([(e.type_id, share_left(e)) for e in foes])
+        theirs = self._worth(foes)
         touched = sum(1 for e in foes if e.ground_range < 2 and any(e.distance_to(u) < 2.2 for u in ball))
         hall = self._next_hall(middle)
-        # Back to the next Stalkers before they are strong enough. Once they are upon us nobody turns his back on them.
+        # Back to the next Stalkers before they are strong enough. Once fast ones are upon us nobody turns his back on them.
         if self._back:
             self._back = theirs > config.FOUR_GATE_COME_BACK * ours and middle.distance_to(self.meeting) > 6
         else:
@@ -594,30 +603,50 @@ class FourGate:
         if bot.time - self._said > 5:
             self._said = bot.time
             log.info("[%s] four gate: %d of %d together at %s (holds %.0f), %.0f zerglings' worth near, %d on us, base %s%s", bot.time_formatted, len(ball),
-                     group.amount, middle.rounded, ours, theirs, touched, "unknown" if hall is None else f"{hall.rounded} {middle.distance_to(hall):.0f} away",
+                     all_of_us, middle.rounded, ours, theirs, touched, "unknown" if hall is None else f"{hall.rounded} {middle.distance_to(hall):.0f} away",
                      ", stepping back" if self._back else "")
-        for u in group:
-            if u.tag not in tags:
-                self._catch_up(u, middle, group)
-        goal = self.meeting if self._back else hall
-        if goal is None:
-            goal = bot.enemy_start_locations[0]
-        self._control(ball, middle, goal, foes, touched)
-
-    def _catch_up(self, u: Unit, middle: Point2, group: Units) -> None:
-        """New ones wait for each other at the pylon, then walk over together."""
-        foes = self._foes(u.position, 9)
-        near = [v for v in group if v.distance_to(u) < 7]
-        threat = their_strength([(e.type_id, 1.0) for e in self._foes(u.position, 14)])
-        alone = our_strength([(v.type_id, share_left(v)) for v in near]) < 0.8 * threat
-        if u.distance_to(self.meeting) < 10 and (len(near) < 3 or alone) and u.distance_to(middle) > 16:
-            self._step(u, self.meeting, foes)
+        # The others: when half as many as we are here are close by, both sides walk to each other first.
+        rest = [(Point2.center([u.position for u in pack]), pack) for pack in packs[1:]]
+        near = [(m, pack) for m, pack in rest if m.distance_to(middle) < config.FOUR_GATE_JOIN]
+        self._join = max(near, key=lambda q: len(q[1]))[0] if near else None
+        apart = sum(len(pack) for _, pack in near) >= config.FOUR_GATE_APART * len(ball)
+        if self._join is not None and (apart or self._back):
+            goal = self._join
+        elif self._back or not self._together(ball, out, middle):
+            goal = self.meeting
         else:
-            self._step(u, middle, foes)
+            goal = hall or bot.enemy_start_locations[0]
+        self._control(ball, middle, goal, foes, back=self._back or apart)
+        for m, pack in rest:
+            self._catch_up(pack, m, middle)
+
+    def _catch_up(self, pack: list[Unit], middle: Point2, ball: Point2) -> None:
+        """Later ones walk over to the others, but not into a crowd that they can't hold."""
+        between = [e for e in self._foes(middle, 16) if e.distance_to(ball) > 9]
+        if middle.distance_to(ball) > 12 and self._worth(between) > self._holds(pack, middle):
+            self._walk(pack, self.home_door if middle.distance_to(self.meeting) > 12 else ball)
+        else:
+            self._walk(pack, ball)
+
+    def _together(self, ball: list[Unit], out: list[Unit], middle: Point2) -> bool:
+        """It goes on from the meeting place once enough of us are there."""
+        if not self._gathered and middle.distance_to(self.meeting) < 6:
+            now = self.bot.time
+            if len(ball) >= config.FOUR_GATE_GO or now >= config.FOUR_GATE_GO_AT and len(ball) >= config.FOUR_GATE_GO - 3:
+                self._gathered = True
+                log.info("[%s] four gate: %d of %d are at the meeting place, on to %s", self.bot.time_formatted, len(ball), len(out), self.thirds[0].rounded)
+        return self._gathered
 
     def _next_hall(self, middle: Point2) -> Point2 | None:
-        """The closest base on foot, and the one we are at until it is dead."""
-        halls = self._hall_spots
+        """Their third base first, also before anybody has seen it, then the closest one on foot. The one we are at until it is dead."""
+        halls = list(self._hall_spots)
+        third = self.thirds[0]
+        if not self._third_gone:
+            if any(third.distance_to(p) < 5 for p in halls):
+                return third
+            if not self.bot.is_visible(third):
+                return third
+            self._third_gone = True         # looked: nothing there, or not any more
         if not halls:
             return None
         if self.target is not None and any(self.target.distance_to(p) < 3 for p in halls):
@@ -626,7 +655,7 @@ class FourGate:
         self.target = min(zip(walks, halls))[1]
         return self.target
 
-    def _control(self, ball: list[Unit], middle: Point2, goal: Point2, foes: list[Unit], touched: int) -> None:
+    def _control(self, ball: list[Unit], middle: Point2, goal: Point2, foes: list[Unit], back: bool = False) -> None:
         """Everybody shoots when his gun is ready. While it reloads the whole group walks: away from zerglings that are close, else on."""
         bot, now = self.bot, self.bot.time
         drones = [w for w in bot.enemy_units.of_type(WORKERS) if w.distance_to(middle) < 13]
@@ -639,13 +668,14 @@ class FourGate:
         taken: dict[int, float] = {}       # damage that the shots of this look will do
         spread = config.FOUR_GATE_BALL * 0.5 + 0.12 * len(ball)
         for u in sorted(ball, key=lambda u: u.weapon_cooldown):
-            if u.weapon_cooldown < config.FOUR_GATE_LOADED:
+            loaded = u.weapon_cooldown < config.FOUR_GATE_LOADED
+            if loaded:
                 e = self._target(u, fighters, drones, halls, buildings, taken, now)
                 if e is not None:
                     u.attack(e)
                     taken[e.tag] = taken.get(e.tag, 0.0) + self._damage(u, e)
                     continue
-            self._place(u, middle, goal, biters, drones, halls, way, spread)
+            self._place(u, middle, goal, biters, drones, halls, None if loaded and not back else way, spread, back)
 
     def _watch_speed(self, biters: list[Unit]) -> None:
         """Do their zerglings have their speed? 4.13 steps a second without it, 5.37 on creep, 6.58 with it."""
@@ -668,7 +698,11 @@ class FourGate:
         near = [e for e in biters if e.distance_to(middle) < 13]
         if not near:
             return None
-        home = (self.meeting - middle).normalized if self.meeting.distance_to(middle) > 3 else None
+        there = self._join or self.meeting
+        home = (there - middle).normalized if there.distance_to(middle) > 3 else None
+        key = min(u.tag for u in ball)
+        was, at = self._ways.get(key, (None, -9.0))
+        was = was if now - at < 1.5 else None
         best, most = None, -99.0
         for k in range(16):
             d = Point2((math.cos(k * math.pi / 8), math.sin(k * math.pi / 8)))
@@ -683,12 +717,12 @@ class FourGate:
             # Each of them pushes, the close ones more.
             push = sum((there.distance_to(e) - middle.distance_to(e)) / max(2.0, middle.distance_to(e)) for e in near) / sum(1 / max(2.0, middle.distance_to(e)) for e in near)
             score = push / 4 + 0.05 * open_steps + (0.35 * (d.x * home.x + d.y * home.y) if home is not None else 0.0)
-            if self._way is not None and now - self._way_at < 1.5:
-                score += 0.4 * (d.x * self._way.x + d.y * self._way.y)       # no zigzag
+            if was is not None:
+                score += 0.4 * (d.x * was.x + d.y * was.y)       # no zigzag
             if score > most:
                 best, most = d, score
         if best is not None:
-            self._way, self._way_at = best, now
+            self._ways[key] = (best, now)
         return best
 
     def _target(self, u: Unit, fighters: list[Unit], drones: list[Unit], halls: list[Unit], buildings: list[Unit], taken: dict[int, float],
@@ -718,7 +752,7 @@ class FourGate:
         return None
 
     def _place(self, u: Unit, middle: Point2, goal: Point2, biters: list[Unit], drones: list[Unit], halls: list[Unit], way: Point2 | None,
-               spread: float) -> None:
+               spread: float, back: bool) -> None:
         """While the gun reloads."""
         gap = min((e.distance_to(u) - e.radius - u.radius for e in biters), default=99.0)
         if way is not None and gap < (config.FOUR_GATE_KEEP_FAST if self.fast_lings else config.FOUR_GATE_KEEP):
@@ -729,11 +763,11 @@ class FourGate:
             u.move(to)
             return
         ahead = middle.distance_to(goal) - u.distance_to(goal)
-        if u.distance_to(middle) > spread and ahead > 0 and not self._back:
+        if u.distance_to(middle) > spread and ahead > 0 and not back:
             u.move(middle)
             return
-        if not self._back:
-            prey = [w for w in drones if w.distance_to(u) < 10]
+        if not back:
+            prey = [w for w in drones if w.distance_to(u) < 8 and w.distance_to(middle) < spread + 6]
             if prey:
                 u.move(min(prey, key=u.distance_to).position)
                 return
