@@ -28,7 +28,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/base_spots.py` | Asks the game at the start whether a nexus fits on every base spot and moves the wrong ones (Ley Lines, Magannatha, sometimes Torches). Spots that get blocked later are skipped for a while (`Macro.next_base_spot`). |
 | `bot/openings.py`, `bot/third_base.py` | **Ways in:** every opening ground armies can use into a set of bases, with its width. Picks the third base that leaves the least to defend, and has probes mine away a mineral wall in front of it (Torches). |
 | `bot/layout.py` | **Main base layout from terrain, any map:** blocks of four buildings around a column of three pylons, 3-cell lanes between them, a wide road to the ramp, mining lanes free. Before each order it checks that nothing gets sealed in. Tested on 24 starting positions in random build orders (`tests/test_layout.py`, `tools/layout_preview.py` draws them). |
-| `bot/front.py` | **Room to fight at the other bases:** pylons and gateways that don't fit in the main stand beside the way from a base to the enemy, not in it (`BULWARK_CLEAR_FRONT=0`). |
+| `bot/front.py` | **Room to fight at the other bases:** pylons and gateways that don't fit in the main stand beside the way from a base to the enemy, not in it (`BULWARK_CLEAR_FRONT=0`). With 800 minerals banked and no place left they come closer to it (5 cells instead of 8) and further out from the nexus. |
 | `bot/defense.py` | Pylon + shield batteries + cannons at each base facing the enemy, extra cannons by the mineral lines vs air/cloak, Battery Overcharge in fights. |
 | `bot/engage.py` | **Group fights:** gather before attacking, blink onto siege units, wide arc with flanks (off by default). |
 | `bot/judge.py`, `bot/fight_sim.py` | **Which fights to take:** once armies meet, plays the fight out over the real terrain and decides for the whole group: go in, keep the distance, or leave together. See [research/fight-choices.md](research/fight-choices.md). |
@@ -75,7 +75,9 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 - **Main base:** each block opens with its middle pylon, which powers all four buildings; the other two pylons
   come later as supply, so one lost pylon doesn't switch gateways off. Robos and gateways that still train units
   only go where units can walk out. Mains hold 13 to 21 buildings; later ones go next to pylons at other bases.
-- **Upgrades:** first forge ~4:40 (weapons), second forge at 6:00 (armor) so both run together.
+- **Upgrades:** first forge ~4:40 (weapons), second forge at 6:00 (armor) so both run together, against Terran at 5:20: marines hit often and little, so armor counts most there.
+  Against Terran the gateways make no zealots from 160 supply on, unless units are dying: at full supply a stalker is worth much more
+  (`BULWARK_PVT_ZEALOT_SUPPLY=999` for zealots until 200).
 - **No static defense** (Noah, 2026-12-22): no batteries or cannons; vision instead. `BULWARK_STATIC_DEFENSE=1` brings the old natural 2 batteries + 1 cannon, other bases 1 + 1 back for A/B tests. A read of danger adds
   batteries/cannons at the natural, holds the next expansion and adds gateways.
 - **Sentries:** 1 with the core, 2 by 4:30 (from 3:10 when 200 gas lies unused), 3 by ~5:45, so from ~7:00 a hallucinated phoenix is always scouting the enemy half. A 4th and 5th (7:00, 8:20) only while the army is healthy (6 other units per sentry, not under threat); from the 4th on every second phoenix watches the counterattack routes instead of their side. From 2 sentries on one always keeps 75 energy for Guardian Shield, but not before 5:30 while nothing attacks: scouting comes first.
@@ -103,6 +105,10 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   - **Their army is close** and could be at one of the two bases before the other half of ours: everyone waits together, at the
     base it goes to, or in between while it can still go to either. The first few units that walk towards us count for all of
     their army that could have walked there since we last saw it (up to two minutes ago).
+    It stays where it is as long as both bases are reached 3 s before them.
+  - **The road.** The first lookout stands on the way from their army to ours, and the army faces along that way
+    (`BULWARK_FACE_THE_ROAD=0`). A nexus still being built moves nobody while their army could come (`BULWARK_TOGETHER_READY_ONLY=0`),
+    and the first few units of an army we wait for are no raid.
 - **Who a stalker shoots:** the enemy whose death saves us the most damage per shot it still takes, counting the shots of the other stalkers that are on their way. `BULWARK_FOCUS=0` brings back "the weakest first".
 - **Carriers and Brood Lords:** stalkers go straight for the ship, past what stands in front of it, and leave its Interceptors and
   Broodlings alone (archons too), unless they would have to walk around a cliff. Before, 4 Carriers beat 16 stalkers in staged fights

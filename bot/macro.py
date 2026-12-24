@@ -79,6 +79,7 @@ class Macro:
         self._spot_ordered: dict[tuple[float, float], tuple[float, int]] = {}
         self._next_outside_search = 0.0
         self._next_new_spot = 0.0
+        self._opened: dict[int, float] = {}                          # nexus: when it last got a pylon for new places
         self._wall_pylon_ordered = -99.0
         self._wall_failures = 0
         self._wall_slot_ordered: dict[tuple[float, float], float] = {}
@@ -93,6 +94,8 @@ class Macro:
         self._power_pylon_at = -99.0
         self._saved_for: U | Up | None = None                        # what `saving_for` was half a second ago
         self.gas_for_blink = False           # only its gas is missing: kept aside, the minerals are free
+        self._upgrades_noted: dict[Up, int] = {}                     # 1: begun, 2: done
+        self._upgrades_looked_at = -99.0
         self._walker: int | None = None                              # probe on its way to a nexus we can't pay for yet
         self._walker_wanted = -99.0
         # Nexus spots that do not work. All keyed by the spot.
@@ -128,6 +131,7 @@ class Macro:
         self.train_probes()
         self.chrono()
         self.upgrades()
+        self.note_upgrades()
         self.morph_warpgates()
         await self.research_warpgate()
         self.train_robo()
@@ -355,6 +359,18 @@ class Macro:
                 building(AbilityId.RESEARCH_WARPGATE)
                 log.info("[%s] warpgate research from %s", bot.time_formatted, building.type_id.name)
                 return
+
+    def note_upgrades(self) -> None:
+        """The log says when each upgrade begins and when it is done."""
+        if self.bot.time - self._upgrades_looked_at < 1.0:
+            return
+        self._upgrades_looked_at = self.bot.time
+        for up in (Up.BLINKTECH, Up.CHARGE, Up.EXTENDEDTHERMALLANCE, Up.PSISTORMTECH, *FORGE_UPGRADES):
+            state = self.upgrade_state(up)
+            stage = 0 if state <= 0 else 1 if state < 1 else 2
+            if stage > self._upgrades_noted.get(up, 0):
+                self._upgrades_noted[up] = stage
+                log.info("[%s] upgrade %s %s", self.bot.time_formatted, up.name, "begins" if stage == 1 else "is done")
 
     def upgrades(self) -> None:
         bot = self.bot
@@ -1050,6 +1066,9 @@ class Macro:
         if (bot.pvp is not None and bot.pvp.archons and self.bases >= 3 and not self.under_threat()
                 and self.upgrade_state(Up.BLINKTECH) > 0 and self.spare(0, config.SPARE_GAS)):
             wants.append((U.TEMPLARARCHIVE, 1))
+        if (bot.pvt is not None and t > config.PVT_SECOND_FORGE_TIME and self.bases >= 2 and bot.structures(U.FORGE).ready
+                and not self.under_threat()):
+            wants.append((U.FORGE, 2))
         wants.append((U.GATEWAY, gates))
         if config.LATE_TECH and t > config.LATE_TECH_TIME and self.bases >= 3:
             if self.wants_colossus():
@@ -1702,15 +1721,20 @@ class Macro:
         crowd = bot.structures.exclude_type({U.PYLON})
         pylons.sort(key=lambda p: (crowd.closer_than(6, p).amount, p.distance_to(bot.start_location)))
         room = self._room()
-        spots = []
-        for pylon in pylons:
-            near = [p for p in self._roomy_near(pylon.position, 6, room) if p.distance_to(pylon) < 6.5]
-            spots += sorted(near, key=lambda p: p.distance_to(pylon))[:5]
-        for spot in await self._placeable(type_id, spots):
-            if await self._order_at(type_id, (spot.x, spot.y)):
-                return True
+        for clear, _ in self._clearances():
+            spots = []
+            for pylon in pylons:
+                near = [p for p in self._roomy_near(pylon.position, 6, room, clear) if p.distance_to(pylon) < 6.5]
+                spots += sorted(near, key=lambda p: p.distance_to(pylon))[:5]
+            spots = await self._placeable(type_id, spots)
+            for spot in spots:
+                if await self._order_at(type_id, (spot.x, spot.y)):
+                    return True
+            if spots:
+                break
         self._next_outside_search = bot.time + 5
-        rich = config.BANK_GATEWAYS and bot.supply_used >= 180 and bot.minerals >= config.BANK_GATEWAYS_PYLON
+        enough = config.BANK_GATEWAYS_PYLON if bot.supply_used >= 180 else config.BANK_GATEWAYS_PYLON_ALWAYS
+        rich = config.BANK_GATEWAYS and bot.minerals >= enough
         # Until 200 supply we need the pylon anyway, and beside the fronts there is less room than there used to be in them.
         needed = config.CLEAR_FRONT and self.supply_made() < 200
         if (type_id != U.GATEWAY or rich or needed) and bot.time >= self._next_new_spot:
@@ -1724,22 +1748,35 @@ class Macro:
         with 1,000+ gas banked, because no standing pylon had room for a 3x3 around it.
         """
         bot = self.bot
-        self._next_new_spot = bot.time + 30  # the pylon takes 18 s, plus the probe's walk
+        self._next_new_spot = bot.time + 10
         if not bot.can_afford(U.PYLON):
             return False
-        enemy = bot.enemy_start_locations[0]
-        room = self._room()
-        for nexus in bot.townhalls.ready.sorted_by_distance_to(bot.start_location):
-            spots = [p for p in self._roomy_near(nexus.position, 13, room) if 7.5 < p.distance_to(nexus) < 13]
-            spots.sort(key=lambda p: -p.distance_to(enemy))  # behind the nexus, not in front of it
-            beside = [Point2((int(spot.x) + dx, int(spot.y) + dy)) for spot in spots[:8]
-                      for dx, dy in ((5, 0), (-4, 0), (0, 5), (0, -4))]  # just outside the clear ring _room asks for
-            fronts = self._fronts()
-            beside = [p for p in beside if all(p.distance_to(f) >= config.CLEAR_FRONT_PYLON for f in fronts)]
-            for spot in await self._placeable(U.PYLON, beside):
-                if await self._order_at(U.PYLON, (int(spot.x), int(spot.y))):
-                    return True
+        enemy, room, fronts = bot.enemy_start_locations[0], self._room(), self._fronts()
+        home = bot.army.posts.ground.to_us
+        for clear, reach in self._clearances():
+            for nexus in bot.townhalls.ready.sorted_by_distance_to(bot.start_location):
+                if bot.time < self._opened.get(nexus.tag, -99.0) + 30:
+                    continue        # that pylon takes 18 s, plus the probe's walk
+                roomy = self._roomy_near(nexus.position, reach, room, clear)
+                spots = [p for p in roomy if 7.5 < p.distance_to(nexus) < reach and home(p) < home(nexus.position) + 12]
+                spots.sort(key=lambda p: -p.distance_to(enemy))  # behind the nexus, not in front of it
+                beside = [Point2((int(spot.x) + dx, int(spot.y) + dy)) for spot in spots[:8]
+                          for dx, dy in ((5, 0), (-4, 0), (0, 5), (0, -4))]  # just outside the clear ring _room asks for
+                beside = [p for p in beside if all(p.distance_to(f) >= config.CLEAR_FRONT_PYLON for f in fronts)]
+                beside.sort(key=lambda p: -min(10, sum(q.distance_to(p) < 6.5 for q in roomy)))      # room for more than one
+                for spot in await self._placeable(U.PYLON, beside):
+                    if await self._order_at(U.PYLON, (int(spot.x), int(spot.y))):
+                        self._opened[nexus.tag] = bot.time
+                        return True
         return False
+
+    def _clearances(self) -> list[tuple[float, int]]:
+        """(cells a building stays off the ground in front of a base, cells from the nexus where we look for a new place).
+
+        Closer to it and further out only when nothing else fits and money piles up: 9 gateways and 3,955 minerals banked at 11:00 on
+        Ley Lines, 9 and 6,460 at 13:00 on Persephone. At bases 2 to 4 of the ladder maps 2 to 5 gateways fit, that way 10 to 15."""
+        rich = self.bot.minerals >= config.CLEAR_FRONT_BANK
+        return [(config.CLEAR_FRONT_BUILDING, 13)] + [(config.CLEAR_FRONT_RICH, 18)] * rich
 
     async def _placeable(self, type_id: U, spots: list[Point2]) -> list[Point2]:
         """The spots the game would let us build on, in the same order. One question for all: each one costs time."""
@@ -1756,9 +1793,9 @@ class Macro:
         room[:, :area.x + 3] = room[:, area.x + area.width - 3:] = 0
         return room
 
-    def _roomy_near(self, where: Point2, reach: int, room: np.ndarray) -> list[Point2]:
+    def _roomy_near(self, where: Point2, reach: int, room: np.ndarray, clear: float = config.CLEAR_FRONT_BUILDING) -> list[Point2]:
         """Middles for a 3x3 building near here with room all around (see _room), off the mining lanes, the bases,
-        the natural's choke, the ramp and the ground our army fights on."""
+        the natural's choke, the ramp and `clear` cells off the ground our army fights on."""
         bot = self.bot
         x0, y0 = max(0, int(where.x) - reach), max(0, int(where.y) - reach)
         xs, ys = np.nonzero(room[y0:int(where.y) + reach + 1, x0:int(where.x) + reach + 1].T)
@@ -1768,7 +1805,7 @@ class Macro:
             (5, bot.wall.line if bot.wall is not None else []),
             (7, bot.expansion_locations_list),      # a nexus stands here, or will
             (6, [r.position for r in bot.mineral_field] + [r.position for r in bot.vespene_geyser]),
-            (config.CLEAR_FRONT_BUILDING, self._fronts()),
+            (clear, self._fronts()),
         ]
         for distance, points in keep_off:
             if len(points) and len(spots):

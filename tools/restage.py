@@ -42,6 +42,7 @@ from sc2.position import Point2  # noqa: E402
 from bot.main import BulwarkBot  # noqa: E402
 
 BEGIN = 40                  # game loop at which the moment starts; the units are put in place before that
+GATES_OPEN = 478            # seconds: the gates in the middle of Torches open by themselves then (measured in the 4.10 client)
 RACES = {"Terran": Race.Terran, "Zerg": Race.Zerg, "Protoss": Race.Protoss}
 MORPHS = {(U.SIEGETANK, U.SIEGETANKSIEGED): A.SIEGEMODE_SIEGEMODE, (U.SIEGETANKSIEGED, U.SIEGETANK): A.UNSIEGE_UNSIEGE,
           (U.LURKERMP, U.LURKERMPBURROWED): A.BURROWDOWN_LURKER, (U.LURKERMPBURROWED, U.LURKERMP): A.BURROWUP_LURKER,
@@ -172,8 +173,22 @@ class Restaged(BulwarkBot):
             return
         await super().on_start()
         self.begun = self.reported = False
+        self.wall_gone: bool | None = None
         self.first = None
         self.rows = []
+
+    async def open_ways(self):
+        """What blocks roads in a new game and is gone by now: the small mineral patches in front of the third base, which the bot mines
+        away at 3:00 (on Torches 25 of our units stood at them while the others fought), and the gates in the middle of Torches."""
+        self.wall_gone = False
+        plan = self.third_base.plan
+        wall = plan[0].mineral_wall if plan else []
+        tags = [d.tag for d in self.destructables if "EXPEDITIONGATE" in d.type_id.name and self.m["t0"] >= GATES_OPEN]
+        if wall and any(h.position.distance_to(plan[0].position) < 5 for h in self.townhalls):
+            tags += [m.tag for m in self.mineral_field if any(m.position.distance_to(p) < 0.5 for p in wall)]
+            self.wall_gone = True
+        if tags:
+            await self.client.debug_kill_unit(tags)
 
     async def on_step(self, iteration):
         if Shared.wrong_side:
@@ -185,8 +200,12 @@ class Restaged(BulwarkBot):
             # Only steps of 5,000 are possible: a small bank becomes the 50 minerals every game starts with.
             for _ in range(round(m["bank"][0] / 5000)):
                 await self.client.debug_minerals()
+        if self.wall_gone is None and self.state.game_loop >= BEGIN - 12:
+            await self.open_ways()
         if self.state.game_loop < BEGIN:
             return
+        if self.wall_gone and self.state.game_loop >= BEGIN + 4:
+            self.third_base._path_open = True       # the map we see has the way through it by now
         if not self.begun:
             self.begun = True
             self.offset = m["t0"] - self.state.game_loop / 22.4

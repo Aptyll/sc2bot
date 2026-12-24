@@ -1212,11 +1212,10 @@ class Army:
 
     # -------------------------------------------------------------- pickets --
     def picket_spots(self) -> list[Point2]:
-        """Places one stalker each should watch: our next expansion, the attack path, the base after next."""
+        """Places one stalker each should watch: the road their army takes, our next expansion, the base after next."""
         bot = self.bot
         enemy_main = bot.scouting.enemy_main_guess
         rally = self.rally_point()
-        enat = bot.scouting.enemy_natural() or enemy_main
         known = [s.position for s in bot.scouting.structures.values()]
         free = [
             loc for loc in bot.expansion_locations_list
@@ -1225,20 +1224,35 @@ class Army:
             and loc.distance_to(bot.start_location) < loc.distance_to(enemy_main)
         ]
         free.sort(key=lambda loc: loc.distance_to(bot.start_location))
+        future = [loc.towards(enemy_main, PICKET_OFFSET) for loc in free[:2]]
+        roads = self._road_spots(rally)
+        # Their army in the middle of the map is seconds away, a base we don't have yet can wait.
+        first = roads if self.posts.their_place is not None else []
         spots: list[Point2] = []
-        if free:
-            spots.append(free[0].towards(enemy_main, PICKET_OFFSET))
-        # On the road their army takes to each army post. Further out once the army can spare the unit.
-        share = 0.5 if self.units().amount >= 16 else 0.35
-        for post in self.posts.posts or [rally]:
-            road = self.posts.ground.path_to_enemy(post)
-            path = (Point2(road[int(share * (len(road) - 1))]) if road
-                    else rally.towards(enat, rally.distance_to(enat) * share))
-            if not any(path.distance_to(p) < 10 for p in spots):
-                spots.append(path)
-        if len(free) > 1:
-            spots.append(free[1].towards(enemy_main, PICKET_OFFSET))
+        for spot in [*first, *future[:1], *roads, *future[1:]]:
+            if not any(spot.distance_to(p) < 10 for p in spots):
+                spots.append(spot)
         return spots[: config.MAX_PICKETS]
+
+    def _road_spots(self, rally: Point2) -> list[Point2]:
+        """On the road their army takes to each army post.
+
+        From where we last saw it: a push of 70 units once walked the last 40 cells between three of our lookouts, who watched the
+        road from the enemy main, and we saw it 3 cells before it hit us. Nobody knows where it is: the road from their main, further
+        out once the army can spare the unit.
+        """
+        posts, out = self.posts, []
+        for post in posts.posts or [posts.middle or rally]:
+            road = posts.road(post)
+            if posts.their_place is not None:
+                k = min(config.ROAD_PICKET, len(road) - 1 - config.ROAD_PICKET_OFF)
+                if k < config.ROAD_PICKET_LEAST:
+                    continue        # so close that the army sees them itself
+            else:
+                k = int((0.5 if self.units().amount >= 16 else 0.35) * (len(road) - 1))
+            if road:
+                out.append(Point2(road[k]))
+        return out
 
     def _release_pickets(self) -> None:
         for tag in [t for t, r in self.detached.items() if r == "picket"]:
@@ -1345,7 +1359,6 @@ class Army:
         if bot.time - self._formation_at.get(group, -99.0) < 1.0:
             return
         self._formation_at[group] = bot.time
-        enemy = facing or bot.scouting.enemy_main_guess
         front = army.of_type({U.ZEALOT, U.IMMORTAL, U.ARCHON})
         mid = army.of_type(U.STALKER)
         back = army.of_type({U.SENTRY, U.COLOSSUS, U.HIGHTEMPLAR, U.DISRUPTOR} | AIR_TYPES)
@@ -1362,6 +1375,7 @@ class Army:
                     if u.distance_to(center) > 5:
                         u.move(center)
             return
+        enemy = config.FACE_THE_ROAD and self.posts.facing_to(center) or facing or bot.scouting.enemy_main_guess
         groups = [g for g in (front, mid, back) if g]
         slots = self.formation_slots(center, enemy, [g.amount for g in groups])
         for group, group_slots in zip(groups, slots):
@@ -1644,6 +1658,10 @@ class Army:
         if slot is not None and not in_range and (self.engage.forming or u.distance_to(slot) > 1.5):
             u.move(slot)
             return
+        if config.WIDE_FRONT and soldiers and bot.macro.enemy_race() is Race.Terran:
+            # The same target for everybody is a column: 35 units ran at one marine, and 50 of theirs shot at the first few.
+            u.attack(soldiers.closest_to(u).position)
+            return
         u.attack(target)
 
     def _storm(self, u: Unit, near: Units, close_in: bool) -> bool:
@@ -1808,7 +1826,7 @@ class Army:
         if any(s.has_buff(BuffId.GUARDIANSHIELD) for s in army.of_type(U.SENTRY).closer_than(5, u)):
             return False
         covered = fighters.closer_than(config.GUARDIAN_SHIELD_RADIUS, u)
-        return covered.amount >= 2 and any(ranged.filter(lambda e: _can_hit(e, f, 1.5)) for f in covered)
+        return covered.amount >= 2 and any(ranged.filter(lambda e: _can_hit(e, f, config.GUARDIAN_SHIELD_AHEAD)) for f in covered)
 
     def _observers(self, army: Units, target: Point2) -> None:
         obs = self.bot.units(U.OBSERVER)
@@ -2080,7 +2098,15 @@ class Army:
         return int(4 * min(units, missing))
 
     def _leaves_room(self, t: U) -> bool:
+        if t == U.ZEALOT and self._gas_units_only():
+            return False
         return t == U.HIGHTEMPLAR or 200 - self.bot.supply_used - 2 >= self.held_supply() + self.immortal_supply()
+
+    def _gas_units_only(self) -> bool:
+        """Against Terran, nearly full and nobody dies: a zealot now takes the place of a stalker half a minute later."""
+        bot, macro = self.bot, self.bot.macro
+        return (bot.pvt is not None and bot.supply_used >= config.PVT_ZEALOT_SUPPLY and not self.at_war() and not macro._army_now()
+                and not macro._no_gas_for(U.STALKER))
 
     def sentries_scheduled(self) -> int:
         """Sentries wanted by now: config.SENTRY_SCHEDULE is [(time, count), ...].

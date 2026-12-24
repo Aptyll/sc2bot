@@ -65,13 +65,16 @@ PATCH_NEARLY_DRY = 300            # minerals; two probes empty this in about the
 CLEAR_FRONT = _flag("BULWARK_CLEAR_FRONT", True)
 CLEAR_FRONT_BUILDING = 8.0        # from the middle of a gateway to the walk from that base's nexus towards the enemy
 CLEAR_FRONT_PYLON = 5.0
+CLEAR_FRONT_RICH = 5.0            # nothing fits and this much is banked: a gateway may stand this close to it
+CLEAR_FRONT_BANK = _number("BULWARK_CLEAR_FRONT_BANK", 800)       # 99999: never
 # Money piles up at full supply. More gateways turn it back into an army faster after a big fight.
 BANK_GATEWAYS = _flag("BULWARK_BANK_GATEWAYS", True)
 BANK_GATEWAYS_FROM = 1000         # minerals banked before adding any...
 BANK_PER_GATEWAY = 400            # ...and one more for each of these
 BANK_GATEWAYS_MAX = 20
-BANK_GATEWAYS_PYLON = 2000        # with this much banked a gateway that fits nowhere gets a new pylon at one of our bases:
-                                  # with the main full it stayed at 12 for five minutes, on 8,000 to 20,000 minerals
+BANK_GATEWAYS_PYLON = 1200        # with this much banked a gateway that fits nowhere gets a new pylon at one of our bases:
+                                  # with the main full it stayed at 12 for five minutes, on 8,000 to 20,000 minerals...
+BANK_GATEWAYS_PYLON_ALWAYS = 2500 # ...below 180 supply from here on: ten gateways can't spend it as fast as it comes in
 # And more gas, against every race: after the fight gas is what runs out first. While this many minerals are banked
 # and less than half as much gas, mineral probes fill up geysers that are short of one; from MORE_GAS_MINERALS on we also
 # take extra geysers.
@@ -395,6 +398,8 @@ HALLUCINATION_ENERGY = 75         # Liquipedia, no research needed (checked 2026
 GUARDIAN_SHIELD_ENERGY = 75
 GUARDIAN_SHIELD_RADIUS = 4.5
 GUARDIAN_SHIELD_MIN_RANGED = 3    # ranged enemies nearby before a shield is worth it
+GUARDIAN_SHIELD_AHEAD = _number("BULWARK_SHIELD_AHEAD", 3.5)   # cast it when they are this far from having us in range: it was 1.5,
+                                  # and with stimmed marines the first shields were up 3 to 4 s after the first shots
 SENTRY_FOLLOW_DISTANCE = 2.5      # sentries stand this far behind the middle of the stalkers
 # Hallucinated phoenix rotation (bot/recon.py). Sentries cast as soon as one has the energy, staggered so
 # the casts spread out instead of all firing together, aiming at one phoenix in the air at all times.
@@ -521,6 +526,8 @@ REGROUP_FAR = 45.0
 REGROUP_MOVE_ON = 17.0            # ...and decide again when they get this close
 REGROUP_EVACUATE = 22.0           # probes leave a base we don't hold when they are this close to it
 REGROUP_COUNT_RADIUS = 40.0       # their army: all fighters seen in the last 40 s this close to where the main group is
+WIDE_FRONT = _flag("BULWARK_WIDE_FRONT", True)  # against Terran a stalker with nobody in range goes for the one closest to itself
+
 # Cliffs (bot/cliffs.py): their army is close, but a cliff is in between and the way round is long.
 CLIFFS = _flag("BULWARK_CLIFFS", True)
 CLIFF_FROM = 6 * 60
@@ -723,6 +730,16 @@ PICKET_MIN_ARMY = 12 if GATHER else 4              # main army keeps at least th
 MAX_PICKETS = 3
 PICKET_FLEE_RATIO = 1.2           # a picket leaves when the enemy near it is worth this much more
 FORMATION_SPACING = 1.7           # spacing between units in the idle formation (splash: tanks, banelings, storms)
+# Where their army comes from (Posts.road): the walk from where we last saw most of it to where ours waits. A lookout stands on it,
+# and the army faces along it. Before, both looked towards the enemy main.
+FACE_THE_ROAD = _flag("BULWARK_FACE_THE_ROAD", True)
+ROAD_MEMORY = 90.0                # seconds since we saw it
+ROAD_SHARE = 0.25                 # worth this much of our army, otherwise it is only a group
+ROAD_STEP = 6.0                   # it has to move this far before we look at the road again
+ROAD_AHEAD = 14                   # cells: this far in front of the army is the point it faces
+ROAD_PICKET = 34                  # cells from our army to the lookout: 7 s until stimmed marines are there
+ROAD_PICKET_OFF = 18              # cells from the lookout to the middle of their army: they see 9 to 10 far
+ROAD_PICKET_LEAST = 14
 INCOMING_RADIUS = 45.0            # an enemy army seen this close to our bases, and coming closer, is a push
 INCOMING_VALUE = 300.0            # smaller groups are a raid...
 INCOMING_SHARE = 0.1              # ...and so are groups worth less than this share of our army
@@ -758,12 +775,19 @@ SPLIT_REJOIN_SECONDS = 8.0        # stay together this long after a big attack i
 # Two posts can be 70 cells apart on foot, 17 seconds. Practice pushes of marines met 10 to 16 of our 40 units first, and the rest
 # in small groups. When everybody happened to stand there already, the same push lost 3,650 for 2,300 of ours.
 TOGETHER = _flag("BULWARK_TOGETHER", True)
+TOGETHER_READY_ONLY = _flag("BULWARK_TOGETHER_READY_ONLY", True)     # a nexus still being built does not move everyone (0: it does)
 TOGETHER_SPARE = 6.0              # seconds the other half should be there before them
 TOGETHER_STEP = 6.0               # a new waiting place must be this far from the old one, or be one of the two posts
+TOGETHER_SNAP = 12.0              # closer than this to one of the two posts: we wait at the post itself
+TOGETHER_MARGIN = 3.0             # we stay where we wait as long as we are at both posts this many seconds before them
+TOGETHER_FRONT = 0.4              # a group in sight worth this much of "their army" is its front: the others may be behind it...
+TOGETHER_FRONT_SEEN = 2.0         # ...if we saw it this many seconds ago
+TOGETHER_FRONT_NEAR = 12.0        # a group this close to that front is part of it, no raid
 TOGETHER_HOLD = 8.0               # stay together this long after the last sign of danger
 TOGETHER_MEMORY = 40.0            # seconds since we saw their army; until then it may have walked on
 TOGETHER_REMEMBER = 120.0         # with the front of an army in sight, who else may be there: everyone seen this recently
 TOGETHER_SHARE = 0.4              # a group worth this much of our army is their army
+STIMPACK_FROM = 6 * 60            # Marines and Marauders can come half as fast again from here on
 
 # Rovers (bot/rovers.py): stalkers that keep walking the middle of the map for vision.
 ROVERS = os.environ.get("BULWARK_ROVERS", "1") == "1"
@@ -1000,7 +1024,8 @@ PVT_ARMORED = 0.65                # ...unless this much of their ground army is 
 PVT_ARMORED_MIN_EVIDENCE = 2000.0
 PVT_WAIT_FOR_BAY = 25.0           # no immortal in the last seconds before the bay stands: with chrono boost it takes 26
 BAY_SECONDS = 46.4                # Robotics Bay
-PVT_LANCE_COLOSSI = 2 if PVT_SPLASH else 1      # the longer range comes with this one
+PVT_LANCE_COLOSSI = int(_number("BULWARK_LANCE_COLOSSI", 1))     # the longer range comes with this one: with the second it was done
+                                  # at 8:35 to 8:50, in the middle of the fight against a push that left at 8:20
 PVT_PHOENIXES_AFTER = 2 if PVT_SPLASH else 0    # stargate for the phoenix guards after this many colossi, unless air units are seen...
 PVT_PHOENIXES_BY = 8 * 60                       # ...or from this second on
 PVT_IMMORTALS = 5
@@ -1017,6 +1042,11 @@ PVT_AIR_LEAVE = 0.25              # ...until it is below this again
 PVT_AIR_MIN_EVIDENCE = 4000.0     # count their army as at least this much: with 2,500 a few early Banshees were an air army
 PVT_IMMORTALS_VS_AIR = 1
 PVT_MIX = {"stalker": 0.90, "zealot": 0.0, "sentry": 0.10}     # zealots only from minerals that no gas goes with
+# From this much supply on only units that cost gas, unless we are losing units. Staged fights against a Terran push (5,800), killed
+# minus lost: a zealot more is worth 55, a stalker more 210, a stalker in the place of a zealot 160. So the last supply waits for gas.
+PVT_ZEALOT_SUPPLY = int(_number("BULWARK_PVT_ZEALOT_SUPPLY", 160))      # 999: no limit
+PVT_SECOND_FORGE_TIME = _number("BULWARK_PVT_SECOND_FORGE", 5 * 60 + 20)      # armor 1 before the first big push: marines hit often
+                                  # and little. With 6:00 the forge came at 7:29 to 8:36, behind the gateways, and armor 1 at 9:16
 
 # Colossi (bot/lance.py)
 LANCE_CONTROL = _flag("BULWARK_LANCE", True)

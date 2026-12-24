@@ -9,9 +9,10 @@ from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.ids.upgrade_id import UpgradeId as Up
 
 from bot import config
+from bot.army import Army
 from bot.lance import lance_gain
 from bot.macro import Macro
-from bot.pvt import air_share, plan
+from bot.pvt import TerranPlan, air_share, plan
 from bot.pvz import ZergPlan
 
 BIO = Counter({U.MARINE: 40, U.MARAUDER: 15, U.SIEGETANK: 4, U.MEDIVAC: 6})
@@ -161,10 +162,10 @@ def test_storm_waits_for_colossi_or_spare_gas():
     assert not robotics(units=BIO + Counter({U.VIKINGFIGHTER: 11}))._colossi_first()
 
 
-def test_the_lance_comes_with_the_second_colossus():
-    assert robotics(colossi=1).robo_due() is U.COLOSSUS
-    assert robotics(colossi=2).robo_due() is Up.EXTENDEDTHERMALLANCE
-    assert robotics(colossi=2, lance=0.5).robo_due() is U.COLOSSUS
+def test_the_lance_comes_with_the_first_colossus():
+    assert robotics(colossi=0).robo_due() is U.COLOSSUS
+    assert robotics(colossi=1).robo_due() is Up.EXTENDEDTHERMALLANCE
+    assert robotics(colossi=1, lance=0.5).robo_due() is U.COLOSSUS
     assert robotics(colossi=1, units=MECH).robo_due() is Up.EXTENDEDTHERMALLANCE
 
 
@@ -225,3 +226,21 @@ def test_the_same_rules_make_colossi_against_zerg():
     assert zerg(colossi=3) is None
     assert zerg(bay=False, small_army=True) is None
     assert zerg(plan=ZergPlan(), bay=False) is None
+
+
+def test_nearly_full_only_units_that_cost_gas():
+    a = Army.__new__(Army)
+    macro = SimpleNamespace(_army_now=lambda: False, _no_gas_for=lambda unit: False)
+    a.bot = SimpleNamespace(pvt=TerranPlan(first=4), supply_used=config.PVT_ZEALOT_SUPPLY, macro=macro)
+    a.held_supply, a.immortal_supply, a.at_war = lambda: 0, lambda: 0, lambda: False
+    assert not a._leaves_room(U.ZEALOT) and a._leaves_room(U.STALKER)
+    a.at_war = lambda: True                     # people die: everything counts
+    assert a._leaves_room(U.ZEALOT)
+    a.at_war = lambda: False
+    for name, value in (("supply_used", config.PVT_ZEALOT_SUPPLY - 2), ("pvt", None),
+                        ("macro", SimpleNamespace(_army_now=lambda: True, _no_gas_for=lambda unit: False)),
+                        ("macro", SimpleNamespace(_army_now=lambda: False, _no_gas_for=lambda unit: True))):
+        before = getattr(a.bot, name)
+        setattr(a.bot, name, value)
+        assert a._leaves_room(U.ZEALOT), name
+        setattr(a.bot, name, before)

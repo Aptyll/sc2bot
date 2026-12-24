@@ -18,7 +18,7 @@ This file has no game connection (unit tested in tests/test_split.py). bot/army.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 import numpy as np
 from scipy.sparse import csr_matrix
@@ -105,10 +105,13 @@ class Ground:
     def to_enemy(self, p: Pos) -> float:
         return self._at(self.from_enemy, p)
 
-    def walks(self, start: Pos, ends: list[Pos]) -> list[float]:
-        """Walking distance from one place to each of the others, inf where there is no way. One search, 3 ms."""
+    def walks_from(self, start: Pos) -> Callable[[Pos], float]:
+        """Walking distance from one place to any other, inf where there is no way, to ask often. One search, 3 ms."""
         field = self.map.distance(start)
-        return [self._at(field, p) for p in ends]
+        return lambda p: self._at(field, p)
+
+    def walks(self, start: Pos, ends: list[Pos]) -> list[float]:
+        return list(map(self.walks_from(start), ends))
 
     def without(self, circles: list[tuple[Pos, float]]) -> Ground:
         """The same ground with these circles (middle, radius) cut out, for walks() and walk_between() around an army."""
@@ -253,18 +256,32 @@ def local_answer(ratios: list[float | None], already_local: bool, start: float, 
     return all(r is None or r >= bar for r in ratios)
 
 
-def waiting_place(their_walks: list[float], their_speed: float, seen_ago: float, between: float, spare: float) -> float | None:
+def arrival(walks: Sequence[float], speeds: Sequence[float], ages: Sequence[float], values: Sequence[float], enough: float) -> float:
+    """Seconds until enemies worth `enough` could be somewhere, inf if we don't know of that many.
+
+    walks: how far each of them is from there, where we last saw it. ages: how long it may have been walking since.
+    """
+    times = np.maximum(0.0, np.asarray(walks, dtype=float) / np.asarray(speeds, dtype=float) - np.asarray(ages, dtype=float))
+    order = np.argsort(times, kind="stable")
+    k = int(np.searchsorted(np.cumsum(np.asarray(values, dtype=float)[order]), enough))
+    return float(times[order][k]) if k < len(order) else math.inf
+
+
+def waiting_place(first: float, second: float, between: float, spare: float, margin: float = 0.0, here: float | None = None) -> float | None:
     """How far from the first post, on the way to the second one, everyone waits together. None: their army is so far away
     that wherever it goes, the half at the other post is there `spare` seconds before it.
 
-    their_walks: from where we last saw them to each post. between: from one post to the other. We wait where we have the
+    first, second: seconds until they could be at each post. between: from one post to the other. We wait where we have the
     same time left to both posts: an army that can still go either way finds us in the middle, one that has chosen finds us
-    at the post it goes to.
+    at the post it goes to. here: where we wait already. We stay as long as we can be at both posts `margin` seconds before them:
+    walking costs the formation, and what we know of them changes every second.
     """
-    first, second = (walk / their_speed - seen_ago for walk in their_walks)
     if min(first, second) >= between / OUR_SPEED + spare:
         return None
-    return min(between, max(0.0, (between + OUR_SPEED * (first - second)) / 2))
+    if here is not None and first - here / OUR_SPEED >= margin and second - (between - here) / OUR_SPEED >= margin:
+        return here
+    ahead = max(-between, min(between, OUR_SPEED * (first - second)))      # also when they can't get to one of them
+    return (between + ahead) / 2
 
 
 def gathered(units: list[Pos], where: Pos, radius: float, share: float) -> bool:

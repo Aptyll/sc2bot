@@ -94,7 +94,7 @@ def leaves_room(used, robos, **macro):
     army.units = lambda: SimpleNamespace(of_type=lambda t: SimpleNamespace(amount=100))
     army.bot = SimpleNamespace(supply_used=used, midgame=SimpleNamespace(templar=False), already_pending=lambda t: 0, vespene=0,
                                structures=lambda t: Group(robos if t is U.ROBOTICSFACILITY else []),
-                               pvp=plan(GROUND_ARMY), pvz=None, macro=fake_macro(**macro))
+                               pvp=plan(GROUND_ARMY), pvz=None, pvt=None, macro=fake_macro(**macro))
     return army._leaves_room(U.ZEALOT)
 
 
@@ -143,7 +143,7 @@ def test_when_the_last_supply_waits_for_better_units(time, beaten, war, gas, gas
 def test_no_room_is_kept_without_a_plan_or_a_robo():
     army = Army.__new__(Army)
     army.bot = SimpleNamespace(supply_used=196, midgame=SimpleNamespace(templar=False), structures=lambda t: Group(),
-                               pvp=plan(GROUND_ARMY), pvz=None, macro=fake_macro(late=False), vespene=0)
+                               pvp=plan(GROUND_ARMY), pvz=None, pvt=None, macro=fake_macro(late=False), vespene=0)
     assert army._leaves_room(U.ZEALOT)
     army.bot.pvp = None
     assert army._leaves_room(U.ZEALOT)

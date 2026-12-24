@@ -21,7 +21,7 @@ from bot import config
 from bot.combat import Stance, strength_ratio
 from bot.rovers import escape, pick_waypoint, waypoints
 from bot.shots import loaded
-from bot.split import Ground, divide, local_answer, match_posts, outer_bases, waiting_place
+from bot.split import Ground, arrival, divide, local_answer, match_posts, outer_bases, waiting_place
 from bot.wall_planner import _walk_grid
 
 if TYPE_CHECKING:
@@ -40,6 +40,7 @@ class Posts:
         self.army = army
         self.bot = army.bot
         self._ground: Ground | None = None
+        self._ground_open = False            # was the mineral wall gone when we made it?
         self._key: frozenset | None = None
         self.bases = 0
         self._outer: list[int] = []           # nexus tags
@@ -58,19 +59,31 @@ class Posts:
         self._exposed_at = self._watched_at = -99.0
         self.joins = 0                       # times a big attack brought both halves together
         self.raids = 0                       # times one half was enough
+        self.their_place: Point2 | None = None      # where we saw most of their army last
+        self.front: tuple[Point2, float, float] | None = None       # the first ones of it: (where, worth of all of it, seen at)
+        self._looked_at = -99.0
+        self._roads: dict[tuple, list[tuple[float, float]]] = {}
 
     @property
     def ground(self) -> Ground:
-        if self._ground is None:
-            bot = self.bot
+        """Made again once the mineral wall in front of our third base is gone (Torches): made before, everything here thought for the
+        rest of the game that two bases 37 cells apart were 76 apart."""
+        bot = self.bot
+        if self._ground is None or self._ground_open != bot.third_base.path_open:
+            self._ground_open = bot.third_base.path_open
             self._ground = Ground(_walk_grid(bot), bot.start_location, bot.scouting.enemy_main_guess)
+            self._roads, self._way_key, self._middle_key, self._key = {}, None, None, None
         return self._ground
 
     def outer(self) -> list[Unit]:
         """Our two outermost bases, most exposed first. A nexus being built counts (the easiest one to snipe) once the
-        army is big enough to guard it."""
+        army is big enough to guard it. But not while their army could come: in three of three practice games a 4th base was
+        begun just before a big push, and everyone left a good place for the middle of the map 5 s before contact."""
         guard = self.army.army_supply() >= config.NEXUS_GUARD_SUPPLY
         halls = [h for h in self.bot.townhalls if h.is_ready or guard]
+        ready = [h for h in halls if h.is_ready]
+        if config.TOGETHER_READY_ONLY and self.exposed is not None and len(ready) >= config.SPLIT_MIN_BASES:
+            halls = ready
         self.bases = len(halls)
         key = frozenset(h.tag for h in halls)
         if key != self._key:
@@ -142,48 +155,61 @@ class Posts:
         return self.exposed
 
     def _waiting_place(self, posts: list[Point2], army: Units) -> Point2 | None:
-        found = self._their_army(config.TOGETHER_SHARE * self.army.value(army))
-        if found is None:
+        enough = config.TOGETHER_SHARE * self.army.value(army)
+        theirs = self._their_army(enough)
+        if sum(value for _, value, _, _ in theirs) < enough:
             return None
-        center, value, ago = found
-        between, a = self.ground.walks(posts[0], [posts[1], center])
-        b, = self.ground.walks(posts[1], [center])
-        far = waiting_place([a, b], self._their_pace(center), ago, between, config.TOGETHER_SPARE)
-        if far is None:
-            return None
+        places, values, speeds, ages = zip(*theirs)
+        between, here, *walks = self.ground.walks(posts[0], [posts[1], self.exposed or posts[0], *places])
+        here = min(here, between) if self.exposed is not None else None
+        times = [arrival(w, speeds, ages, values, enough) for w in (walks, self.ground.walks(posts[1], list(places)))]
+        far = waiting_place(*times, between, config.TOGETHER_SPARE, config.TOGETHER_MARGIN, here)
+        if far is None or far == here:
+            return self.exposed if far is not None else None
         if self.exposed is None:
-            log.info("[%s] their army (%.0f) at (%.0f, %.0f) is %.0f and %.0f from our posts (%.0f, %.0f) and (%.0f, %.0f), %.0f apart",
-                     self.bot.time_formatted, value, *center, a, b, *posts[0], *posts[1], between)
-        if far < config.TOGETHER_STEP:
-            return posts[0]
-        if between - far < config.TOGETHER_STEP:
-            return posts[1]
+            log.info("[%s] their army could be at our posts (%.0f, %.0f) and (%.0f, %.0f) in %.0f and %.0f s, they are %.0f apart",
+                     self.bot.time_formatted, *posts[0], *posts[1], *times, between)
+        if min(far, between - far) < config.TOGETHER_SNAP:
+            return posts[0 if far <= between - far else 1]      # room for an arc is there, not beside the nexus
         way = self._way(posts[0], posts[1])
-        return Point2(way[round(far / between * (len(way) - 1))]) if way else posts[0 if a < b else 1]
+        return Point2(way[round(far / between * (len(way) - 1))]) if way else posts[0 if times[0] < times[1] else 1]
 
-    def _their_army(self, enough: float) -> tuple[Point2, float, float] | None:
-        """(where, value, seconds they may have walked on from there) of an enemy army worth at least `enough`."""
+    def _their_army(self, enough: float) -> list[tuple[Point2, float, float, float]]:
+        """(where, value, speed, seconds it may have been walking since) of every enemy fighter that counts.
+
+        The place and the time of the last sighting of a group are not enough: in a practice game a few Medivacs still stood
+        in sight while 60 others had been walking towards us for 8 seconds, and they met half of our army.
+        """
         scouting, now = self.bot.scouting, self.bot.time
         coming = scouting.incoming_army()
-        if coming is not None:
-            # Often only the front of it is in sight. Two practice pushes arrived while we still believed in the place
-            # where we had seen the rest half a minute earlier.
-            value = scouting.could_be_at(coming.center, config.TOGETHER_REMEMBER)
+        front = (coming.center, coming.last_seen) if coming is not None else None
+        if front is None:
+            seen = scouting.enemy_army_cluster(max_age=config.TOGETHER_FRONT_SEEN)
+            if seen is not None and seen[1] >= config.TOGETHER_FRONT * enough:
+                front = seen[0], seen[2]
+        if front is not None:
+            # Often only the front of it is in sight. Two practice pushes arrived while we still believed in the place where we had
+            # seen the rest half a minute earlier. Whoever had the time to walk there is there.
+            where, at = front
+            value = scouting.could_be_at(where, config.TOGETHER_REMEMBER)
             if value >= enough:
-                return coming.center, value, now - coming.last_seen
-        cluster = scouting.enemy_army_cluster(max_age=config.TOGETHER_MEMORY)
-        if cluster is None or cluster[1] < enough:
-            return None
-        center, value, seen = cluster
-        # At home they stay until we see them elsewhere. Seen on the way, they walked on while we did not look.
-        return center, value, now - seen if scouting.away_from_their_bases(center) else 0.0
+                self.front = where, value, now
+                return [(where, value, self._their_pace(where), now - at)]
+        return scouting.whereabouts(config.TOGETHER_MEMORY)
+
+    def behind(self, group: list[Unit]) -> float:
+        """What comes behind these few: their whole army, if they are the front of it. Half of our army once left its place for the
+        first 12 of 71, and met the others alone."""
+        if self.front is None or self.bot.time - self.front[2] > config.TOGETHER_FRONT_SEEN:
+            return 0.0
+        where, value, _ = self.front
+        return value if min(e.position.distance_to(where) for e in group) < config.TOGETHER_FRONT_NEAR else 0.0
 
     def _their_pace(self, center: Point2) -> float:
         """Cells a second of the typical unit there."""
-        data = self.bot.game_data.units
-        speeds = sorted(1.4 * data[s.type_id.value]._proto.movement_speed for s in self.bot.scouting.units.values()
-                        if s.position.distance_to(center) < 12 and s.type_id.value in data)
-        return max(2.0, speeds[len(speeds) // 2]) if speeds else 3.15
+        scouting = self.bot.scouting
+        speeds = sorted(scouting.pace(s.type_id) for s in scouting.units.values() if s.position.distance_to(center) < 12)
+        return speeds[len(speeds) // 2] if speeds else 3.15
 
     def enemy_estimate(self) -> float:
         """Value of their army: what we saw in the last minute, most of the biggest we ever saw, or what is
@@ -191,6 +217,32 @@ class Posts:
         sc = self.bot.scouting
         expected = config.SPLIT_EXPECTED_PER_MINUTE * max(0.0, self.bot.time / 60 - 3)
         return max(sc.enemy_army_value(), 0.7 * sc.peak_enemy_army_value, expected)
+
+    def road(self, post: Point2) -> list[tuple[float, float]]:
+        """The way their army takes to this place, from the place on, a point per cell: from where we last saw most of it, or from
+        their main while we don't know where it is."""
+        now = self.bot.time
+        if now - self._looked_at >= 1.0:
+            self._looked_at = now
+            cluster = self.bot.scouting.enemy_army_cluster(max_age=config.ROAD_MEMORY)
+            least = max(config.INCOMING_VALUE, config.ROAD_SHARE * self.army.value(self.army.units()))
+            if cluster is None or cluster[1] < least:
+                self.their_place = None
+            elif self.their_place is None or self.their_place.distance_to(cluster[0]) > config.ROAD_STEP:
+                self.their_place = cluster[0]
+        if self.their_place is None:
+            return self.ground.path_to_enemy(post)
+        key = (post.rounded, self.their_place)
+        if key not in self._roads:
+            if len(self._roads) >= 12:
+                self._roads.clear()
+            self._roads[key] = self.ground.walk_between(post, self.their_place)
+        return self._roads[key] or self.ground.path_to_enemy(post)
+
+    def facing_to(self, post: Point2) -> Point2 | None:
+        """Where they come from: a point on their road some way in front of this place."""
+        road = self.road(post)
+        return Point2(road[min(config.ROAD_AHEAD, len(road) - 1)]) if len(road) > 6 else None
 
     def _way(self, a: Point2, b: Point2) -> list[tuple[float, float]]:
         if (a, b) != self._way_key:

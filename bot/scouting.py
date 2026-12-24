@@ -49,6 +49,8 @@ SIEGE_UNITS = {
     U.SWARMHOSTBURROWEDMP, U.DISRUPTOR, U.TEMPEST, U.WIDOWMINEBURROWED, U.CYCLONE,
 }
 
+STIMMED = {U.MARINE, U.MARAUDER}
+
 
 @dataclass
 class Sighting:
@@ -429,28 +431,46 @@ class Scouting:
                     if s.type_id not in WORKERS and s.type_id not in NOT_ARMY and now - s.last_seen <= max_age]
         if not fighters:
             return None
-        best = None
-        for a in fighters:
-            group = [s for s in fighters if s.position.distance_to(a.position) < 12]
-            value = sum(s.value for s in group)
-            if best is None or value > best[1]:
-                n = len(group)
-                center = Point2((sum(s.position.x for s in group) / n, sum(s.position.y for s in group) / n))
-                best = (center, value, max(s.last_seen for s in group))
-        return best
+        where = np.array([(s.position.x, s.position.y) for s in fighters])
+        value = np.array([s.value for s in fighters])
+        together = np.hypot(*(where[:, None] - where[None, :]).transpose(2, 0, 1)) < 12
+        group = together[int((together @ value).argmax())]
+        center = Point2(tuple(float(c) for c in where[group].mean(axis=0)))
+        return center, float(value[group].sum()), max(s.last_seen for s, inside in zip(fighters, group) if inside)
 
     def could_be_at(self, where: Point2, max_age: float) -> float:
         """Value of the enemy fighters seen in the last `max_age` seconds that stand here, or had the time to walk here since."""
-        now, data = self.bot.time, self.bot.game_data.units
-        total = 0.0
+        now, total = self.bot.time, 0.0
         for s in self.units.values():
             ago = now - s.last_seen
             if s.type_id in WORKERS or s.type_id in NOT_ARMY or ago > max_age:
                 continue
-            speed = 1.4 * data[s.type_id.value]._proto.movement_speed if s.type_id.value in data else 3.15
-            if s.position.distance_to(where) <= 12 + speed * ago:
+            if s.position.distance_to(where) <= 12 + self.pace(s.type_id) * ago:
                 total += s.value
         return total
+
+    def pace(self, type_id: U) -> float:
+        """How many cells a second they can come closer, on open ground."""
+        data = self.bot.game_data.units
+        speed = 1.4 * data[type_id.value]._proto.movement_speed if type_id.value in data else 3.15
+        if type_id in STIMMED and self.bot.time >= config.STIMPACK_FROM:
+            speed *= 1.5
+        return max(2.0, speed)      # sieged tanks can't walk now, but they will
+
+    def whereabouts(self, max_age: float) -> list[tuple[Point2, float, float, float]]:
+        """(where we last saw it, value, speed, seconds it may have been walking since) of the enemy fighters seen lately.
+
+        At home they stay until we see them elsewhere, or see that the place is empty now.
+        """
+        bot, out = self.bot, []
+        for s in self.units.values():
+            ago = bot.time - s.last_seen
+            if s.type_id in WORKERS or s.type_id in NOT_ARMY or ago > max_age:
+                continue
+            if ago > 0 and not self.away_from_their_bases(s.position) and not bot.is_visible(s.position):
+                ago = 0.0
+            out.append((s.position, s.value, self.pace(s.type_id), ago))
+        return out
 
     def incoming(self) -> Point2 | None:
         """The base an enemy push is heading for, if one is on its way."""
