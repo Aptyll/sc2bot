@@ -113,6 +113,16 @@ STYLES = {
         mix=[(0, {"ZERGLING": 1}), (228, {"ROACH": 0.7, "ZERGLING": 0.3})],
         upgrades=[(360, "GLIALRECONSTITUTION")],
         queens=[(0, 2), (240, 3), (330, 4)], waves=[(285, 1000), (420, 2200)], army_from=230, nydus=285),
+    # A good human: three bases by 2:20, 70 drones at 6:00, only defends until the supply is full, then comes with everything.
+    "macro_max": Style(
+        build=[(47, "HATCHERY"), (56, "EXTRACTOR"), (62, "SPAWNINGPOOL"), (140, "HATCHERY"), (215, "EXTRACTOR"), (235, "ROACHWARREN"), (240, "EVOLUTIONCHAMBER"), (250, "EVOLUTIONCHAMBER"),
+               (252, "EXTRACTOR"), (270, "LAIR"), (280, "EXTRACTOR"), (320, "EXTRACTOR"), (345, "HYDRALISKDEN"), (360, "HATCHERY"), (380, "EXTRACTOR"), (420, "EXTRACTOR"), (540, "HATCHERY"), (560, "EXTRACTOR")],
+        drones=[(0, 13), (120, 22), (150, 28), (180, 34), (240, 48), (300, 60), (360, 70), (420, 75), (600, 80)],
+        lings=[(110, 6), (240, 12), (300, 20)],
+        mix=[(0, {"ZERGLING": 1}), (300, {"ROACH": 0.8, "ZERGLING": 0.2}), (400, {"ROACH": 0.5, "HYDRALISK": 0.45, "RAVAGER": 0.05})],
+        upgrades=[(120, "ZERGLINGMOVEMENTSPEED"), (290, "ZERGMISSILEWEAPONSLEVEL1"), (300, "ZERGGROUNDARMORSLEVEL1"), (360, "GLIALRECONSTITUTION"), (420, "EVOLVEGROOVEDSPINES"),
+                  (470, "EVOLVEMUSCULARAUGMENTS"), (480, "ZERGMISSILEWEAPONSLEVEL2"), (490, "ZERGGROUNDARMORSLEVEL2")],
+        queens=[(0, 2), (170, 4), (240, 5), (300, 6)], waves=[(500, 7500), (690, 7500)], army_from=300),
     # Mutalisks behind zerglings (top bots Eris and Atlas mix them in; our phoenix guards are meant for these).
     "muta_ling": Style(
         build=[(48, "HATCHERY"), (62, "SPAWNINGPOOL"), (66, "EXTRACTOR"), (150, "HATCHERY"), (200, "EVOLUTIONCHAMBER"), (210, "EXTRACTOR"), (225, "LAIR"), (240, "EXTRACTOR"), (285, "SPIRE"), (290, "EXTRACTOR"),

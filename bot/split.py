@@ -113,6 +113,20 @@ class Ground:
     def walks(self, start: Pos, ends: list[Pos]) -> list[float]:
         return list(map(self.walks_from(start), ends))
 
+    def without(self, circles: list[tuple[Pos, float]]) -> Ground:
+        """The same ground with these circles (middle, radius) cut out, for walks() and walk_between() around an army."""
+        g = Ground.__new__(Ground)
+        g.walk, g._paths = self.walk.copy(), {}
+        h, w = self.walk.shape
+        for (x, y), radius in circles:
+            if radius > 0:
+                rows = slice(max(0, int(y - radius)), min(h, int(y + radius) + 1))
+                columns = slice(max(0, int(x - radius)), min(w, int(x + radius) + 1))
+                ys, xs = np.ogrid[rows, columns]
+                g.walk[rows, columns] &= np.hypot(xs + 0.5 - x, ys + 0.5 - y) >= radius
+        g.map = WalkMap(g.walk)
+        return g
+
     def path_to_enemy(self, start: Pos) -> list[Pos]:
         """The walk from `start` to the enemy main, one point per cell or so. A search takes 1 ms, so it is done once per start."""
         known = self._paths.get(_cell(start))

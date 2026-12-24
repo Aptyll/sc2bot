@@ -8,6 +8,9 @@ way to mine walks through all units, ours and theirs. So:
   past the enemy. Once there it attacks.
 - A probe that the next shots would kill steps out. It keeps away until the raiders are gone, and a fresh one can take
   its place.
+- Against a swarm of zerglings that loses: spread over the mineral line, 16 probes killed 2 of 10 fast zerglings and died.
+  So they bunch up at one patch, where mining probes stand in each other and minerals cover their back. They hit the weakest
+  one in reach, step back into the bunch while the weapon cools down, and hit again. Nobody leaves. That kills 9 of 10.
 
 bot/army.py and bot/rush.py decide which probes fight, and whom.
 """
@@ -16,6 +19,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from sc2.ids.ability_id import AbilityId
@@ -25,6 +29,8 @@ from sc2.unit import Unit
 from bot import config
 
 if TYPE_CHECKING:
+    from sc2.units import Units
+
     from bot.main import BulwarkBot
 
 Spot = tuple[float, float]
@@ -71,6 +77,17 @@ def away_after(start: Spot, enemy: Spot, goal: Spot, half: Spot, radius: float, 
 
 
 # ------------------------------------------------------------------- bot --
+def is_swarm(foes: Iterable[Unit]) -> bool:
+    """So many zerglings or zealots that the probes have to stay together."""
+    return sum(u.ground_range < 2 for u in foes) >= config.SWARM_FROM
+
+
+def middle(fields: Units) -> Unit:
+    """The mineral field in the middle of a line: its neighbours cover the back of whoever stands there."""
+    x, y = (sum(f.position[i] for f in fields) / len(fields) for i in (0, 1))
+    return min(fields, key=lambda f: math.dist(f.position, (x, y)))
+
+
 def gap(w: Unit, foe: Unit) -> float:
     """Room between the edges of two units.
 
@@ -79,19 +96,29 @@ def gap(w: Unit, foe: Unit) -> float:
     return w.distance_to(foe.position) - w.radius - foe.radius
 
 
+@dataclass
+class Bunch:
+    """Probes that fight a swarm together."""
+    patch: int                    # the mineral field where they meet
+    last: float                   # the last time they got orders
+    near: float | None = None     # since when one of the swarm is close
+    met: bool = False             # the swarm is here
+
+
 class ProbeFight:
     def __init__(self, bot: BulwarkBot) -> None:
         self.bot = bot
+        self.bunch: Bunch | None = None
         self.resting: dict[int, float] = {}       # hurt probes that stepped out, and when
         self.stepped_out = 0                      # for the log
         self._raiders: set[int] = set()
         self._hits: dict[U, float] = {}           # what one shot of theirs takes from a probe
 
-    def attack(self, probes: Iterable[Unit], foes: Iterable[Unit]) -> None:
+    def attack(self, probes: Iterable[Unit], foes: Iterable[Unit], swarm: bool = False) -> None:
         """Everyone goes for the closest enemy, through the others if they are in the way. (Those in reach picking the
-        weakest one instead changed nothing: 36 practice fights.)"""
-        foes = list(foes)
-        if not foes:
+        weakest one instead changed nothing: 36 practice fights.) swarm: they stay in one bunch instead."""
+        probes, foes = list(probes), list(foes)
+        if not foes or not probes or swarm and self._bunch_up(probes, foes):
             return
         # On top of each other they would all be hit at once by a Baneling.
         crowd = config.PROBE_FIGHT and not any(e.type_id in SPLASH for e in foes)
@@ -100,6 +127,38 @@ class ProbeFight:
             foe = min(foes, key=lambda e: gap(w, e))
             if not patches or gap(w, foe) <= config.PROBE_FIGHT_REACH or not self._through(w, foe, patches):
                 w.attack(foe)
+
+    def _bunch_up(self, probes: list[Unit], foes: list[Unit]) -> bool:
+        """Meet at a patch, hit, step back into the others, hit again. False: this is no place or no enemy for that."""
+        bot, now = self.bot, self.bot.time
+        halls = bot.townhalls
+        fields = bot.mineral_field.closer_than(10, halls.closest_to(probes[0])) if halls else []
+        if not config.PROBE_BUNCH or not fields or any(e.type_id in SPLASH for e in foes):
+            return False
+        if self.bunch is None or now - self.bunch.last > config.BUNCH_OVER:
+            self.bunch = Bunch(middle(fields).tag, now)
+        bunch, patch = self.bunch, fields.find_by_tag(self.bunch.patch)
+        if patch is None or bunch.met and min(e.distance_to(patch) for e in foes) > config.BUNCH_LEASH:
+            patch = fields.closest_to(min(foes, key=lambda e: gap(probes[0], e)).position)      # the fight is somewhere else
+            bunch.patch = patch.tag
+        bunch.last = now
+        if not bunch.met:
+            gaps = [min(gap(w, e) for e in foes) for w in probes]
+            if bunch.near is None and min(gaps) < config.BUNCH_NEAR:
+                bunch.near = now
+            bunch.met = (sum(g < config.BUNCH_TOUCH for g in gaps) >= min(config.BUNCH_FIRST, len(probes))
+                         or bunch.near is not None and now - bunch.near > config.BUNCH_WAIT)
+        around = bot.mineral_field.closer_than(config.PROBE_FIGHT_LOOK, foes[0].position)
+        for w in probes:
+            if not bunch.met or w.weapon_cooldown > config.BUNCH_BACK:
+                if w.order_target != patch.tag:
+                    w.gather(patch)
+                continue
+            reach = [e for e in foes if gap(w, e) <= config.PROBE_FIGHT_REACH]
+            foe = min(reach, key=lambda e: (e.health + e.shield, e.tag)) if reach else min(foes, key=lambda e: gap(w, e))
+            if reach or not around or not self._through(w, foe, around):
+                w.attack(foe)
+        return True
 
     def _through(self, w: Unit, foe: Unit, patches: Iterable[Unit]) -> bool:
         """Orders the probe to walk past that enemy on its way to work. False if no such way leads there."""

@@ -17,9 +17,10 @@ to armored units.
 | 3:50 | robotics facility at 5:30 | robotics facility (gateways first while an attack is expected) |
 | from 5:00 | stalkers | stalkers, and one immortal after the other with chrono boost: 3 to 4 by 7:00, about 8 by 9:00, 10 at most |
 | 6:30 | charge at 9:00 | charge, done at about 8:15, before the first big fights |
-| from 7:20 | stalkers up to 200 supply | new units and losses: 5 stalkers, 4 zealots, 1 sentry in every 10 |
+| 6:30 | one robotics facility | a second one, with three bases |
 | 7:00 | nothing | Robotics Bay, with three bases and two immortals; then 3 disruptors before the next immortal, the first at about 9:00 |
-| 7:30 | one robotics facility | a second one, and Templar Archives from spare gas, then up to 6 archons (templar come in pairs and merge at once) |
+| from 7:20 | stalkers up to 200 supply | new units and losses: 5 stalkers, 4 zealots, 1 sentry in every 10. They stop at about 162 supply: the rest is for immortals, disruptors, archons and phoenix guards |
+| from about 8:00 | nothing | Templar Archives from spare gas, then up to 6 archons (templar come in pairs and merge at once) |
 | their army flies (35% or more of what we saw) | the same | 80% stalkers, archons, 2 immortals |
 
 ## Real fights from the ladder, staged again
@@ -120,7 +121,7 @@ for each version, and they started in different corners, so it is a hint and no 
 as it was.
 
 - Two robotics facilities before 6:00 left us 5 to 6 stalkers short at 6:00. One with chrono boost makes an immortal
-  every 28 seconds, which is enough until 7:30.
+  every 28 seconds, which is enough until 6:30.
 - A later third nexus gained nothing: at 4:45 gas is what runs out, not minerals.
 - In small fights (5:00, about 1,800 resources) an immortal is worth no more than the stalkers it replaces. It starts to
   pay from about 7:00.
@@ -184,6 +185,50 @@ killed. With the barrier counted none is, and the score at the start agrees a li
 Shield batteries at their bases are not the reason our attacks trade badly: in 97 ladder fights against Protoss from 6:00
 on (old army), 13 were at one of their bases, 5 of those with a battery in reach, and these went no worse. Most was lost in
 the middle of the map: 55 fights, 0.90 killed per lost although our whole army was worth 1.5 times theirs.
+
+## The last supply is for the better units
+
+In four games with everything of that night merged we were full at 200 supply by 9:00, with 20 to 22 zealots, 3 to 5 of
+the 10 immortals, no more than 2 disruptors and no archon. Both robotics facilities then stood idle for one to two
+minutes, on 2,000 to 2,700 minerals and 860 to 1,270 gas: a full army does not change until somebody fights. The gateways
+left only 4 supply for each finished robotics facility, the second one stood at 8:16 when we already had 194, and archons
+got their room only once the archives stood.
+
+Now the second one comes at 6:30, and from 7:20 on the gateways leave 12 supply for each robotics facility (also one that
+is being built), 8 for two archons and 2 for each missing phoenix guard. Not while we are being beaten or rebuilding, and
+not when there is no gas for an immortal. `BULWARK_PVP_ROOM=0` brings the old rule back.
+
+One game each against a copy of NexusPrime (match 5228722), who does not attack before 10:00:
+
+| Version | Army 8:00 | 9:00 | 10:00 | At 10:00 | Gas in the bank |
+| --- | --- | --- | --- | --- | --- |
+| before | 7,975 | 9,075 | 9,075 | 4 immortals, 1 disruptor, 27 stalkers, 22 zealots | 872 |
+| 8 supply for each robotics facility, second one still at 7:30 | 7,800 | 8,450 | 9,350 | 5 immortals, 3 disruptors, 26 stalkers, 17 zealots | 634 |
+| the same, second one at 6:30, a third at 7:30 | 7,075 | 8,875 | 9,575 | 9 immortals, 25 stalkers, 16 zealots | 872 |
+| the same without the third | 7,675 | 9,025 | 9,675 | 9 immortals, 1 disruptor, 25 stalkers, 14 zealots | 782 |
+| and room for the archons from 7:20 on | 7,225 | 8,275 | 9,375 | 8 immortals, 1 disruptor, 1 archon, 25 stalkers, 10 zealots | 364 |
+| **and 12 supply for each robotics facility** | **6,900** | **8,550** | **9,400** | **6 immortals, 3 disruptors, 2 archons, 22 stalkers, 12 zealots** | **174** |
+
+- The price: about 1,000 less army at 8:00, because the money goes into the second robotics facility, the bay and the
+  archives. If attacks at 7:30 to 8:30 start to hurt on the ladder, look here first.
+- The second row played the version before it on Ley Lines from both corners, one game each, stopped at 18:00: army 7,461
+  against 1,862 and 5,803 against 1,576. The dead zealots were replaced by immortals.
+- The last row against the one above it on Persephone, both corners: ahead in army value at 10:00 and 11:00 in both.
+- Gas is now what runs out, not supply. Minerals still pile up (2,000 at 10:00).
+
+**In a war** (a tenth of our army died in the last 20 seconds, whoever is winning) the gateways fill every place: the same
+rule kept 32 supply empty for minutes there while both armies ground each other down, on 9,000 minerals. Zealots that die
+on a raid (`bot/runby.py`) don't count, they are meant to. From 10:00 on, 2,000 and 4,000 minerals in the bank buy a third
+and a fourth robotics facility (`BULWARK_PVP_BANK_ROBOS=0` turns that off). Four games on Persephone against the version
+before, two from each corner, stopped at 18:00, show no gain: 91,900 killed for 90,100 lost, 3,200 of army rebuilt per
+minute of war against 3,150, and 30,700 of army left against 34,300 (one of our four sides never got its Templar Archives,
+see below). What holds both versions back is the number of gateways: 9 to 13, on 3,000 to 9,000 minerals.
+
+**A place in the main for every tech building.** The main has 14 to 19 places, and gateways used to take the last ones at
+8:00 to 9:00. In 19 looks the Templar Archives started by 8:30 in eleven, between 8:51 and 10:40 in seven, and never in one:
+that side had 5,600 gas in the bank at 18:00 and not one archon. Now a gateway or forge leaves the last places to the
+robotics facilities, the bay, the archives and the stargate that are still to come. Archives at 8:24 instead of 10:04 on
+Persephone and at 8:19 on Ley Lines, for one gateway less at 9:00.
 
 ## Tried and dropped
 

@@ -6,8 +6,8 @@ immortal does 50 instead of 20 damage to armored units. We were ahead in probes 
 Staged fights at equal supply say the same (research/pvp-army.md).
 
 - A robotics facility goes up from 3:50 (the top Protoss bots: 3:14) and trains immortals without a break, with chrono
-  boost. A second one follows at 7:30. Supply for the next immortals is kept free: stalkers used to fill all 200 by
-  9:30.
+  boost. A second one follows at 6:30. From 7:20 on the gateways leave supply free for the next immortals, disruptors and
+  archons: they used to fill all 200 by 9:00, and a full army does not change until somebody fights.
 - About 20 stalkers first. From 7:20 on zealots come in front of them, with charge from about 8:15 (they are not
   armored, so immortals waste their shots on them), and archons from the gas that piles up. Of all armies for 200
   supply that we staged against six enemy armies, this mix did best on average.
@@ -74,6 +74,12 @@ def air_share(units: Counter, structures: Counter) -> float:
     air = sum(v * units[t] for t, v in AIR.items()) + sum(v * structures[t] for t, v in AIR_BUILDINGS.items())
     ground = sum(v * units[t] for t, v in GROUND.items())
     return air / max(air + ground, config.PVP_AIR_MIN_EVIDENCE)
+
+
+def tech(plan: PvpPlan) -> dict[U, int]:
+    """Every tech building this army needs in the end, also the ones it is too early for: they all need a place in the main."""
+    return {U.ROBOTICSFACILITY: 1 if plan.air else 2, U.ROBOTICSBAY: int(config.PVP_DISRUPTORS > 0 and not plan.air),
+            U.TEMPLARARCHIVE: 1, U.STARGATE: int(config.PHOENIX_GUARDS > 0)}
 
 
 def plan(time: float, bases: int, units: Counter, structures: Counter, had: PvpPlan | None) -> PvpPlan:

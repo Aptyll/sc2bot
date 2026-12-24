@@ -99,6 +99,16 @@ def test_good_trades_small_losses_and_slow_losses_are_not():
     assert not rings(700, slow)
 
 
+def test_a_war_is_a_war_also_while_we_win_it():
+    alarm = Beating()
+    alarm.update(300, 8000, 500, 0)
+    assert alarm.share == 0.0                               # what died before we looked does not count
+    alarm.update(310, 7000, 1500, 3000)
+    assert alarm.share == 1000 / 8000 >= config.WAR_SHARE and not alarm.on(310, 7000, 0.0)
+    alarm.update(310 + config.BEATEN_WINDOW + 1, 7000, 1500, 3000)
+    assert alarm.share == 0.0
+
+
 def test_the_alarm_lasts_longer_against_a_bigger_army():
     alarm = Beating()
     alarm.update(300, 1000, 0, 0)

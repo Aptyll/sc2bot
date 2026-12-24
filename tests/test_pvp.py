@@ -74,43 +74,88 @@ class Group(list):
     def amount(self):
         return len(self)
 
+    @property
+    def ready(self):
+        return Group(b for b in self if b.is_ready)
 
-def fake_macro(immortals):
-    return SimpleNamespace(immortals=lambda: immortals, robo_supply=lambda: 0, probe_supply=lambda: 0, phoenix_supply=lambda: 0)
+
+def robo(is_ready=True, is_powered=True):
+    return SimpleNamespace(is_ready=is_ready, is_powered=is_powered)
 
 
-@pytest.mark.parametrize("have, robos, used, room", [
-    (10, 2, 196, True),        # all there: nothing to keep free
-    (6, 2, 196, False),
-    (6, 2, 180, True),
-    (0, 2, 190, True),         # only the next one of each robo
-    (0, 2, 192, False),
-    (0, 1, 194, True),
-])
-def test_supply_stays_free_for_the_next_immortals(have, robos, used, room):
+def fake_macro(immortals=0, disruptors=0, phoenix_supply=0, late=True):
+    return SimpleNamespace(immortals=lambda: immortals, disruptors=lambda: disruptors, robo_supply=lambda: 0, probe_supply=lambda: 0,
+                           phoenix_supply=lambda: phoenix_supply, room_for_plan=lambda: late)
+
+
+def leaves_room(used, robos, **macro):
+    """May a gateway still make a zealot? All archons are there."""
     army = Army.__new__(Army)
-    army.bot = SimpleNamespace(supply_used=used, midgame=SimpleNamespace(templar=False),
-                               structures=lambda t: SimpleNamespace(ready=Group([1] * robos if t is U.ROBOTICSFACILITY else [])),
-                               pvp=plan(GROUND_ARMY), pvz=None, macro=fake_macro(have), vespene=0)
-    assert army._leaves_room(U.ZEALOT) is room
+    army.units = lambda: SimpleNamespace(of_type=lambda t: SimpleNamespace(amount=100))
+    army.bot = SimpleNamespace(supply_used=used, midgame=SimpleNamespace(templar=False), already_pending=lambda t: 0, vespene=0,
+                               structures=lambda t: Group(robos if t is U.ROBOTICSFACILITY else []),
+                               pvp=plan(GROUND_ARMY), pvz=None, macro=fake_macro(**macro))
+    return army._leaves_room(U.ZEALOT)
+
+
+EACH = 4 * config.PVP_ROOM_PER_ROBO     # supply kept free for each robotics facility
+
+
+@pytest.mark.parametrize("immortals, disruptors, robos, held", [
+    (10, 3, [robo()] * 2, 0),                               # all there: nothing to keep free
+    (0, 0, [robo()] * 2, 2 * EACH),                         # the next units of each robo
+    (10, 0, [robo()] * 2, 4 * 3),                           # the disruptors as well, also while there is no bay yet
+    (9, 3, [robo()] * 2, 4),                                # only one is missing
+    (0, 0, [robo(), robo(is_ready=False)], 2 * EACH),       # also for one that is being built
+    (0, 0, [robo(), robo(is_powered=False)], EACH),         # but not for one that can't build anything
+    (0, 0, [robo()] * 4, 4 * config.PVP_ROOM_ROBO_UNITS),   # four of them don't keep half an army away
+])
+def test_supply_stays_free_for_the_next_immortals(immortals, disruptors, robos, held):
+    have = {"immortals": immortals, "disruptors": disruptors}
+    assert leaves_room(198 - held, robos, **have) and not leaves_room(199 - held, robos, **have)
+    assert leaves_room(194 - held, robos, phoenix_supply=4, **have) and not leaves_room(195 - held, robos, phoenix_supply=4, **have)
+
+
+def test_every_zealot_counts_after_a_lost_fight_and_before_the_late_mix():
+    assert leaves_room(190, [robo()] * 2, late=False) and not leaves_room(191, [robo()] * 2, late=False)    # the next one of each robo
+    assert leaves_room(194, [robo()], late=False)
+
+
+@pytest.mark.parametrize("time, beaten, war, gas, gas_income, room", [
+    (config.PVP_LATE_FROM, False, False, 0, 900, True),
+    (config.PVP_LATE_FROM - 1, False, False, 0, 900, False),
+    (config.PVP_LATE_FROM, True, False, 0, 900, False),
+    (config.PVP_LATE_FROM, False, True, 0, 900, False),     # both armies grind each other down: fill every place
+    (config.PVP_LATE_FROM, False, False, 0, 0, False),      # every geyser is empty: no immortal ever comes
+    (config.PVP_LATE_FROM, False, False, 100, 0, True),
+])
+def test_when_the_last_supply_waits_for_better_units(time, beaten, war, gas, gas_income, room):
+    m = Macro.__new__(Macro)
+    m.losing, m.rebuilding = (lambda: beaten), (lambda: False)
+    m.bot = SimpleNamespace(time=time, pvp=plan(GROUND_ARMY), vespene=gas, calculate_cost=lambda t: SimpleNamespace(vespene=100),
+                            army=SimpleNamespace(at_war=lambda: war),
+                            state=SimpleNamespace(score=SimpleNamespace(collection_rate_vespene=gas_income)))
+    assert m.room_for_plan() is room
+    m.bot.pvp = None
+    assert not m.room_for_plan()
 
 
 def test_no_room_is_kept_without_a_plan_or_a_robo():
     army = Army.__new__(Army)
-    army.bot = SimpleNamespace(supply_used=196, midgame=SimpleNamespace(templar=False), structures=lambda t: SimpleNamespace(ready=Group()),
-                               pvp=plan(GROUND_ARMY), pvz=None, macro=fake_macro(0), vespene=0)
+    army.bot = SimpleNamespace(supply_used=196, midgame=SimpleNamespace(templar=False), structures=lambda t: Group(),
+                               pvp=plan(GROUND_ARMY), pvz=None, macro=fake_macro(late=False), vespene=0)
     assert army._leaves_room(U.ZEALOT)
     army.bot.pvp = None
     assert army._leaves_room(U.ZEALOT)
 
 
-def templar_army(templar, archons, gas, supply_left=20):
+def templar_army(templar, archons, gas, supply_left=20, late=False, archives=1):
     army = Army.__new__(Army)
     counts = {U.HIGHTEMPLAR: templar, U.ARCHON: archons}
     army.units = lambda: SimpleNamespace(of_type=lambda t: SimpleNamespace(amount=counts.get(t, 0)))
     army.bot = SimpleNamespace(vespene=gas, reserve_vespene=0, supply_left=supply_left,
-                               structures=lambda t: SimpleNamespace(ready=[1]), already_pending=lambda t: 0,
-                               pvp=plan(GROUND_ARMY), pvz=None, midgame=SimpleNamespace(templar=False), macro=fake_macro(0))
+                               structures=lambda t: SimpleNamespace(ready=[1] * archives), already_pending=lambda t: 0,
+                               pvp=plan(GROUND_ARMY), pvz=None, midgame=SimpleNamespace(templar=False), macro=fake_macro(late=late))
     return army
 
 
@@ -132,6 +177,16 @@ def test_templar_are_bought_in_pairs(templar, archons, gas, supply_left, wanted)
 ])
 def test_supply_stays_free_for_archons(templar, archons, gas, held):
     assert templar_army(templar, archons, gas).held_supply() == held
+
+
+@pytest.mark.parametrize("templar, archons, held", [
+    (0, 0, 4 * config.PVP_ROOM_ARCHONS),        # also while there are no archives yet, whatever the gas
+    (1, 0, 4 * config.PVP_ROOM_ARCHONS),
+    (0, config.PVP_ARCHONS - 1, 4),
+    (0, config.PVP_ARCHONS, 0),
+])
+def test_gateways_leave_room_for_the_next_archons(templar, archons, held):
+    assert templar_army(templar, archons, gas=0, late=True, archives=0).held_supply() == held
 
 
 @pytest.mark.parametrize("unit, minerals, gas, ok", [
@@ -289,3 +344,39 @@ def test_the_bay_does_not_research_the_range_of_colossi_we_never_build():
     m.bot.pvp = None
     m.robo_research()
     assert bay.done
+
+
+@pytest.mark.parametrize("time, minerals, gas_income, units, more", [
+    (900, 1900, 900, GROUND_ARMY, 0), (900, 2500, 900, GROUND_ARMY, 1), (900, 5000, 900, GROUND_ARMY, 2),
+    (590, 5000, 900, GROUND_ARMY, 0),           # until then the money has better uses
+    (900, 5000, 0, GROUND_ARMY, 0),             # nothing for them to make
+    (900, 5000, 900, AIR_ARMY, 0),              # immortals can't shoot up
+])
+def test_more_robotics_facilities_from_a_full_bank(time, minerals, gas_income, units, more):
+    m = Macro.__new__(Macro)
+    m.bot = SimpleNamespace(time=time, minerals=minerals, vespene=0, pvp=plan(units, time=time),
+                            calculate_cost=lambda t: SimpleNamespace(vespene=100),
+                            state=SimpleNamespace(score=SimpleNamespace(collection_rate_vespene=gas_income)))
+    assert m.bank_robos() == more
+    m.bot.pvp = None
+    assert m.bank_robos() == 0
+
+
+@pytest.mark.parametrize("type_id, free, have, units, kept", [
+    (U.GATEWAY, 5, {}, GROUND_ARMY, True),                  # two robotics facilities, the bay, the archives, the stargate
+    (U.GATEWAY, 6, {}, GROUND_ARMY, False),
+    (U.FORGE, 5, {}, GROUND_ARMY, True),
+    (U.ROBOTICSFACILITY, 5, {}, GROUND_ARMY, False),        # these places are for it
+    (U.TEMPLARARCHIVE, 1, {}, GROUND_ARMY, False),
+    (U.GATEWAY, 1, {U.ROBOTICSFACILITY: 2, U.ROBOTICSBAY: 1, U.STARGATE: 1}, GROUND_ARMY, True),        # only the archives left
+    (U.GATEWAY, 1, {U.ROBOTICSFACILITY: 4, U.ROBOTICSBAY: 1, U.STARGATE: 1, U.TEMPLARARCHIVE: 1}, GROUND_ARMY, False),
+    (U.GATEWAY, 4, {}, AIR_ARMY, False),                    # one robotics facility is enough, and no bay
+    (U.GATEWAY, 3, {}, AIR_ARMY, True),
+])
+def test_the_last_places_in_the_main_are_for_tech(type_id, free, have, units, kept):
+    m = Macro.__new__(Macro)
+    m.bot = SimpleNamespace(pvp=plan(units), pvz=None)
+    m.count, m._free_spots = (lambda t: {U.GATEWAY: 5, **have}.get(t, 0)), (lambda: free)
+    assert m._keep_for_tech(type_id) is kept
+    m.count = lambda t: 2 if t == U.GATEWAY else 0
+    assert not m._keep_for_tech(type_id)                    # the first gateways go first

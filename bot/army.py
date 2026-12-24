@@ -56,6 +56,7 @@ from bot.power import can_start
 from bot.probe_fight import ProbeFight
 from bot.recall import Recall
 from bot.regroup import Packs, Regroup, main_group
+from bot.runby import Runby
 from bot.rush import RushDefense
 from bot.shots import loaded
 from bot.spies import Spies
@@ -190,6 +191,7 @@ class Army:
         self.cliffs = Cliffs(self)       # their army is below a cliff: wait, or all go round the same way
         self.worms = Worms(self)         # nydus worms at our bases: shot before they open
         self.spies = Spies(self)         # overlords that watch our bases: shot while nothing else is going on
+        self.runby = Runby(self)         # full, rich and no attack possible: Zealots raid their bases
         self.march = March(bot)          # an attack on its way walks past buildings
         self._leaving_until = -99.0      # an attack was just called off: everyone is on the way home...
         self._called_home = False        # ...because our bases are attacked
@@ -249,7 +251,7 @@ class Army:
     def _look_for_a_beating(self, ours: float) -> None:
         """Sets `beaten`: we just lost a good part of the army, or the enemies we know of would beat all of it."""
         bot, score = self.bot, self.bot.state.score
-        self.beating.update(bot.time, ours, score.lost_minerals_army + score.lost_vespene_army,
+        self.beating.update(bot.time, ours, score.lost_minerals_army + score.lost_vespene_army - self.runby.lost,
                             score.killed_minerals_army + score.killed_vespene_army)
         if bot.time >= self._next_comparison:
             self._next_comparison = bot.time + 1.0
@@ -261,6 +263,10 @@ class Army:
                 self._weaker_at = bot.time
         self.beaten = (self.beating.on(bot.time, ours, bot.scouting.enemy_army_value())
                        or bot.time - self._weaker_at < config.WEAKER_SECONDS)
+
+    def at_war(self) -> bool:
+        """A good part of our army died just now, whoever is winning."""
+        return self.beating.share >= config.WAR_SHARE
 
     def _remember_enemies(self, fighters: Units) -> None:
         now = self.bot.time
@@ -569,7 +575,9 @@ class Army:
     async def step(self) -> None:
         bot = self.bot
         bot.air.update()
-        self.detached = {t: r for t, r in self.detached.items() if bot.units.find_by_tag(t) is not None}
+        alive = {t: r for t, r in self.detached.items() if bot.units.find_by_tag(t) is not None}
+        self.runby.count_losses(alive)
+        self.detached = alive
         self._remember_enemies(self.enemy_fighters())
         self.probe_fight.look_after_the_hurt()
         self.rush.look(self.threats())
@@ -591,6 +599,7 @@ class Army:
         self._hunters()
         self.worms.step()
         self.spies.step(not no_lookouts and not threats)
+        self.runby.step(self.value(threats) < config.RUNBY_CALM * ours)
         for_the_army = self._home_guard(threats)
         fighters = self.enemy_fighters()
         self.recall.step()
@@ -1896,25 +1905,29 @@ class Army:
             if not early or not self.rush.small_jobs():
                 self._release_defenders()
             return
+        swarm = stand is not None and stand.swarm          # nobody steps out: who leaves the bunch dies first
         defenders = bot.workers.tags_in(self.worker_defenders)
         if defenders.amount < wanted:
+            home = None if early or stand is None else bot.townhalls.find_by_tag(stand.base)
             for w in self.rush.free_probes().tags_not_in(self.worker_defenders).sorted_by_distance_to(targets.center):
                 if defenders.amount >= wanted:
                     break
-                if self.probe_fight.in_danger(w, targets):
+                if home is not None and w.distance_to(home) > config.STAND_FROM:
+                    continue                               # it works at another base
+                if not swarm and self.probe_fight.in_danger(w, targets):
                     continue
                 self.worker_defenders.add(w.tag)
                 bot.reserved_workers.add(w.tag)
                 defenders = bot.workers.tags_in(self.worker_defenders)
         for w in defenders:
-            if not self.probe_fight.in_danger(w, targets):
+            if swarm or not self.probe_fight.in_danger(w, targets):
                 continue
             if config.PROBE_FIGHT:
                 self.worker_defenders.discard(w.tag)
                 self.probe_fight.step_out(w, targets)      # it keeps away until they are gone
             else:
                 self._release(w)                           # back to mining
-        self.probe_fight.attack(bot.workers.tags_in(self.worker_defenders), targets)
+        self.probe_fight.attack(bot.workers.tags_in(self.worker_defenders), targets, swarm)
 
     def _probes_to_win(self, enemies: Units, army: Units) -> int:
         """How many probes to pull so that they and the army beat these melee units; 0 if they should keep mining.
@@ -2057,7 +2070,10 @@ class Army:
         if bot.pvp is not None:     # the robotics facilities have their own share: immortal_supply()
             missing = self.templar_missing() if bot.structures(U.TEMPLARARCHIVE).ready else 0
             # The second half of an archon always fits.
-            return macro.probe_supply() + (2 if missing % 2 else 4 if missing and bot.vespene >= 200 else 0)
+            room = 2 if missing % 2 else 4 if missing and bot.vespene >= 200 else 0
+            if macro.room_for_plan():
+                room = max(room, 2 * min(self.templar_missing(), 2 * config.PVP_ROOM_ARCHONS))
+            return macro.probe_supply() + macro.phoenix_supply() + room
         room = macro.robo_supply() + macro.probe_supply()
         if bot.pvz is not None:
             return room + macro.flyer_room()
@@ -2072,11 +2088,14 @@ class Army:
         plan = self.bot.pvp
         if plan is None:
             return 0
-        robos = self.bot.structures(U.ROBOTICSFACILITY).ready.amount
-        macro = self.bot.macro
-        missing = max(0, plan.immortals - macro.immortals()) + (
-            max(0, plan.disruptors - macro.disruptors()) if self.bot.structures(U.ROBOTICSBAY).ready else 0)
-        return int(4 * min(robos, missing))
+        robos, macro = self.bot.structures(U.ROBOTICSFACILITY), self.bot.macro
+        units, early = robos.ready.amount, macro.room_for_plan()
+        if early:
+            able = sum(1 for r in robos if r.is_powered or not r.is_ready)      # also one being built
+            units = min(config.PVP_ROOM_PER_ROBO * able, config.PVP_ROOM_ROBO_UNITS)
+        disruptors = plan.disruptors if early or self.bot.structures(U.ROBOTICSBAY).ready else 0
+        missing = max(0, plan.immortals - macro.immortals()) + max(0, disruptors - macro.disruptors())
+        return int(4 * min(units, missing))
 
     def _leaves_room(self, t: U) -> bool:
         return t == U.HIGHTEMPLAR or 200 - self.bot.supply_used - 2 >= self.held_supply() + self.immortal_supply()

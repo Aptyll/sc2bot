@@ -303,6 +303,14 @@ PROBE_FIGHT_LOOK = 16.0           # patches this close can lead a probe to an en
 PROBE_FIGHT_HURT = 11.0           # a probe with less than this steps out, whoever they are...
 PROBE_FIGHT_FRESH = 0.6           # ...and nobody does with more than this share of its hit points
 PROBE_FIGHT_REST = 12.0           # seconds until it works again if the raiders stay
+PROBE_BUNCH = PROBE_FIGHT and _flag("BULWARK_PROBE_BUNCH", True)    # against a swarm they bunch up at a patch, and nobody steps out
+BUNCH_TOUCH = 1.5                 # they begin to hit when the first zergling is this close...
+BUNCH_FIRST = 4                   # ...to this many probes...
+BUNCH_NEAR = 5.0                  # ...or when one has been this close to a probe...
+BUNCH_WAIT = 3.0                  # ...for this many seconds
+BUNCH_BACK = 8.0                  # with more frames than this until the next hit they step back into the bunch
+BUNCH_LEASH = 7.0                 # no zergling this close to their patch: they meet at the one closest to them
+BUNCH_OVER = 2.0                  # seconds without a fight: the next one is a new one
 
 # The probes of a base attack one or two raiders together where that is cheaper than mining on or leaving.
 PROBES_STAND = _flag("BULWARK_PROBES_STAND", True)
@@ -326,6 +334,18 @@ STAND_PAUSE = 30.0                # ...and don't try again at that base for this
 STAND_PAUSE_FAST = 60.0           # ...or this long if the raiders can outrun them...
 STAND_CATCH = 0.95                # ...which is: they have a gun and are faster than this share of a probe's speed
 STAND_WALK_BACK = 3.0             # seconds until they mine again
+STAND_SWARM = _flag("BULWARK_STAND_SWARM", True)      # against a swarm nearly everyone fights to the end, or nobody (swarm_fight)
+SWARM_FROM = 5                    # this many zerglings or zealots are one
+SWARM_STRENGTH = 1.4              # what one fast zergling counts against one probe, bunched up (square law, 250 practice fights)
+SWARM_PROBES = 2.5                # send this many for each of them, if there are
+SWARM_WORTH = 25.0                # what a dead zergling is worth to us
+SWARM_GUN = 1.5                   # a raider with a gun among them counts this much more
+SWARM_SECONDS = 14.0              # such a fight takes about this long...
+SWARM_LONGEST = 25.0              # ...and is given up if it would take longer than this at the speed they really die
+SWARM_SEEN = 7.0                  # on their way here and only this much further off than raiders that are here: bunch up now...
+SWARM_EARLY = 0.65                # ...if they are at most this many for each probe...
+SWARM_WAIT = 4.0                  # ...and go back to work if they are not here after this many seconds
+STAND_FROM = 14.0                 # from 6:00 on only probes this close to the nexus go: the others work at another base
 STAND_BUSY = 10.0                 # an army unit with other enemies this close won't come to help the probes
 STAND_ALL_WITHIN = 12.0           # enemies this close to the raiders join the fight
 
@@ -941,8 +961,21 @@ HUNTERS_FROM = 6 * 60
 # instead of 45 stalkers. Measured in staged fights and full games: research/pvp-army.md.
 PVP_ARMY = _flag("BULWARK_PVP_ARMY", True)
 PVP_ROBO_TIME = 230               # at 3:20 we were 3 stalkers short at 5:00 and held a copy of Seraph's attack at 4:35 worse
-PVP_SECOND_ROBO_TIME = 7 * 60 + 30   # and with a third base; at 5:00 it cost 5 stalkers at 6:00, one with chrono boost is enough
+PVP_SECOND_ROBO_TIME = _number("BULWARK_PVP_ROBO2", 6 * 60 + 30)    # and with a third base; at 5:00 it cost 5 stalkers at 6:00,
+                                  # at 7:30 its first unit came when we were nearly full
 PVP_IMMORTALS = 10                # keep this many; supply for the next ones stays free
+# The gateways filled 200 supply by 9:00. In four test games both robotics facilities then stood idle for one to two minutes, on
+# 2,000 minerals, with 22 zealots, 3 to 5 of the 10 immortals and no archon: a full army does not change until somebody fights. So
+# from PVP_LATE_FROM on the gateways leave room for this many units of each robotics facility, this many archons, and the phoenix guards.
+PVP_ROOM = _flag("BULWARK_PVP_ROOM", True)
+PVP_ROOM_PER_ROBO = int(_number("BULWARK_PVP_ROOM_PER_ROBO", 3))
+PVP_ROOM_ROBO_UNITS = 6           # for no more than this many units of all robotics facilities together
+PVP_ROOM_ARCHONS = 2
+# Not while a war is on: in a test game 36 supply stayed free for minutes while the armies ground each other down, on 8,900 minerals.
+WAR_SHARE = 0.1                   # this share of our army died in the last BEATEN_WINDOW seconds: every gateway fills what is free
+# With this many minerals banked from 10:00 on, a third and a fourth robotics facility. Gas is what runs out then, and an immortal
+# costs a third of an archon's: they come back twice as fast after a fight.
+PVP_BANK_ROBOS = (2000, 4000) if _flag("BULWARK_PVP_BANK_ROBOS", True) else ()
 PVP_CHRONO_IMMORTALS = True       # after Blink, before probes
 PVP_SAVE_AHEAD = 0.75             # save for the next immortal once the current one is this far along
 PVP_GAS_COMING = 100              # gas per minute: with less than this nothing waits for the next immortal
@@ -1098,6 +1131,34 @@ FLAK = _flag("BULWARK_FLAK", True)        # against flyers over our bases count 
 FLAK_NEAR = 25.0                  # ...this close to them; the gateways make Stalkers until that is enough...
 FLAK_WAIT = 3.0                   # ...and after this many seconds some of the units that are away come back too
 FLAK_BREAK = 5.0                  # flyers out of sight for this long: the next ones are a new raid
+RUNBY = _flag("BULWARK_RUNBY", True)      # full, rich and no attack possible: Zealots raid their bases (bot/runby.py)...
+RUNBY_SUPPLY = 190                # ...from this supply...
+RUNBY_BANK = 1500                 # ...and these minerals on...
+RUNBY_WAIT = 10.0                 # ...if it has been like that for so many seconds, and nobody attacks us
+RUNBY_CALM = 0.1                  # enemies at our bases worth less than this share of our army don't count as an attack
+RUNBY_BANK_EACH = 125             # one Zealot for so many minerals in the bank, but...
+RUNBY_MIN = 6                     # ...at least this many, and...
+RUNBY_MOST = 12                   # ...at most this many
+RUNBY_LOOK_AGAIN = 5.0            # seconds until we look again after we found no base to go to
+RUNBY_TOGETHER = 7.0              # they leave when most of them are this close to the rally point...
+RUNBY_GATHER = 12.0               # ...or after this many seconds
+RUNBY_MEMORY = 45.0               # their units count where we saw them this recently...
+RUNBY_CROWD = 1.5                 # ...if there are others within 8 of them, worth this many times the raiders together...
+RUNBY_AVOID = 13.0                # ...and the way stays this far from them
+RUNBY_HEAD_START = 25.0           # such a crowd has to be at least this far from the base
+RUNBY_GUARDS = 14.0               # smaller groups count if they stand this close to it
+RUNBY_REACH_UNKNOWN = 40.0        # and if we have seen none lately, we take it for this far
+RUNBY_THERE = 11.0                # this close to the townhall they start hitting
+RUNBY_LOOK_CLOSER = 5.0           # a Zealot sees 9 far: nothing there, seen from this close, means that the base is gone
+RUNBY_STUCK = 2.0                 # standing still for so long on the way: attack what is in the way
+RUNBY_LOOK_EVERY = 2.0
+RUNBY_KEEP = 40.0                 # on the way to a base another one has to be this much better: no running back and forth
+RUNBY_LEAVE = 1.5                 # they leave a base when this many times their value stands around them...
+RUNBY_FINISH = 0.35               # ...unless the townhall has less than this share of its health left
+RUNBY_SECONDS = 180.0             # after that they are ordinary units again
+RUNBY_PAYS = 0.5                  # a raid that killed this share of what it was worth...
+RUNBY_PAUSE = 20.0                # ...is followed by the next one after so many seconds...
+RUNBY_PAUSE_BAD = 90.0            # ...and any other one after so many
 FOUGHT_NEAR = 15.0 if _flag("BULWARK_FOUGHT", True) else 0.0     # enemies this close to our attack are in a fight with it...
 FOUGHT_SECONDS = 3.0              # ...if we saw them there this recently
 PRESS_HOME_MIN = 3                # pressing, only this many units stay home (new ones warp in there anyway)...

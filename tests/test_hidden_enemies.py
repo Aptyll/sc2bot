@@ -44,7 +44,8 @@ class Seen(list):
 def army_with(enemies=(), observers=(), effects=()):
     bot = SimpleNamespace(
         time=600.0, in_map_bounds=lambda p: True, in_pathing_grid=lambda p: True,
-        state=SimpleNamespace(effects=effects, game_loop=13440),
+        state=SimpleNamespace(effects=effects, game_loop=13440,
+                              score=SimpleNamespace(killed_minerals_army=0, killed_vespene_army=0)),
         calculate_unit_value=lambda kind: SimpleNamespace(minerals=125, vespene=50))
     bot.units = lambda kinds: list(observers)
     bot.enemy_structures = Units([], bot)
@@ -122,6 +123,19 @@ def test_losing_units_to_nothing_we_can_see_ends_a_strike():
     assert "can't see" in strike._blind(strike_group(11), Point2((52, 21)))
     strike._fell = [(590.0, 175.0)] * 3     # long ago
     assert strike._blind(strike_group(11), Point2((52, 21))) is None
+
+
+def test_who_killed_as_much_as_it_lost_goes_on():
+    strike, group, middle = Strike(army_with([Thing(U.MARINE, 55)])), strike_group(11), Point2((52, 21))
+    strike._start_value = 14 * 175.0
+    assert strike._blind(group, middle) is None
+    strike.bot.time += 4
+    strike._fell = [(strike.bot.time - 1, 175.0)] * 3
+    strike.bot.state.score.killed_minerals_army = 900       # most of those who shot at us are dead
+    assert strike._blind(group, middle) is None
+    strike.bot.time += 7                                    # that is over, and now others die
+    strike._fell = [(strike.bot.time - 1, 175.0)] * 3
+    assert "can't see" in strike._blind(group, middle)
 
 
 def fortress(x):
