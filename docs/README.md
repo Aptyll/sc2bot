@@ -11,6 +11,7 @@ Static site for GitHub Pages. No build step.
 | `ideas.html` | Theories about the game and what happened, from `data/ideas.js` |
 | `strategy.html` | The plan in pictures. Update it when the design changes |
 | `notebook.html` | Annotated clips and pictures from `data/annotations.js` |
+| `words.html` | StarCraft II in a minute, and every game word, from `data/glossary.js` |
 | `download.html` | Download and play |
 
 `project.html` only redirects old links to `results.html`.
@@ -53,6 +54,12 @@ GitHub Pages serves the `docs/` folder of `main` at https://aptyll.github.io/sc2
 2. Add an entry to `docs/data/annotations.js` (copy an existing one).
 3. To find marker positions, open the site with `?edit` on the end of the URL
    (e.g. `notebook.html?edit`) and click the image. The coordinates show bottom-right and are copied.
+
+## Explain a word
+
+Every game word is explained in `docs/data/glossary.js`. `assets/terms.js` underlines it wherever it appears in the text of a page
+(not in links, headings or tables) and shows the explanation. A new page needs `<script src="assets/terms.js"></script>` as its
+last script. Write for somebody who has never seen the game: workers and soldiers, not probes and gateway units.
 
 ## Add an idea
 
