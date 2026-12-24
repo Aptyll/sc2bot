@@ -29,6 +29,7 @@ from bot.base_spots import repair_base_spots
 from bot.build_read import WORKERS
 from bot.compat import harden_game_data
 from bot.defense import StaticDefense
+from bot.buried import Buried
 from bot.dodge import Dodge
 from bot.early_positions import EarlyPositions
 from bot.economy import Economy
@@ -83,6 +84,7 @@ class BulwarkBot(BotAI):
         self.army = Army(self)
         self.macro = Macro(self)
         self.third_base = ThirdBaseTaker(self)
+        self.buried = Buried(self)     # burrowed lurkers no observer sees
         self.dodge = Dodge(self)
         self.timeline: list[dict] = []
         self.errors: dict[str, int] = {}
@@ -189,6 +191,7 @@ class BulwarkBot(BotAI):
 
         # Order matters.
         await self._run("templar", self.templar.merge)     # spent templar become archons; before army, which moves the rest
+        await self._run("buried", self.buried.update)
         await self._run("army", self.army.step)            # may pull workers for defense
         await self._run("prism", self.prism.step)          # may reserve workers for a transfer
         await self._run("scouting", self.scouting.step)    # probe scout
@@ -200,6 +203,7 @@ class BulwarkBot(BotAI):
         await self._spend()
         await self._run("worms", self.army.worms.focus)    # whoever is next to an open nydus worm shoots it
         await self._run("nova", self.nova.step)            # disruptor shots, whatever the army told them
+        await self._run("buried", self.buried.step)        # nobody waits in the reach of lurkers we can't see
         await self._run("dodge", self.dodge.step)          # last: gets units out of storms and shots, whatever they were told
         if self.time >= self._next_stats:
             self._next_stats += 60
@@ -400,7 +404,7 @@ class BulwarkBot(BotAI):
     async def on_unit_destroyed(self, unit_tag: int) -> None:
         self.reserved_workers.discard(unit_tag)
         await self._run("count_loss", lambda: self._count_loss(unit_tag))
-        for name in ("army", "economy", "scouting", "safety", "recon", "prism"):
+        for name in ("army", "economy", "scouting", "safety", "recon", "prism", "buried"):
             part = getattr(self, name)
             await self._run(name + "_loss", lambda part=part: part.on_unit_destroyed(unit_tag))
 
