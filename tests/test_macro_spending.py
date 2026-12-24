@@ -3,9 +3,11 @@
 import asyncio
 from types import SimpleNamespace
 
+from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 
 from bot import config
+from bot.army import WARP_ABILITY, WARP_COOLDOWN, Army
 from bot.macro import Macro
 
 
@@ -129,3 +131,71 @@ def test_pylons_stop_at_200_supply():
     assert not pylon_wanted(204, 200)
     assert pylon_wanted(204, 200, minerals=3000)               # spares, once money is no object
     assert not pylon_wanted(235, 200, minerals=3000)
+
+
+# --------------------------------------------------------------- who gets the money first --
+def spender(minerals, saving=None, reserve=0, beaten=False, outmatched_at=-999.0, probes=60):
+    m = macro(minerals, time=430, workers=probes)
+    m.saving_for = saving
+    costs = {U.PROBE: 50, U.PHOENIX: 150, U.NEXUS: 400}
+    m.bot.can_afford = lambda t: m.bot.minerals >= costs[t]
+    m.bot.can_spend = lambda t: m.bot.minerals - costs[t] >= reserve
+    m.bot.army = SimpleNamespace(beaten=beaten, outmatched_at=outmatched_at)
+    m.bot.townhalls = SimpleNamespace(ready=[1])
+    return m
+
+
+def test_everything_waits_for_the_next_nexus():
+    assert spender(200).may_buy(U.PHOENIX)
+    assert not spender(200, saving=U.NEXUS, reserve=400).may_buy(U.PHOENIX)
+    assert spender(560, saving=U.NEXUS, reserve=400).may_buy(U.PHOENIX)
+    assert spender(200, saving=U.FORGE, reserve=150).may_buy(U.PHOENIX)  # that one is none of its business
+
+
+def test_units_first_while_we_are_being_beaten():
+    assert not spender(200).units_first()
+    assert spender(200, beaten=True).units_first()
+    assert spender(200, outmatched_at=425).units_first()
+    assert not spender(200, outmatched_at=400).units_first()
+    assert not spender(config.UNITS_FIRST_BANK + 1, beaten=True).units_first()  # every gateway is busy anyway
+
+
+def test_the_next_probe_never_waits_when_few_are_left():
+    assert not spender(100, probes=30).last_probes()
+    assert spender(100, probes=config.LAST_PROBES - 1).last_probes()
+
+
+def gates(minerals, ready_at):
+    """Army.produce() with one warpgate for each entry of ready_at, when nothing more than `minerals` is there."""
+    a = Army.__new__(Army)
+    a._gate_ready_at = dict(enumerate(ready_at))
+    a.desired_type = lambda: U.STALKER
+    a._leaves_room = lambda t: True
+    a._warp_pylon = lambda: SimpleNamespace(position=SimpleNamespace(random_on_distance=lambda d: Point2((5, 5))))
+    warped = []
+    warpgates = [SimpleNamespace(tag=i, warp_in=lambda t, p, i=i: warped.append(i)) for i in range(len(ready_at))]
+
+    class Nothing(list):
+        idle = property(lambda self: self)
+        amount = 0
+
+    async def abilities(units):  # like the game: only what is paid for and not cooling down
+        return [[WARP_ABILITY[U.STALKER]] if minerals >= 125 and 100 >= ready_at[u.tag] else [] for u in units]
+
+    async def placement(*args, **kwargs):
+        return Point2((5, 5))
+
+    a.bot = SimpleNamespace(
+        time=100.0, minerals=minerals, supply_left=20, get_available_abilities=abilities, find_placement=placement,
+        can_spend=lambda t: minerals >= 125, macro=SimpleNamespace(is_reserved=lambda p: False),
+        structures=lambda t: SimpleNamespace(ready=warpgates if t == U.WARPGATE else Nothing()))
+    asyncio.run(a.produce())
+    return a, warped
+
+
+def test_a_gate_without_money_is_idle_and_one_cooling_down_is_not():
+    army, warped = gates(60, ready_at=[90, 95, 110])
+    assert army.waiting_production == 2 and army.production_starved() and not warped
+    army, warped = gates(200, ready_at=[90, 110])
+    assert warped == [0] and army.waiting_production == 0
+    assert army._gate_ready_at[0] == 100 + WARP_COOLDOWN[U.STALKER]

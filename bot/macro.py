@@ -140,7 +140,9 @@ class Macro:
 
     def units_first(self) -> bool:
         """Our army is being beaten right now: the money goes into units before bases, tech, upgrades and more probes."""
-        return config.UNITS_FIRST and self.bot.army.beaten and self.bot.minerals < config.UNITS_FIRST_BANK
+        bot = self.bot
+        losing = bot.army.beaten or bot.time - bot.army.outmatched_at < config.BEATEN_SECONDS
+        return config.UNITS_FIRST and losing and bot.minerals < config.UNITS_FIRST_BANK
 
     def last_probes(self) -> bool:
         """So few probes left that the next one must not wait. In one ladder game the last one died with 30 minerals

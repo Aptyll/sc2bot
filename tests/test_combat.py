@@ -1,5 +1,5 @@
 from bot import config
-from bot.combat import Side, Stance, battery_hp, choose_point, decide, sentry_cap, strength_ratio
+from bot.combat import Beating, Side, Stance, battery_hp, choose_point, decide, sentry_cap, strength_ratio
 
 
 def test_equal_armies_are_even_and_double_is_two():
@@ -77,3 +77,33 @@ def test_close_fight_already_in_contact_is_fought():
     """57 units at 0.93 turned around at contact and lost twice what they killed (CheatInsane Terran, 2026-12-22)."""
     assert decide(Stance.HOLD, FIGHT - 0.1, in_reach=False, at_point=False, contact=True) is Stance.FIGHT
     assert decide(Stance.FALL_BACK, STAY - 0.1, in_reach=False, at_point=False, contact=True) is Stance.FALL_BACK
+
+
+def rings(army, steps):
+    """Feeds (seconds, lost so far, killed so far) to the alarm. True if it is on after the last one."""
+    alarm = Beating()
+    for t, lost, killed in steps:
+        alarm.update(t, army, lost, killed)
+    return alarm.on(steps[-1][0], army, 0.0)
+
+
+def test_a_fight_that_costs_us_a_fifth_of_the_army_is_a_beating():
+    assert rings(1500, [(300, 500, 0), (305, 700, 50), (310, 1000, 100)])
+
+
+def test_good_trades_small_losses_and_slow_losses_are_not():
+    assert not rings(1500, [(300, 500, 0), (305, 700, 400), (310, 1000, 900)])   # killed more than we lost
+    assert not rings(8000, [(300, 500, 0), (305, 700, 0), (310, 1000, 0)])       # a scratch for this army
+    assert not rings(600, [(300, 500, 0), (310, 700, 0)])                        # one stalker
+    slow = [(300 + t, 10 * t, 0) for t in range(0, 100, 5)]                      # 200 in any 20 s
+    assert not rings(700, slow)
+
+
+def test_the_alarm_lasts_longer_against_a_bigger_army():
+    alarm = Beating()
+    alarm.update(300, 1000, 0, 0)
+    alarm.update(305, 1000, 500, 0)
+    later = 305 + config.BEATEN_SECONDS + 1
+    assert not alarm.on(later, 1000, enemy_army=900)
+    assert alarm.on(later, 1000, enemy_army=2000)
+    assert not alarm.on(305 + config.BEATEN_SECONDS_WEAKER + 1, 1000, enemy_army=2000)
