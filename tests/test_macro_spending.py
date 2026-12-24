@@ -15,7 +15,7 @@ from bot.macro import FORGE_UPGRADES, Macro
 
 
 # What Army.rush says while nobody rushes us.
-NO_RUSH = SimpleNamespace(imminent=False, weaker=False, proxied=False, lings=False, units_first=lambda: None,
+NO_RUSH = SimpleNamespace(imminent=False, weaker=False, proxied=False, lings=False, pressed=False, units_first=lambda: None,
                           contested=lambda spot, radius=0: False)
 
 
@@ -27,7 +27,8 @@ def macro(minerals=0, time=900, workers=72):
     m.under_threat = lambda: False
     m.bot = SimpleNamespace(
         time=time, time_formatted="15:00", minerals=minerals, workers=SimpleNamespace(amount=workers), pvp=None, pvz=None, pvt=None,
-        army=SimpleNamespace(rush=NO_RUSH), economy=SimpleNamespace(workers_total=lambda: workers),
+        army=SimpleNamespace(rush=NO_RUSH, waiting_production=0), economy=SimpleNamespace(workers_total=lambda: workers),
+        state=SimpleNamespace(score=SimpleNamespace(collection_rate_minerals=46 * workers)),
         scouting=SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(extra_gateways=0)), structures={}),
         structures=lambda t: SimpleNamespace(ready=SimpleNamespace(amount=12)))
     return m
@@ -44,20 +45,38 @@ def test_with_few_probes_the_plan_waits_for_them():
     assert plan(900, 0) == 900 - config.PLAN_LAG
 
 
-def test_no_more_gateways_than_few_probes_can_feed():
-    def gates(time, workers, minerals=100, waiting=0, have=4):
-        m = macro(minerals, time=time, workers=workers)
-        m.count = lambda t: have
-        m.bot.structures = lambda t: SimpleNamespace(ready=SimpleNamespace(amount=have))
-        m.bot.army.waiting_production = waiting
-        return m.gateway_target()
+def wanted_gates(time, workers, minerals=100, waiting=0, have=4, extra=0, threat=False, bases=3, robos=0):
+    """How many gateways does the bot want?"""
+    m = macro(minerals, time=time, workers=workers)
+    m.count = lambda t: have
+    m.bot.structures = lambda t: SimpleNamespace(ready=SimpleNamespace(amount=robos if t is U.ROBOTICSFACILITY else have))
+    m.under_threat = lambda: threat
+    m.bot.townhalls = SimpleNamespace(amount=bases, ready=SimpleNamespace(amount=bases))
+    m.bot.economy.ideal_worker_count = lambda: 70
+    m.bot.army.waiting_production = waiting
+    m.bot.scouting.read.response.extra_gateways = extra
+    return m.gateway_target()
 
-    assert gates(300, 47) == 5
-    assert gates(300, 28) == 3
-    assert gates(360, 54) == 9
-    assert gates(360, 30) == 3
-    assert gates(300, 28, minerals=300) == 5           # all of them busy and money left: one more
-    assert gates(300, 28, minerals=300, waiting=1) == 3
+
+def test_no_more_gateways_than_few_probes_can_feed(monkeypatch):
+    monkeypatch.setattr(config, "GATES_BY_INCOME", False)
+    assert wanted_gates(300, 47) == 5
+    assert wanted_gates(300, 28) == 3
+    assert wanted_gates(360, 54) == 9
+    assert wanted_gates(360, 30) == 3
+    assert wanted_gates(300, 28, minerals=300) == 5           # all of them busy and money left: one more
+    assert wanted_gates(300, 28, minerals=300, waiting=1) == 3
+
+
+def test_no_more_gateways_than_our_income_keeps_busy():
+    assert wanted_gates(240, 38, bases=2) == 4
+    assert wanted_gates(280, 42, bases=2, extra=2, threat=True) == 5      # an early attack is read: this used to be seven at 4:40
+    assert wanted_gates(360, 54) == 4                                     # three nexuses still make probes
+    assert wanted_gates(390, 63) == 7                                     # the last probes are on their way
+    assert wanted_gates(420, 66, robos=1) == 7
+    assert wanted_gates(420, 60, minerals=config.GATES_SPARE) == 10       # all of them busy, and that much money left
+    assert wanted_gates(420, 60, minerals=config.GATES_SPARE, waiting=2) == 5
+    assert wanted_gates(config.GATES_BY_INCOME_UNTIL, 66) == 11           # for a new army after a big fight
 
 
 def test_a_bank_buys_more_gateways_up_to_a_limit():
@@ -182,7 +201,7 @@ def spender(minerals, saving=None, reserve=0, beaten=False, outmatched_at=-999.0
     costs = {U.PROBE: 50, U.PHOENIX: 150, U.NEXUS: 400}
     m.bot.can_afford = lambda t: m.bot.minerals >= costs[t]
     m.bot.can_spend = lambda t: m.bot.minerals - costs[t] >= reserve
-    m.bot.army = SimpleNamespace(beaten=beaten, outmatched_at=outmatched_at, rush=NO_RUSH)
+    m.bot.army = SimpleNamespace(beaten=beaten, outmatched_at=outmatched_at, rush=NO_RUSH, waiting_production=0)
     m.bot.townhalls = SimpleNamespace(ready=[1])
     return m
 
@@ -228,6 +247,7 @@ def test_no_nexus_from_the_money_for_the_next_units():
         m.bot.already_pending = m.bot.worker_en_route_to_build = lambda t: 0
         m.bot.townhalls = SimpleNamespace(amount=3)
         m.bot.economy = SimpleNamespace(workers_total=lambda: 60)
+        m.bot.army.units, m.bot.army.value, m.bot.scouting.army_estimate = lambda: [], lambda units: 4000, lambda: 500
         return m.want_nexus()
     assert wanted(450, beaten=False)
     assert not wanted(config.UNITS_FIRST_BANK + 50, beaten=True)   # it was ordered and taken back twice a second
@@ -418,7 +438,7 @@ def test_nothing_else_takes_the_gas_for_blink():
     assert m.may_buy(U.PHOENIX)
 
 
-def next_unit(minerals, vespene, sentries=3, gas_for_blink=False):
+def next_unit(minerals, vespene, sentries=3, gas_for_blink=False, zealot_cap=None):
     """Army.desired_type() with 12 stalkers and few zealots, three sentries wanted by now."""
     from sc2.units import Units
 
@@ -426,7 +446,7 @@ def next_unit(minerals, vespene, sentries=3, gas_for_blink=False):
     kinds = [U.STALKER] * 12 + [U.SENTRY] * sentries + [U.ZEALOT]
     a.units = lambda: Units([SimpleNamespace(type_id=t) for t in kinds], None)
     a.army_supply, a.sentries_scheduled, a.rush, a._ordered_now = lambda: 32, lambda: 3, NO_RUSH, {}
-    a.early_zealot_cap, a.wants_templar = lambda: None, lambda: False
+    a.early_zealot_cap, a.wants_templar = lambda: zealot_cap, lambda: False
     held = 150 if gas_for_blink else 0
     a.bot = SimpleNamespace(
         time=430, minerals=minerals, vespene=vespene, reserve_minerals=held, midgame_tech=False, pvp=None, pvt=None, pvz=None,
@@ -440,9 +460,53 @@ def next_unit(minerals, vespene, sentries=3, gas_for_blink=False):
 def test_zealots_from_minerals_that_would_wait_for_gas():
     assert next_unit(700, 120) == U.STALKER
     assert next_unit(700, 120, gas_for_blink=True) == U.ZEALOT       # six warpgates used to stand idle here
-    assert next_unit(500, 120, gas_for_blink=True) == U.STALKER      # not much banked: the stalkers can wait
+    assert next_unit(380, 120, gas_for_blink=True) == U.STALKER      # not much banked: the stalkers can wait
     assert next_unit(350, 70, sentries=2) == U.ZEALOT                # a sentry costs 100 gas
     assert next_unit(350, 120, sentries=2) == U.SENTRY
+
+
+def test_no_gateway_waits_for_gas_on_a_bank_not_even_early_on():
+    assert next_unit(445, 76, sentries=2, zealot_cap=0) == U.ZEALOT  # five warpgates stood idle here from 5:12 to 5:58
+    assert next_unit(200, 76, sentries=2, zealot_cap=0) == U.SENTRY  # nothing to spare: few zealots early on
+    assert next_unit(445, 120, sentries=2, zealot_cap=0) == U.SENTRY
+
+
+def probes_ordered(minerals, soon=0, waiting=0, supply_left=10, probes=42):
+    """How many probes two idle nexuses start with an early attack on its way."""
+    m, trained = macro(minerals, time=260), []
+    m.under_threat, m.saving_for = lambda: True, None
+    m.bot.army = SimpleNamespace(waiting_production=waiting, gates_ready_within=lambda s: soon, army_supply=lambda: 18,
+                                 rush=NO_RUSH)
+    m.bot.supply_left, m.bot.can_afford = supply_left, lambda t: True
+    m.bot.already_pending, m.bot.prism_cargo_workers = lambda t: 0, lambda: []
+    m.bot.economy = SimpleNamespace(workers_total=lambda: probes, ideal_worker_count=lambda: 60, closed=set())
+    m.bot.townhalls = SimpleNamespace(ready=SimpleNamespace(
+        idle=[SimpleNamespace(tag=i, train=trained.append) for i in range(2)]))
+    m.train_probes()
+    return len(trained)
+
+
+def test_probes_from_what_the_gateways_cannot_use():
+    assert probes_ordered(225) == 2                 # every gateway busy: this used to lie there for 45 seconds
+    assert probes_ordered(225, waiting=1) == 0
+    assert probes_ordered(225, soon=2) == 0         # two stalkers are due
+    assert probes_ordered(325, soon=2) == 2
+    assert probes_ordered(325, soon=2, supply_left=4) == 0
+    assert probes_ordered(60, probes=34) == 2       # up to 38 they come anyway
+
+
+def test_probes_stay_on_gas_until_the_attack_is_here():
+    def wanted(pressed):
+        m = macro(200, time=250)
+        m.under_threat = lambda: True
+        m.bot.vespene, m.bot.scouting.read.response.rushed = 200, False
+        m.bot.gas_buildings = [SimpleNamespace(is_ready=True, vespene_contents=900)] * 3
+        m.bot.army.rush = SimpleNamespace(imminent=False, pressed=pressed)
+        m.bot.economy = SimpleNamespace(gas_workers_wanted=3, workers_total=lambda: 40)
+        m.balance_gas()
+        return m.bot.economy.gas_workers_wanted
+    assert wanted(pressed=False) == 3
+    assert wanted(pressed=True) == 1
 
 
 def test_a_geyser_for_the_units_when_gas_is_what_they_wait_for():
@@ -581,9 +645,11 @@ def test_no_pylon_at_a_new_base_while_a_rush_is_there():
     assert not asked(contested=lambda spot, r: True)
 
 
-def next_base(time, army, signals=(), bases=2, probes=60, minerals=450):
-    """Does the bot want one more nexus?"""
+def next_base(time, army, signals=(), bases=2, probes=60, minerals=450, theirs=0):
+    """Does the bot want one more nexus? army: our army supply, theirs: what we think their army is worth."""
     m = spender(minerals)
+    m.bot.army.units, m.bot.army.value = lambda: [], lambda units: 80 * army
+    m.bot.scouting.army_estimate = lambda: theirs
     m.bot.time = time
     m.count = lambda t: bases
     m.rebuilding = m.losing_early = lambda: False
@@ -613,6 +679,14 @@ def test_no_third_or_fourth_base_with_half_the_usual_army():
     assert not next_base(240, 12, probes=25)           # and two bases have room for more probes than this
 
 
+def test_units_before_the_fourth_base_when_their_army_is_as_big_as_ours():
+    assert not next_base(435, 62, bases=3, theirs=4500)                              # we have 4960
+    assert next_base(435, 62, bases=3, theirs=3500)
+    assert next_base(435, 62, bases=3, theirs=4500, minerals=config.FOURTH_BANK)     # enough for both
+    assert next_base(config.FOURTH_AT_LATEST, 62, bases=3, theirs=6000)              # the main runs dry at 10:00
+    assert next_base(300, 25, theirs=2500)                                           # the third is another question
+
+
 def test_no_forge_and_no_stargate_with_half_the_usual_army():
     have = {U.GATEWAY: 12, U.CYBERNETICSCORE: 1, U.TWILIGHTCOUNCIL: 1}
 
@@ -623,3 +697,28 @@ def test_no_forge_and_no_stargate_with_half_the_usual_army():
     assert next_one(45) == [U.FORGE]
     assert next_one(20) == [U.ROBOTICSFACILITY]        # its units are army
     assert next_one(20, minerals=config.REBUILD_BASES_FROM) == [U.FORGE]
+
+
+def test_a_bigger_army_seen_lately_means_units_first(monkeypatch):
+    from bot import army as army_module
+
+    def weaker(race, rating, seen_ago=5.0):
+        monkeypatch.setattr(army_module, "strength_ratio", lambda ours, theirs: rating)
+        army = Army.__new__(Army)
+        army.bot = SimpleNamespace(
+            time=400.0, enemy_race=race, scouting=SimpleNamespace(enemy_army_value=lambda: 0),
+            state=SimpleNamespace(score=SimpleNamespace(lost_minerals_army=0, lost_vespene_army=0,
+                                                        killed_minerals_army=0, killed_vespene_army=0)))
+        army.beating = SimpleNamespace(update=lambda *a: None, on=lambda *a: False)
+        army._next_comparison, army._weaker_at = 0.0, -999.0
+        army._seen = {1: ("an army", 400.0 - seen_ago)}
+        army.units, army._side = lambda: [], lambda mine, theirs: None
+        army.value = lambda units: 3000 * len(units)
+        army._look_for_a_beating(3000)
+        return army.beaten
+
+    assert weaker(Race.Terran, 0.9)
+    assert not weaker(Race.Terran, 1.1)
+    assert not weaker(Race.Zerg, 0.9)       # rated 0.9 our stalkers clearly win
+    assert weaker(Race.Zerg, 0.5)
+    assert not weaker(Race.Terran, 0.9, seen_ago=60.0)

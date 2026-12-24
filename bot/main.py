@@ -87,12 +87,25 @@ class BulwarkBot(BotAI):
         self._next_stats = 60.0
         self.new_second = False   # see _tick()
         self._second = -1
+        self.orders_late = False  # normal speed: orders show only after a look or two (set in on_start)
+        self._spent_at = -99      # game loop of the last look at which we ordered buildings, units or upgrades
         self.wall = None          # bot/wall.py WallPlan for our natural, computed at game start
         self.natural = None
         self.layout = None        # bot/layout.py Layout of our main, computed at game start
 
+    async def on_before_start(self) -> None:
+        """At normal speed the game runs on while on_start plans for one to three seconds: put the probes to work first."""
+        if not self.realtime:
+            return
+        await self._run("first orders", self.economy.step)
+        for nexus in self.townhalls:
+            nexus.train(U.PROBE)
+        await self._do_actions(self.actions)
+        self.actions.clear()
+
     async def on_start(self) -> None:
         self.client.game_step = 2  # act every 2 game frames (~11 times per game second)
+        self.orders_late = self.realtime
         harden_game_data(self.game_data)
         if config.REPAIR_BASE_SPOTS:
             try:
@@ -182,13 +195,27 @@ class BulwarkBot(BotAI):
         await self._run("third_base", self.third_base.step)  # probes that open a mineral wall
         await self._run("safety", self.safety.step)        # which mineral lines are too dangerous right now
         await self._run("economy", self.economy.step)      # every remaining probe mines (speed mining)
-        await self._run("macro", self.macro.step)          # probes, pylons, buildings, upgrades, chrono
-        await self._run("defense", self.defense.step)      # cannons and batteries
-        await self._run("production", self.army.produce)   # spend the rest on gateway units
+        await self._spend()
         await self._run("dodge", self.dodge.step)          # last: gets units out of storms and shots, whatever they were told
         if self.time >= self._next_stats:
             self._next_stats += 60
             await self._run("stats", self._log_stats)
+
+    async def _spend(self) -> None:
+        """Probes, buildings, upgrades, units. At normal speed we wait until the last orders show.
+
+        With a human in the game an order shows 2 to 4 loops after we gave it, and we look every 2. So everything was
+        ordered twice: a second probe waited in nearly every nexus, paid for and not started, and at 7:00 we had 5 probes
+        fewer than in the same game step by step.
+        """
+        if self.orders_late and self.state.game_loop - self._spent_at < config.ORDERS_SHOW_AFTER:
+            return
+        given = len(self.actions)
+        await self._run("macro", self.macro.step)          # probes, pylons, buildings, upgrades, chrono
+        await self._run("defense", self.defense.step)      # cannons and batteries
+        await self._run("production", self.army.produce)   # spend the rest on gateway units
+        if len(self.actions) > given:
+            self._spent_at = self.state.game_loop
 
     def _log_stats(self) -> None:
         self.timeline.append(self.stats())

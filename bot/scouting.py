@@ -358,10 +358,10 @@ class Scouting:
         now = self.bot.time
         return estimate_army([(s.value, now - s.last_seen) for s in self.army_book.values()])
 
-    def army_located(self) -> bool:
+    def army_located(self, seconds: float = config.PRESS_LOCATED_SECONDS) -> bool:
         """Did we see a good part of the army we know of a moment ago? If not, it can be anywhere, also on its way to us."""
         known = sum(s.value for s in self.army_book.values())
-        lately = self.bot.time - config.PRESS_LOCATED_SECONDS
+        lately = self.bot.time - seconds
         return sum(s.value for s in self.army_book.values() if s.last_seen >= lately) >= config.PRESS_LOCATED * known
 
     def army_info_fresh(self) -> bool:
