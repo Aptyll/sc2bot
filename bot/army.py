@@ -65,6 +65,7 @@ from bot.regroup import Packs, Regroup, main_group
 from bot.runby import Runby
 from bot.rush import RushDefense
 from bot.shots import loaded
+from bot.skirmish import Skirmish
 from bot.spies import Spies
 from bot.split import gathered
 from bot.strike import Strike, lead_needed, should_press
@@ -191,6 +192,7 @@ class Army:
         self._shot_cache: dict[tuple, float] = {}
         self.fallbacks = 0
         self.judge = Judge(self)
+        self.skirmish = Skirmish(self)    # small fights before the judge is on
         self.chase = Chase(self.bot)
         self.answer = Answer(self)        # who goes where when our bases are attacked
         self.flak = Flak(self)            # flyers at our bases: who can hit them, and what is missing
@@ -1633,6 +1635,12 @@ class Army:
         if hidden:
             enemies = enemies.tags_not_in({e.tag for e in hidden})
             army = army.filter(lambda u: not self._keep_away(u, hidden, enemies))
+        if name == "army" and not away and self.mode is Mode.DEFEND and cliff is None and self.skirmish.on():
+            others = self.skirmish.order(army, enemies, tether or rally, blink)
+            if others is not None:
+                army, target, tether = others, self.skirmish.spot, None
+                if not army:
+                    return
         behind = cliff.behind if cliff is not None else frozenset()
         self.engage.plan(army, enemies.tags_not_in(behind) if behind else enemies, target, blink and leash is None)
         gather = self.engage.gather

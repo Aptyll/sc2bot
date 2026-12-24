@@ -112,3 +112,39 @@ The attack of that ladder game played again from 4:50 on: noticed at 5:15 instea
 copied, one game each: with Minomega's units the warning came at 5:04 instead of 5:16 (4,200 killed for 2,400 lost instead of 3,275), LiquidP and
 Seraph about equal or a little better. The one-base attack of ProbePils at 4:00 comes before any lookout stands: four games, held once, with the old
 lookouts, and lost three times, with old and new ones.
+
+## Small fights against Protoss before 6:30 (2026-12-24)
+
+Ten test matches against the ladder's ten best bots: 4 won, 6 lost, three of them before 9:00. Deimos and negativeZero (both Protoss)
+came at about 4:00 with 4 to 10 units that shoot together, step out of reach while they reload and pull hurt ones out. They killed 7,275
+of ours for 350 and 2,600 for 250. Our unit control is as good as theirs when everybody is there (5 Stalkers against 5 in the open:
+438 killed for 306 lost). But ours were never all there: a unit went forward or stood depending on what it saw itself.
+
+`bot/skirmish.py` (`BULWARK_SKIRMISH=0` turns it off) decides for the group, from the first enemy near us until the judge takes over at 6:30:
+fight together, or go back together. `tools/restage.py --skilled` plays their army the way those two do (`tools/duelist.py`).
+
+**Rounds at our real natural**, both sides get a new unit every 10 to 14 seconds, 45 seconds each. Worth killed / lost per round:
+
+| Ours, then theirs | Before (3 rounds) | Now | Rounds |
+|---|---|---|---|
+| 5 Stalkers and 2 Zealots in two groups, against 4 Stalkers | 394 / 640 | 278 / 219 | 15 |
+| 3 Stalkers, a Sentry and 2 Zealots, against 2 Stalkers and an Immortal | 314 / 674 | 276 / 345 | 18 |
+| The same against 3 Stalkers and an Immortal | 235 / 1,001 | 192 / 988 | 3 |
+
+**Their attacks played on** with today's bot for 110 seconds, army worth killed / lost:
+
+| Attack | Before | Now, every run |
+|---|---|---|
+| Deimos 3:53, played with good control | 0 / 1,800 | 175 / 200, 175 / 200, 175 / 200, 0 / 1,450 |
+| negativeZero 3:53, played with good control | 0 / 1,725 | 0 / 1,525, 0 / 1,450, 0 / 1,625, 700 / 1,375 |
+| Deimos, plain attack orders | 2,100 / 450 | 1,925 / 200 |
+| negativeZero, plain attack orders | 350 / 1,725 | 350 / 800 |
+
+- Single runs swing a lot: the same version lost 275 in one run and 1,000 in the next.
+- **Control doesn't replace units.** negativeZero has an Immortal at 3:55 and twice our army at 4:30, from more gateways. That is still lost.
+- **Only against Protoss.** With it, early Roaches (built-in AI, four games) killed our natural twice and the whole bot once, without it never:
+  Stalkers shoot further than Roaches and walk faster, so each one can shoot and step back for as long as it likes. Against early Marines,
+  Hellions and Cyclones there was no gain either.
+- Tried and left out: probes that join at the nexus (they died for nothing: 414 / 1,947 instead of 211 / 1,528), hurt units that always
+  leave (an even fight was lost without them), and going up our ramp as soon as we are at 0.6 of their strength (the natural fell in fights
+  that we could hold). Below 0.45 everybody goes up the ramp.
