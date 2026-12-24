@@ -988,8 +988,9 @@ class Army:
         if self.judge.on and gather is None and self.judge.closing_in(name, army, near_home=self.mode is Mode.DEFEND and not away):
             self._close_in(army, enemies, target, rally, blink)
             return
-        if pull_back:
-            self._pull_back(army, enemies, target, blink)
+        meet = self.judge.meeting_point(name, army) if self.judge.on and (away or self.mode is Mode.ATTACK) else None
+        if pull_back or meet is not None:
+            self._pull_back(army, enemies, target if pull_back else meet, blink)
             return
         for u in army:
             if gather is not None:

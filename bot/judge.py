@@ -5,6 +5,8 @@
 - **Fight**: about even. The usual micro: step back while reloading, keep the distance.
 - **Leave**: we would lose more than we kill. Everyone goes home together, shooting on the way, and we stay away from
   that place for a while. Only out on the map: at our own base nobody runs, behind us are only probes.
+- **Join**: only the head of a long column has met them and would lose, but all of us together would win. The head
+  steps back to the rest, for a few seconds.
 
 `Judge.look` plays the fight out (bot/fight_sim.py) about once a second per group. bot/army.py and bot/strike.py ask.
 Where the bars come from: research/fight-choices.md.
@@ -89,6 +91,7 @@ class Way(Enum):
     CLOSE_IN = "close in"
     FIGHT = "fight"
     LEAVE = "leave"
+    JOIN = "join up first"
 
 
 @dataclass
@@ -106,6 +109,7 @@ class _Group:
     where: Point2 | None = None      # between the two armies, at the last look
     gap: float = 99.0                # between the closest two units of both sides, at the last look
     wrong_at: float = -99.0          # last time a fight went much worse than the simulation said
+    join_at: float = -99.0           # last time the head of the column stepped back to wait for the rest
     values: dict[int, float] = field(default_factory=dict)       # tag -> value, of everyone in it at the last look
     lost: float = 0.0
     trail: list = field(default_factory=list)                    # (time, lost so far, killed so far)
@@ -139,8 +143,14 @@ class Judge:
         cost = self.bot.calculate_unit_value(u.type_id)
         return cost.minerals + cost.vespene
 
-    def forecast(self, ours: list[Unit], theirs: list[Unit], seconds: float | None = None) -> Forecast:
-        """What a fight to the end would cost each side if both walk at each other from where they stand now."""
+    def forecast(self, ours: list[Unit], theirs: list[Unit], seconds: float | None = None,
+                 late: list[Unit] | None = None) -> Forecast:
+        """What a fight to the end would cost each side if both walk at each other from where they stand now.
+        late: more of ours that are still far away, counted as if they stood right behind the others."""
+        late = late or []
+        front = Point2.center([u.position for u in ours])
+        back = front.towards(Point2.center([u.position for u in theirs]), -1) - front     # one step away from them
+        ours = ours + late
         sample = {u.type_id: u for u in ours + theirs}
         charge = Up.CHARGE in self.bot.state.upgrades
         spells: dict[str, tuple] = {}
@@ -158,6 +168,9 @@ class Judge:
                 if spell is not None:
                     spells[row.kind] = spell
             rows.append(out)
+        for i, row in enumerate(rows[0][len(ours) - len(late):]):
+            deep, side = 5.0 + 1.3 * (i // 8), 1.3 * (i % 8 - 3.5)
+            row.x, row.y = front.x + back.x * deep - back.y * side, front.y + back.y * deep + back.x * side
         mine = {id(r) for r in rows[0]}
 
         def damage(a: Fighter, b: Fighter) -> float:
@@ -232,9 +245,25 @@ class Judge:
             g.wrong_at = now
         if now - g.wrong_at < config.JUDGE_LEAVE_SECONDS:
             way = Way.LEAVE
+        elif way is Way.LEAVE and config.JUDGE_JOIN and self._can_join(g, group, ours, theirs):
+            way = Way.JOIN
         self._say(g, name, Verdict(way, f, now), where,
                   f"{len(ours)} of ours ({f.ours:.0f}) against {len(theirs)} ({f.theirs:.0f}), score {f.score:.1f}")
         return g.verdict
+
+    def _can_join(self, g: _Group, group: list[Unit], ours: list[Unit], theirs: list[Unit]) -> bool:
+        """Is it only the head of our column that is too weak? Then it waits for the rest, but not for long."""
+        now = self.bot.time
+        if now - g.join_at >= config.JUDGE_JOIN_SECONDS + config.JUDGE_JOIN_PAUSE:
+            here = {u.tag for u in ours}
+            late = [u for u in group if u.tag not in here]
+            if sum(g.values[u.tag] for u in late) < config.JUDGE_JOIN_SHARE * sum(g.values.values()):
+                return False
+            f = self.forecast(ours, theirs, late=late)
+            if f.score + config.JUDGE_DISTANCE * self._short_ranged(theirs) < config.JUDGE_GO:
+                return False
+            g.join_at = now
+        return now - g.join_at < config.JUDGE_JOIN_SECONDS
 
     def _short_ranged(self, units: list[Unit]) -> float:
         """1 when at least 40% of these (in resources) have to come closer than 5 to hurt us, less in proportion."""
@@ -327,6 +356,18 @@ class Judge:
         """There is a fight and it is worth it."""
         v = self.look(name, list(group))
         return v is not None and v.way is not Way.LEAVE
+
+    def meeting_point(self, name: str, group: Units) -> Point2 | None:
+        """Where the head of the column and the rest of it meet, if that is what we decided."""
+        g = self.groups.get(name)
+        if g is None or g.verdict is None or g.verdict.way is not Way.JOIN or g.where is None:
+            return None
+        far = [u.position for u in group if u.distance_to(g.where) >= config.JUDGE_RADIUS]
+        near = [u.position for u in group if u.distance_to(g.where) < config.JUDGE_RADIUS]
+        if not far or not near:
+            return None
+        head, rest = Point2.center(near), Point2.center(far)
+        return head.towards(rest, min(config.JUDGE_JOIN_STEP, head.distance_to(rest) / 2))
 
     def leaving(self, name: str, group: Units) -> bool:
         """The last look said no. Nothing near us is not a no."""

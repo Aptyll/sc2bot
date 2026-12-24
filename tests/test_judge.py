@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
+from sc2.units import Units
 
 from bot.fight_sim import Fighter, Forecast, simulate
 from bot.judge import Judge, Way
@@ -136,6 +137,21 @@ def test_short_ranged_enemies_are_fought_at_a_distance_when_others_make_us_leave
         u.ground_range = 4.0
     judge, _ = judge_with(ours, same)
     assert judge.look("army", ours).way is not Way.LEAVE
+
+
+def test_the_head_of_a_long_column_waits_for_the_rest():
+    head, tail = crowd(9, 60, 40, True), crowd(14, 14, 40, True, 50)
+    judge, bot = judge_with(head + tail, crowd(14, 72, 40, False, 100))
+    assert judge.look("army", head + tail).way is Way.JOIN
+    assert not judge.leaving("army", head + tail)
+    meet = judge.meeting_point("army", Units(head + tail, None))
+    assert 40 < meet.x < 58     # back towards the rest, not all the way
+    bot.time += 9               # but not forever
+    judge.army._seen = {tag: (u, bot.time) for tag, (u, _) in judge.army._seen.items()}
+    assert judge.look("army", head + tail).way is Way.LEAVE
+    assert judge.meeting_point("army", Units(head + tail, None)) is None
+    judge, _ = judge_with(head, crowd(14, 72, 40, False, 100))
+    assert judge.look("army", head).way is Way.LEAVE        # nobody to wait for
 
 
 def test_a_zergling_or_two_are_not_worth_a_decision():
