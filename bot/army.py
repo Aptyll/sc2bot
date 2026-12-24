@@ -439,6 +439,7 @@ class Army:
         self.detached = {t: r for t, r in self.detached.items() if bot.units.find_by_tag(t) is not None}
         self._remember_enemies(self.enemy_fighters())
         self.rush.look(self.threats())
+        self.rush.save_refunds()
         threats = bot.early.leave_to_guards(self.threats())
         if threats and self.value(threats) > 0.8 * self.value(self.units()):
             self.outmatched_at = bot.time

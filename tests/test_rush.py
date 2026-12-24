@@ -4,7 +4,7 @@ from sc2.ids.unit_typeid import UnitTypeId as U
 
 from bot import config
 from bot.combat import Side
-from bot.rush import group_up, mostly_melee, on_our_side, probes_to_win
+from bot.rush import group_up, mostly_melee, on_our_side, probes_to_win, worth_cancelling
 
 
 def test_zerglings_and_zealots_are_melee_rushes():
@@ -41,3 +41,9 @@ def test_proxies_and_hatcheries_next_to_us_are_on_our_side():
     assert not on_our_side(45, 110, hall=True)     # their third on a small map
     assert not on_our_side(50, 60, hall=False)     # half way between us
     assert not on_our_side(100, 5, hall=False)
+
+
+def test_only_a_dying_building_is_cancelled():
+    assert worth_cancelling(0.5, 100, 2000)
+    assert not worth_cancelling(0.5, 900, 2000)
+    assert not worth_cancelling(0.02, 110, 2000)   # just placed

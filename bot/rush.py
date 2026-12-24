@@ -21,12 +21,14 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
+from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 from sc2.unit import Unit
 from sc2.units import Units
 
 from bot import config
+from bot.build_read import WORKERS
 from bot.combat import Side, strength_ratio
 
 if TYPE_CHECKING:
@@ -34,7 +36,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-MELEE = {U.ZERGLING, U.ZEALOT}
+MELEE = {U.ZERGLING, U.ZEALOT} | WORKERS       # an early pool brings its drones: without them it did not look like melee
 HALLS = {U.HATCHERY, U.LAIR, U.HIVE, U.NEXUS, U.COMMANDCENTER, U.ORBITALCOMMAND, U.PLANETARYFORTRESS}
 ARMED = {U.SPINECRAWLER, U.BUNKER, U.PHOTONCANNON}
 # What we kill first of a proxy: what shoots, then what powers or makes units.
@@ -64,6 +66,12 @@ def on_our_side(ours: float, theirs: float, hall: bool) -> bool:
     return ours < (config.FOOTHOLD_HALL if hall else config.FOOTHOLD_REACH) and ours < 0.7 * theirs
 
 
+def worth_cancelling(progress: float, hp: float, hp_max: float) -> bool:
+    """A building that is shot down before it is finished. It starts at a tenth of its hit points and gains with
+    time, so little hp only means danger once it is a bit further along."""
+    return progress > 0.12 and hp < config.CANCEL_BELOW * hp_max
+
+
 def probes_to_win(army: Side, probe: Side, enemy: Side, available: int, ratio: float) -> int | None:
     """The fewest probes that make the army this much stronger than the attackers, or None if all of them don't."""
     for n in range(0, available + 1):
@@ -84,6 +92,8 @@ class RushDefense:
         self._lings_at = -999.0
         self.striking = False                 # everyone goes for them, instead of waiting in the mineral line
         self._gather_since = -999.0
+        self._fight_at = -999.0
+        self._base: int | None = None         # the base being fought for
         self.ratio: float | None = None       # our army against the enemy army seen lately; None: nobody seen
         self.clearing: Point2 | None = None   # the enemy building on our side that the army is killing
 
@@ -99,7 +109,7 @@ class RushDefense:
         bot, army = self.bot, self.army
         if threats:
             self.under_attack_at = bot.time
-        known = self.known_enemies()
+        known = self.known_enemies() + [t for t in threats if t.type_id in WORKERS]
         lings = sum(1 for e in known if e.type_id == U.ZERGLING)
         if self.flood_read() or (lings >= config.FLOOD_LINGS and mostly_melee(self._worth(known))):
             self._lings_at = bot.time
@@ -114,6 +124,14 @@ class RushDefense:
                 log.info("[%s] rush: %d enemy fighters known, worth %.0f, we are at %.2f of what we need",
                          bot.time_formatted, len(known), worth, ratio)
             self.weaker_at = bot.time
+
+    def save_refunds(self) -> None:
+        """Three quarters of the price come back for an unfinished building that is about to die: 300 for a nexus."""
+        for s in self.bot.structures.not_ready:
+            if (worth_cancelling(s.build_progress, s.health + s.shield, s.health_max + s.shield_max)
+                    and self.army.enemy_fighters().closer_than(10, s)):
+                log.info("[%s] %s is about to die, cancelled", self.bot.time_formatted, s.type_id.name)
+                s(AbilityId.CANCEL_BUILDINPROGRESS)
 
     def known_enemies(self) -> list[Unit]:
         """Fighters seen in the last config.RUSH_MEMORY seconds, wherever they were."""
@@ -208,12 +226,20 @@ class RushDefense:
         bot = self.bot
         ground = threats.filter(lambda e: not e.is_flying)
         if not self.early or not ground or not bot.townhalls or not mostly_melee(self._worth(list(threats))):
+            if self.grouped and self.early and bot.time - self._fight_at < config.RUSH_LINGER:
+                return True  # out of sight for a moment: everyone goes on with their last order
             self._stop()
             return False
-        base = min(bot.townhalls, key=lambda n: (-min(4, ground.closer_than(14, n).amount), ground.closest_distance_to(n)))
-        foes = [e for e in self.army._enemies_around(base.position, 32.0, memory=6.0) if not e.is_flying] or list(ground)
-        ours = list(army.closer_than(25, base))
-        side, theirs = self.army._side(ours, foes), self.army._side(foes, ours or list(bot.workers[:1]))
+        self._fight_at = bot.time
+        base = self._base_to_hold(ground)
+        foes, side, theirs = self._sides(base, ground, army)
+        if not base.is_ready and bot.townhalls.ready:
+            # An unfinished nexus has no probes and no mineral line to fight in. It is worth a fight we win, not more.
+            free = bot.workers.filter(lambda w: w.tag not in bot.reserved_workers or w.tag in self.army.worker_defenders)
+            if self._need(free, foes, side, theirs) is None:
+                base = bot.townhalls.ready.closest_to(base)
+                foes, side, theirs = self._sides(base, ground, army)
+        self._base = base.tag
         ratio = strength_ratio(side, theirs)
         was = self.grouped
         self.grouped = group_up(ratio, was)
@@ -229,6 +255,30 @@ class RushDefense:
         for u in army:
             self._unit(u, ground)
         return True
+
+    def _base_to_hold(self, ground: Units) -> Unit:
+        """Where most of them are. Finished bases first, and no running back and forth between two of them."""
+        def score(n: Unit) -> tuple[float, float]:
+            there = min(4, ground.closer_than(14, n).amount)
+            return there + 2 * n.is_ready + 1.5 * (n.tag == self._base), -ground.closest_distance_to(n)
+        return max(self.bot.townhalls, key=score)
+
+    def _sides(self, base: Unit, ground: Units, army: Units) -> tuple[list[Unit], Side, Side]:
+        """The attackers around this base, our army near it, and theirs."""
+        foes = [e for e in self.army._enemies_around(base.position, 32.0, memory=6.0) if not e.is_flying]
+        foes += [e for e in ground if e.type_id in WORKERS and e.distance_to(base) < 32]
+        foes = foes or list(ground)
+        ours = list(army.closer_than(25, base))
+        return foes, self.army._side(ours, foes), self.army._side(foes, ours or list(self.bot.workers[:1]))
+
+    def _need(self, free: Units, foes: list[Unit], side: Side, theirs: Side) -> int | None:
+        """How many of these probes it takes to win clearly. None: more than we would send."""
+        if not free:
+            return None
+        one = free.first
+        probe = Side(self.army._side([one], foes).dps, one.health_max + one.shield_max)
+        need = probes_to_win(side, probe, theirs, free.amount, config.RUSH_STRIKE_RATIO)
+        return need if need is not None and need <= config.RUSH_STRIKE_SHARE * free.amount else None
 
     def _stand_at(self, base: Unit) -> Point2:
         """In the mineral line, between the nexus and the patches."""
@@ -263,10 +313,8 @@ class RushDefense:
                                   and w.distance_to(base) < config.RUSH_PROBES_FROM)
         if not free:
             return
-        one = free.first
-        dps, hp = self.army._side([one], foes).dps, one.health_max + one.shield_max
-        need = probes_to_win(side, Side(dps, hp), theirs, free.amount, config.RUSH_STRIKE_RATIO)
-        can_win = need is not None and need <= config.RUSH_STRIKE_SHARE * free.amount
+        need = self._need(free, foes, side, theirs)
+        can_win = need is not None
         if can_win and not self.striking:
             # Together, not one by one: wait in the mineral line until most of them are there.
             group = free.tags_in(members)
@@ -275,11 +323,12 @@ class RushDefense:
                 self.striking = True
                 log.info("[%s] rush: %d units and %d probes strike %d enemies", bot.time_formatted, army.amount, need, len(foes))
         if can_win or self.striking:
-            wanted = max(need if need is not None else free.amount, len(members))
+            wanted = max(need if can_win else free.amount, len(members))
         else:
             self._gather_since = bot.time
             local = free.filter(lambda w: w.distance_to(base) < 16)
-            best = strength_ratio(side.plus(local.amount * dps, local.amount * hp), theirs)
+            probes = self.army._side(list(local), foes)
+            best = strength_ratio(side.plus(probes.dps, probes.hp), theirs)
             wanted = local.amount if here.amount >= (1 if members else 3) and best >= config.RUSH_PROBE_MIN else 0
             if not wanted and not here:
                 self._send_back()
@@ -372,4 +421,4 @@ class RushDefense:
         if self.grouped:
             self.grouped = False
             self._send_back()
-        self.stand = None
+        self.stand = self._base = None
