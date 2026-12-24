@@ -549,9 +549,9 @@ class Army:
         raid = main_group([e for e in threats if e.type_id not in WORKERS], self.value)
         if not raid:
             return self.recall.bring("army", army, rally)
-        where = Point2.center([e.position for e in raid])
-        need = config.RECALL_ENOUGH * self.value(raid) - self.value(self.units().closer_than(35, where))
-        return self.recall.bring("army", army, where, self._called_home, need)
+        base = self.bot.townhalls.closest_to(Point2.center([e.position for e in raid])).position if self.bot.townhalls else rally
+        need = config.RECALL_ENOUGH * self.value(raid) - self.value(self.units().closer_than(35, base))
+        return self.recall.bring("army", army, base, self._called_home, need)
 
     def _intel_target(self, army: Units) -> Point2 | None:
         """Nothing is hitting our buildings yet, but the scouts or guards saw something worth moving for."""

@@ -122,8 +122,7 @@ class Strike:
         self._joining_since = 0.0
         self._raid = 0.0                       # value of the enemies at our bases
         self._raid_at: Point2 | None = None    # where most of them are
-        self._called_home = False              # going home because they are needed there
-        self._trouble: tuple[Point2, float] | None = None    # what called us home: where and how much
+        self._trouble: tuple[Point2, float] | None = None    # an army on its way to our bases: where and how much
         self._next_reinforce = 0.0
         self._bases_hit = 0
         self._logged = -99.0
@@ -198,7 +197,6 @@ class Strike:
             reason = self._home_in_trouble(threats)
             if reason:
                 self._go_home(reason)
-                self._called_home = True
         if self.phase is Phase.GATHER:
             self._gather(group)
         elif self.phase is Phase.ATTACK:
@@ -366,10 +364,11 @@ class Strike:
                 u.move(rally)
             return
         serious = self._raid >= config.STRIKE_RECALL_VALUE
-        called = serious or self._called_home and bot.time - self._since < 8    # not when it is over already
         where, theirs = (self._raid_at, self._raid) if serious else self._trouble or (rally, 0.0)
+        called = serious or self._trouble is not None and bot.time - self._since < 8    # later it is over, or a raid
         need = config.RECALL_ENOUGH * theirs - army.value(army.units().tags_not_in(army.detached))
-        group = group.tags_not_in(army.recall.bring("strike", group, where, called, need))
+        base = bot.townhalls.closest_to(where).position if bot.townhalls else rally
+        group = group.tags_not_in(army.recall.bring("strike", group, base, called, need))
         army._fall_back(group, army.enemy_fighters(), rally, bot.already_pending_upgrade(Up.BLINKTECH) == 1)
 
     def _reinforce(self, group: Units) -> bool:
@@ -436,10 +435,11 @@ class Strike:
     # ------------------------------------------------------------------- end --
     def called_home(self) -> None:
         """For tools/restage.py: the group with this role is on its way home because it is needed there."""
-        self.phase, self._since, self._called_home = Phase.RETREAT, self.bot.time, True
+        self.phase, self._since = Phase.RETREAT, self.bot.time
+        self._trouble = self.army.rally_point(), 0.0
 
     def _go_home(self, reason: str) -> None:
-        self.phase, self._since, self._called_home = Phase.RETREAT, self.bot.time, False
+        self.phase, self._since = Phase.RETREAT, self.bot.time
         killed = self._killed() - self._killed_at_start
         good = killed >= self._lost
         self.next_at = self.bot.time + (config.STRIKE_PAUSE if good else config.STRIKE_PAUSE_BAD)
