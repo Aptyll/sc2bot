@@ -14,6 +14,8 @@ It is a copy, not the real bot. Units attack-move, use Stim and siege their tank
 hurt units, drop and flank. More units make up for that: `--ratio 1.25` (the default) sends so many that their largest
 attack before 9:20 has 1.25 times the resources that our army usually costs by then. In the real games it had 0.4 to 1.0
 times as much: we lost to armies no bigger than the one we usually have. `--strength 1.6` sends 1.6 units per real unit instead.
+Units from before 4:00 come one for one unless the first attack is an early one: twice the zerglings of a normal opening
+are a flood to our scout.
 They don't react to us either: their units keep coming even if we win, so look at what is left of us, not at who wins.
 
 --bot-dir runs the Bulwark code of another folder. Copy a version to its own folder before a long batch.
@@ -41,6 +43,7 @@ SKIP = {"HighTemplar", "Disruptor", "Observer", "WarpPrism"}              # no u
 BASES = {"Hatchery", "Nexus", "CommandCenter"}
 GAS = {"Extractor", "Assimilator", "Refinery"}
 WORKERS_BUILD = GAS | {"Gateway", "Barracks", "SpawningPool"}             # those started before 3:20
+OPENING, EARLY_ATTACK = 240, 330                                         # seconds; see "one for one" above
 SPEED = 3.15                                                             # of most ground units
 # What the bot has spent on army units by then, in minerals and gas: 12 quiet games against the built-in AI, 2026-12-24.
 OUR_ARMY = [(180, 220), (240, 940), (300, 2120), (360, 3140), (420, 4530), (480, 6620), (540, 8750), (600, 11380)]
@@ -175,8 +178,8 @@ def play(name: str, seed: int, limit: int, strength: float, bot_dir: str, env: d
                 new.append([U[job[1].upper()], 1, job[2], self.player_id])
             home = self.start_location.towards(self.game_info.map_center, 9)
             while self.to_come and self.to_come[0][0] <= now:
-                _, t = self.to_come.pop(0)
-                self.owed += strength
+                born, t = self.to_come.pop(0)
+                self.owed += 1 if born < OPENING and spec["fights"][0][0] >= EARLY_ATTACK else strength
                 n, self.owed = int(self.owed), self.owed - int(self.owed)
                 if n:
                     new.append([U[t.upper()], n, home, self.player_id])

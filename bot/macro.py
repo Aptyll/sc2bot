@@ -708,7 +708,8 @@ class Macro:
             return (self.plan_time() > earliest and army >= self.army_before_third() and not self.small_army()
                     and not resp.hold_expansion)
         if n == 3:
-            return bot.time > 420 and bot.economy.workers_total() >= 50 and not self.small_army()
+            return (bot.time > 420 and bot.economy.workers_total() >= 50 and not self.small_army()
+                    and not self.fight_before_fourth())
         # 5th base and beyond: when we are near the worker cap or bases are running dry.
         if config.REPLACE_DRY_BASES and bot.economy.running_dry():
             return True
@@ -721,6 +722,12 @@ class Macro:
         bot = self.bot
         attack = bot.time < config.THIRD_AT_LATEST and bot.scouting.read.has(Signal.TIMING_ATTACK)
         return config.THIRD_ARMY_SUPPLY if config.THIRD_AFTER_ARMY and attack else 8
+
+    def fight_before_fourth(self) -> bool:
+        """Their army is about as strong as ours: units now, the fourth nexus after the fight."""
+        bot = self.bot
+        return (config.FOURTH_AFTER_FIGHT and bot.time < config.FOURTH_AT_LATEST and bot.minerals < config.FOURTH_BANK
+                and bot.army.value(bot.army.units()) < config.FOURTH_LEAD * bot.scouting.army_estimate())
 
     def small_army(self) -> bool:
         """Our army is much smaller than usual for this time: it comes before more bases and before LUXURIES.

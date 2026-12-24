@@ -43,6 +43,18 @@ The third round is about games that an early attack has set back:
 | Tech, gateways and the third nexus come by the clock, also with 30 probes instead of 48 | In a test game only 22% of the minerals went into the army from 5:00 to 6:00, and six gateways stood idle half of the time | They wait for the probes that pay for them (`Macro.plan_time`), 150 s at most | `BULWARK_PLAN_BY_PROBES` |
 | Bases, forge and stargate are bought with a tiny army | In 11 of our 23 ladder losses: Seraph with a forge at 6:19 and 6 army supply, then a nexus at 7:17 with 10 | Not below about 60% of the usual army for that time (`Macro.small_army`), unless 1,200 minerals are banked | `BULWARK_SMALL_ARMY_FIRST` |
 
+**The fourth base before the fight.** We bought it between 7:16 and 7:45 in nearly every ladder game, just when the big fights
+start. It costs a round of units and pays from about 10:00 on, when the main runs dry. How soon a fight followed, 53 games:
+
+| Armies when we bought it | Games | Fight within 45 s |
+| --- | --- | --- |
+| Theirs is bigger | 12 | 10 |
+| Ours is worth 1 to 1.3 times theirs | 9 | 4 |
+| Ours is worth 1.3 times theirs or more | 32 | 11 |
+
+Now it waits until our army is worth 1.3 times theirs, until 9:00, or until there is money for units too (`Macro.fight_before_fourth`,
+`BULWARK_FOURTH_AFTER_FIGHT`). On paper that holds it back in 21 of 52 games, for 2 to 103 seconds, and the fight comes first in 16.
+
 "The army is being beaten" (`Army.beaten`) means one of two things. We lost a fifth of the army within 20 seconds, at least 300, and
 more than we killed. Or, from 6:00 to 7:30, the enemies seen in the last 40 seconds would beat our whole army, by damage
 and health. On paper the first rule was on for 32 s a game in the 14 recent wins and for 180 s in the 9 recent losses. Against Zerg the

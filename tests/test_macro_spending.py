@@ -228,6 +228,7 @@ def test_no_nexus_from_the_money_for_the_next_units():
         m.bot.already_pending = m.bot.worker_en_route_to_build = lambda t: 0
         m.bot.townhalls = SimpleNamespace(amount=3)
         m.bot.economy = SimpleNamespace(workers_total=lambda: 60)
+        m.bot.army.units, m.bot.army.value, m.bot.scouting.army_estimate = lambda: [], lambda units: 4000, lambda: 500
         return m.want_nexus()
     assert wanted(450, beaten=False)
     assert not wanted(config.UNITS_FIRST_BANK + 50, beaten=True)   # it was ordered and taken back twice a second
@@ -562,9 +563,11 @@ def test_no_pylon_at_a_new_base_while_a_rush_is_there():
     assert not asked(contested=lambda spot, r: True)
 
 
-def next_base(time, army, signals=(), bases=2, probes=60, minerals=450):
-    """Does the bot want one more nexus?"""
+def next_base(time, army, signals=(), bases=2, probes=60, minerals=450, theirs=0):
+    """Does the bot want one more nexus? army: our army supply, theirs: what we think their army is worth."""
     m = spender(minerals)
+    m.bot.army.units, m.bot.army.value = lambda: [], lambda units: 80 * army
+    m.bot.scouting.army_estimate = lambda: theirs
     m.bot.time = time
     m.count = lambda t: bases
     m.rebuilding = m.losing_early = lambda: False
@@ -592,6 +595,14 @@ def test_no_third_or_fourth_base_with_half_the_usual_army():
     assert not next_base(451, 26, bases=3)
     assert next_base(451, 26, bases=3, minerals=config.REBUILD_BASES_FROM)
     assert not next_base(240, 12, probes=25)           # and two bases have room for more probes than this
+
+
+def test_units_before_the_fourth_base_when_their_army_is_as_big_as_ours():
+    assert not next_base(435, 62, bases=3, theirs=4500)                              # we have 4960
+    assert next_base(435, 62, bases=3, theirs=3500)
+    assert next_base(435, 62, bases=3, theirs=4500, minerals=config.FOURTH_BANK)     # enough for both
+    assert next_base(config.FOURTH_AT_LATEST, 62, bases=3, theirs=6000)              # the main runs dry at 10:00
+    assert next_base(300, 25, theirs=2500)                                           # the third is another question
 
 
 def test_no_forge_and_no_stargate_with_half_the_usual_army():
