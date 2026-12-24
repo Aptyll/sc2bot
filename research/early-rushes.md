@@ -14,14 +14,18 @@ shape; these keep coming until the end.
 | `flood` | Speedling-Flood 5:59: 22 drones, then only zerglings with speed, 26 of them at 3:35 |
 | `pool`, `pool8` | supavibe-random 4:41: pool at 0:17. `pool8` adds the 8 drones, the hatchery on our natural and the spine crawler |
 | `roach` | ReLLM 6:56: 8 roaches and zerglings |
-| `marines` | Firo 5:44: 4 barracks, all at home |
-| `proxygate`, `proxyrax` | gateways or barracks about 40 steps from our natural |
+| `scvrax` | Firo 5:44: 3 hidden barracks, and 11 SCVs in front of the marines |
+| `marines` | 4 barracks, all at home |
+| `proxygate4` | 4 gateways by 1:50 about 40 steps from our natural, spends all its money |
+| `proxygate`, `proxyrax` | the same with 3 gateways or barracks, too weak to prove anything (see below) |
 | `hellions`, `fourgate` | standard early attacks |
 | `workers` | all 12 workers attack at 0:02 |
 | `cannons` | photon cannons in front of our natural and in our main |
 
-`marines` turned out to be too easy. A closer copy of Firo's rush (3 hidden barracks, and SCVs in front of the marines)
-was rebuilt from the replay by one of the loss studies; it only runs on Incorporeal.
+**A practice rush can be fake.** `proxygate` had 1,700 minerals unspent at 6:30, `proxyrax` never had more than 6
+marines, and on Torches both found no place to build for minutes. We "held" all of them. `proxygate4`, which spends its
+money, then beat the same version on 2 of 3 maps. So read the RUSHER lines in the log before believing a "held": did
+they attack, and is their bank empty?
 
 "Held" means that at 6:30 we have a nexus, 20 or more probes, and at least 0.7 times their army.
 
@@ -44,9 +48,11 @@ was rebuilt from the replay by one of the loss studies; it only runs on Incorpor
 
 ## What changed
 
-- **Strength, not cost** (`bot/rush.py`, `RushDefense.look`). Before 6:30 our army is compared with all enemy fighters
-  seen in the last 40 s, by damage and hit points. Below 1.2 we are "weaker": no nexus, Blink, lookouts or mineral line
-  guard, and gateways turn into warpgates one at a time.
+- **Strength, not cost** (`bot/rush.py`, `RushDefense.look`). Before 6:30 our army is compared with the enemy fighters
+  seen in the last 40 s, by damage and hit points. Below 1.5 against those on our half of the map we are "weaker": no
+  nexus, Blink, lookouts or mineral line guard, and gateways turn into warpgates one at a time. An army that stays at
+  home only counts when the scouting has read an early attack. The first version counted it always, and one stalker at
+  its own natural at 2:48 cost us 16 probes in a normal game.
 - **Units first.** While a rush is read before 4:00, a unit for an idle gateway comes before any building, warpgate or
   probe. Once our army is twice what we saw, the normal economy goes on.
 - **Zealots against many zerglings**, no sentries: 70% zealots, 30% stalkers.
@@ -67,4 +73,38 @@ was rebuilt from the replay by one of the loss studies; it only runs on Incorpor
   we have 45 probes instead of 40 at 6:40, with the same army. `pool`, `pool8` and `flood` on two maps each: 6 of 6 held with 2
   or 3 probes lost. `BULWARK_POOL_OVER=0` switches it off.
 - **Clean up.** When we are 1.6 times as strong as everything seen lately, the whole army kills their buildings on our
-  side of the map: what shoots first, then pylons, production, a hatchery on our natural.
+  side of the map: what shoots first, then pylons, production, a hatchery on our natural. The group stays there while
+  units at home and up to 8 probes can handle a raid. Before that it turned around for every single zealot, 14 times in
+  two minutes, and the second base came a minute later.
+- **Nobody walks off alone.** No lookouts and no guards while a rush goes on (four of eight units stood somewhere on the
+  map), and everyone gathers out of reach of finished cannons.
+
+## Results
+
+One game per map, until 6:30. "Lost" is probes.
+
+| Rush | Before (9a96566, b06e0ed) | Now, with the scouting of early-scouting.md |
+|---|---|---|
+| Zergling flood | held 0 of 7 | held 7 of 7; the last version held 3 of 3, lost 2 to 3 |
+| 4 hidden gateways | not played | held 7 of 7, lost 0 to 4; with the group staying there 4 of 4, lost 0 |
+| 3 hidden gateways | held 0 of 4; on Torches it never attacked | held 6 of 6, lost 0 to 15 (*) |
+| Firo's hidden barracks and SCVs, his own map | lost 8, 36, 35, 29 | lost 0 to 2 |
+| The same on other maps (`scvrax`) | not played | held 5 of 5, lost 1, 1, 1, 1, 6; 8 of 9 in early-scouting.md |
+| Cannons | held 0 of 3 | held 3 of 3, lost 0, 5, 11 (*) |
+| 12 workers at 0:02 | held 1 of 3 | held 3 of 3, lost 6, 6, 7 (*) |
+| Pool, roaches, marines at home | held 7 of 7 each, lost 1 to 26 | held 7 of 7 each, lost 0 or 1 (*) |
+| `pool8` | held 1 of 3 (loss study) | held 7 of 7, lost 2.1 on average (early-scouting.md) |
+| Hellions, 4 gateways at home | held 7 of 7 each | not repeated |
+
+(*) an earlier version of the rush defense, without the new scouting.
+
+**The price in a normal game** (built-in AI, same seed, 5:00): against Protoss nothing (50 probes against 49, same army,
+same income). Against Terran 10 probes fewer and 8 army supply more, because a one-base read makes us careful.
+
+## Left open
+
+- These are practice bots written by us. No game against a real rushing opponent has been played with this version yet.
+- One game per map and rush. Same seed does not fix the starting corner in these two-client games.
+- The rows with (*) were not repeated after the last changes.
+- Persephone, Firo's rush: held, but still on one base at 6:30 with 28 probes.
+- A zealot before the core (`BULWARK_FIRST_ZEALOT=1`) costs 5 probes at 5:00 and none of the rushes needed it.
