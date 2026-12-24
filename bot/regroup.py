@@ -277,6 +277,8 @@ class Regroup:
         if not units or not foes:
             return 0.0, 0.0
         them = a._side(foes, units)
+        if them.dps <= 0:
+            return 0.0, 0.0         # nobody there can hurt us (Swarm Hosts whose locusts are out): nothing to wait for
         whole = strength_ratio(a._side(units, foes), them)
         value = a.value(units)
         near = [e for e in foes if e.distance_to(self._focus) < 16] or foes

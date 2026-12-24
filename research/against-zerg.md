@@ -274,6 +274,44 @@ units because they come to us anyway (`JUDGE_CLOSE_IN_SHORT`), and these stayed 
 a nexus loses 50 hit points a second, and three times without: killed minus lost 4,225 and 4,175 on average, and the nexus fell all six times. Dropped. Shooting
 from a distance had killed 5,200 for 1,075 in the real game, which is worth a nexus.
 
+**A Zerg that never takes a bad fight** (`patient`): `pincer` again, but its army walks to the base with the fewest of ours around it, and leaves as soon as
+more than 1.15 times its own worth is near. Won on all three maps: Ultralove 9:35 (6,400 killed for 450), Persephone 9:47 (8,625 for 1,150), Torches 10:54
+(8,750 for 650).
+
+**Swarm Hosts** are a well-known way to beat Protoss. In our test client one costs 100 minerals and 75 gas and sends two locusts every 43 seconds. A locust has 50
+hit points, does 23 damage a second from 3 away, and is gone after 19 seconds. `hosts` in `tools/zerg_lab.py` makes twelve of them, shells the base with the fewest of
+ours from 18 to 22 away, and walks home before we come. All six games were won:
+
+| Version | Map | Won at | Killed and lost | Probes lost |
+| --- | --- | --- | --- | ---: |
+| before | Torches | 10:40 | 12,875 for 2,400 | 0 |
+| before, without our early attack | Ultralove | 10:40 | 13,400 for 1,575 | 10 |
+| before, without our early attack | Persephone | 12:00 | 16,850 for 1,625 | 5 |
+| now | Torches | 11:48 | 16,450 for 2,525 | 1 |
+| now | Ultralove | 10:54 | 14,375 for 2,475 | 0 |
+| now | Persephone | 11:08 | 15,325 for 1,400 | 1 |
+
+Twelve hosts are 2,100 resources and 36 supply that its army lacks when our attack comes. But the defence had a hole. Locusts cost nothing, and everything in the bot
+that counts in resources took them for nothing: one single stalker went to help a base with 24 locusts in it while 29 units stood elsewhere, and at 6:00 the rush defence sent 25
+probes to fight them. Now a locust counts 100 for the defence of our bases (`BULWARK_LOCUST_WORTH`, 0 is the old rule), nobody comes home from an attack for
+them, and probes leave three seconds earlier than for others.
+
+To measure that, `salvos` lets 8, then 12, then 16 hosts appear out of nowhere every 43 seconds, whatever we do, with the army of `macro_max` beside them. Our early attack
+was switched off. Two games of 11:40 for each version, one run each:
+
+| | Before | Locusts count | and probes leave earlier | and the two bugs below |
+| --- | ---: | ---: | ---: | ---: |
+| cost of one salvo (probes, buildings, army) | 1,080 | 920 | 922 | 972 |
+| the first four salvos of both games: probes lost | 61 | 55 | 24 | 36 |
+| nexuses lost to salvos, both games | 4 | 6 | 4 | 7 |
+| army lost, both games | 13,800 | 8,350 | 11,075 | 14,100 |
+
+So it is a little better at first and no better later. By its numbers a salvo of 24 locusts kills a nexus in four seconds, and once the probes have left it has nothing else to
+shoot at: in one salvo at our last base 35 probes died within 11 seconds, and the nexus didn't lose a hit point. The army was 45 away then and needed ten seconds to come.
+
+Watching these games showed two bugs that have nothing to do with locusts. With one base left that is not our main, the army waited on the ramp of the dead main, 45 away from the
+only nexus (`Army.rally_point`). And "meet first, then fight" sent 29 units away from enemies that can't hurt anybody (`Regroup._look`).
+
 **The best bot of the ladder is a Zerg.** Atlas has 1,404 wins and 105 losses, and a rating of 2,381 (ours: 1,694, both on 2026-12-24). In three of its
 wins over Protoss bots it had 86 to 92 drones at 6:00 behind 17 to 23 zerglings and 5 to 7 queens, and at 8:00 seven or eight hatcheries and 51 to 142
 zerglings with about ten flyers or hydralisks. `atlas` in `tools/zerg_lab.py` follows that build order. It also makes nothing but army from the second our attack
