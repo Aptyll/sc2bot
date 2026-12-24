@@ -1,10 +1,14 @@
-"""Overlords and other spies above our bases: the closest stalkers walk over and shoot them.
+"""Overlords and other spies above our bases, and enemy buildings next to ours: the closest stalkers walk over and shoot them.
 
 A unit without orders shoots what comes into its range, but it never walks there. In a ladder game an overlord hung four cells from our
 nexus from 2:10 to 6:57 and watched every building go up, while up to 23 stalkers stood idle eleven cells away. Another one got away
 with 78 of its 200 hit points. All six ladder games against Zerg we looked at had one or two of them above our bases by 2:40.
 
-This happens only while nobody attacks. The stalkers come from close by and go back to their post afterwards.
+A pylon in a corner of our main was worse. Up to 8:00 bot/rush.py tears down what they build on our side. After that nobody did: in a test
+game one stood 20 cells from our nexus until the end, and a player warps zealots or Dark Templar in there every half minute. An
+enemy nexus on the spot of our next base stayed too.
+
+This happens only while nobody attacks. The stalkers come from close by (from everywhere for a building) and go back to their post afterwards.
 """
 
 from __future__ import annotations
@@ -31,13 +35,17 @@ SPIES = {
     U.OVERLORD, U.OVERLORDTRANSPORT, U.OVERSEER, U.OVERSEERSIEGEMODE, U.OBSERVER, U.OBSERVERSIEGEMODE, U.CHANGELING, U.CHANGELINGZEALOT,
     U.CHANGELINGMARINE, U.CHANGELINGMARINESHIELD, U.CHANGELINGZERGLING, U.CHANGELINGZERGLINGWINGS,
 }
+WORKERS = {U.PROBE, U.SCV, U.DRONE, U.MULE}
 REACH = 6.0 + 0.625         # a stalker's range and radius
+HALLS = {U.NEXUS, U.HATCHERY, U.LAIR, U.HIVE, U.COMMANDCENTER, U.ORBITALCOMMAND}
+SHOOTS = {U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.PLANETARYFORTRESS}     # at stalkers: these are for the whole army
 
 
 # ------------------------------------------------------------------ pure --
-def team_size(health: float) -> int:
-    """Three stalkers for an overlord (5 seconds of shooting), one for a changeling or an observer."""
-    return max(1, min(config.SPY_TEAM, math.ceil(health / config.SPY_HEALTH_EACH)))
+def team_size(health: float, most: int = config.SPY_TEAM) -> int:
+    """Three stalkers for an overlord (5 seconds of shooting), one for a changeling or an observer. Five for a pylon (6 seconds)
+    and ten for a nexus (15 seconds)."""
+    return max(1, math.ceil(min(most, health / config.SPY_HEALTH_EACH)))
 
 
 def cells_in_reach(walk: np.ndarray, at: tuple[float, float], reach: float) -> list[Cell]:
@@ -57,6 +65,7 @@ class Spies:
         self._prey: dict[int, int] = {}         # our unit -> the spy it shoots
         self._spot: dict[int, Point2] = {}      # our unit -> where it stands to do that
         self._planned: dict[int, float] = {}    # spy -> when we last looked who goes and where to
+        self.buildings = 0                      # squads sent to an enemy building, for the match tags
 
     def step(self, calm: bool) -> None:
         army, now = self.army, self.bot.time
@@ -68,7 +77,7 @@ class Spies:
             return
         stalkers = army.units().of_type(U.STALKER)
         for spy in spies.values():
-            if now - self._planned.get(spy.tag, -99.0) >= config.SPY_LOOK_EVERY:
+            if now - self._planned.get(spy.tag, -99.0) >= (config.INTRUDER_LOOK_EVERY if spy.is_structure else config.SPY_LOOK_EVERY):
                 self._planned[spy.tag] = now
                 self._plan(spy, stalkers)
             for u in stalkers:
@@ -80,14 +89,42 @@ class Spies:
                     u.move(self._spot[u.tag])
 
     def _targets(self) -> list[Unit]:
-        """Spies we can shoot, with no armed enemy near them, those closest to a nexus first."""
+        """Spies we can shoot, with no armed enemy near them, those closest to a nexus first. Before them the buildings."""
         bot, ours, halls = self.bot, self.bot.structures, self.bot.townhalls
         if not halls:
             return []
-        near = [e for e in bot.enemy_units.of_type(SPIES)
-                if e.is_visible and e.can_be_attacked and ours.closest_distance_to(e) < config.SPY_NEAR
-                and not self.army._enemies_around(e.position, config.SPY_CLEAR)]
-        return sorted(near, key=halls.closest_distance_to)[:config.SPY_AT_ONCE]
+        near = [e for e in bot.enemy_units.of_type(SPIES) if e.is_visible and e.can_be_attacked
+                and ours.closest_distance_to(e) < config.SPY_NEAR and not self._guarded(e.position)]
+        near = sorted(near, key=halls.closest_distance_to)[:config.SPY_AT_ONCE]
+        return self._intruder() + near
+
+    def _guarded(self, at: Point2, may_be: float = 0.0) -> bool:
+        """Armed enemies there, worth more than this. Workers don't count."""
+        near = [e for e in self.army._enemies_around(at, config.SPY_CLEAR) if e.type_id not in WORKERS]
+        return bool(near) and self.army.value(near) > may_be
+
+    def _intruder(self) -> list[Unit]:
+        """The enemy building on our side to kill next: anything beside our buildings, and a base closer to ours than to theirs.
+
+        One we only remember counts too: somebody has to go and look."""
+        bot, ours, halls = self.bot, self.bot.structures, self.bot.townhalls
+        if not config.INTRUDERS or bot.time < config.CLEAR_UNTIL:
+            return []
+        shots = bot.enemy_structures.of_type(SHOOTS)
+        bases = [s for s in bot.enemy_structures if s.type_id in HALLS]
+        homes = [*(b.position for b in bases), *bot.enemy_start_locations]
+
+        def hidden_base(s: Unit) -> bool:
+            near = halls.closest_distance_to(s)
+            others = [math.dist(s.position, p) for p in homes if math.dist(s.position, p) > 3]
+            return s.type_id in HALLS and near < config.INTRUDER_BASE_NEAR and all(near < d for d in others)
+
+        found = [s for s in bot.enemy_structures if s.type_id not in SHOOTS and (s.can_be_attacked or not s.is_visible)
+                 and not (shots and shots.closest_distance_to(s) < config.SPY_CLEAR)
+                 and (ours.closest_distance_to(s) < config.SPY_NEAR and not self._guarded(s.position)
+                      or hidden_base(s) and not self._guarded(s.position, config.INTRUDER_BASE_GUARD))]
+        on_it = set(self._prey.values())
+        return sorted(found, key=lambda s: (s.tag not in on_it, halls.closest_distance_to(s)))[:1]
 
     def _plan(self, spy: Unit, stalkers: list[Unit]) -> None:
         """Who goes, and where each of them stands to shoot: the way counts on foot, not across a cliff."""
@@ -96,7 +133,7 @@ class Spies:
         spots = cells_in_reach(ground.walk & free_now, spy.position, REACH + spy.radius - 0.5)
         if not spots:
             return
-        way, closest = ground.map.to_any(spots, config.SPY_WALK)
+        way, closest = ground.map.to_any(spots, config.INTRUDER_WALK if spy.is_structure else config.SPY_WALK)
         options = []
         for u in stalkers:
             on_it = self._prey.get(u.tag) == spy.tag
@@ -110,11 +147,14 @@ class Spies:
                 self._back(u.tag)
         options.sort()
         sent = 0
-        for new, _, tag, (x, y) in options[:team_size(spy.health + spy.shield)]:
+        health = spy.health + spy.shield if spy.is_visible else math.inf       # what we only remember reads as 0
+        most = config.INTRUDER_BASE_TEAM if spy.type_id in HALLS else config.INTRUDER_TEAM if spy.is_structure else config.SPY_TEAM
+        for new, _, tag, (x, y) in options[:team_size(health, most)]:
             self._prey[tag], self._spot[tag] = spy.tag, Point2((x + 0.5, y + 0.5))
             army.detached[tag] = ROLE
             sent += new
         if sent:
+            self.buildings += spy.is_structure
             log.info("[%s] spy: %d stalkers go for %s at (%.0f, %.0f)", self.bot.time_formatted, sent, spy.name, *spy.position)
 
     def _back(self, tag: int) -> None:

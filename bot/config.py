@@ -198,6 +198,7 @@ SUPPLY_WITH_SPARES = 232
 PYLON_FROM_BANK = _flag("BULWARK_PYLON_FROM_BANK", True)
 PYLON_BANK = 250
 PYLON_BANK_TIME = 180             # before that the money is for the first nexus and the core
+PYLONS_AT_ONCE = 6                # so many more while we have more units than supply: pylons or a nexus died
 SKIP_SHUT_IN = _flag("BULWARK_SKIP_SHUT_IN", True)   # no building order where our own buildings leave no way in for the probe
 SHUT_IN_CELLS = 40                # closed ground of up to this many cells is a hole, more is a part of the map
 # The builder is the probe with the shortest walk. It used to be the closest one in a straight line: on every ladder map 1 to 10
@@ -887,6 +888,14 @@ SPY_TEAM = 3
 SPY_HEALTH_EACH = 75.0            # one stalker for this many hit points
 SPY_AT_ONCE = 2
 SPY_LOOK_EVERY = 1.0              # seconds between two looks at who goes and where to
+# Their buildings beside ours that can't shoot, and their bases on our side, from CLEAR_UNTIL on.
+INTRUDERS = _flag("BULWARK_INTRUDERS", True)
+INTRUDER_TEAM = 5                 # stalkers
+INTRUDER_BASE_TEAM = 10
+INTRUDER_BASE_NEAR = 45.0         # a base this close to one of ours, and closer to it than to any of theirs...
+INTRUDER_BASE_GUARD = 400.0       # ...with at most this much army beside it (a queen, two zealots)
+INTRUDER_WALK = 90.0              # they come from this far, on foot: the army waits at the outer bases, the pylon is in the main
+INTRUDER_LOOK_EVERY = 3.0
 FOOTHOLD_REACH = 55               # a building of theirs this close to our natural or main is a proxy...
 FOOTHOLD_HALL = 25                # ...and a base of theirs this close is on our land
 PROBES_ON_BUILDINGS = 10          # probes against buildings next to our bases, at most...
