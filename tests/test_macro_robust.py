@@ -9,7 +9,12 @@ from sc2.position import Point2
 
 from bot.macro import Macro
 
-HOME = Point2((20, 20))
+
+class Nexus(Point2):
+    tag = 1
+
+
+HOME = Nexus((20, 20))
 GEYSERS = [Point2((27, 20)), Point2((20, 27))]
 
 
@@ -34,6 +39,7 @@ def test_warp_gate_is_noticed_although_its_order_showed_up_late():
 
     macro.bot = SimpleNamespace(
         time_formatted="2:12", can_afford=lambda what: True, get_available_abilities=abilities, already_pending_upgrade=lambda up: 0.0,
+        army=SimpleNamespace(rush=SimpleNamespace(units_first=lambda: None)),
         structures=lambda kind: Things([Core()] if kind is U.CYBERNETICSCORE else []))
     # Ordered, not visible for a step, just begun, under way, finished.
     for progress in (0.0, 0.0, 0.0, 0.4, 1.0):
@@ -46,12 +52,12 @@ def test_warp_gate_is_noticed_although_its_order_showed_up_late():
 def gas_order(ours=(), theirs=()):
     """The geyser a probe is sent to, if any."""
     macro, sent = Macro.__new__(Macro), []
-    macro.live_gases, macro.gas_target = lambda: len(ours), lambda: 2
+    macro.live_gases, macro.gas_target, macro.hot = lambda: len(ours), lambda: 2, lambda where: False
     probe = SimpleNamespace(build_gas=sent.append)
     macro.bot = SimpleNamespace(
         time=400.0, vespene=0, can_afford=lambda what: True, worker_en_route_to_build=lambda what: 0,
         townhalls=Things([HOME]), vespene_geyser=Things(GEYSERS), gas_buildings=Things(ours), enemy_structures=Things(theirs),
-        economy=SimpleNamespace(pick_worker=lambda where: probe))
+        economy=SimpleNamespace(pick_worker=lambda where: probe, closed=set(), raided=set()))
     done = asyncio.run(macro.assimilators())
     assert done == bool(sent)
     return sent[0] if sent else None
