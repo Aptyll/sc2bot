@@ -87,6 +87,7 @@ class _Side:
         self.splash = np.array([u.splash for u in units], float)
         self.splash_share = np.array([u.splash_share for u in units], float)
         self.dies_on_hit = np.array([u.dies_on_hit for u in units], bool)
+        self.elbow = (0.85 * np.add.outer(self.radius, self.radius)) ** 2      # two of them bump into each other
         self.wait = np.zeros(self.n)
         self.damage = np.zeros((self.n, 0))
         self.reach = np.zeros((self.n, 0))
@@ -111,7 +112,7 @@ def simulate(ours: list[Fighter], theirs: list[Fighter], damage, walkable: np.nd
     steps = int(seconds / STEP)
     t = 0
     for t in range(1, steps + 1):
-        d = np.hypot(a.pos[:, None, 0] - b.pos[None, :, 0], a.pos[:, None, 1] - b.pos[None, :, 1])
+        d = np.sqrt(np.subtract.outer(a.pos[:, 0], b.pos[:, 0]) ** 2 + np.subtract.outer(a.pos[:, 1], b.pos[:, 1]) ** 2)
         hits_b, hits_a = _shoot(a, b, d), _shoot(b, a, d.T)
         a.hp -= hits_a
         b.hp -= hits_b
@@ -166,32 +167,57 @@ def _shoot(x: _Side, y: _Side, distance: np.ndarray) -> np.ndarray:
 
 
 def _move(x: _Side, y: _Side, walkable: np.ndarray | None) -> None:
-    """Whoever has nothing in range walks at the closest enemy, and slips sideways when someone is in the way."""
-    walkers = np.nonzero((x.hp > 0) & ~x.shooting & (x.speed > 0))[0]
-    if not len(walkers):
+    """Whoever has nothing in range walks at the closest enemy, and slips sideways when someone is in the way.
+
+    Everyone at once: a loop over the units took half a second for the biggest fights, and the game doesn't wait.
+    """
+    left = np.nonzero((x.hp > 0) & ~x.shooting & (x.speed > 0))[0]
+    if not len(left):
         return
-    closest = np.where((y.hp > 0)[None, :], x.gap[walkers], GONE).argmin(1)
-    way = y.pos[closest] - x.pos[walkers]
+    gap = np.where((y.hp > 0)[None, :], x.gap[left], GONE)
+    way = y.pos[gap.argmin(1)] - x.pos[left]
     length = np.hypot(way[:, 0], way[:, 1]) + 1e-6
-    way /= length[:, None]
-    stride = np.minimum(x.speed[walkers] * STEP, np.maximum(length - 0.8, 0.0))
+    way *= (np.minimum(x.speed[left] * STEP, np.maximum(length - 0.8, 0.0)) / length)[:, None]
+    # Whoever is closest to the enemy goes first.
+    rank = np.full(x.n, -1)
+    rank[left[np.argsort(gap.min(1), kind="stable")]] = np.arange(len(left))
     solid = (x.hp > 0) & ~x.flying
-    for n, i in enumerate(walkers):
-        for turn in (0.0, 0.9, -0.9) if i % 2 else (0.0, -0.9, 0.9):
-            c, s = math.cos(turn), math.sin(turn)
-            sx, sy = (way[n, 0] * c - way[n, 1] * s) * stride[n], (way[n, 0] * s + way[n, 1] * c) * stride[n]
-            px, py = x.pos[i, 0] + sx, x.pos[i, 1] + sy
-            if not x.flying[i]:
-                if walkable is not None and not (is_open(walkable, px, py) and is_open(walkable, px - sx / 2, py - sy / 2)):
-                    continue
-                blocked = (np.abs(x.pos[:, 0] - px) < 1.6) & solid
-                blocked[i] = False
-                if blocked.any():
-                    j = np.nonzero(blocked)[0]
-                    if (np.hypot(x.pos[j, 0] - px, x.pos[j, 1] - py) < 0.85 * (x.radius[j] + x.radius[i])).any():
-                        continue
-            x.pos[i] = (px, py)
-            break
+    side = np.where(left % 2, 1.0, -1.0)
+    for turn in (0.0, 0.9, -0.9):
+        c, s = math.cos(turn), math.sin(turn) * side
+        step = np.stack((way[:, 0] * c - way[:, 1] * s, way[:, 0] * s + way[:, 1] * c), axis=1)
+        want = x.pos.copy()
+        want[left] += step
+        go = np.ones(len(left), bool)
+        if walkable is not None:
+            go = _all_open(walkable, want[left]) & _all_open(walkable, want[left] - step / 2)
+        go &= ~_touching(x, want, left, want, solid & (rank < rank[left, None]))      # -1: stands or has moved already
+        stay = np.zeros(x.n, bool)
+        stay[left[~go]] = True
+        if stay.any():      # they are still where they were
+            go &= ~_touching(x, want, left, x.pos, stay & solid)
+        go |= x.flying[left]
+        x.pos[left[go]] = want[left[go]]
+        rank[left[go]] = -1
+        left, way, side = left[~go], way[~go], side[~go]
+        if not len(left):
+            return
+
+
+def _touching(x: _Side, at: np.ndarray, who: np.ndarray, where: np.ndarray, others: np.ndarray) -> np.ndarray:
+    """Would each of `who`, standing at `at`, bump into one of the `others` of its side, standing at `where`?"""
+    dx = np.subtract.outer(at[who, 0], where[:, 0])
+    dy = np.subtract.outer(at[who, 1], where[:, 1])
+    near = (dx * dx + dy * dy < x.elbow[who]) & others
+    near[np.arange(len(who)), who] = False
+    return near.any(1)
+
+
+def _all_open(grid: np.ndarray, p: np.ndarray) -> np.ndarray:
+    h, w = grid.shape
+    i, j = p[:, 1].astype(int), p[:, 0].astype(int)
+    inside = (p[:, 0] >= 0) & (p[:, 1] >= 0) & (i < h) & (j < w)
+    return inside & (grid.take(i * w + j, mode="clip") > 0)
 
 
 def is_open(grid: np.ndarray, x: float, y: float) -> bool:
