@@ -40,6 +40,7 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 MELEE = {U.ZERGLING, U.ZEALOT}
+ROACHES = {U.ROACH, U.ROACHBURROWED, U.RAVAGER}
 HALLS = {U.HATCHERY, U.LAIR, U.HIVE, U.NEXUS, U.COMMANDCENTER, U.ORBITALCOMMAND, U.PLANETARYFORTRESS}
 ARMED = {U.SPINECRAWLER, U.BUNKER, U.PHOTONCANNON}
 # What we kill first of a proxy: what shoots, then what powers or makes units.
@@ -62,6 +63,13 @@ def mostly_melee(counts: dict[U, float]) -> bool:
     if not fighters:
         return bool(counts)
     return sum(v for t, v in fighters.items() if t in MELEE) >= config.RUSH_MELEE_SHARE * sum(fighters.values())
+
+
+def brings_roaches(counts: dict[U, float]) -> bool:
+    """counts: as above. Zealots are for zerglings only. Staged for the same minerals, 7 stalkers and 10 zealots beat
+    12 roaches, 3 ravagers and 26 zerglings once in four fights, 11 stalkers and 5 zealots three times."""
+    fighters = sum(v for t, v in counts.items() if t not in WORKERS)
+    return fighters > 0 and sum(counts.get(t, 0.0) for t in ROACHES) >= config.FLOOD_ROACHES * fighters
 
 
 def group_up(ratio: float, before: bool) -> bool:
@@ -135,6 +143,7 @@ class RushDefense:
         self.weaker_at = -999.0               # last time the enemy army we know of was a match for ours
         self.under_attack_at = -999.0         # last time enemy fighters were at our bases
         self._lings_at = -999.0
+        self.roaches = False                  # the enemies we know of are not only zerglings
         self.striking = False                 # everyone goes for them, instead of waiting in the mineral line
         self._gather_since = -999.0
         self._fight_at = -999.0
@@ -168,8 +177,10 @@ class RushDefense:
         known = self.known_enemies() + [t for t in threats if t.type_id in WORKERS]
         self._alive.update((e.tag, e) for e in known if e.type_id not in WORKERS)
         lings = sum(1 for e in known if e.type_id == U.ZERGLING)
-        if self.flood_read() or (lings >= config.FLOOD_LINGS and mostly_melee(self._worth(known))):
+        by_type = self._worth(known)
+        if self.flood_read() or (lings >= config.FLOOD_LINGS and mostly_melee(by_type)):
             self._lings_at = bot.time
+        self.roaches = brings_roaches(by_type)
         self.pool_over = bot.scouting.pool_over = self._pool_is_over()
         if not known:
             self.ratio = None
@@ -360,6 +371,11 @@ class RushDefense:
     def lings(self) -> bool:
         """Many zerglings: zealots beat them for their price, stalkers and sentries don't."""
         return self.early and self.bot.time - self._lings_at < config.FLOOD_HOLD_SECONDS
+
+    @property
+    def flood_mix(self) -> dict[str, float]:
+        """What the gateways build while there are that many."""
+        return config.FLOOD_MIX_ROACHES if self.roaches else config.FLOOD_MIX
 
     @property
     def fighting(self) -> bool:

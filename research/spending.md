@@ -85,6 +85,14 @@ The first ladder game with all of this (TYPHON, Zerg, won at 16:55) showed one m
 A copy of that game with and without the fix: 47 probes instead of 40 at 4:45, 60 instead of 54 at 6:11, 3% more minerals collected by 6:00.
 The army is the same size or slightly bigger all the way to 7:45, the third nexus comes 11 s later.
 
+**Three building bugs** came up when the orders in the logs of our test games were compared with what was begun in the replays:
+
+| Bug | How big | Now | Switch |
+| --- | --- | --- | --- |
+| The builder is the closest probe in a straight line | 1 to 10 of about 30 places in the main lie closer to a base below the cliff, on every ladder map. That walk is up to 13 s longer. On Incorporeal every building there was begun 18 to 24 s after the order instead of 4 to 5, and at 6:25 the supply was full for 30 s with up to 550 minerals banked | The walk counts (`Economy.pick_worker`, `ProbeSafety.detour`) | `BULWARK_BUILDERS_ON_FOOT` |
+| A place closed off by our own buildings is ordered again and again | A pylon place between two gateways and two pylons 11 times from 6:54 to 12:14, one at a cliff 12 times. The game says yes, the probe walks there, the order vanishes | Skipped. And nothing is begun that would close the way of a probe still walking (`Macro.shut_in`) | `BULWARK_SKIP_SHUT_IN` |
+| Pylons without end from 1,500 minerals on | The game's own supply number stops at 200, so 232 was never reached: 123 pylons in one test game, 52 in the ladder loss to NexusPrime, 28 of them after 10:00 | We count pylons and nexuses ourselves (`Macro.supply_made`) | `BULWARK_SUPPLY_POINT` |
+
 "The army is being beaten" (`Army.beaten`) means one of two things. We lost a fifth of the army within 20 seconds, at least 300, and
 more than we killed. Or, from 6:00 to 7:30, the enemies seen in the last 40 seconds would beat our whole army, by damage
 and health. On paper the first rule was on for 32 s a game in the 14 recent wins and for 180 s in the 9 recent losses. Against Zerg the

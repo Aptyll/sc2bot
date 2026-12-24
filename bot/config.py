@@ -176,6 +176,11 @@ SUPPLY_WITH_SPARES = 232
 PYLON_FROM_BANK = _flag("BULWARK_PYLON_FROM_BANK", True)
 PYLON_BANK = 250
 PYLON_BANK_TIME = 180             # before that the money is for the first nexus and the core
+SKIP_SHUT_IN = _flag("BULWARK_SKIP_SHUT_IN", True)   # no building order where our own buildings leave no way in for the probe
+SHUT_IN_CELLS = 40                # closed ground of up to this many cells is a hole, more is a part of the map
+# The builder is the probe with the shortest walk. It used to be the closest one in a straight line: on every ladder map 1 to 10
+# of about 30 building places in the main lie closer to a base below the cliff, and a probe from there takes 8 to 13 s longer.
+BUILDERS_ON_FOOT = _flag("BULWARK_BUILDERS_ON_FOOT", True)
 # The warp prism that moves probes to new bases (250 minerals) waits until that money is to spare. It used to be bought
 # at 7:40, when 250 minerals are two of our 25 stalkers.
 PRISM_FROM_BANK = _flag("BULWARK_PRISM_LATE", True)
@@ -481,7 +486,8 @@ CLIFF_MIN_VALUE = 400             # of theirs
 CLIFF_DETOUR = 1.35               # a cliff is in between when the walk is this many times the straight line...
 CLIFF_EXTRA = 4.0                 # ...and this much more...
 CLIFF_LEAST = 24.0                # ...and at least this long
-CLIFF_SLACK = 0.85                # once it is, all three are this much lower
+CLIFF_SHARE = 0.8                 # for this share of our main group. If the front is through already, the rest follows it
+CLIFF_SLACK = 0.85                # once it is, all four are this much lower
 CLIFF_DOOR = 20.0                 # they are at a base when their walk to it is shorter than this
 CLIFF_SECONDS = 25.0              # wait for them at a base at most this long
 CLIFF_FORGET = 10.0               # after this long without one, the next is a new one
@@ -775,6 +781,8 @@ IMMINENT_PROBES = 19              # probes wait for the next unit too once we ha
 FLOOD_LINGS = 8                   # zerglings known at once: buy zealots
 FLOOD_HOLD_SECONDS = 75.0
 FLOOD_MIX = {"zealot": 0.70, "stalker": 0.30, "sentry": 0.0}
+FLOOD_ROACHES = 0.25 if _flag("BULWARK_FLOOD_ROACHES", True) else 9.0   # this share of it is roaches and ravagers...
+FLOOD_MIX_ROACHES = {"zealot": 0.30, "stalker": 0.70, "sentry": 0.0}    # ...then they shoot most zealots on their way in
 
 # Default army mix (fractions of gateway army by count). Build reads shift it. Stalkers with Blink are the
 # core (Noah, 2026-12-22). In three ladder losses stalkers did over 90% of our gateway units' killing and

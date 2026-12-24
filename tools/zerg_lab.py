@@ -95,6 +95,14 @@ STYLES = {
         mix=[(0, {"ZERGLING": 1}), (200, {"ROACH": 0.95, "ZERGLING": 0.05})],
         upgrades=[(300, "ZERGMISSILEWEAPONSLEVEL1"), (370, "GLIALRECONSTITUTION"), (480, "ZERGMISSILEWEAPONSLEVEL2")],
         queens=[(0, 2), (200, 3), (400, 4)], waves=[(360, 3000), (520, 3500)]),
+    # What a human would try first against a bot: roaches and ravagers from two bases at our door before 4:30, and nothing held back.
+    "ravager_allin": Style(
+        build=[(47, "HATCHERY"), (54, "EXTRACTOR"), (62, "SPAWNINGPOOL"), (126, "ROACHWARREN"), (138, "EXTRACTOR"), (165, "EXTRACTOR"), (360, "HATCHERY"), (390, "LAIR")],
+        drones=[(0, 13), (120, 20), (150, 25), (180, 29), (330, 31), (450, 50)],
+        lings=[(110, 4), (195, 8)],
+        mix=[(0, {"ZERGLING": 1}), (165, {"ROACH": 0.42, "RAVAGER": 0.38, "ZERGLING": 0.2})],
+        upgrades=[(330, "GLIALRECONSTITUTION")],
+        queens=[(0, 2), (330, 3)], waves=[(210, 1200), (330, 2200)], army_from=168),
     # Mutalisks behind zerglings (top bots Eris and Atlas mix them in; our phoenix guards are meant for these).
     "muta_ling": Style(
         build=[(48, "HATCHERY"), (62, "SPAWNINGPOOL"), (66, "EXTRACTOR"), (150, "HATCHERY"), (200, "EVOLUTIONCHAMBER"), (210, "EXTRACTOR"), (225, "LAIR"), (240, "EXTRACTOR"), (285, "SPIRE"), (290, "EXTRACTOR"),

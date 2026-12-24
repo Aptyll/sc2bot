@@ -555,6 +555,12 @@ class ProbeSafety:
         c = None if dist is None else nearest_walkable(self._walk, (int(pos.x), int(pos.y)), radius=8)
         return 200.0 if c is None or math.isinf(dist[c[1]][c[0]]) else dist[c[1]][c[0]]
 
+    def detour(self, where: Point2, nexus: int) -> float:
+        """How much longer the walk from this nexus is than the straight line: around a cliff, up a ramp. 0 if we don't know."""
+        hall = self.bot.townhalls.find_by_tag(nexus)
+        walk = self._distance(where, nexus)
+        return 0.0 if hall is None or walk >= 200.0 else max(0.0, walk - hall.distance_to(where))
+
     def _find_homes(self, halls: dict[int, Unit]) -> None:
         """Which base every mining probe belongs to, from the assignments of the last step."""
         bot, eco = self.bot, self.bot.economy

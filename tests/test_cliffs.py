@@ -25,10 +25,12 @@ def unit(tag, x, y, value=100.0, kind=UnitTypeId.MARINE, flying=False, reach=5.0
     return SimpleNamespace(tag=tag, position=Point2((x, y)), value=value, type_id=kind, is_flying=flying, ground_range=reach)
 
 
-def cliffs(theirs, bases, now=500.0, wall=slice(6, 54)):
+def cliffs(theirs, bases, now=500.0, wall=slice(6, 54), walls=()):
     """A wall along y = 30 on a map of 60 x 60, with a way round at both ends. We stand south of it."""
     walk = np.ones((60, 60), dtype=bool)
     walk[30:32, wall] = False
+    for rows, columns in walls:
+        walk[rows, columns] = False
     bot = SimpleNamespace(time=now, time_formatted="08:20", townhalls=[SimpleNamespace(position=Point2(b)) for b in bases])
     army = SimpleNamespace(
         bot=bot, value=lambda units: sum(u.value for u in units), posts=SimpleNamespace(ground=Ground(walk, (30, 5), (30, 55))),
@@ -72,6 +74,22 @@ def test_waiting_ends_and_then_everybody_goes_round_the_same_way():
 def test_no_waiting_when_a_base_is_hit(bases, theirs):
     plan = cliffs(theirs, bases).look(OURS)
     assert plan is not None and not plan.hold
+
+
+def test_only_the_way_of_our_units_counts_and_not_that_of_the_point_between_them():
+    # Two columns pass a dead end on the left and on the right. The point between them is inside it (Ultralove 8:02).
+    dead_end = [(slice(29, 31), slice(27, 34)), (slice(4, 31), slice(27, 28)), (slice(4, 31), slice(33, 34))]
+    columns = [unit(i, 25.5 if i % 2 else 35.5, 24 + i // 2) for i in range(8)]
+    c = cliffs(THEIRS, [(30, 2)], wall=slice(0, 0), walls=dead_end)
+    between = Point2.center([u.position for u in columns])
+    ground, there = c.army.posts.ground, Point2.center([e.position for e in THEIRS])
+    assert is_behind(between.distance_to(there), ground._at(ground.map.distance(there), between))
+    assert c.look(columns) is None
+
+
+def test_no_waiting_once_a_part_of_the_army_is_through():
+    through = [unit(10 + i, 29 + i, 34) for i in range(3)]
+    assert cliffs(THEIRS, [(30, 20)]).look(OURS[:5] + through) is None
 
 
 def test_nothing_to_do_without_a_cliff_or_without_an_army():

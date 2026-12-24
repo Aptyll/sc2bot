@@ -52,7 +52,7 @@ What was missing is something that good control doesn't solve as easily. `bot/no
 the thickest clump and steers it until it goes off. Measured in the 4.10 client: the ball rolls 5.95 a second for 2.1 s, so
 faster than a stalker walks (4.1), goes off only when its time is over, and kills every stalker, zealot and templar whose
 edge is within 1.5 of it. A shot into 12 standing stalkers killed 7. (The live game does 100 damage and 100 more against
-shields instead of 145 and 55, which kills the same units.)
+shields instead of 145 and 55, [says Liquipedia](https://liquipedia.net/starcraft2/Disruptors), which kills the same units.)
 
 The fights from 9:30 on again, same minerals and gas in every column. Three disruptors take the place of one immortal, an
 archon and a few stalkers. Killed per 1 lost, one round each:
@@ -66,9 +66,20 @@ archon and a few stalkers. Killed per 1 lost, one round each:
 - Fight by fight, against ground armies: better in 21 of 24, worse in 3.
 - Against flyers they hit nothing, so the plan has none when 35% of their army flies.
 - More of them in place of immortals gained nothing: with the same number of robotics units in all, 3, 5 or 7 of them
-  disruptors, 1.07, 1.04 and 0.94 killed per 1 lost (five fights each against our own micro).
-- Two quick full games with it, one each: the copy of Blinkstep lost at 10:54 instead of 14:13, the copy of NexusPrime had
-  lost 17,100 for our 5,625 at 12:00. First disruptor at 9:00, shots worth 375 to 1,492 resources each.
+  disruptors, 0.89, 0.96 and 0.87 killed per 1 lost (the same eleven fights each, against our own micro).
+- One shot destroys 500 resources of an army that walks at us and 49 of ours (30 shots). Against an army that steps out of
+  shots it is 164 and 22, and 20 of 36 destroy nothing. They probably still help there: whoever runs from the ball does not
+  shoot.
+- Tried and dropped: holding the ball back until 0.9 s before it goes off, so that nobody runs from it early. 9 of 10 shots
+  then destroyed nothing (0.81 killed per 1 lost instead of 1.17 in the same three fights). Also dropped: a clump of its own
+  for every disruptor. When they all shoot at once they often take the same clump if it is walking, which looks like a
+  waste, but splitting them up won nothing: 2.02 killed per 1 lost instead of 2.16 against armies that walk at us (nine
+  fights), 1.13 instead of 1.17 against our own micro (13 fights).
+- Two quick full games with it, one each: the copy of Blinkstep lost at 10:54 instead of 14:13, the copy of NexusPrime at
+  13:31 instead of 13:36. First disruptor at 9:00, shots worth 375 to 1,492 resources each.
+- Two full games against the bot without them, both sides with our own control, once from each corner: won at 13:49 (26,900
+  killed for 14,175 lost) and at 16:00 (29,475 for 21,775). At 9:00, before the first shot, it was ahead in one and behind
+  in the other. Two games are a good sign, not a proof.
 - Full games also showed that a Robotics Bay always researched the longer range for colossi, 300 resources for nothing
   against Protoss. Not any more.
 

@@ -1,12 +1,15 @@
 """The search for a building spot outside the main's plan: fast, and the same answers as asking cell by cell."""
 
+import asyncio
 import random
 from types import SimpleNamespace as NS
 
 import numpy as np
+from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 
 from bot.macro import Macro
+from bot.wall import _footprint
 
 SIZE = 60
 AREA = NS(x=4, y=6, width=50, height=46)
@@ -69,3 +72,54 @@ def test_a_spot_is_taken_by_what_stands_less_than_one_away():
             assert macro._spot_taken(spot) == any(Point2(spot).distance_to(Point2(m)) < 1 for m in middles), spot
     assert macro._spot_taken((20.5, 20.5))          # a probe is on its way
     assert not macro._spot_taken((30.5, 20.5))      # ordered long ago, nothing came of it
+
+
+GATEWAYS = [(25.5, 34.5), (30.5, 34.5), (25.5, 37.5), (30.5, 37.5), (25.5, 40.5), (30.5, 40.5)]
+PYLONS = [(28, 35), (28, 39)]
+
+
+def block(gateways=GATEWAYS, pylons=PYLONS, ordered=(), walk=None):
+    """A building block of the main: two columns of gateways with pylons between them. (28, 37) is still free."""
+    macro = Macro.__new__(Macro)
+    macro._spot_ordered = dict(ordered)
+    macro.hot = lambda pos: False
+    sent = []
+
+    async def yes(kind, pos):
+        return True
+    macro.bot = NS(
+        time=100.0, time_formatted="6:59", state=NS(game_loop=1), layout=None, can_place_single=yes,
+        structures=[NS(type_id=U.GATEWAY, position=Point2(p)) for p in gateways] + [NS(type_id=U.PYLON, position=Point2(p)) for p in pylons],
+        game_info=NS(pathing_grid=NS(data_numpy=np.ones((SIZE, SIZE), np.uint8) if walk is None else walk)),
+        army=NS(rush=NS(contested=lambda pos: False)),
+        economy=NS(pick_worker=lambda pos: NS(build=lambda kind, where: sent.append(kind))))
+    macro.sent = sent
+    return macro
+
+
+def test_no_order_for_a_place_no_probe_can_reach():
+    """Incorporeal: the place between two gateways and two pylons was ordered 11 times in five minutes, and nothing was built."""
+    assert block().shut_in((28, 37), 2)
+    assert not asyncio.run(block()._order_at(U.PYLON, (28, 37)))
+    open_side = [g for g in GATEWAYS if g != (30.5, 37.5)]
+    assert not block(open_side).shut_in((28, 37), 2)
+    assert asyncio.run(block(open_side)._order_at(U.PYLON, (28, 37)))
+    assert block(open_side).shut_in((28, 37), 2, set(_footprint((30.5, 37.5), 3)))
+
+
+def test_a_cliff_closes_a_place_too():
+    """Magannatha, natural: three pylons and the cliff. Ordered 12 times."""
+    walk = np.ones((SIZE, SIZE), np.uint8)
+    walk[:, 38:] = 0
+    pylons = [(35, 18), (35, 20), (37, 17), (37, 21)]
+    assert block((), pylons, walk=walk).shut_in((37, 19), 2)
+    assert not block((), pylons).shut_in((37, 19), 2)
+
+
+def test_nothing_closes_the_way_of_a_probe_that_is_still_walking():
+    """How that place was lost: the gateway next to it was begun before the probe with the pylon arrived."""
+    open_side = [g for g in GATEWAYS if g != (30.5, 37.5)]
+    walking = {(28, 37): (95.0, 2)}
+    assert not asyncio.run(block(open_side, ordered=walking)._order_at(U.GATEWAY, (30.5, 37.5)))
+    assert asyncio.run(block(open_side, [*PYLONS, (28, 37)], ordered=walking)._order_at(U.GATEWAY, (30.5, 37.5)))
+    assert asyncio.run(block(open_side, ordered={(28, 37): (50.0, 2)})._order_at(U.GATEWAY, (30.5, 37.5)))    # ordered long ago
