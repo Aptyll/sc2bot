@@ -126,3 +126,21 @@ def test_no_squad_for_a_part_of_their_army():
     assert same(ours, main, [FakeUnit(40, 100, 90)], 12 * STALKER)            # the first one of many: nothing for a squad
     assert same(ours, None, [FakeUnit(40, 60, 50)], 12 * STALKER)             # also when none of the many is in sight
     assert not same(ours, None, [FakeUnit(40, 60, 50)], STALKER)
+
+
+def test_once_they_are_upon_most_of_us_nobody_walks_back_to_the_base(monkeypatch):
+    army = Army.__new__(Army)
+    army.bot, army.judge, army._upon_us_at = SimpleNamespace(time=500.0), SimpleNamespace(on=True), -99.0
+    ours = [SimpleNamespace(position=Point2((x, 0))) for x in range(0, 20, 2)]       # ten in a column
+    push = [SimpleNamespace(position=Point2((-12, 0)))]
+    assert not army._upon_us(ours, push)            # only the first two have it within 15
+    push[0].position = Point2((-5, 0))
+    assert army._upon_us(ours, push)
+    push[0].position = Point2((-40, 0))
+    army.bot.time += config.UPON_US_SECONDS - 1
+    assert army._upon_us(ours, push)                # a step back doesn't turn the back rows round
+    army.bot.time += 2
+    assert not army._upon_us(ours, push)
+    push[0].position = Point2((-5, 0))
+    monkeypatch.setattr(config, "UPON_US", False)
+    assert not army._upon_us(ours, push)

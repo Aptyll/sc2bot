@@ -40,7 +40,7 @@ from scipy.optimize import linear_sum_assignment
 
 from bot import config
 from bot.airsupport import AIR_TYPES
-from bot.answer import Answer
+from bot.answer import Answer, touching_share, xy
 from bot.build_read import LIFTED, TOWNHALLS, WORKERS
 from bot.chase import Chase
 from bot.cliffs import Cliffs, Plan
@@ -190,6 +190,7 @@ class Army:
         self._leaving_until = -99.0      # an attack was just called off: everyone is on the way home...
         self._called_home = False        # ...because our bases are attacked
         self._home_fight_at = -99.0       # last time a real group of enemies was at our bases
+        self._upon_us_at = -99.0          # last time their army was this close to most of ours
         self._going_to: Point2 | None = None    # home under attack: where the whole army goes
         self.rovers = RoverDuty(self)     # stalkers walking the middle of the map for vision
 
@@ -662,16 +663,17 @@ class Army:
                 # them up to the main hands it over. Defend what we have, as long as it is close.
                 home = bot.townhalls.center if bot.townhalls else bot.start_location
                 spot = target = known.closest_to(home).position
+                foes = known
                 if self.answer.on:
                     answered = self.answer.send(army, known, home, rally)
-                    army, spot, target = answered.rest, answered.spot, answered.target
+                    army, spot, target, foes = answered.rest, answered.spot, answered.target, answered.group or known
                     if spot is None or not army:    # only raids, and squads deal with them: everybody else stays put
                         if army:
                             self.stay(army, self.defense_point())
                         self._observers(army, rally)
                         return
                 close = bot.structures.closest_distance_to(spot) <= 8 or self._shelled(known)
-                if not close and not self._can_take_fight(army, spot):
+                if not close and not self._upon_us(army, foes) and not self._can_take_fight(army, spot):
                     # Fall back into battery range, if there is any, and make them come to us; else to the rally point.
                     fallback = self.battery_point(spot)
                     target = fallback.towards(spot, 2) if fallback is not None else rally
@@ -1007,6 +1009,14 @@ class Army:
         """Do they shoot at our buildings from further away than the 8 cells that count as "at our base"?"""
         ours = self.bot.structures
         return any(ours.closest_distance_to(e.position) <= config.SHELL_REACH for e in foes if e.type_id in SHELLS)
+
+    def _upon_us(self, army: Units, foes: Units) -> bool:
+        """Has the fight come to most of us already? Then nobody goes back to wait for it at the base."""
+        if not config.UPON_US or not self.judge.on:
+            return False
+        if touching_share(xy(army), xy(foes), config.UPON_US_DISTANCE) >= config.UPON_US_SHARE:
+            self._upon_us_at = self.bot.time
+        return self.bot.time - self._upon_us_at < config.UPON_US_SECONDS
 
     def _fight_at_home(self) -> Point2 | None:
         """Where to stand if the main army's fight is at one of our own bases, else None. Leaving a base we stand at gives
