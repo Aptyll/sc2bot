@@ -75,6 +75,9 @@ group for an army 118 times instead of 170. That is the rule now.
   Units seen near a group in the last 20 seconds count for it: of 482 small groups near our bases (63 ladder games) 138 were the front of an army 10
   seconds later. That rule recognises 85 of them and takes 18 of the 344 raids for an army. With 12 seconds and half the distance it was 40 and 2.
 
+- **Once they are upon us, everybody fights** (`BULWARK_UPON_US`). We don't walk out of our bases to an even fight: below a score of 0.4 the army waits at the base they come for.
+  That "no" ends when an enemy stands within 15 of half of the army. See "Walking back while the front row fights" below.
+
 Switches: `BULWARK_JUDGE=0`, `BULWARK_ANSWER=0`, `BULWARK_JOIN=0`. The bars are the `JUDGE_*` numbers in `bot/config.py`.
 
 ## How it was tested
@@ -274,3 +277,20 @@ Staged with the whole bot, a strike of 22 Stalkers (3,850) next to the base, all
 | Planetary Fortress with 28 Marines and Marauders and 3 sieged tanks | leaves, about half lost | the same |
 
 Ten Stalkers are too few for a fortress that is being repaired, before and now. They leave, but take ten SCVs with them.
+
+## Walking back while the front row fights
+
+Found by the thread that works on Terran, in every recorded push of its practice opponent (`tools/bio_lab.py`): their army came at us, the judge said "not worth walking out for", and the army's target
+was our base. Units with an enemy within 12 fought, everybody else walked back. At 8:41 that was 32 of 42 units for 3.2 seconds, and after a second of "yes" 14 of 36 for another 4.2.
+
+Now the fight is on as soon as half of the army has an enemy within 15, and for 4 seconds after that. The same three pushes at 8:20 to 9:10, one game each, what stood at 10:20:
+
+| Seed | Before: killed / lost | Our army v theirs | Now: killed / lost | Our army v theirs |
+| --- | --- | --- | --- | --- |
+| 4 | 8,025 / 6,600 | 7,375 v 850 | 7,925 / 6,150 | 7,725 v 775 |
+| 5 | 6,200 / 7,075 | 7,700 v 2,775 | 8,425 / 3,300 | 8,550 v 0 |
+| 6 | 6,150 / 7,700 | 4,500 v 3,525 | 7,950 / 1,975 | 8,175 v 1,725 |
+| All | 20,375 / 21,375 = 0.95 | | 24,300 / 11,425 = **2.13** | |
+
+In home fights out of ladder games it hardly matters, because there we were mostly stronger and the judge said yes anyway: of 9 played on for a minute the army had walked back in 3, and the trade was
+about the same (4.23 killed per lost against 4.11).
