@@ -466,6 +466,8 @@ class Army:
         if self.mode is Mode.DEFEND and self.rush.clear_out(army, threats):
             self._observers(army, self.rush.clearing)
             return
+        if self.mode is Mode.DEFEND and self.rush.stay_clear(army, threats):
+            return
         self._choose_mode(army)
 
         rally = self.rally_point()
@@ -1232,8 +1234,8 @@ class Army:
             early_rush = bot.time < config.EARLY_ZEALOT_UNTIL and bot.macro.under_threat()
             spare = int(self.army_supply() // 30)
             cap = min(config.MAX_SENTRIES, max(self.sentries_scheduled(), spare if early_rush else 1 + spare))
-        if self.rush.lings:
-            cap = 0
+        if self.rush.lings or self.rush.imminent or self.rush.weaker:
+            cap = 0  # against proxied gateways 650 minerals lay unused at 3:00, waiting for a sentry's 100 gas
         zealots = army.of_type(U.ZEALOT).amount + self.pending(U.ZEALOT)
         early_zealot_cap = self.early_zealot_cap()
         if self.wants_templar():
@@ -1254,9 +1256,10 @@ class Army:
         # Sentries on a schedule (1 with the core, 3 by ~6:00) so a hallucinated phoenix is always up by 7:00.
         if core and sentries < min(cap, self.sentries_scheduled()):
             best = U.SENTRY
+        in_need = bot.macro.losing_early() or self.rush.imminent
         # Not enough gas: zealots keep the minerals working (only once the early cap allows them).
         zealot_ok = early_zealot_cap is None or zealots < early_zealot_cap
-        floor = 100 if bot.macro.losing_early() else 300
+        floor = 100 if in_need else 300
         if best in (U.STALKER, U.SENTRY) and bot.vespene < 50 and bot.minerals > floor and zealot_ok:
             best = U.ZEALOT
         # Gas is short or held back for templar tech, an immortal or a phoenix: don't let minerals pile up.

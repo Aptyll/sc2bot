@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import itertools
 import json
+import math
 import os
 import subprocess
 import sys
@@ -65,6 +66,8 @@ RUSHES = {
     # Standard rushes.
     "proxygate": Rush("Protoss", 17, [(20, "PYLON"), (44, "GATEWAY"), (50, "GATEWAY"), (100, "GATEWAY")], [("ZEALOT", None)], 3, 2,
                       proxy=True),
+    "proxygate4": Rush("Protoss", 18, [(20, "PYLON"), (44, "GATEWAY"), (50, "GATEWAY"), (82, "GATEWAY"), (100, "GATEWAY")],
+                       [("ZEALOT", None)], 3, 2, proxy=True),                      # "proxygate" banks 1,700 by 6:30, this one spends
     "proxyrax": Rush("Terran", 18, [(14, "SUPPLYDEPOT"), (42, "BARRACKS"), (50, "BARRACKS"), (74, "BARRACKS"), (88, "BARRACKS"), (100, "BARRACKS")], [("MARINE", None)], 5, 3,
                      proxy=True),
     "hellions": Rush("Terran", 24, [(14, "SUPPLYDEPOT"), (40, "BARRACKS"), (46, "REFINERY"), (86, "FACTORY"), (90, "REFINERY"),
@@ -142,6 +145,25 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                 w.build(t, spot)
                 self.cannon_ordered_at = self.time
 
+        def place_for_proxies(self, path: list) -> Point2:
+            """Next to the way to their natural, about PROXY_DISTANCE from it, where a pylon and four buildings fit.
+
+            The point on the path itself is often in a narrow place. On Torches nothing could be built there until 3:50,
+            and on Persephone the fourth gateway never found room."""
+            grid = self.game_info.placement_grid.data_numpy
+            high, wide = grid.shape
+
+            def room(x: float, y: float) -> int:
+                x, y = int(x), int(y)
+                return int(grid[max(0, y - 7):y + 8, max(0, x - 7):x + 8].sum()) if 8 < x < wide - 8 and 8 < y < high - 8 else 0
+
+            last = len(path) - 1
+            options = [(x + dx, y + dy, abs(i - PROXY_DISTANCE) + math.hypot(dx, dy))
+                       for i in range(min(PROXY_DISTANCE - 8, last), min(PROXY_DISTANCE + 9, last + 1), 2) for x, y in [path[i]]
+                       for dx in range(-9, 10, 3) for dy in range(-9, 10, 3)]
+            x, y, _ = max(options, key=lambda o: min(room(o[0], o[1]), 190) - 3 * o[2])
+            return Point2((x, y))
+
         async def forward_hatchery(self) -> None:
             nat = shared.get("natural")
             if not spec.hatch_at or nat is None or self.time < spec.hatch_at - 30:
@@ -170,7 +192,7 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             if spec.proxy and self.proxy_spot is None:
                 if shared["path"] is None:
                     return
-                self.proxy_spot = Point2(shared["path"][min(PROXY_DISTANCE, len(shared["path"]) - 1)])
+                self.proxy_spot = self.place_for_proxies(shared["path"])
             shared["army"] = sum(self.calculate_unit_value(u.type_id).minerals + self.calculate_unit_value(u.type_id).vespene
                                  for u in self.units.of_type(army_types) if u.type_id != U.ZERGLING) + 25 * self.units(U.ZERGLING).amount
             shared["army"] += 150 * self.structures(U.PHOTONCANNON).ready.amount
@@ -211,7 +233,10 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             """The next building is due: its money is not spent on units."""
             if spec.hatch_at and not self.hatch_done and spec.hatch_at - 6 < self.time < spec.hatch_at + 25 and self.units(U.ZERGLING).amount >= 6:
                 return True
-            return self.done < len(spec.build) and self.time >= spec.build[self.done][0] - 3
+            due = spec.build[self.done][0] if self.done < len(spec.build) else 9999
+            if due > 30 and self.time > max(due, self.ordered_at) + 15:
+                return False             # no room for it, or its builder died: units instead of saving for ever
+            return self.time >= due - 3
 
         async def follow_build(self) -> None:
             if self.done and self.time - self.ordered_at > 15:
