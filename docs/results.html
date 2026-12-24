@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Results: how strong Bulwark is</title>
-  <meta name="description" property="og:description" content="Ladder record, tests and open problems of the Bulwark StarCraft II bot.">
+  <meta name="description" property="og:description" content="Every game of the Bulwark StarCraft II bot against other bots, what beat it, and what is still unknown.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Bulwark">
   <meta property="og:title" content="Results: how strong Bulwark is">
@@ -24,10 +24,10 @@
   <main class="wrap">
     <div class="intro">
       <h1>Results</h1>
-      <p><span data-ladder="text"></span> on the AI Arena bot ladder.</p>
+      <p>Bulwark practised on <a href="https://aiarena.net/">AI Arena</a>, a public league where bots written by people all over the world play each other. Its record: <span data-ladder="text"></span>.</p>
     </div>
     <div class="strip" data-ladder="strip"></div>
-    <div class="legend"><span><i style="background:var(--us)"></i>Win</span><span><i style="background:var(--them)"></i>Loss</span><span>The line marks the update with the wall and constant scouting</span><span data-ladder="note"></span></div>
+    <div class="legend"><span><i style="background:var(--us)"></i>Win</span><span><i style="background:var(--them)"></i>Loss</span><span>One bar per ranked game, oldest first. A thin line starts a new day</span><span data-ladder="note"></span></div>
     <details>
       <summary>Every match</summary>
       <div class="scroll" tabindex="0" role="group" aria-label="Every match"><table>
@@ -36,44 +36,48 @@
       </table></div>
     </details>
 
-    <h2>Where units die</h2>
-    <div class="media free"><img src="images/deaths.png" width="1540" height="600" alt="Maps of three losses. Red dots are Bulwark units lost, clustered around its own bases, drawn as gold squares." loading="lazy"></div>
-    <div class="cap"><p>The last three losses on 22 December. Three in four units died next to our own bases (gold squares).</p></div>
+    <h2>Against the ten best bots</h2>
+    <div class="best" data-ladder="best"></div>
+    <div class="cap"><p>Test games on 24 December, asked for by us. They don't count for the rating. The number is the bot's place in the league that day.</p></div>
 
-    <h2>A loss, start to finish</h2>
+    <h2>What a loss looks like</h2>
     <div class="media" data-clip="full-loss" data-controls data-alt="Map replay of a loss to LiquidZ: the third base falls at 9:41."></div>
-    <div class="cap"><p>LiquidZ (Zerg) has twice our army by 7:00 and destroys the third base at 9:41.</p></div>
+    <div class="cap"><p>22 December, against a bot called LiquidZ (red). By minute 7 it has twice our army, and at 9:41 our third base (gold) falls.</p></div>
+
+    <h2>Where our units died</h2>
+    <div class="media free"><img src="images/deaths.png" width="1540" height="600" alt="Maps of three losses. Red dots are Bulwark units lost, clustered around its own bases, drawn as gold squares." loading="lazy"></div>
+    <div class="cap"><p>Three losses from the same day. Each red dot is a unit we lost, gold squares are our bases. Three in four died at home, so we worked on defence and on when to fight.</p></div>
 
     <div class="two" style="margin-top:72px">
       <div>
-        <h2>Speed mining</h2>
+        <h2>Income per worker</h2>
         <div class="bars">
           <div>Normal<b>58.6</b><i style="--v:58.6"></i></div>
-          <div>First version<b>53.9</b><i style="--v:53.9"></i></div>
+          <div>Our first try<b>53.9</b><i style="--v:53.9"></i></div>
           <div class="hot">Now<b>64.8</b><i style="--v:64.8"></i></div>
         </div>
-        <div class="cap"><p>Minerals per probe per minute, 16 probes</p></div>
+        <div class="cap"><p>Minerals, the game's money, that one worker brings in per minute. Measured with 16 workers.</p></div>
       </div>
       <div>
-        <h2>Against Blizzard's AI</h2>
+        <h2>Against the game's own AI</h2>
         <table class="dots">
           <thead><tr><th>Level</th><th>Zerg</th><th>Terran</th><th>Protoss</th></tr></thead>
           <tbody>
-            <tr><td>Elite</td><td><i></i><i></i></td><td><i></i><i></i></td><td><i></i><i></i></td></tr>
-            <tr><td>CheatInsane</td><td><i></i><i></i></td><td><i></i><i></i></td><td><i></i><i></i></td></tr>
+            <tr><td>Elite, the hardest fair one</td><td><i></i><i></i></td><td><i></i><i></i></td><td><i></i><i></i></td></tr>
+            <tr><td>Cheater, the hardest of all</td><td><i></i><i></i></td><td><i></i><i></i></td><td><i></i><i></i></td></tr>
           </tbody>
         </table>
-        <div class="cap"><p>12 wins in 12 games on 21 December, before the latest update</p></div>
+        <div class="cap"><p>12 wins in 12 games on 21 December. The columns are the game's three sides. The cheater sees the whole map and earns extra money.</p></div>
       </div>
     </div>
 
-    <h2>Not proven yet</h2>
+    <h2>What we don't know yet</h2>
     <ul class="split">
-      <li><b>Beating a person.</b> No game against a human has been recorded.</li>
-      <li><b>The latest update.</b> All 14 losses came after it. Opponents also got tougher, so the cause is still being worked out.</li>
-      <li><b>Early rushes.</b> The bot has rules for them, but few real tests.</li>
+      <li><b>Can it beat a person?</b> No game against a human has been recorded. That is what the project is for.</li>
+      <li><b>Does it play as well on the newest version of the game?</b> The league and our tests run an older one, and the friend plays the new one.</li>
+      <li><b>How to stop Phobos and BenBotBC.</b> These two bots have won all six games against us.</li>
     </ul>
-    <p class="muted" style="margin-top:28px">Aptyll sets the direction. Claude, an AI assistant, writes the code and runs the tests. <a href="https://github.com/Aptyll/sc2bot/blob/main/CONTRIBUTING.md">Join in</a></p>
+    <p class="muted" style="margin-top:28px">Aptyll set the direction. Claude, an AI assistant, wrote the code and ran the tests. <a href="https://github.com/Aptyll/sc2bot/blob/main/CONTRIBUTING.md">Join in</a></p>
   </main>
   <footer><div class="wrap">Not affiliated with Blizzard Entertainment. <a href="https://github.com/Aptyll/sc2bot">Code on GitHub</a></div></footer>
   <script src="assets/nav.js"></script>
