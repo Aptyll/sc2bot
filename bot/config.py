@@ -55,7 +55,23 @@ PRISM_MIN_SAVING = 12.0
 
 # --------------------------------------------------------------- scouting ---
 
-PROBE_SCOUT_SUPPLY = 15           # send a probe scout after the first gateway is placed
+# The probe scout (bot/early_scout.py). It leaves with the first pylon, or at this supply if there is none yet.
+PROBE_SCOUT_SUPPLY = 15
+SCOUT_LOOK_LATE = 12.0            # a second look this late is dropped: the next one is about to come
+SCOUT_LOOK_TIMEOUT = 9.0
+SCOUT_BLOCKED_AFTER = 2.5             # no closer to the next stop for this long: run past the guard or skip the stop
+SCOUT_RUN_SECONDS = 6.0               # how long it then ignores slow units
+SCOUT_COUNT_TIMEOUT = 16.0
+SCOUT_HOLD_DISTANCES = (24.0, 38.0, 52.0, 66.0)   # waiting spots, this far from their natural on the way to ours
+SCOUT_MARGIN_SLOW = 2.0           # stay this far outside the range of units slower than a probe...
+SCOUT_MARGIN_FAST = 6.5           # ...and of units that catch it
+SCOUT_HOME_AT = 280               # back to mining from here...
+SCOUT_HOME_AFTER_HALLUCINATION = 210  # ...or once a hallucinated phoenix has taken over
+# Looking for hidden production on our half when their main looks too empty for the time.
+SCOUT_PROXY_FROM = 70
+SCOUT_PROXY_UNTIL = 170
+SCOUT_PROXY_REACH = 62            # ground steps from our natural
+SCOUT_PROXY_SECONDS = 45
 HALLUCINATION_ENERGY = 75         # Liquipedia, no research needed (checked 2026-12-20)
 GUARDIAN_SHIELD_ENERGY = 75
 GUARDIAN_SHIELD_RADIUS = 4.5
@@ -189,6 +205,7 @@ PICKET_MIN_ARMY = 12 if GATHER else 4              # main army keeps at least th
 MAX_PICKETS = 3
 PICKET_FLEE_RATIO = 1.2           # a picket leaves when the enemy near it is worth this much more
 FORMATION_SPACING = 1.7           # spacing between units in the idle formation (splash: tanks, banelings, storms)
+RUSH_ETA_UNTIL = 6 * 60           # Response.rush_eta is only worked out before this
 INCOMING_RADIUS = 45.0            # an enemy army seen this close to our bases, and closing, is a push
 
 ALARM_SECONDS = 6.0               # lookouts called home by an attack stay this long after it was last seen
@@ -225,8 +242,16 @@ GATES_BEFORE_WALL = 2             # these gateways go into the main; the one at 
 THIRD_GAS_TIME = 200              # minerals, not gas, are what the first units are short of
 EARLY_GAS_BANK = 250              # until 5:00 no new gas above this, and in a rush its probes go to minerals
 ONE_BASE_FROM = 130               # no second base by now: a rush is likely
+ONE_BASE_WAIT_FOR_LOOK = 165          # until then a slow expander gets the benefit of the doubt
 # An early pool: gateways and zealots first, then back to stalkers.
 EARLY_POOL_UNTIL = 240
+# (before this time, this many zerglings seen in the last minute are a flood). The flood we lost to twice on the
+# ladder had 8 at 2:52, 14 at 3:15 and 22 at 3:30.
+FLOOD_SIZES = ((190, 8), (210, 10), (240, 14), (300, 20))
+LING_FLOOD_UNTIL = 330            # over by then, one way or the other
+TWO_GATES_BY = 75                 # a second gateway or barracks this early, or a third by the time below, is for an attack
+THREE_GATES_BY = 125
+EARLY_ROACH_WARREN = 155          # a warren started before this is for an attack, not for the mid game
 RUSH_ZEALOTS = 5
 RUSH_LOW_GAS_UNTIL = 165          # zealots cost no gas
 

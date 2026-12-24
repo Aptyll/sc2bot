@@ -105,3 +105,64 @@ def test_remembered_signal_stays_on():
     read = read_build(snap)
     assert read.has(Signal.TIMING_ATTACK)
     assert read.response.extra_gateways >= 2
+
+
+# --- reads from the new probe scout ----------------------------------------------------
+def looked(share):
+    return lambda since: share
+
+
+def test_zergling_flood_is_its_own_signal():
+    s = snap(race="Zerg", time=180, bases=2, units=Counter({U.ZERGLING: 9}), started={U.SPAWNINGPOOL: 65})
+    r = read_build(s)
+    assert r.has(Signal.LING_FLOOD)
+    assert not r.has(Signal.EARLY_POOL)
+    assert not r.response.rushed and not r.response.hold_expansion
+
+
+def test_six_zerglings_at_three_minutes_are_normal():
+    s = snap(race="Zerg", time=175, bases=2, units=Counter({U.ZERGLING: 6}), started={U.SPAWNINGPOOL: 65})
+    assert read_build(s).summary() == "standard"
+
+
+def test_flood_is_remembered_until_they_take_a_third_base():
+    kw = dict(race="Zerg", time=250, remembered={Signal.LING_FLOOD})
+    assert read_build(snap(bases=2, **kw)).has(Signal.LING_FLOOD)
+    assert not read_build(snap(bases=3, **kw)).has(Signal.LING_FLOOD)
+
+
+def one_base(**kw):
+    base = dict(time=150, bases=1, natural_seen_at=125, main_share_since=looked(0.8),
+                structures=Counter({U.COMMANDCENTER: 1, U.BARRACKS: 1, U.REFINERY: 1}))
+    base.update(kw)
+    return read_build(snap(**base))
+
+
+def test_slow_expander_is_no_one_base_attack():
+    assert not one_base().has(Signal.ONE_BASE)
+
+
+def test_one_base_with_three_barracks_is():
+    assert one_base(structures=Counter({U.COMMANDCENTER: 1, U.BARRACKS: 3, U.REFINERY: 1})).has(Signal.ONE_BASE)
+
+
+def test_one_base_alarm_when_the_second_look_failed():
+    assert one_base(time=170, main_share_since=lambda since: 0.9 if since == 0 else 0.1).has(Signal.ONE_BASE)
+
+
+def test_walled_out_and_no_second_base_is_an_alarm():
+    r = one_base(seen_main=False, main_share_since=looked(0.0), structures=Counter())
+    assert r.has(Signal.ONE_BASE)
+
+
+def test_empty_main_is_a_proxy_unless_the_search_found_nothing():
+    kw = dict(time=100, natural_seen_at=98, main_share_since=looked(0.9), structures=Counter({U.COMMANDCENTER: 1, U.BARRACKS: 1}))
+    assert one_base(**kw).has(Signal.PROXY)
+    assert not one_base(searched_our_half=True, **kw).has(Signal.PROXY)
+
+
+def test_two_early_barracks_are_a_timing_attack():
+    early = [(U.BARRACKS, 45), (U.BARRACKS, 70)]
+    late = [(U.BARRACKS, 45), (U.BARRACKS, 110)]
+    assert read_build(snap(time=120, starts=early)).has(Signal.TIMING_ATTACK)
+    assert not read_build(snap(time=120, starts=late)).has(Signal.TIMING_ATTACK)

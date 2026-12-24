@@ -13,7 +13,6 @@ third every so often to see production, tech and base count.
 from __future__ import annotations
 
 import logging
-import math
 from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -22,14 +21,15 @@ from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 
 from bot import config
-from bot.build_read import TOWNHALLS, WORKERS, BuildRead, EnemySnapshot, Signal, read_build
+from bot.build_read import PRODUCTION, TOWNHALLS, WORKERS, BuildRead, EnemySnapshot, Signal, read_build
+from bot.early_scout import EarlyScout
 
 if TYPE_CHECKING:
     from bot.main import BulwarkBot
 
 # Signals that stay on once read. Rush reads (proxy, early pool, one base) are left out on purpose:
 # they hold the expansion, which must end once the rush is over.
-STICKY_SIGNALS = {Signal.EARLY_POOL, Signal.TIMING_ATTACK, Signal.AIR, Signal.CLOAK, Signal.BANELINGS}
+STICKY_SIGNALS = {Signal.EARLY_POOL, Signal.LING_FLOOD, Signal.TIMING_ATTACK, Signal.AIR, Signal.CLOAK, Signal.BANELINGS}
 
 log = logging.getLogger(__name__)
 
@@ -87,6 +87,7 @@ class Scouting:
         self.started: dict[U, float] = {}           # building type -> when the first one we saw was started, at the latest
         self.read = BuildRead()
         self._remembered: set = set()
+        self.starts: dict[tuple[int, int], tuple[U, float]] = {}  # place -> (building, latest time it can have been started)
         self.enemy_main: Point2 | None = None
         self.seen_main = False
         self.natural_seen_at = -1.0
@@ -95,9 +96,7 @@ class Scouting:
         self.location_seen: dict[Point2, float] = {}
         self._hunt_points: list[Point2] | None = None
 
-        self.scout_tag: int | None = None
-        self.scout_sent = False
-        self.scout_route: list[Point2] = []
+        self.scout = EarlyScout(bot)
         self._last_cluster_dist: float | None = None
         self._incoming: tuple[float, Point2 | None] = (-1.0, None)
         self._logged_bases: set[tuple[int, int]] = set()
@@ -129,8 +128,7 @@ class Scouting:
     def on_unit_destroyed(self, tag: int) -> None:
         self.units.pop(tag, None)
         self.structures.pop(tag, None)
-        if tag == self.scout_tag:
-            self._release_scout()
+        self.scout.on_unit_destroyed(tag)
 
     def update_memory(self) -> None:
         bot = self.bot
@@ -145,7 +143,11 @@ class Scouting:
                 # Build progress at first sight dates the start: early-game timing research.
                 log.info("[%s] first saw enemy %s (progress %.2f)", bot.time_formatted, s.type_id.name, s.build_progress)
             self.first_seen.setdefault(s.type_id, now)
-            self.started.setdefault(s.type_id, now - s.build_progress * self._build_time(s.type_id))
+            start = now - s.build_progress * self._build_time(s.type_id)
+            self.started.setdefault(s.type_id, start)
+            place = (round(s.position.x), round(s.position.y))
+            if place not in self.starts:
+                self.starts[place] = (s.type_id, start)
             if s.tag not in self.structures:
                 # Same building seen again under a new tag (snapshot, morph): drop the old entry.
                 for tag in [t for t, o in self.structures.items() if o.position.distance_to(s.position) < 1.0]:
@@ -188,6 +190,7 @@ class Scouting:
         snapshot = self.snapshot()
         snapshot.remembered = set(self._remembered)
         self.read = read_build(snapshot)
+        self.read.response.rush_eta = self.rush_eta()
         # A read that depends on what we can see right now flapped on and off every few seconds.
         # Once seen, keep it: a timing attack or air tech does not go away because we look away.
         self._remembered |= self.read.signals & STICKY_SIGNALS
@@ -219,13 +222,20 @@ class Scouting:
         near_us = Counter(
             s.type_id
             for s in self.structures.values()
-            if min(s.position.distance_to(h) for h in home) < 30
-            and (self.enemy_main is None or s.position.distance_to(self.enemy_main) > 30)
+            if (self.enemy_main is None or s.position.distance_to(self.enemy_main) > 30)
+            and (min(s.position.distance_to(h) for h in home) < 30 or self._forward(s))
         )
         workers_near = sum(
             1 for s in self.units.values()
             if s.type_id in WORKERS and s.last_seen > bot.time - 5
             and min(s.position.distance_to(h) for h in home) < 20
+        )
+        their_bases = [s.position for s in self.structures.values() if s.type_id in TOWNHALLS]
+        their_bases += [p for p in (self.enemy_main, self.enemy_natural() if self.enemy_main else None) if p is not None]
+        workers_away = sum(
+            1 for s in self.units.values()
+            if s.type_id in WORKERS and s.last_seen > bot.time - 4 and their_bases
+            and min(s.position.distance_to(b) for b in their_bases) > 30
         )
         return EnemySnapshot(
             race=race,
@@ -234,12 +244,23 @@ class Scouting:
             units=units,
             first_seen=dict(self.first_seen),
             started=dict(self.started),
+            starts=list(self.starts.values()),
             bases=sum(1 for s in self.structures.values() if s.type_id in TOWNHALLS),
             seen_main=self.seen_main,
             natural_seen_at=self.natural_seen_at,
             structures_near_us=near_us,
             workers_near_us=workers_near,
+            workers_away=workers_away,
+            main_share_since=self.scout.main_share,
+            searched_our_half=self.scout.search.came_up_empty,
         )
+
+    def _forward(self, s: Sighting) -> bool:
+        """Production built nearer to us than to them. Two ladder losses came from barracks 53-57 cells from our main."""
+        if s.type_id not in PRODUCTION or self.enemy_main is None:
+            return False
+        ours = getattr(self.bot, "natural", None) or self.bot.start_location
+        return s.position.distance_to(ours) < min(60.0, s.position.distance_to(self.enemy_natural() or self.enemy_main))
 
     def hunt_points(self) -> list[Point2]:
         """Base locations plus a grid over the playable area: hidden or floating buildings sit in corners."""
@@ -273,73 +294,11 @@ class Scouting:
 
     # ------------------------------------------------------------ probe scout --
     async def step(self) -> None:
-        self._probe_scout()
+        self.scout.step()
 
-    def _probe_scout(self) -> None:
-        bot = self.bot
-        if not self.scout_sent:
-            has_gate = bot.structures(U.GATEWAY) or bot.already_pending(U.GATEWAY)
-            if bot.supply_used >= config.PROBE_SCOUT_SUPPLY and has_gate:
-                worker = bot.economy.pick_worker(bot.enemy_start_locations[0])
-                if worker is not None:
-                    self.scout_tag = worker.tag
-                    self.scout_sent = True
-                    bot.reserved_workers.add(worker.tag)
-                    self.scout_route = self._probe_route()
-            return
-        if self.scout_tag is None:
-            return
-        scout = bot.workers.find_by_tag(self.scout_tag)
-        if scout is None:
-            return
-        # Come home when hurt or after the opening is over.
-        if bot.time > 210 or (scout.shield == 0 and scout.health < 15):
-            self._release_scout()
-            return
-        # Drop other start locations once their main is found.
-        if self.enemy_main is not None:
-            self.scout_route = [p for p in self.scout_route if not self._is_other_start(p)]
-        while self.scout_route and scout.distance_to(self.scout_route[0]) < 3:
-            self.scout_route.pop(0)
-        nat = self.enemy_natural()
-        if (nat is not None and self.seen_main
-                and config.ONE_BASE_FROM - 15 < bot.time < config.ONE_BASE_FROM + 5 and self.enemy_natural_at is None):
-            scout.move(nat)  # look at it at the right moment: a missing second base is the earliest sign of a rush
-            return
-        if not self.scout_route:
-            self.scout_route = self._circle(self.enemy_main_guess, 7) + ([nat] if nat is not None else [])
-        scout.move(self.scout_route[0])
-
-    def _is_other_start(self, p: Point2) -> bool:
-        return any(
-            p.distance_to(s) < 14 for s in self.bot.enemy_start_locations if s != self.enemy_main
-        )
-
-    def _probe_route(self) -> list[Point2]:
-        route: list[Point2] = []
-        starts = sorted(self.bot.enemy_start_locations, key=lambda s: s.distance_to(self.bot.start_location))
-        for s in starts:
-            route.extend(self._circle(s, 7))
-        nat = self.enemy_natural()
-        if nat is not None:
-            route.append(nat)
-        return route
-
-    @staticmethod
-    def _circle(center: Point2, radius: float, points: int = 6) -> list[Point2]:
-        return [
-            Point2((center.x + radius * math.cos(2 * math.pi * i / points), center.y + radius * math.sin(2 * math.pi * i / points)))
-            for i in range(points)
-        ]
-
-    def _release_scout(self) -> None:
-        if self.scout_tag is None:
-            return
-        scout = self.bot.workers.find_by_tag(self.scout_tag)
-        self.bot.reserved_workers.discard(self.scout_tag)
-        if scout is not None:
-            scout.move(self.bot.start_location)
-        self.scout_tag = None
+    def fighters_known(self) -> int:
+        """Enemy fighting units seen in the last minute."""
+        return sum(1 for s in self.units.values() if s.type_id not in WORKERS and s.type_id not in NOT_ARMY)
 
     # ------------------------------------------------------------- intel --
     def enemy_army_cluster(self, max_age: float = 30.0) -> tuple[Point2, float, float] | None:
@@ -391,6 +350,34 @@ class Scouting:
         if prev is not None and dist > prev + 2 and dist > 25:
             return None  # moving away
         return base.position
+
+    def rush_eta(self) -> float | None:
+        """When the enemy group we last saw on its way can be at our natural. None if none is on its way.
+
+        Early game only (config.RUSH_ETA_UNTIL). A group counts once it is worth 150 (6 zerglings, 3 marines) and
+        well outside their own bases. Ground distance, at the speed of its fastest common unit.
+        """
+        bot = self.bot
+        now = bot.time
+        natural = getattr(bot, "natural", None)
+        if now > config.RUSH_ETA_UNTIL or natural is None or self.enemy_main is None or self.scout.walk is None:
+            return None
+        homes = [p for p in (self.enemy_main, self.enemy_natural()) if p is not None]
+        away = [s for s in self.units.values()
+                if s.type_id not in WORKERS and s.type_id not in NOT_ARMY and now - s.last_seen <= 12.0
+                and min(s.position.distance_to(h) for h in homes) > 22]
+        if sum(s.value for s in away) < 150:
+            return None
+        steps = self.scout.distances(natural)
+        etas = []
+        for s in away:
+            d = steps[int(s.position.y), int(s.position.x)]
+            data = bot.game_data.units.get(s.type_id.value)
+            speed = 1.4 * data._proto.movement_speed if data is not None else 0.0
+            if d >= 0 and speed > 0:
+                etas.append(s.last_seen + 1.1 * float(d) / speed)  # a diagonal step is longer than a straight one
+        etas.sort()
+        return etas[len(etas) // 4] if etas else None  # the first quarter has arrived: not one lone runner
 
     def siege_threats(self, radius: float = 26.0) -> list[Sighting]:
         """Siege units (tanks, liberator zones, lurkers, swarm hosts...) seen near our bases: a contain."""
