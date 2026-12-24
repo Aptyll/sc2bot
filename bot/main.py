@@ -18,6 +18,7 @@ from collections import Counter
 from sc2.bot_ai import BotAI
 from sc2.data import Result
 from sc2.ids.unit_typeid import UnitTypeId as U
+from sc2.ids.upgrade_id import UpgradeId
 from sc2.unit import Unit
 
 from bot import config
@@ -143,6 +144,10 @@ class BulwarkBot(BotAI):
             self.reserve_minerals, self.reserve_vespene = cost.minerals, cost.vespene
         else:
             self.reserve_minerals = self.reserve_vespene = 0
+        if self.macro.gas_for_blink:
+            self.reserve_vespene = max(self.reserve_vespene, self.calculate_cost(UpgradeId.BLINKTECH).vespene)
+        if self.macro.last_probes():
+            self.reserve_minerals += 50
 
         # Order matters. Each module is isolated: a bug in one logs an error instead of losing the game.
         await self._run("templar", self.templar.merge)     # spent templar become archons; before army, which moves the rest
@@ -221,6 +226,7 @@ class BulwarkBot(BotAI):
             "idle_prod": round(sc.idle_production_time),
             "bank": [self.minerals, self.vespene],
             "gates": self.structures({U.GATEWAY, U.WARPGATE}).amount,
+            "units_first": round(self.macro.units_first_seconds),
             "upgrades": sorted(u.name for u in self.state.upgrades),
             "tech": sorted(t.name for t in {s.type_id for s in self.structures} if t in (
                 U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY, U.ROBOTICSBAY, U.STARGATE, U.TEMPLARARCHIVE)),

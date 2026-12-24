@@ -35,7 +35,9 @@ def macro(monkeypatch):
         time=600.0, time_formatted="10:00", start_location=HOME, townhalls=Things([HOME, NATURAL]), enemy_structures=Things(),
         expansion_locations_list=[FOURTH, THIRD, NATURAL, HOME], EXPANSION_GAP_THRESHOLD=15,
         client=SimpleNamespace(query_pathings=walk), can_place_single=can_place_single,
-        third_base=SimpleNamespace(next_base=lambda: None))
+        third_base=SimpleNamespace(next_base=lambda: None),
+        mineral_field=Things([HOME, NATURAL, THIRD, FOURTH]), scouting=SimpleNamespace(structures={}))
+    monkeypatch.setattr(m, "hot", lambda where: False)
     return m
 
 
@@ -79,6 +81,17 @@ def test_probes_sent_in_vain_lead_to_another_base(macro):
     assert spot(macro) == (THIRD, True)
 
 
+def test_a_mined_out_a_held_and_a_burning_base_are_skipped(macro, monkeypatch):
+    macro.bot.mineral_field.remove(THIRD)
+    assert spot(macro) == (FOURTH, True)
+    macro.bot.mineral_field.append(THIRD)
+    macro.bot.scouting.structures = {1: SimpleNamespace(position=THIRD)}  # seen a while ago, out of sight now
+    assert spot(macro) == (FOURTH, True)
+    macro.bot.scouting.structures = {}
+    monkeypatch.setattr(macro, "hot", lambda where: where == THIRD)
+    assert spot(macro) == (FOURTH, True)
+
+
 def test_nothing_waits_when_no_base_works(macro):
     macro.blocked = {THIRD, FOURTH}
     macro.bot.enemy_structures += [THIRD, FOURTH]
@@ -92,3 +105,76 @@ def test_a_blocked_natural_is_not_swapped_for_a_far_base_early_on(macro):
     assert spot(macro) == (None, False)
     macro.bot.time = config.NATURAL_ONLY_UNTIL + 1.0
     assert spot(macro) == (THIRD, True)
+
+
+class Probe:
+    def __init__(self, tag, where):
+        self.tag, self.position, self.went, self.built = tag, where, [], []
+
+    def distance_to(self, p):
+        return self.position.distance_to(p)
+
+    def move(self, p):
+        self.went.append(p)
+
+    def build(self, what, p):
+        self.built.append(p)
+
+    def stop(self):
+        self.went.clear()
+
+
+def walker(macro, minerals, income, probe_at):
+    """A macro module that saves for a nexus at THIRD, with one probe for the job."""
+    probe, bot = Probe(7, probe_at), macro.bot
+    macro._walker, macro._walker_wanted = None, -99.0
+    bot.minerals = minerals
+    bot.calculate_cost = lambda t: SimpleNamespace(minerals=400)
+    bot.state = SimpleNamespace(score=SimpleNamespace(collection_rate_minerals=income))
+    bot.reserved_workers = set()
+    bot.economy = SimpleNamespace(pick_worker=lambda near: probe)
+    bot.workers = SimpleNamespace(find_by_tag=lambda tag: probe if tag == probe.tag else None)
+    return probe
+
+
+def test_the_nexus_probe_arrives_with_the_money(macro):
+    # 30 away is 8.8 s on foot. At 1,200 a minute, 123 minerals come in on the way.
+    probe = walker(macro, 250, 1200, NATURAL)
+    macro._walk_ahead(THIRD)
+    assert not probe.went and not macro.bot.reserved_workers
+    macro.bot.minerals = 300
+    macro._walk_ahead(THIRD)
+    assert probe.went == [THIRD] and macro.bot.reserved_workers == {7}
+
+
+def test_the_probe_that_walked_ahead_builds_the_nexus(macro):
+    probe = walker(macro, 390, 1200, NATURAL)
+    macro._walk_ahead(THIRD)
+    macro.bot.economy.pick_worker = lambda near: None  # nobody else is needed
+    assert macro.expand(THIRD)
+    assert probe.built == [THIRD] and not macro.bot.reserved_workers and macro._walker is None
+
+
+def test_the_probe_goes_back_to_work_when_the_nexus_is_off(macro):
+    probe = walker(macro, 390, 1200, NATURAL)
+    macro._walk_ahead(THIRD)
+    macro.bot.time += 1
+    macro.call_off_walker()
+    assert macro.bot.reserved_workers == {7}
+    macro.bot.time += 2
+    macro.call_off_walker()
+    assert not macro.bot.reserved_workers and not probe.went
+
+
+def test_a_road_where_probes_die_leads_to_another_base(macro):
+    walker(macro, 390, 1200, NATURAL)
+    find = macro.bot.workers.find_by_tag
+    for _ in range(config.BASE_SPOT_TRIES):
+        assert spot(macro) == (THIRD, True)
+        macro.bot.workers.find_by_tag = find
+        macro._walk_ahead(THIRD)
+        macro.bot.workers.find_by_tag = lambda tag: None  # it died
+        macro.bot.time += 5
+        macro._walk_ahead(THIRD)
+        assert not macro.bot.reserved_workers
+    assert spot(macro) == (FOURTH, True)

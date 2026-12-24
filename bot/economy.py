@@ -101,6 +101,18 @@ class Economy:
         self.gas_of.pop(w.tag, None)
         self.patch_of[w.tag] = patch_tag
 
+    def workers_total(self) -> int:
+        """All our probes. The game hides the ones inside an assimilator, about one per geyser."""
+        bot = self.bot
+        return max(bot.workers.amount, int(bot.supply_workers)) if config.COUNT_ALL_PROBES else bot.workers.amount
+
+    def running_dry(self) -> bool:
+        """Our mineral probes will not have enough patches by the time another nexus is up."""
+        lasting = sum(config.WORKERS_PER_PATCH for t in self._base_of_patch
+                      if self._minerals[t].mineral_contents > config.PATCH_NEARLY_DRY)
+        lasting += 8 * config.WORKERS_PER_PATCH * len(self.closed)    # a raid: the probes go back there
+        return len(self.patch_of) > lasting
+
     def pick_worker(self, near: Point2) -> Unit | None:
         """A mineral probe that is not carrying anything, closest to `near`.
 
@@ -221,7 +233,9 @@ class Economy:
             # Closest base with room, then the patch closest to that nexus (shorter trips).
             nexus = min({self._base_of_patch[t] for t in free}, key=lambda n: n.distance_to(pos))
             at_base = [t for t in free if self._base_of_patch[t].tag == nexus.tag]
-            return min(at_base, key=lambda t: (counts.get(t, 0), self._minerals[t].distance_to(nexus)))
+            # Two probes keep a close patch busy. A third one gets something done only where the trips are long.
+            sign = -1 if limit > config.WORKERS_PER_PATCH and config.FAR_THIRD_PROBE else 1
+            return min(at_base, key=lambda t: (counts.get(t, 0), sign * self._minerals[t].distance_to(nexus)))
         return None
 
     def _balance_gas(self, gas: dict[int, Unit]) -> None:
@@ -235,7 +249,10 @@ class Economy:
                 unit = self.bot.workers.find_by_tag(w)
                 if unit is not None and not unit.is_carrying_vespene:
                     unit.stop()
-        if (self.bot.midgame_tech and self.bot.time >= config.REFILL_GAS_FROM) or self.bot.time < self.refill_gas_until:
+        # Stalkers and immortals cost 2.5 to 2.75 minerals for each gas. With as much gas as minerals we had 27 probes on it.
+        rich = config.BANK_GAS and self.bot.minerals > max(config.BANK_GAS_REFILL, 2 * self.bot.vespene)
+        if ((self.bot.midgame_tech or rich) and self.bot.time >= config.REFILL_GAS_FROM
+                or self.bot.time < self.refill_gas_until):
             self._refill_gas(gas)
 
     def _refill_gas(self, gas: dict[int, Unit]) -> None:

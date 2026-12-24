@@ -41,6 +41,100 @@ BASE_SPOT_TRIES = 3               # this many probes sent to build a nexus on on
 BASE_SPOT_WINDOW = 90.0           # ...within this many seconds: something we can't see blocks it, or kills them...
 BASE_SPOT_PAUSE = 60.0            # ...so leave the spot alone for this long
 NATURAL_ONLY_UNTIL = 180          # until then the first expansion goes to the natural or nowhere
+# Probes inside an assimilator are invisible to the bot: with 8 gases the cap of 70 really gave 77-78 probes.
+COUNT_ALL_PROBES = _flag("BULWARK_COUNT_ALL_PROBES", True)
+# New bases when the old ones run dry. Before, that needed 66 probes, so after losing some we mined out and starved.
+REPLACE_DRY_BASES = _flag("BULWARK_REPLACE_BASES", True)
+PATCH_NEARLY_DRY = 300            # minerals; two probes empty this in about the time a new nexus takes
+# Money piles up at full supply. More gateways turn it back into an army faster after a big fight.
+BANK_GATEWAYS = _flag("BULWARK_BANK_GATEWAYS", True)
+BANK_GATEWAYS_FROM = 1000         # minerals banked before adding any...
+BANK_PER_GATEWAY = 400            # ...and one more for each of these
+BANK_GATEWAYS_MAX = 20
+# And more gas, against every race: after the fight gas is what runs out first. While this many minerals are banked
+# and less than half as much gas, mineral probes fill up geysers that are short of one; from MORE_GAS_MINERALS on we also
+# take extra geysers.
+BANK_GAS = _flag("BULWARK_BANK_GAS", True)
+BANK_GAS_REFILL = 400
+# A warpgate that waits for money counts as idle, so units come before more buildings. The game only lists units we can
+# pay for, and we took a gate without an affordable unit for one that is cooling down. In a quiet game that is less than
+# one gate at any time; it matters when money is short.
+COUNT_POOR_GATES = _flag("BULWARK_POOR_GATES", True)
+# The army stops buying while we save for a nexus. So does everything else (probes from this many on, phoenixes,
+# upgrades): they ate the savings, and no unit was started for 22 s on average before each nexus from 6:40 to 10:00.
+ALL_WAIT_FOR_NEXUS = _flag("BULWARK_ALL_WAIT", True)
+PROBES_BEFORE_NEXUS = 50
+# While our army is being beaten (bot/combat.py Beating): units first, no nexus, tech, upgrades, gas or phoenixes.
+# In three ladder losses only 15 to 37% of our minerals went into units while the army died.
+UNITS_FIRST = _flag("BULWARK_UNITS_FIRST", True)
+UNITS_FIRST_BANK = 500            # with more than this banked every gateway is busy anyway
+UNITS_FIRST_AT_MOST = 90.0        # seconds: a probe pays for itself in 70, so a longer war needs the economy too...
+LOSING_PAUSE = 30.0               # ...and it is a new one after this long without a lost fight
+NEXUS_WHILE_LOSING = 1500         # a nexus is a whole round of warp-ins: only with this much
+BEATEN_WINDOW = 20.0              # seconds: over this time...
+BEATEN_SHARE = 0.2                # ...we lost this share of the army...
+BEATEN_MIN_LOSS = 300             # ...at least this much, and more than we killed
+BEATEN_SECONDS = 20.0             # how long that counts
+BEATEN_SECONDS_WEAKER = 90.0      # and while the enemy army we remember is bigger than ours
+# Between these two, also while the enemies seen in the last 40 s would beat our whole army. In our 63 ladder games a
+# bigger enemy army meant a fight within a minute half of the time from 6:00 to 7:30, but only 17 to 27% before and after.
+WEAKER_FROM, WEAKER_UNTIL = 6 * 60, 7.5 * 60
+WEAKER_MIN_WORTH = 1000           # they are worth at least this much
+WEAKER_RATIO = 1.0                # by damage and health, 1.0 is an even fight
+WEAKER_SECONDS = 10.0
+# When only gas is missing, what costs none goes on: geysers, the next nexus, gateways, zealots. And nothing else takes the
+# gas that Blink waits for. With two geysers everything stood still for 75 s: six idle warpgates, 970 minerals banked.
+ONLY_GAS_WAITS = _flag("BULWARK_ONLY_GAS_WAITS", True)
+BLINK_SPARE_MINERALS = 300        # with this much banked it is the gas that is missing
+GAS_FOR_UNITS = (50, 200)         # units first, with less gas than this and at least these minerals: a geyser too
+# The robotics facility's turn: supply for its next unit stays free, and from this supply on its money comes first.
+ROOM_FOR_ROBO = _flag("BULWARK_ROOM_FOR_ROBO", True)
+ROBO_FIRST_SUPPLY = 160
+PYLON_PER_BASE = _flag("BULWARK_PYLON_PER_BASE", True)    # one at every new base, for warping in there
+PYLON_AT_PROGRESS = 0.75          # ordered when the nexus is this far along: a pylon takes 18 s, a nexus 71 s
+CORE_BEFORE_GAS = _flag("BULWARK_CORE_BEFORE_GAS", True)  # the second geyser waits for the Cybernetics Core
+# From here on a building there is no room for does not hold up the ones after it.
+SKIP_FULL_FROM = 6 * 60 if _flag("BULWARK_SKIP_FULL", True) else 1e9
+POWER_PYLONS = _flag("BULWARK_POWER_PYLONS", True)        # a pylon for buildings that lost their power
+REPLACE_TECH = _flag("BULWARK_REPLACE_TECH", True)        # a dead Cybernetics Core or Twilight Council is built again
+SHIELDS_LAST = _flag("BULWARK_SHIELDS_LAST", True)        # weapons 3 and armor 3 before shields 1
+USE_THE_BAY = _flag("BULWARK_USE_THE_BAY", True)          # a Robotics Bay we paid for makes colossi, also with a storm plan
+FAR_THIRD_PROBE = _flag("BULWARK_FAR_THIRD_PROBE", True)  # a third probe goes to the patch with the longest trip
+# The probe for a new nexus leaves so that it arrives together with the 400 minerals.
+WALK_AHEAD = _flag("BULWARK_WALK_AHEAD", True)
+PROBE_SPEED = 3.94                # per second (Liquipedia, checked 2026-12-20)
+WALK_DETOUR = 1.15                # the way on foot against the straight line
+WALK_INCOME_SHARE = 0.7           # of our income ends up in the bank while we save: probes and pylons go on
+# After losing many probes: minerals before gas, and new probes get a place in the supply before more gateway units.
+FEW_PROBES_MINE = _flag("BULWARK_FEW_PROBES_MINE", True)
+PROBES_PER_GEYSER = 7             # "few" is fewer than this for each geyser; a healthy base has 8 to 14
+FEW_PROBES_MINERALS = 200
+FEW_PROBES_GAS = (100, 300)       # one probe per geyser with this much gas banked, none with this much
+ROOM_FOR_PROBES = _flag("BULWARK_ROOM_FOR_PROBES", True)
+ROOM_FOR_PROBES_MISSING = 5
+LAST_PROBES = 8                   # with fewer probes than this, the money for one more is never spent on anything else
+# Pylons up to 200 supply and no further. We used to reach 212 to 236 by 9:00: up to 4 pylons, while the army was small.
+SUPPLY_TO_THE_POINT = _flag("BULWARK_SUPPLY_POINT", True)
+NEXUS_SUPPLY_SOON = 0.7           # a nexus this far along finishes before a pylon started now
+SPARE_PYLONS_BANK = 1500
+SUPPLY_WITH_SPARES = 232
+# The warp prism that moves probes to new bases (250 minerals) waits until that money is to spare. It used to be bought
+# at 7:40, when 250 minerals are two of our 25 stalkers.
+PRISM_FROM_BANK = _flag("BULWARK_PRISM_LATE", True)
+PRISM_BANK = 600
+# With this much banked, dead probes and lost bases are replaced even while the army is being rebuilt.
+REBUILD_ALL_BANK = _flag("BULWARK_REBUILD_ALL", True)
+REBUILD_PROBES_FROM = 600
+REBUILD_BASES_FROM = 1200
+# A building that is about to die before it is finished is cancelled: 75% of the money comes back.
+CANCEL_DYING = _flag("BULWARK_CANCEL_DYING", True)
+CANCEL_SECONDS_LEFT = 1.0         # at the rate it lost health and shields...
+CANCEL_WINDOW = 2.0               # ...over this many seconds: shots come in volleys
+# And nothing new goes up where enemies stand, or where one was just shot down.
+AVOID_HOT_SPOTS = _flag("BULWARK_AVOID_HOT_SPOTS", True)
+HOT_SPOT_RADIUS = 11.0
+HOT_SPOT_SECONDS = 25.0
+HOT_SPOT_MIN_VALUE = 300          # resources of enemy units
 EXTRA_WORKERS_AHEAD = 4           # keep building a few probes for the next base
 
 # Chrono boost goes to the nexuses first while we still want more probes (False: only before 4:00).
@@ -169,6 +263,8 @@ ENEMY_UNIT_MEMORY_SECONDS = 60.0  # forget an unseen enemy unit after this long
 # --------------------------------------------------------------- defense ----
 
 SECOND_FORGE_TIME = 6 * 60        # 2nd forge: weapons and armor at the same time
+# This many minerals banked after 8:00: one more forge, so shields don't wait for level 3.
+THIRD_FORGE_BANK = 1000 if _flag("BULWARK_THIRD_FORGE", True) else 1e9
 
 # Static defense (shield batteries, photon cannons). Off since 2026-12-22 (Noah: vision on the field instead of
 # static defense; the money goes into sentries). BULWARK_STATIC_DEFENSE=1 turns it back on for A/B tests.
@@ -326,6 +422,11 @@ GATES_BEFORE_WALL = 2             # these gateways go into the main; the one at 
 THIRD_GAS_TIME = 200              # minerals, not gas, are what the first units are short of
 EARLY_GAS_BANK = 250              # until 5:00 no new gas above this, and in a rush its probes go to minerals
 ONE_BASE_FROM = 130               # no second base by now: a rush is likely
+# In 63 ladder games opponents who prepared an early attack (many gateways or barracks, an early roach warren) won 15 of
+# 27 against us, the others 8 of 36. In five losses the first fight came 22 to 79 s after we had paid for the third nexus.
+THIRD_AFTER_ARMY = _flag("BULWARK_THIRD_AFTER_ARMY", True)
+THIRD_ARMY_SUPPLY = 20            # with a timing attack read, this much army stands before the third nexus...
+THIRD_AT_LATEST = 315             # ...or it is this late
 FIRST_LOOK_BY = 82                # our nexus waits until then if we have not seen any production of theirs
 FAST_STARPORT = 175               # a starport started by then is a banshee opening until we know better (2:31 in the one that beat us)
 FAST_STARPORT_WAIT = 55           # its first banshee is over our probes 120 s after the starport, and an observer takes us 60 to 67 s
