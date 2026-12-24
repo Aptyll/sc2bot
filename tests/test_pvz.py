@@ -4,7 +4,7 @@ from sc2.ids.unit_typeid import UnitTypeId as U
 
 from bot import config
 from bot.airsupport import Hangar, prefer
-from bot.pvz import Situation, ZergPlan, ZergWatch, make_zerg_plan, roach_share
+from bot.pvz import Situation, ZergPlan, ZergWatch, air_share, make_zerg_plan, roach_share
 
 
 def situation(**kw):
@@ -13,10 +13,33 @@ def situation(**kw):
 
 def test_the_first_stargate_waits_for_probes_stalkers_and_spare_gas():
     first, probes, army, gas = config.PVZ_STARGATES[0]
-    ready = dict(time=first, workers=probes, ground_supply=army, gas=gas)
+    ready = dict(time=first, workers=probes, ground_supply=army, gas=gas, colossi=config.PVZ_COLOSSI_FIRST)
     assert make_zerg_plan(situation(**ready)).stargates == 1
     for k, v in ready.items():
         assert make_zerg_plan(situation(**{**ready, k: v - 1})).stargates == 0
+    late = {**ready, "time": config.PVZ_CARRIERS_WAIT, "colossi": 0}      # no colossus until now: don't wait any longer
+    assert make_zerg_plan(situation(**late)).stargates >= 1
+
+
+def test_colossi_against_everything_but_roaches_and_flyers():
+    (second, _), (bay_second, army) = config.PVZ_ROBO, config.PVZ_BAY
+    p = make_zerg_plan(situation(time=second - 1, ground_supply=army))
+    assert not p.robos and not p.bay
+    p = make_zerg_plan(situation(time=bay_second, ground_supply=army))
+    assert p.robos == 1 and p.bay and p.colossi == config.PVZ_COLOSSI
+    assert not make_zerg_plan(situation(time=bay_second, ground_supply=army, calm=False)).bay
+    p = make_zerg_plan(situation(time=bay_second, ground_supply=army, their_flyers=True))     # phoenix guards first
+    assert p.guards and not p.bay
+    assert make_zerg_plan(situation(time=bay_second, ground_supply=army + config.PVZ_GUARDS_FIRST, their_flyers=True)).bay
+    # Mostly roaches: Void Rays. But a bay that is paid for stays in use.
+    p = make_zerg_plan(situation(time=bay_second, ground_supply=army, roach_share=0.6))
+    assert not p.robos and not p.bay and not p.colossi and p.void_rays
+    p = make_zerg_plan(situation(time=bay_second, ground_supply=army, roach_share=0.6, bay=True))
+    assert p.robos and p.bay and p.colossi and p.void_rays and p.stargates == 1
+    mutas = air_share(Counter({U.MUTALISK: 12, U.ZERGLING: 60}))
+    assert mutas > 0.5 and air_share(Counter()) == 0
+    assert air_share(Counter({U.HYDRALISK: 10, U.CORRUPTOR: 2, U.ZERGLING: 40})) < config.PVZ_AIR_SHARE
+    assert make_zerg_plan(situation(bay=True, air_share=mutas)).colossi == 0
 
 
 def test_void_rays_only_against_roaches():

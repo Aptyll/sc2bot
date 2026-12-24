@@ -1,4 +1,4 @@
-"""What we build against Zerg: Blink stalkers first, then flyers above them.
+"""What we build against Zerg: Blink stalkers first, then colossi between them and flyers above them.
 
 Why (17 ladder games of ours and 121 of the best Protoss bots, looked at on 2026-12-24):
 
@@ -7,10 +7,12 @@ Why (17 ladder games of ours and 121 of the best Protoss bots, looked at on 2026
 - Zealots, sentries, phoenix guards, a second forge and a warp prism took the money of eight stalkers by 7:00 and
   killed far less than they cost.
 
-So against Zerg the first money goes into stalkers. Flyers (bot/airsupport.py) join when a real army stands, and
-then mostly eat gas that stayed in the bank: Void Rays against roaches, which can't shoot up, and Carriers against
-everything. Both cost a lot of money before they do anything, so buying them early lost to the same flood.
-Phoenix guards come back when mutalisks or a spire are seen.
+So against Zerg the first money goes into stalkers. Then two or three colossi (bot/lance.py) join, because floods of
+zerglings and hydralisks beat stalkers: at the same cost, tech included, 37 stalkers lost to 170 zerglings four times out of
+four, and 30 stalkers with 2 colossi won all four. Roaches alone are left to Void Rays, which they can't shoot, and an army
+that flies to the stalkers. Later the gas that stays in the bank becomes Carriers (bot/airsupport.py). Flyers cost a lot of
+money before they do anything, so buying them early lost to the same floods. Phoenix guards come back when mutalisks or a
+spire are seen.
 
 Pure logic (no game connection), so it is unit tested. bot/macro.py and bot/army.py act on the plan.
 """
@@ -31,6 +33,7 @@ ROACHES = (U.ROACH, U.ROACHBURROWED, U.RAVAGER)
 GROUND_ARMY = {U.ZERGLING: 25, U.ZERGLINGBURROWED: 25, U.BANELING: 50, U.ROACH: 100, U.ROACHBURROWED: 100, U.RAVAGER: 200,
                U.LURKERMP: 300, U.LURKERMPBURROWED: 300, U.SWARMHOSTMP: 175, U.ULTRALISK: 475}
 THEIR_FLYERS = {U.MUTALISK, U.CORRUPTOR, U.BROODLORD, U.SPIRE, U.GREATERSPIRE}
+FLYING_ARMY = {U.MUTALISK: 200, U.CORRUPTOR: 250, U.BROODLORD: 550}
 
 
 @dataclass(frozen=True)
@@ -47,6 +50,9 @@ class Situation:
     beacon: bool = False          # a finished Fleet Beacon
     void_rays: int = 0
     carriers: int = 0
+    air_share: float = 0.0        # flyers in the army we know of, by cost
+    bay: bool = False             # a Robotics Bay, also one being built
+    colossi: int = 0              # also those being built
 
 
 @dataclass(frozen=True)
@@ -57,6 +63,9 @@ class ZergPlan:
     carriers: int = 0
     guards: int = 0               # phoenixes for our mineral lines
     air_weapons: bool = False     # flyer weapons at the Cybernetics Core
+    robos: int = 0                # robotics facilities for colossi
+    bay: bool = False             # Robotics Bay
+    colossi: int = 0              # keep up to this many
 
     def next_flyer(self, phoenixes: int, void_rays: int, carriers: int, beacon: bool) -> U | None:
         """What an idle stargate builds. Counts include units on the way."""
@@ -90,14 +99,31 @@ def roach_share(units: Counter) -> float:
     return sum(GROUND_ARMY[t] * units.get(t, 0) for t in ROACHES) / army if army else 0.0
 
 
+def air_share(units: Counter) -> float:
+    """How much of their army flies. Colossi can't shoot up."""
+    air = sum(v * units.get(t, 0) for t, v in FLYING_ARMY.items())
+    army = (air + sum(v * units.get(t, 0) for t, v in GROUND_ARMY.items())
+            + sum(v * units.get(t, 0) for t, v in ANTI_AIR.items() if t not in FLYING_ARMY))
+    return air / army if army else 0.0
+
+
 def make_zerg_plan(s: Situation) -> ZergPlan:
     # Enough hydralisks shoot Void Rays down faster than they kill. Carriers stay out of their reach.
     many = s.anti_air >= config.PVZ_ANTI_AIR
     voids = not many and s.roach_share >= config.PVZ_ROACH_SHARE
+    grounded = s.air_share < config.PVZ_AIR_SHARE
+    splash = config.PVZ_COLOSSI > 0 and grounded and (s.bay or not voids)
+    robo = bay = False
     steps, beacon = min(s.stargates, 1), False      # not calm: use what stands, start nothing
     if s.calm:
+        # Phoenix guards and colossi at once cost six stalkers right before the first flood: the guards come first.
+        more = config.PVZ_GUARDS_FIRST if s.their_flyers else 0
+        robo, bay = (splash and s.time >= t and s.ground_supply >= army + more
+                     for t, army in (config.PVZ_ROBO, config.PVZ_BAY))
         steps = sum(s.time >= t and s.workers >= probes and s.ground_supply >= army and s.gas >= gas
                     for t, probes, army, gas in config.PVZ_STARGATES)
+        if splash and s.colossi < config.PVZ_COLOSSI_FIRST and s.time < config.PVZ_CARRIERS_WAIT:
+            steps = min(steps, s.stargates)         # the first colossi are here sooner than Carriers, for less
         t, army = config.PVZ_VOID_FROM
         if (voids or s.their_flyers) and s.time >= t and s.ground_supply >= army:
             steps = max(steps, 1)      # Void Rays against roaches, phoenix guards against mutalisks
@@ -110,4 +136,7 @@ def make_zerg_plan(s: Situation) -> ZergPlan:
         carriers=config.PVZ_CARRIERS,
         guards=config.PHOENIX_GUARDS if s.their_flyers else 0,
         air_weapons=s.void_rays + s.carriers >= config.PVZ_AIR_WEAPONS_FROM,
+        robos=int(robo or s.bay),
+        bay=bay or s.bay,
+        colossi=config.PVZ_COLOSSI if splash else 0,
     )
