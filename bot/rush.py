@@ -372,6 +372,58 @@ class RushDefense:
         w.gather(minerals.closest_to(w), queue=True)
         return True
 
+    # ------------------------------------------- probes against buildings --
+    def _building_jobs(self) -> list[tuple[Unit, int]]:
+        """What probes go for when they build next to our bases, and how many probes each. Most urgent first.
+
+        The builder, cannons and bunkers before they are finished, and pylons. Nothing a finished cannon covers, and no
+        gateways or barracks: 4 probes need a minute for one. Units kill those later (`clear_out`).
+        We used to send 4 probes per building, up to all but 4 of them. In a practice cannon rush the income fell to a
+        third for five minutes, and the first unit came at 6:15.
+        """
+        bot = self.bot
+        near = bot.enemy_structures.filter(lambda s: bot.townhalls.closest_distance_to(s) < 25)
+        fighters = self.army.enemy_fighters().exclude_type(WORKERS)
+        covered = [s for s in near if s.type_id in ARMED and s.is_ready]
+
+        def safe(t: Unit) -> bool:
+            return all(s.distance_to(t) > 8.5 for s in covered) and fighters.closer_than(8, t).amount < 2
+
+        jobs = []
+        if near:
+            builders = bot.enemy_units.of_type(WORKERS).filter(lambda w: near.closest_distance_to(w) < 9)
+            jobs += [(w, config.PROBES_ON_BUILDER) for w in builders.take(2)]
+        jobs += [(s, config.PROBES_ON_BUILDING) for s in near if s.type_id in ARMED and not s.is_ready]
+        jobs += [(s, config.PROBES_ON_BUILDING) for s in near if s.type_id == U.PYLON]
+        return [(t, n) for t, n in jobs if safe(t)]
+
+    def probes_on_buildings(self) -> bool:
+        """A few probes stop what they build next to us. False: nothing to do, or nothing probes could stop."""
+        bot, members = self.bot, self.army.worker_defenders
+        jobs = self._building_jobs() if bot.townhalls else []
+        room = min(config.PROBES_ON_BUILDINGS, bot.workers.amount - config.PROBES_KEEP_MINING)
+        if not jobs or room <= 0:
+            return False
+        pool = [w for w in bot.workers if (w.tag in members or w.tag not in bot.reserved_workers) and w.health + w.shield >= 12]
+        busy: set[int] = set()
+        for target, n in jobs:
+            free = [w for w in pool if w.tag not in busy]
+            # Those already on it stay on it.
+            free.sort(key=lambda w: (not (w.tag in members and w.order_target == target.tag), w.distance_to(target)))
+            for w in free[:min(n, room - len(busy))]:
+                busy.add(w.tag)
+                members.add(w.tag)
+                bot.reserved_workers.add(w.tag)
+                if w.order_target != target.tag:
+                    w.attack(target)
+        for tag in members - busy:
+            w = bot.workers.find_by_tag(tag)
+            if w is not None:
+                self.army._release(w)
+            else:
+                members.discard(tag)
+        return True
+
     # ------------------------------------------------------- cleaning up --
     def foothold(self) -> Point2 | None:
         """The enemy building on our side of the map to kill next: a hatchery on our natural, a proxied pylon, gateway
