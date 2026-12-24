@@ -70,7 +70,7 @@ window.ANNOTATIONS = [
     id: "wall-maps",
     image: "images/natural-walls.png",
     title: "Same rule, eight maps",
-    text: "Nothing here is written by hand for a map. Point at or tap a number.",
+    text: "The second base seen from above, planned by the bot alone. White is its main building, yellow the narrow way in, orange the buildings that close it. Point at or tap a number.",
     markers: [
       { x: 17.5, y: 18, note: "Buildings across the choke, with a gap for our own army" },
       { x: 14.8, y: 23.5, note: "A shield battery between the wall and the main building of the base. No longer built" },
