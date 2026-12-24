@@ -22,6 +22,7 @@ from sc2.unit import Unit
 
 from bot import config
 from bot.army import Army
+from bot.base_spots import repair_base_spots
 from bot.build_read import WORKERS
 from bot.compat import harden_game_data
 from bot.defense import StaticDefense
@@ -77,6 +78,11 @@ class BulwarkBot(BotAI):
     async def on_start(self) -> None:
         self.client.game_step = 2  # act every 2 game frames (~11 times per game second)
         harden_game_data(self.game_data)
+        if config.REPAIR_BASE_SPOTS:
+            try:
+                await repair_base_spots(self)  # first: everything below plans around the base spots
+            except Exception:
+                log.exception("checking the base spots failed; using them as they are")
         self.scouting.on_start()
         try:
             t0 = time.perf_counter()
