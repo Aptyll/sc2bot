@@ -38,7 +38,7 @@ from sc2.units import Units
 from bot import config
 from bot.answer import Answer
 from bot.build_read import WORKERS
-from bot.combat import Side, Stance, battery_hp, choose_point, decide, probes_needed, sentry_cap, strength_ratio
+from bot.combat import Beating, Side, Stance, battery_hp, choose_point, decide, probes_needed, sentry_cap, strength_ratio
 from bot.engage import DIVE_TARGETS, Engage
 from bot.judge import Judge
 from bot.posts import VISION_ROLES, Posts, RoverDuty
@@ -59,6 +59,7 @@ WARP_ABILITY = {
     U.SENTRY: AbilityId.WARPGATETRAIN_SENTRY,
     U.HIGHTEMPLAR: AbilityId.WARPGATETRAIN_HIGHTEMPLAR,
 }
+WARP_COOLDOWN = {U.ZEALOT: 20.0, U.STALKER: 23.0, U.SENTRY: 23.0, U.HIGHTEMPLAR: 32.0}   # seconds, without chrono
 MIX_KEYS = {"zealot": U.ZEALOT, "stalker": U.STALKER, "sentry": U.SENTRY}
 HARMLESS = {
     U.LARVA, U.EGG, U.OVERLORD, U.OVERLORDCOCOON, U.OVERSEER, U.OBSERVER, U.OBSERVERSIEGEMODE,
@@ -107,6 +108,11 @@ class Army:
         self.worker_defenders: set[int] = set()
         self._attack_cooldown_until = 0.0
         self.waiting_production = 0
+        self._gate_ready_at: dict[int, float] = {}   # warpgate -> when its cooldown is over
+        self.beating = Beating()
+        self.beaten = False                  # our army is losing, or about to: units before everything else
+        self._weaker_at = -999.0
+        self._next_comparison = 0.0
         self._ordered_now: dict[U, int] = {}      # units ordered in this step
         self._closeout = False
         self._hunt_target: dict[int, Point2] = {}
@@ -185,6 +191,21 @@ class Army:
         total = sum(weight.values()) or 1.0
         dps = sum(self._dps(u, sample[k]) * w / total for u in units for k, w in weight.items())
         return Side(dps, sum(u.health + u.shield for u in units))
+
+    def _look_for_a_beating(self, ours: float) -> None:
+        """Sets `beaten`: we just lost a good part of the army, or the enemies we know of would beat all of it."""
+        bot, score = self.bot, self.bot.state.score
+        self.beating.update(bot.time, ours, score.lost_minerals_army + score.lost_vespene_army,
+                            score.killed_minerals_army + score.killed_vespene_army)
+        if bot.time >= self._next_comparison:
+            self._next_comparison = bot.time + 1.0
+            known = [u for u, _ in self._seen.values()]
+            mine = list(self.units())
+            if (config.WEAKER_FROM < bot.time < config.WEAKER_UNTIL and self.value(known) >= config.WEAKER_MIN_WORTH
+                    and strength_ratio(self._side(mine, known), self._side(known, mine)) < config.WEAKER_RATIO):
+                self._weaker_at = bot.time
+        self.beaten = (self.beating.on(bot.time, ours, bot.scouting.enemy_army_value())
+                       or bot.time - self._weaker_at < config.WEAKER_SECONDS)
 
     def _remember_enemies(self, fighters: Units) -> None:
         now = self.bot.time
@@ -479,7 +500,9 @@ class Army:
         self.rush.look(self.threats())
         self.rush.save_refunds()
         threats = bot.early.leave_to_guards(self.threats())
-        if threats and self.value(threats) > 0.8 * self.value(self.units()):
+        ours = self.value(self.units())
+        self._look_for_a_beating(ours)
+        if threats and self.value(threats) > 0.8 * ours:
             self.outmatched_at = bot.time
         # A raid that one half of the army handles is no reason to call the lookouts home.
         if threats.amount >= 4 and not self.posts.local:
@@ -1374,7 +1397,9 @@ class Army:
         targets = Units([], bot)
         wanted = 0
         if early and bot.townhalls:
-            th = bot.townhalls
+            # Where the probes have run from the raiders (bot/probe_safety.py), nobody is sent back one by one: in a
+            # replayed ladder raid nearly every probe that died after the others had left was one of those.
+            th = bot.townhalls.tags_not_in(bot.economy.closed) or bot.townhalls
             # Probes only fight what has to come up to them. Against roaches, marines, stalkers... pulled probes
             # just die (lost a game to that).
             close = threats.filter(lambda e: th.closest_distance_to(e) < 10 and not e.is_flying)
@@ -1475,11 +1500,12 @@ class Army:
         # Not enough gas: zealots keep the minerals working (only once the early cap allows them).
         zealot_ok = early_zealot_cap is None or zealots < early_zealot_cap
         floor = 100 if in_need else 300
-        if best in (U.STALKER, U.SENTRY) and bot.vespene < 50 and bot.minerals > floor and zealot_ok:
+        gas = 100 if best == U.SENTRY and config.ONLY_GAS_WAITS else 50
+        if best in (U.STALKER, U.SENTRY) and bot.vespene < gas and bot.minerals > floor and zealot_ok:
             best = U.ZEALOT
-        # Gas is short or held back for templar tech, an immortal or a phoenix: don't let minerals pile up.
-        if (bot.midgame_tech and best in (U.STALKER, U.SENTRY) and zealot_ok and bot.minerals - bot.reserve_minerals > 400
-                and not bot.can_spend(best)):
+        # Gas is short or held back for Blink, templar tech, an immortal or a phoenix: don't let minerals pile up.
+        if ((bot.midgame_tech or bot.macro.gas_for_blink) and best in (U.STALKER, U.SENTRY) and zealot_ok
+                and bot.minerals - bot.reserve_minerals > 400 and not bot.can_spend(best)):
             best = U.ZEALOT
         # Gas piling up: spend it on stalkers instead of zealots.
         if best == U.ZEALOT and core and bot.vespene > 400:
@@ -1504,15 +1530,16 @@ class Army:
         return max(0, int(min(config.TEMPLAR_AND_ARCHONS, fighters // config.FIGHTERS_PER_TEMPLAR) - have))
 
     def held_supply(self) -> int:
-        """Supply below 200 that other gateway units leave free for templar.
+        """Supply below 200 that other gateway units leave free: templar, an idle robotics facility, missing probes.
 
         Without it stalkers filled 200 supply around 11:00, before storm was done, and 1,000-3,500 gas then sat
         in the bank with no room for a single templar.
         """
         bot = self.bot
-        if not bot.midgame.templar or self.army_supply() < config.EXTRA_TECH_ARMY:
-            return 0
-        return 2 * self.templar_missing()
+        room = bot.macro.robo_supply() + bot.macro.probe_supply()
+        if bot.midgame.templar and self.army_supply() >= config.EXTRA_TECH_ARMY:
+            room += 2 * self.templar_missing()
+        return room
 
     def _leaves_room(self, t: U) -> bool:
         return t == U.HIGHTEMPLAR or 200 - self.bot.supply_used - 2 >= self.held_supply()
@@ -1591,7 +1618,13 @@ class Army:
         abilities = await bot.get_available_abilities(warpgates)
         for wg, ab in zip(warpgates, abilities):
             t = self.desired_type()
-            if t is None or WARP_ABILITY[t] not in ab or bot.supply_left < 2 or not self._leaves_room(t):
+            if t is None or bot.supply_left < 2 or not self._leaves_room(t):
+                continue
+            if WARP_ABILITY[t] not in ab:
+                # The game leaves out units we can't pay for, and says nothing about cooldowns. So a gate that
+                # waited for money looked busy, and new buildings took the units' money.
+                if config.COUNT_POOR_GATES and bot.time >= self._gate_ready_at.get(wg.tag, 0.0):
+                    self.waiting_production += 1
                 continue
             if not self._affordable(t):
                 self.waiting_production += 1
@@ -1600,6 +1633,7 @@ class Army:
             if pos is None or bot.macro.is_reserved(pos):
                 continue
             wg.warp_in(t, pos)
+            self._gate_ready_at[wg.tag] = bot.time + WARP_COOLDOWN[t]
             self._ordered_now[t] = self._ordered_now.get(t, 0) + 1
 
     def production_starved(self) -> bool:

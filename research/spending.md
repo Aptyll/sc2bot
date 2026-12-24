@@ -1,0 +1,103 @@
+# Where the money goes
+
+Question (2026-12-24): does the bot waste money, leave production idle, lose probes or take bases late, and does that lose games?
+Measured in all 63 ladder games up to that day, from the replays.
+
+**Mostly no.** The first 10 minutes are clean: about 95 minerals in the bank, 4 to 5% of the time without supply. In all eight
+losses past 17:00 our army was worth more than theirs when we first reached 200 supply. Before 10:00, in the games we
+lost, we had the bigger army at the start of 24 of 43 fights. Those games were lost in the fights, not in the economy.
+
+There were real leaks all the same. They hurt most when something had already gone wrong.
+
+| Leak | How big | Now | Switch |
+| --- | --- | --- | --- |
+| Bases, tech and probes are bought while the army is being beaten | 1,400 minerals in each of the last 9 losses, 3 minutes a game | `Macro.units_first()`: units and pylons only, until we recover, for 90 s at most | `BULWARK_UNITS_FIRST` |
+| A warpgate we can't pay for looked busy | The game leaves unaffordable units out of the list of abilities, so new buildings took the units' money | The bot remembers when each warpgate is ready again | `BULWARK_POOR_GATES` |
+| Only the army waited while we saved for a nexus | Upgrades, phoenixes and late probes kept spending, the nexus came late anyway | Everyone waits | `BULWARK_ALL_WAIT` |
+| Probes inside a geyser are invisible to the bot | 76 to 78 probes instead of the 70 we want, 6 to 8 supply less army | Counted | `BULWARK_COUNT_ALL_PROBES` |
+| Pylons past 200 supply | 212 to 236 by 9:00: up to 4 pylons | Stop at 200, a nexus that is nearly done counts | `BULWARK_SUPPLY_POINT` |
+| Warp prism at 7:40 | 250 minerals, and a pathing bug kept it from ever carrying a probe | Bug fixed, bought from spare money only | `BULWARK_PRISM_LATE` |
+| Geysers go down to 2 probes and stay there; dry ones are not replaced | 35% of the places at geysers filled at 25:00 | Refilled and replaced once minerals pile up | `BULWARK_BANK_GAS` |
+| Mined out bases replaced only with 66 probes | Made Vesper 31:42, Voltron 35:29 and Enyo 30:00 final | Replaced when patches run dry | `BULWARK_REPLACE_BASES` |
+| Buildings shot down before they are finished | 17,525 minerals in 28 games | Cancelled in time (75% back), and not placed where enemies stand | `BULWARK_CANCEL_DYING`, `BULWARK_AVOID_HOT_SPOTS` |
+| At 200 supply thousands pile up | 59% of 10:00 to 15:00 at full supply, 1,680 banked | More gateways to rebuild faster. Using the army is `finishing.md` | `BULWARK_BANK_GATEWAYS` |
+
+The second round came from a review of the build order, counted in 23 games:
+
+| Leak | How big | Now | Switch |
+| --- | --- | --- | --- |
+| Robotics facilities stand idle | 78% of 8:00 to 14:00: gateways take the money first, the last supply later | From 160 supply the next immortal or colossus gets the money first, and its supply stays free | `BULWARK_ROOM_FOR_ROBO` |
+| The nexus probe leaves only once the 400 minerals are there | Every nexus 7 to 13 s late, and 400 minerals tied up on the way | It leaves early and arrives with the money | `BULWARK_WALK_AHEAD` |
+| No pylon at new bases | The 4th base never got one in 15 of 20 games, so new units walk | One per base, ready with the nexus | `BULWARK_PYLON_PER_BASE` |
+| Second gas before the Cybernetics Core | 200 gas unused at 2:30 | After the core | `BULWARK_CORE_BEFORE_GAS` |
+| With few probes left, half of them stay on gas | 3 minutes with gas piling up and no minerals in two of 23 games, one of them lost | Minerals first below 7 probes a geyser | `BULWARK_FEW_PROBES_MINE` |
+| Probes lost at 200 supply never come back | 4 and 6 minutes in two long losses | One place in the supply per nexus stays free for them | `BULWARK_ROOM_FOR_PROBES` |
+| Buildings without power, a dead core or Twilight Council, a gateway without room | Seen in 5 to 8 of 23 games, mostly already lost | New pylon, built again, skipped | `BULWARK_POWER_PYLONS`, `BULWARK_REPLACE_TECH`, `BULWARK_SKIP_FULL` |
+| Shields 1 before weapons 3 | Weapons 3 90 s late in all 13 games that got it | Shields last, from a third forge if money piles up | `BULWARK_SHIELDS_LAST`, `BULWARK_THIRD_FORGE` |
+| Everything waits while Blink waits for its gas | 75 s with six idle warpgates, 1,285 minerals banked and only two geysers, in one of our test games | Only the gas waits. Geysers, bases, gateways and zealots go on | `BULWARK_ONLY_GAS_WAITS` |
+
+"The army is being beaten" (`Army.beaten`) means one of two things. We lost a fifth of the army within 20 seconds, at least 300, and
+more than we killed. Or, from 6:00 to 7:30, the enemies seen in the last 40 seconds would beat our whole army, by damage
+and health. On paper the first rule was on for 32 s a game in the 14 recent wins and for 180 s in the 9 recent losses.
+
+Why only from 6:00 to 7:30: a probe pays for itself in about 70 seconds, so stopping probes helps only when the fight comes sooner
+than that. In the 63 ladder games, a fight followed within 60 seconds this often:
+
+| | 2:45-4:30 | 4:30-6:00 | 6:00-7:30 | 7:30-9:30 |
+| --- | --- | --- | --- | --- |
+| Their army is worth more than ours | 17% | 19% | 49% | 27% |
+| Ours is worth 1.2 times theirs or more | 11% | 13% | 31% | 63% |
+
+So before 6:00 a bigger army at their base is no alarm. One that walks towards us is.
+
+**The third base into an attack.** Opponents who prepared an early attack (four gateways, three barracks or an early roach warren
+on two bases) won 15 of 27 ladder games against us, the others 8 of 36. In five of our losses the first fight came 22 to 79
+seconds after we had paid for the third nexus. With such a read, 20 army supply stands first now, or it is 5:15
+(`BULWARK_THIRD_AFTER_ARMY`).
+
+## Facts worth knowing
+
+- The game takes the money for a building when the probe gets the order, and gives it back when the probe is stopped or dies.
+- `get_available_abilities(ignore_resource_requirements=True)` ignores cooldowns as well, so it can't tell which warpgates are
+  ready. Cooldowns measured on the 4.10 client: Zealot 20.0 s, Stalker and Sentry 22.9 s, High Templar 32 s.
+- The first two probes of a patch do nearly all the work. A third one is worth something only on the patches far from the nexus.
+
+## Tests
+
+All against CheatInsane with the same seed for both versions, unless it says otherwise.
+
+**Round one, 12 pairs of 10-minute games** (4 maps, 3 races). Army built so far, value plus losses:
+
+| | 6:00 | 7:00 | 8:00 | 9:00 | 10:00 |
+| --- | --- | --- | --- | --- | --- |
+| Before | 3,140 | 4,526 | 6,621 | 8,745 | 11,379 |
+| Round one | 3,098 | 5,084 | 7,326 | 9,381 | 11,541 |
+| Better in | | 11 of 12 | 12 of 12 | 11 of 12 | 7 of 12 |
+
+The price is income: 7 probes fewer from 7:00 on, and 4% less collected by 10:00. The attacks that beat us come between 6:30 and 9:00.
+
+**Round two, 6 pairs of openings** (2 maps, 3 races): core at 1:27 instead of 1:32, Warp Gate research 5 s earlier, army supply at 4:00
+14.7 instead of 12.0, probes 36.7 instead of 37.2.
+
+**Practice attacks** (`tools/attack_lab.py`: the units that beat us on the ladder, at the same seconds, 1.25 times our usual army).
+"Held" means two bases, 35 probes and 70% of their army at 9:30. One game each, and the last rules were still being added, so read
+the table as a whole.
+
+| Attack | Before | Now |
+| --- | --- | --- |
+| Enyo | held, army 3,275 left | held, army 7,600 left |
+| Vesper | lost at 8:03 | held, 51 probes |
+| Vesper, second game | lost at 9:09, 3,100 killed | still there with 53 probes, 10,400 killed |
+| Enyo, second game | lost at 9:12, 5,400 killed | army won, 9,725 killed, but only 9 probes left |
+| LiquidZ | lost at 8:34 | lost at 8:23 in one game, army won in the other |
+| Seraph | lost at 8:27 | lost at 7:42 |
+
+What still beats us there is probes dying while the army stands somewhere else. `bot/probe_safety.py` is about that.
+
+**Long games** (seed 21, Ultralove). Protoss: won both, at 14:34 before and 15:23 now. Terran: a tie at 20:00 before. The new
+version first lost at 11:00, because it had just paid for the third nexus when 16 units came at 4:05. With "army before the third
+base" it held that attack and had five bases and 190 supply at 15:00. Zerg: won at 19:07 before. The new version stood still from
+7:16 to 8:30 waiting for Blink's gas. With that fixed it had 60 probes at 10:00 instead of 48, still behind the 70 of the old one,
+which took its natural a minute earlier after the first fight. It then lost its army in an attack from 12:28 on, and "units first"
+stayed on for six minutes. Dead probes were not replaced, 64 became 29, and at 20:00 it was losing. Since then the rule ends after
+90 seconds, because a probe pays for itself in 70.
