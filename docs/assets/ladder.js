@@ -68,6 +68,7 @@
       const tr = el("tr");
       for (const c of [m.started.slice(0, 10), m.opponent, m.race, map(m), m.length,
         m.ranked ? word(m) : `${word(m)} (unranked)`]) tr.appendChild(el("td", c));
+      tr.lastChild.className = m.result.toLowerCase();
       body.appendChild(tr);
     }
   });

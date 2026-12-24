@@ -48,7 +48,7 @@
     const row = el("section", { class: "entry", id: item.id });
     const side = el("div");
     side.append(el("h3", {}, item.title), el("p", {}, item.text));
-    if (item.stat) side.append(el("div", { class: "num" }, item.stat), el("p", {}, item.statLabel || ""));
+    if (item.stat) side.append(el("div", { class: item.lost ? "num loss" : "num" }, item.stat), el("p", {}, item.statLabel || ""));
     if (item.caveat) side.append(el("p", { class: "caveat" }, item.caveat));
     if (item.source) {
       const p = el("p", { class: "caveat" });
