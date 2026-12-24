@@ -540,7 +540,9 @@ class Army:
         self.strike.step(for_the_army)
         if self.mode is Mode.ATTACK:
             threats = for_the_army
-        army = self.units().tags_not_in(self.detached)
+        # Two templar on their way to become an archon get no other order. The formation called them back every second: a pair
+        # 6 apart took 55 s to join, now 3.
+        army = self.units().tags_not_in(self.detached).filter(lambda u: not bot.templar.busy(u))
         self._leash = self._going_to = None
         bot.economy.unsafe_bases = {n.tag for n in bot.townhalls.ready.tags_in(bot.economy.unsafe_bases)
                                     if self._enemies_around(n.position, 16.0)}

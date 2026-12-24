@@ -169,7 +169,7 @@ class Strike:
     # --------------------------------------------------------------- queries --
     def units(self) -> Units:
         tags = {t for t, r in self.army.detached.items() if r == ROLE}
-        return self.army.units().tags_in(tags)
+        return self.army.units().tags_in(tags).filter(lambda u: not self.bot.templar.busy(u))
 
     @property
     def going_home(self) -> bool:
