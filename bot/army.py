@@ -42,6 +42,7 @@ from bot.build_read import LIFTED, TOWNHALLS, WORKERS
 from bot.combat import Beating, Side, Stance, battery_hp, choose_point, decide, probes_needed, sentry_cap, strength_ratio
 from bot.engage import DIVE_TARGETS, Engage
 from bot.judge import Judge
+from bot.lance import best_line, colossus
 from bot.posts import VISION_ROLES, Posts, RoverDuty
 from bot.recall import Recall
 from bot.regroup import Packs, Regroup, main_group
@@ -1268,8 +1269,12 @@ class Army:
             in_range = enemies.filter(lambda e, u=u: u.target_in_range(e)) if u.weapon_cooldown == 0 else None
             if u.distance_to(point) < 5 or in_range and u.ground_range > 2:
                 if in_range:
-                    u.attack(self._stalker_target(u, in_range) if u.type_id == U.STALKER
-                             else min(in_range, key=lambda e: e.health + e.shield))
+                    if u.type_id == U.STALKER:
+                        u.attack(self._stalker_target(u, in_range))
+                    elif u.type_id == U.COLOSSUS and config.LANCE_CONTROL:
+                        u.attack(best_line(self.bot, u, in_range, enemies.closer_than(12, u)))
+                    else:
+                        u.attack(min(in_range, key=lambda e: e.health + e.shield))
                 elif u.distance_to(point) >= 5:
                     u.move(point)
                 continue
@@ -1356,6 +1361,9 @@ class Army:
 
     def _robo_unit(self, u: Unit, near: Units, target: Point2) -> None:
         """Immortals and colossi: shoot what is in range, otherwise move with the army."""
+        if u.type_id == U.COLOSSUS and config.LANCE_CONTROL:
+            colossus(self.bot, u, near, target)
+            return
         ground = near.filter(lambda e: not e.is_flying)
         in_range = ground.filter(lambda e: u.target_in_range(e))
         if in_range and u.weapon_cooldown == 0:
@@ -1651,6 +1659,8 @@ class Army:
             mix = config.FLOOD_MIX      # from 4:00 only for a real flood: most Zergs show nothing but zerglings until 6:00
         elif bot.pvz is not None and not bot.scouting.read.response.rushed:
             mix = config.PVZ_MIX
+        elif bot.pvt is not None:
+            mix = config.PVT_MIX
         elif bot.pvp is not None and bot.pvp.mix:
             mix = bot.pvp.mix
         else:
