@@ -34,11 +34,10 @@ def _order(units, n=7):
     return "".join(u.name[0] for u in order)
 
 
-def test_an_immortal_while_the_bay_is_built_then_four_colossi_then_by_turns():
+def test_four_colossi_come_first_then_by_turns():
     p = _plan()
     assert p.next_unit(0, 0, bay_in=None) is U.IMMORTAL
-    assert p.next_unit(0, 0, bay_in=30) is U.IMMORTAL
-    assert p.next_unit(0, 1, bay_in=20) is U.COLOSSUS       # nothing else is begun in the last seconds
+    assert p.next_unit(0, 0, bay_in=30) is U.COLOSSUS       # an immortal takes the gas of half a colossus
     assert _order(BIO) == "CCCCIII"
 
 
@@ -59,11 +58,13 @@ def test_stops_at_the_wanted_numbers():
 
 
 def test_the_bay_comes_right_after_the_robotics_facility():
-    assert _plan(time=255, bases=2, army=14).robos == 1
-    early = _plan(time=305, bases=2, army=22)
+    assert _plan(time=180, bases=2, army=12).robos == 0
+    assert _plan(time=190, bases=2, army=12).robos == 1
+    early = _plan(time=235, bases=2, army=12)
     assert early.bay and early.robos == 1
-    assert not _plan(time=305, bases=2, army=12).bay
-    assert _plan(time=380, bases=3, army=36).robos == 2
+    assert not _plan(time=235, bases=2, army=8).bay
+    assert not _plan(time=235, bases=1, army=12).bay
+    assert _plan(time=400, bases=3, army=36).robos == 2
     assert not _plan(calm=False).bay
 
 
@@ -117,7 +118,7 @@ class _Buildings(list):
 
 
 def robotics(progress=None, colossi=0, bay=True, gas=300, gas_income=700, supply_left=20, army=60, losing_early=False,
-             lance=0.0, small_army=False, powered=True, units=BIO, robos=1):
+             lance=0.0, small_army=False, powered=True, units=BIO, robos=1, time=300, bay_in=0.0, weaker=False, near_ratio=99.0):
     """A Macro against Terran with one robotics facility: idle, or this far with its unit."""
     robo = SimpleNamespace(is_idle=progress is None, is_powered=powered,
                            orders=[] if progress is None else [SimpleNamespace(progress=progress)])
@@ -125,11 +126,15 @@ def robotics(progress=None, colossi=0, bay=True, gas=300, gas_income=700, supply
     m = Macro.__new__(Macro)
     m.losing_early, m.units_first, m.upgrade_state = lambda: losing_early, lambda: False, lambda up: lance
     m.colossi, m.immortals, m.small_army = lambda: colossi, lambda: colossi, lambda: small_army
+    m.bay_in = lambda: bay_in if bay else None
     m.count = lambda t: len(buildings[t])
     m.bot = SimpleNamespace(
         pvp=None, pvz=None, pvt=replace(_plan(units=units), robos=robos), supply_left=supply_left, vespene=gas, structures=buildings.get,
-        army=SimpleNamespace(army_supply=lambda: army),
-        state=SimpleNamespace(score=SimpleNamespace(collection_rate_vespene=gas_income)),
+        army=SimpleNamespace(army_supply=lambda: army, outmatched_at=-999.0,
+                             rush=SimpleNamespace(weaker=weaker, fighting=False, proxied=False, near_ratio=near_ratio)),
+        scouting=SimpleNamespace(incoming_army=lambda: None,
+                                 read=SimpleNamespace(response=SimpleNamespace(rushed=False, need_detection=False))),
+        time=time, state=SimpleNamespace(score=SimpleNamespace(collection_rate_vespene=gas_income)),
         calculate_cost=lambda t: SimpleNamespace(minerals=275, vespene=100),
         calculate_supply_cost=lambda t: 6 if t is U.COLOSSUS else 4)
     return m
@@ -148,6 +153,41 @@ def test_the_bay_comes_before_more_units():
     assert robotics(bay=False, small_army=True).robo_due() is U.IMMORTAL
     vikings = BIO + Counter({U.VIKINGFIGHTER: config.PVT_VIKINGS})
     assert robotics(bay=False, units=vikings).robo_due() is U.IMMORTAL      # they would shoot every colossus
+
+
+def test_nothing_is_saved_for_a_colossus_while_the_bay_is_far_from_done():
+    assert robotics(bay_in=30.0).robo_due() is None             # the third nexus fits in between
+    assert robotics(bay_in=5.0).robo_due() is U.COLOSSUS
+
+
+@pytest.mark.parametrize("near_ratio, due", [(99.0, U.COLOSSUS), (0.7, None)])
+def test_a_stronger_army_stops_the_colossi_only_once_it_is_on_its_way(near_ratio, due):
+    # Read at 4:58 in a practice game: 17 marines and marauders, at home. The first colossus came at 6:51 instead of 5:45.
+    m = robotics(weaker=True, losing_early=True, near_ratio=near_ratio)
+    m.units_first, m.rebuilding = lambda: True, lambda: False
+    m.bot.army.in_combat = False
+    assert m.robo_due() is due
+
+
+def test_blink_forge_and_second_observer_wait_for_the_colossi():
+    assert robotics(colossi=1).blink_waits(research=False) and not robotics(colossi=1, lance=0.1).blink_waits(research=False)
+    assert robotics(colossi=1, lance=0.1).blink_waits() and not robotics(colossi=2, lance=0.1).blink_waits()
+    assert not robotics(colossi=0, time=config.PVT_BLINK_AT_LATEST).blink_waits()
+    assert robotics(colossi=1).colossi_come_first() and not robotics(colossi=2).colossi_come_first()
+    assert not robotics(colossi=0, time=config.PVT_FORGE_AT_LATEST).colossi_come_first()
+    assert not robotics(colossi=0, losing_early=True).colossi_come_first()
+    assert not robotics(colossi=0, units=MECH).colossi_come_first()
+
+
+@pytest.mark.parametrize("time, lag, colossi_early, geysers", [
+    (165, 0, True, 2), (175, 0, True, 3), (230, 0, True, 4), (230, 0, False, 3),
+    (230, 80, True, 3)])       # so few probes that it is 2:30 for us: as many as without the plan
+def test_two_geysers_more_pay_for_the_colossi(time, lag, colossi_early, geysers, monkeypatch):
+    monkeypatch.setattr(Macro, "bases", 2)
+    m = robotics(time=time)
+    m.bot.supply_used, m.bot.army.rush.imminent = 40, False
+    m.count, m.colossi_early, m.plan_time = lambda t: 1, lambda: colossi_early, lambda: time - lag
+    assert m.gas_target() == geysers
 
 
 def test_the_second_facility_comes_right_after_the_bay():
@@ -181,10 +221,10 @@ def test_stronger_marines_on_paper_dont_stop_the_bay(quiet):
 
 @pytest.mark.parametrize("colossi, seen, units, time", [
     (0, {U.MEDIVAC}, BIO, config.PVT_PHOENIXES_BY),
-    (2, {U.MEDIVAC}, BIO, 240),
+    (config.PVT_PHOENIXES_AFTER, {U.MEDIVAC}, BIO, 240),
     (0, {U.BANSHEE}, BIO, 240),
     (0, {U.MEDIVAC}, MECH, 240)])
-def test_the_phoenix_guards_wait_for_the_second_colossus(colossi, seen, units, time):
+def test_the_phoenix_guards_wait_for_the_first_colossi(colossi, seen, units, time):
     m = robotics(colossi=colossi, units=units)
     m.bot.time = 300
     m.bot.scouting = SimpleNamespace(first_seen=seen, read=SimpleNamespace(has=lambda signal: False))

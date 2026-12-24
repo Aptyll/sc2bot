@@ -49,7 +49,7 @@ group for an army 118 times instead of 170. That is the rule now.
 
 | Score | Everyone |
 | --- | --- |
-| 0.4 and up (1.0 against short-ranged enemies) | **goes in**. Nobody steps back, so everyone shoots |
+| 0.4 and up (1.0 against short-ranged enemies, 1.4 against Marines and Marauders) | **goes in**. Nobody steps back, so everyone shoots |
 | in between | **keeps the distance**, the old micro: step back while reloading |
 | below 0 (-0.5 once fighting) | **leaves**, all together, shooting whenever a shot is ready. Not at our own base: behind us are only probes |
 
@@ -249,7 +249,18 @@ average of two to six rounds (theirs in brackets if any was left; one round diff
 | bigger | 11,225 | 33% | 21% (6%) | 35% | 33% |
 | twice their army | 13,450 | 49% | 50% | 50% | 46% |
 
-- **Running into stimmed Marines is wrong** unless we have twice their army, and even then it gains nothing. The bot starts with its distance and goes in only late, so it loses little by it.
+- **Running into stimmed Marines is wrong** unless we have twice their army, and even then it gains nothing. The table above says the bot loses little by it. 114 more
+  staged fights say it loses a lot (killed / lost per fight, 12 to 18 fights each, error 100 to 330):
+
+| Fight | The bot decides | Nobody goes in |
+| --- | ---: | ---: |
+| 13 Stalkers, 4 Zealots, 2 Colossi against 32 Marines, 7 Marauders, 3 Medivacs, a tank that step back between shots | 2,880 / 2,610 | **3,230 / 1,990** |
+| 20 Stalkers, 14 Zealots, 3 Colossi against 50 Marines, 14 Marauders, 5 Medivacs, 2 tanks that step back between shots | 4,790 / 4,980 | **5,220 / 4,015** |
+| the first one against the same army that only attack-moves | 3,340 / 1,860 | 3,340 / 1,760 |
+| the second one, only attack-moves | 5,420 / 4,140 | 5,480 / 4,040 |
+
+  So since 2026-12-24, 12:00 UTC, the bar to go in is 1.0 higher against an army that is at least 70% Marines, Marauders and Medivacs (`JUDGE_CLOSE_IN_BIO`,
+  `BULWARK_CLOSE_IN_BIO=0` for the old rule), and nothing changes below 40%.
 - An army worth 10% more than such a push loses everything and leaves them a third. Only Colossi changed that.
 - **Looked at and dropped:** counting a fight 20 to 25 cells from our bases as one at home. 26 ladder fights there went 0.60 worse than their score (standard error 0.20), like all others away from home.
 

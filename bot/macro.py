@@ -302,9 +302,15 @@ class Macro:
         targets: list[Unit] = []
         if self.first_eyes_pending():
             targets += [r for r in bot.structures(U.ROBOTICSFACILITY).ready if not r.is_idle]
-        if bot.pvt is not None and bot.pvt.first and not self.losing_early():
+        if bot.pvt is not None and bot.pvt.first and not self.no_time_for_colossi():
             targets += [r for r in bot.structures(U.ROBOTICSFACILITY).ready
                         if r.orders and "COLOSSUS" in r.orders[0].ability.id.name]
+        if self.colossi_early():
+            if self.colossi() < 1 and self.count(U.ROBOTICSBAY) and not targets:
+                casters = casters.filter(lambda n: n.energy >= 100)      # the rest is for the first colossus and the lance
+                if not casters:
+                    return
+            targets += [b for b in bot.structures(U.ROBOTICSBAY).ready if b.orders]
         if self.under_threat():
             targets += [g for g in bot.structures({U.WARPGATE, U.GATEWAY}).ready if not g.is_idle or g.type_id == U.WARPGATE]
         targets += [s for s in bot.structures(U.TWILIGHTCOUNCIL).ready
@@ -379,7 +385,7 @@ class Macro:
         if bot.structures(U.TWILIGHTCOUNCIL).ready:
             # Blink first against every race: stalkers are the core of the army.
             if self.upgrade_state(Up.BLINKTECH) == 0:
-                if self.may_buy(Up.BLINKTECH) and not self.losing_early():
+                if self.may_buy(Up.BLINKTECH) and not self.losing_early() and not self.blink_waits():
                     bot.research(Up.BLINKTECH)
             elif self.charge_due() and self.upgrade_state(Up.CHARGE) == 0 and self.may_buy(Up.CHARGE):
                 bot.research(Up.CHARGE)
@@ -415,7 +421,8 @@ class Macro:
         bot = self.bot
         many = (config.CHARGE_FOR_ZEALOTS and bot.time > config.PVP_CHARGE_TIME
                 and bot.units(U.ZEALOT).amount >= config.CHARGE_ZEALOTS)
-        soon_many = bot.pvt is not None and bot.pvt.first > 0 and bot.army.army_supply() >= config.PVT_CHARGE_ARMY
+        soon_many = (bot.pvt is not None and bot.pvt.first > 0 and bot.army.army_supply() >= config.PVT_CHARGE_ARMY
+                     and bot.time >= config.PVT_CHARGE_FROM)
         return many or soon_many or bot.time > self.charge_time()
 
     def blink_wanted(self) -> bool:
@@ -524,7 +531,7 @@ class Macro:
         bot = self.bot
         plan = bot.pvt or bot.pvz
         enough = config.PVT_ROBO_ARMY if bot.pvt is None else config.PVT_TECH_ARMY
-        if plan is None or self.losing_early() or bot.army.army_supply() < enough:
+        if plan is None or self.no_time_for_colossi() or bot.army.army_supply() < enough:
             return None
         if not self.units_first() or self.time_for_splash():
             if bot.pvt is not None and bot.pvt.first and self.count(U.ROBOTICSBAY) and self.count(U.ROBOTICSFACILITY) < bot.pvt.robos:
@@ -539,7 +546,35 @@ class Macro:
         unit = self.robo_unit_wanted()
         if unit is None or bot.supply_left < bot.calculate_supply_cost(unit) or self._no_gas_for(unit):
             return None
+        if config.PVT_EARLY and bot.pvt is not None and unit is U.COLOSSUS and self.bay_in() > config.PVT_SAVE_FOR_BAY:
+            return None
         return unit if self._robo_free(config.PVT_SAVE_AHEAD) else None
+
+    def colossi_early(self) -> bool:
+        """Against Terran: robotics facility and bay come before Twilight Council, forge and a second observer, and more geysers
+        pay for them. Not while an early attack is here or read, and not against an army that colossi are no answer to."""
+        plan = self.bot.pvt
+        return config.PVT_EARLY and plan is not None and plan.first > 0 and not self.no_time_for_colossi()
+
+    def no_time_for_colossi(self) -> bool:
+        """An early attack that our first units don't clearly beat. Against Terran only once it is on our side of the map: a
+        colossus is out 40 s after its start, and against 20 marines it is worth more than the four stalkers of its price."""
+        bot, rush = self.bot, self.bot.army.rush
+        if not (config.PVT_EARLY and bot.pvt is not None and bot.pvt.first and rush.weaker):
+            return self.losing_early()
+        return (rush.fighting or rush.near_ratio < 99.0 or bot.scouting.read.response.rushed or rush.proxied
+                or bot.time - bot.army.outmatched_at < 20 or bot.scouting.incoming_army() is not None)
+
+    def colossi_come_first(self) -> bool:
+        """The first of them are not on their way yet: other tech waits, but not forever."""
+        return (self.colossi_early() and self.colossi() < config.PVT_FORGE_AFTER and self.bot.time < config.PVT_FORGE_AT_LATEST)
+
+    def blink_waits(self, research: bool = True) -> bool:
+        """Twilight Council after the first colossus and its longer range, Blink after the second colossus: it had taken the gas
+        for that one, which was out at 7:05 then, 20 s after the push."""
+        if self.bot.time >= config.PVT_BLINK_AT_LATEST or not self.colossi_early():
+            return False
+        return self.colossi() < (2 if research else 1) or not self.upgrade_state(Up.EXTENDEDTHERMALLANCE)
 
     def enough_for_lance(self) -> bool:
         plan = self.bot.pvt
@@ -570,7 +605,8 @@ class Macro:
     def train_robo(self) -> None:
         bot = self.bot
         resp = bot.scouting.read.response
-        self._observers_wanted = 2 if resp.need_detection or bot.time > config.SECOND_OBSERVER_FROM else 1
+        self._observers_wanted = 2 if (resp.need_detection and not self.colossi_come_first()
+                                       or bot.time > config.SECOND_OBSERVER_FROM) else 1
         self._free_a_robo()
         # Against Protoss an immortal comes before the observer, unless something cloaked is about or the money for the
         # immortal isn't there yet. A few come before the prism.
@@ -788,11 +824,12 @@ class Macro:
         rush = bot.army.rush
         if rush.imminent and not rush.air or bot.scouting.read.response.rushed and bot.time < config.RUSH_LOW_GAS_UNTIL:
             return 1
-        if self.bases < 2 or bot.time < config.THIRD_GAS_TIME:
+        early = max((n for second, n in config.PVT_GASES if self.plan_time() >= second), default=0) if self.colossi_early() else 0
+        if self.bases < 2 or bot.time < config.THIRD_GAS_TIME and not early:
             # The second one after the core: it used to be bought 12 s before, and 200 gas then lay unused at 2:30.
             return 1 if bot.supply_used < 20 or (config.CORE_BEFORE_GAS and not self.count(U.CYBERNETICSCORE)) else 2
         if bot.time < 270:
-            return 3  # 4 gases this early floated 400+ gas while minerals sat near zero
+            return early or 3  # 4 gases this early floated 400+ gas while minerals sat near zero
         if self.bases == 2 or bot.time < 330:
             return 4
         target = min(8, 2 * bot.townhalls.ready.amount)
@@ -1011,7 +1048,7 @@ class Macro:
                 return await self.build_near_pylon(U.GATEWAY)
             return False
         # Save for Blink: production used to eat the money and it finished as late as 10:00.
-        if (self.blink_wanted() and not self.losing_early() and bot.structures(U.TWILIGHTCOUNCIL).ready
+        if (self.blink_wanted() and not self.losing_early() and not self.blink_waits() and bot.structures(U.TWILIGHTCOUNCIL).ready
                 and not bot.can_afford(Up.BLINKTECH)):
             self.saving_for = Up.BLINKTECH
             self.gas_for_blink = config.ONLY_GAS_WAITS and bot.minerals >= config.BLINK_SPARE_MINERALS
@@ -1056,9 +1093,9 @@ class Macro:
         # Later upgrades need one too, so a dead one is replaced.
         twilight = self.blink_wanted() or (
             config.REPLACE_TECH and self.upgrade_state(Up.BLINKTECH) > 0 and not self.under_threat())
-        if t > config.TWILIGHT_TIME and twilight and not self.losing_early():
+        if t > config.TWILIGHT_TIME and twilight and not self.losing_early() and not self.blink_waits(research=False):
             wants.append((U.TWILIGHTCOUNCIL, 1))
-        if t > 270 or (danger and t > 150) or cannons_see:
+        if t > 270 and not self.colossi_come_first() or (danger and t > 150) or cannons_see:
             wants.append((U.FORGE, 1))
         if bot.pvz is not None:
             wants += [(U.STARGATE, bot.pvz.stargates), (U.FLEETBEACON, int(bot.pvz.beacon))]

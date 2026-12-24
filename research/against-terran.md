@@ -191,3 +191,67 @@ make no more zealots unless units are dying (`BULWARK_PVT_ZEALOT_SUPPLY`).
 
 The second forge comes at 5:20 instead of behind the gateways at 7:29 to 8:36, so that armor 1 is done by the time of the push
 (`BULWARK_PVT_SECOND_FORGE`).
+
+## The push at 6:20
+
+The version above won whole games against the pushes at 8:20 and 10:40, and lost to the one at 6:20: 29 to 32 Marines, 6 or 7 Marauders, 3 Medivacs and a
+tank (3,350). Our 13 stalkers, 7 zealots, 3 sentries and an immortal (3,775) all died, and at 7:20 we had 725 left.
+
+**Two colossi turn it, nothing else does.** The fight of that moment, staged on the arena, 5 to 12 fights each. Blink is done, killed and lost per fight:
+
+| Our army | Worth | Killed | Lost |
+| --- | --- | --- | --- |
+| what we had | 3,775 | 1,338 | 3,758 |
+| and 5 stalkers more | 4,650 | 2,130 | 4,195 |
+| and 8 zealots more | 4,575 | 1,812 | 4,488 |
+| 17 stalkers, 4 zealots | 3,770 | 1,760 | 3,770 |
+| 3 immortals | 3,575 | 1,488 | 3,569 |
+| 1 colossus | 3,650 | 1,817 | 3,650 |
+| **2 colossi**, 13 stalkers, 4 zealots | 3,825 | 2,725 | 3,121 |
+| 2 colossi, 10 stalkers | 3,350 | 2,845 | 2,235 |
+| 3 colossi, 8 stalkers | 3,400 | 3,230 | 1,520 |
+| 2 colossi with their longer range instead of Blink | 3,825 | 3,350 | 1,570 |
+
+So against Terran the order is turned round (`BULWARK_PVT_EARLY`):
+
+| | Before | Now |
+| --- | --- | --- |
+| Third and fourth geyser | 3:20, 4:30 | 2:50, 3:45 |
+| Robotics facility | 4:15 to 4:40 | 3:05 to 3:15 |
+| Robotics Bay | 5:10 to 5:40 | 4:05 |
+| Third nexus | 4:15 to 4:30 | the same |
+| First colossus out | 6:50 to 7:20 | 5:28 to 5:32 |
+| Second colossus out | 7:20 to 8:00 | 6:21 to 6:32 |
+| Longer range done | 7:56 to 8:21 | 6:25 to 6:32 |
+| Twilight Council, then Blink | before the robotics facility | after the first colossus, Blink after the second |
+| Forge | 4:40 | with the second colossus, 6:15 at the latest |
+
+- Money for the first colossus is only held back in the last 14 seconds of the bay. Before that it was 46 seconds, and the third nexus stood at 5:15.
+- "Three barracks before 5:00" used to stop every colossus because an early attack might come. Now only one that is on our side of the map does: a colossus is
+  out 40 seconds later, and against the 20 Marines of a push at 5:45 one of them in place of three stalkers kills 1,340 instead of 700 to 940.
+- The nexuses keep their energy for the first colossus and its longer range while the bay is built.
+- Second robotics facility, Charge, second forge and the stargate for the phoenix guards wait until 6:30 to 8:00: they were paid for in the last half minute
+  before the push.
+
+**Colossi alone were not enough.** In whole games the same army still lost 1,500 more than in the staged fights, for two reasons that have nothing to do with Terran units:
+
+- **The lookout watched the wrong road.** Everyone waits at the outer base they can reach first (12 seconds from their home), and the push walked to the other one (17 seconds), in six games out of
+  six. The only lookout stood on the road to where we were. We saw them 4 to 8 seconds before they arrived, the walk takes 9, and three units stood there at the first shot. Now a
+  lookout stands on the road to each of the two bases, the one to the base we have to walk to further out (`BULWARK_BOTH_ROADS`, all races).
+- **We ran into them.** The forecast said "clearly stronger", so everybody went in, and Marines that shoot and step made us pay for it: 1,000 to 1,400 per fight in 57 staged ones.
+  See "Stimpack: counted, tested, left out" in [fight-choices.md](fight-choices.md).
+
+What was left at 7:20 on Torches, one line per game:
+
+| Version | Push leaves at | Our army | Theirs | Killed | Lost |
+| --- | --- | --- | --- | --- | --- |
+| Before | 6:20 | 725 | 2,375 | 1,900 | 4,225 |
+| Two colossi | 6:20 | 1,450 | 1,875 | 2,400 | 3,725 |
+| | 6:20 | 1,825 | 2,125 | 2,150 | 3,700 |
+| | 6:15 | 3,950 | 3,275 | 1,000 | 1,500 |
+| and two lookouts, no charge, the second colossus before Blink | 6:20 | 4,350 | 2,700 | 1,575 | 1,000 |
+| | 6:20 | 4,975 | 3,275 | 1,000 | 800 |
+| | 6:15 | 4,550 | 2,525 | 1,750 | 1,025 |
+
+The price is Blink: it begins at 5:30 to 6:00 instead of 4:00 and is done at 7:30 to 8:00. In the staged fights the longer range of the colossi was worth at least as much.
+Games against other races keep the old order.
