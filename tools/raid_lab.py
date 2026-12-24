@@ -7,11 +7,12 @@
 
 Bulwark plays its normal game against an opponent that only sends raids: reapers, hellions, cloaked banshees and drops
 for Terran, zergling run-bys and mutalisks for Zerg, adepts, oracles and dark templar for Protoss. The raiders hunt
-probes until they are dead or their time is up, and follow the probes when those leave. An idle army grows at the
-enemy base, so Bulwark behaves as in a real game instead of walking over an empty map.
+probes until they are dead or their time is up, and follow the probes when those leave. The last one is a whole army,
+worth 1.3 times ours, that attacks our outermost base. An idle army grows at the enemy base, so Bulwark behaves as in
+a real game instead of walking over an empty map.
 
 Prints one JSON line per raid and one for the game. "probes" is how many probes died from the start of the raid until
-RAID_LENGTH + 10 s, "mined" is what was collected in that time.
+RAID_LENGTH + 10 s, "mined" is what was collected in that time. "army lost" and "killed" are minerals and gas.
 """
 
 from __future__ import annotations
@@ -41,6 +42,7 @@ from sc2.position import Point2  # noqa: E402
 from bot.main import BulwarkBot  # noqa: E402
 
 RACES = {"terran": Race.Terran, "zerg": Race.Zerg, "protoss": Race.Protoss}
+OUTERMOST = 99
 RAID_LENGTH = 45
 # (start, name, base the raid lands at (0 main, 1 natural, 2 third), units, how they come: "air" or "drop" land behind
 #  the mineral line, "ground" walks in from 25 cells down the road)
@@ -48,10 +50,11 @@ RAIDS = {
     "terran": [
         (205, "2 reapers", 0, {U.REAPER: 2}, "drop"),
         (270, "4 hellions", 1, {U.HELLION: 4}, "ground"),
-        (340, "cloaked banshee", 0, {U.BANSHEE: 1}, "air"),
-        (410, "8 marines", 0, {U.MARINE: 8, U.MEDIVAC: 1}, "drop"),
-        (480, "2 cloaked banshees", 1, {U.BANSHEE: 2}, "air"),
+        (340, "cloaked banshee", 1, {U.BANSHEE: 1}, "air"),
+        (410, "8 marines", 2, {U.MARINE: 8, U.MEDIVAC: 1}, "drop"),
+        (480, "2 cloaked banshees", 0, {U.BANSHEE: 2}, "air"),
         (550, "16 marines 4 marauders", 0, {U.MARINE: 16, U.MARAUDER: 4, U.MEDIVAC: 2}, "drop"),
+        (620, "army", OUTERMOST, {U.MARINE: 10, U.MARAUDER: 4}, "army"),
     ],
     "zerg": [
         (205, "6 zerglings", 0, {U.ZERGLING: 6}, "ground"),
@@ -59,27 +62,31 @@ RAIDS = {
         (340, "5 mutalisks", 0, {U.MUTALISK: 5}, "air"),
         (410, "16 zerglings", 2, {U.ZERGLING: 16}, "ground"),
         (480, "10 mutalisks", 1, {U.MUTALISK: 10}, "air"),
-        (550, "20 zerglings 6 banelings", 0, {U.ZERGLING: 20, U.BANELING: 6}, "drop"),
+        (550, "20 zerglings 6 banelings", 2, {U.ZERGLING: 20, U.BANELING: 6}, "ground"),
+        (620, "army", OUTERMOST, {U.ROACH: 6, U.ZERGLING: 16}, "army"),
     ],
     "protoss": [
         (205, "2 adepts", 0, {U.ADEPT: 2}, "ground"),
         (270, "1 oracle", 0, {U.ORACLE: 1}, "air"),
         (340, "4 adepts", 1, {U.ADEPT: 4}, "ground"),
-        (410, "3 dark templar", 0, {U.DARKTEMPLAR: 3}, "drop"),
+        (410, "3 dark templar", 2, {U.DARKTEMPLAR: 3}, "ground"),
         (480, "2 oracles", 1, {U.ORACLE: 2}, "air"),
         (550, "8 zealots", 0, {U.ZEALOT: 8}, "drop"),
+        (620, "army", OUTERMOST, {U.STALKER: 3, U.ZEALOT: 1, U.IMMORTAL: 1}, "army"),
     ],
 }
+ARMY_SHARE = 1.3          # the army of the last raid, compared with ours. Its units above are worth 1,000.
 # The idle army at the enemy base: this much more every 45 s from 3:00.
 IDLE_ARMY = {"terran": {U.MARINE: 5, U.MARAUDER: 1}, "zerg": {U.ROACH: 3, U.ZERGLING: 4}, "protoss": {U.STALKER: 2, U.ZEALOT: 1}}
-END = 620
+END = 690
 
 
 class Shared:
     """Both bots run in this process. The raiders know where our probes work, like a player who scouted."""
-    order: tuple | None = None          # (units, where) to spawn now
+    order: tuple | None = None          # (units, where, hunt probes or attack the bases) to spawn now
     idle: tuple | None = None
     lines: list = []                    # [(middle of the mineral line, probes near it)]
+    halls: list = []                    # where our nexuses are
     over = False
 
 
@@ -91,6 +98,7 @@ class Attacker(BotAI):
         self.raiders: set[int] = set()
         self.known: set[int] = set()
         self.spawning = 0
+        self.hunting = True
         self.free_tech = 0.0          # the cheat that lets banshees cloak is on since then
 
     async def on_step(self, iteration):
@@ -106,7 +114,7 @@ class Attacker(BotAI):
             Shared.idle = None
             await self.client.debug_create_unit([[t, n, where, self.player_id] for t, n in units.items()])
         if Shared.order is not None:
-            units, self.where = Shared.order
+            units, self.where, self.hunting = Shared.order
             Shared.order = None
             self.spawning = 4
             await self.client.debug_create_unit([[t, n, self.where, self.player_id] for t, n in units.items()])
@@ -124,7 +132,12 @@ class Attacker(BotAI):
             self.raiders = set()
         probes = self.enemy_units(U.PROBE)
         for u in army.tags_in(self.raiders):
-            self.hunt(u, probes)
+            if self.hunting:
+                self.hunt(u, probes)
+            elif Shared.halls:
+                target = min(Shared.halls, key=lambda p: p.distance_to(u))
+                if u.is_idle or iteration % 25 == 0:
+                    u.attack(target)
 
     def hunt(self, u, probes):
         if u.type_id == U.BANSHEE and not u.is_cloaked and u.energy > 25:
@@ -181,6 +194,7 @@ class Staged(BulwarkBot):
         await super().on_step(iteration)
         if iteration % 4 == 0:
             Shared.lines = []
+            Shared.halls = [h.position for h in self.townhalls]
             for h in self.townhalls.ready:
                 spot = self.line_of(h)
                 Shared.lines.append((spot, self.workers.closer_than(8, spot).amount))
@@ -208,14 +222,17 @@ class Staged(BulwarkBot):
                 return
             base = halls[min(k, len(halls) - 1)]
             spot = self.line_of(base)
-            if how == "ground":
+            if how == "army":
+                size = max(1.0, ARMY_SHARE * self.army.value(self.army.units()) / 1000)
+                units = {t: max(1, round(n * size)) for t, n in units.items()}
+            if how in ("ground", "army"):
                 path = self.army.posts.ground.path_to_enemy(base.position)
-                where = Point2(path[min(25, len(path) - 1)]) if path else spot
+                where = Point2(path[min(25 if how == "ground" else 34, len(path) - 1)]) if path else spot
             elif how == "air":
                 where = base.position.towards(spot, 16)
             else:
                 where = base.position.towards(spot, 4.5)
-            Shared.order = (units, where)
+            Shared.order = (units, where, how != "army")
             self.event = {"name": name, "base": min(k, len(halls) - 1), "start": self.time, "before": self.score(), "met": None,
                           "over": False, "workers": self.workers.amount, "mode": self.army.mode.value,
                           "army_units": self.army.units().amount, "bases": halls.amount}

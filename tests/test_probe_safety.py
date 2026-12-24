@@ -13,9 +13,12 @@ from bot.probe_safety import (
     GAME_SPEED,
     PROBE_HP,
     bases_to_close,
+    falls_in,
+    kill_rate,
     leave_cost,
     seconds_to_win,
     shelter_seconds,
+    stay_away_cost,
     stay_cost,
     weapon_dps,
 )
@@ -30,14 +33,15 @@ def weapon(damage, speed, bonus=0.0, attacks=1, target=TargetType.Ground, attrib
     return SimpleNamespace(type=target.value, damage=damage, speed=speed * GAME_SPEED, attacks=attacks, damage_bonus=bonuses)
 
 
-def rate(dps):
-    """Minerals per second, as ProbeSafety computes it for raiders that already hit something."""
+def theory(dps):
+    """Minerals per second if a raider's weapon did nothing but kill probes."""
     return dps * config.PROBE_WORTH / PROBE_HP
 
 
-BANSHEE = rate(weapon_dps([weapon(12, 0.89, attacks=2)]))
-REAPER = rate(weapon_dps([weapon(4, 0.79, attacks=2)]))
-MARINE = rate(weapon_dps([weapon(6, 0.61)]))
+BANSHEE = theory(weapon_dps([weapon(12, 0.89, attacks=2)]))
+REAPER = theory(weapon_dps([weapon(4, 0.79, attacks=2)]))
+MARINE = theory(weapon_dps([weapon(6, 0.61)]))
+HELLION = theory(20)
 
 
 def test_weapon_dps_counts_the_bonus_against_light_units():
@@ -47,8 +51,9 @@ def test_weapon_dps_counts_the_bonus_against_light_units():
     assert weapon_dps([]) == 0
 
 
-def leaves(rate, crew=20, seconds=config.RAID_SECONDS, fast=0.0, chased=False):
-    return stay_cost(crew, rate, seconds) > leave_cost(crew, rate, fast, seconds, WALK, chased)
+def leaves(raiders, killed=0, watched=1.0, crew=20, seconds=config.RAID_SECONDS, fast=0.0, chased=False):
+    rate = kill_rate(raiders, killed, watched)
+    return stay_cost(crew, rate, seconds) > leave_cost(crew, rate, fast, seconds, WALK, chased) + config.LEAVE_MARGIN
 
 
 STALKER = (13 / 1.34, 160.0)      # dps against light units, hp
@@ -58,30 +63,41 @@ def stalkers(n, arrives):
     return [(arrives, *STALKER)] * n
 
 
-def test_a_banshee_nobody_can_see_is_worth_leaving_for():
+def test_raiders_kill_less_than_their_weapons_could_and_more_when_we_saw_it():
+    assert 40 < kill_rate(8 * MARINE, 0, 0) < 0.5 * 8 * MARINE
+    assert kill_rate(8 * MARINE, 0, 6) < kill_rate(8 * MARINE, 0, 0) < kill_rate(8 * MARINE, 6, 6)
+    assert kill_rate(5.0, 0, 0) == 5.0             # never more than the weapons can do
+
+
+def test_a_banshee_nobody_can_see_empties_the_line_after_the_first_probe():
     # The game this was built for: 28 probes in 52 s, with eight stalkers standing next to it.
-    assert leaves(BANSHEE, crew=22)
+    assert not leaves(BANSHEE, crew=22)
+    assert leaves(BANSHEE, killed=1, crew=22)
 
 
-def test_a_banshee_our_stalkers_can_shoot_is_not():
-    assert not leaves(BANSHEE, crew=16, seconds=seconds_to_win(stalkers(8, 1.0), 27, 140))
+def test_a_banshee_our_stalkers_can_shoot_does_not():
+    seconds = config.FIGHT_DRAGS_ON * seconds_to_win(stalkers(8, 1.0), 27, 140)
+    assert not leaves(BANSHEE, killed=1, crew=16, seconds=seconds)
 
 
 def test_when_one_banshee_follows_a_big_crowd_they_stay_put():
-    assert not leaves(BANSHEE, crew=40, chased=True)
+    assert not leaves(BANSHEE, killed=1, crew=40, chased=True)
 
 
-def test_from_a_drop_they_run_twice():
+def test_a_drop_nobody_stops_empties_the_line_at_once():
     assert leaves(8 * MARINE)
-    assert leaves(8 * MARINE, crew=40, chased=True)
+
+
+def test_marines_that_only_shoot_at_something_else_do_not():
+    assert not leaves(4 * MARINE, killed=0, watched=6.0)
+    assert leaves(4 * MARINE, killed=3, watched=6.0)
 
 
 def test_from_hellions_next_to_our_army_they_do_not_run():
     # Four hellions killed 16 probes that ran away from our stalkers in a staged raid, and 3 that stayed.
-    rate = 4 * 20 * config.PROBE_WORTH / PROBE_HP
-    seconds = seconds_to_win(stalkers(8, 2.0), 4 * 5.0, 4 * 90)
-    assert seconds < 5
-    assert not leaves(rate, crew=18, seconds=seconds, fast=1.0)
+    seconds = config.FIGHT_DRAGS_ON * seconds_to_win(stalkers(8, 2.0), 4 * 5.0, 4 * 90)
+    assert seconds < 10
+    assert not leaves(4 * HELLION, killed=1, crew=18, seconds=seconds, fast=1.0)
 
 
 def test_one_reaper_is_below_the_bar_for_stopping_a_base():
@@ -121,11 +137,31 @@ def test_raiders_that_follow_send_the_probes_back_to_the_first_base():
     assert bases_to_close({MAIN: 0.0, NATURAL: 1000.0}, {MAIN: 500.0, NATURAL: 700.0}, {MAIN}) == {NATURAL}
 
 
-def test_a_closed_base_opens_later_than_it_closes():
-    leave = {MAIN: 500.0, NATURAL: 400.0}
-    assert bases_to_close({MAIN: 300.0, NATURAL: 0.0}, leave, set()) == set()
-    assert bases_to_close({MAIN: 300.0, NATURAL: 0.0}, leave, {MAIN}) == {MAIN}
-    assert bases_to_close({MAIN: 100.0, NATURAL: 0.0}, leave, {MAIN}) == set()
+def test_a_base_closes_and_opens_only_for_a_clear_gain():
+    price = {MAIN: 300.0, NATURAL: 300.0}
+    assert bases_to_close({MAIN: 350.0, NATURAL: 0.0}, price, set()) == set()
+    assert bases_to_close({MAIN: 450.0, NATURAL: 0.0}, price, set()) == {MAIN}
+    assert bases_to_close({MAIN: 250.0, NATURAL: 0.0}, price, {MAIN}) == {MAIN}
+    assert bases_to_close({MAIN: 150.0, NATURAL: 0.0}, price, {MAIN}) == set()
+
+
+def test_they_turn_back_when_the_raid_will_be_over_by_the_time_they_arrive():
+    rate, crew = kill_rate(8 * MARINE, 2, 6.0), 20
+
+    def back(seconds, on_the_way):
+        now = stay_cost(crew, rate, seconds - on_the_way)
+        return bases_to_close({MAIN: now, NATURAL: 0.0}, {MAIN: stay_away_cost(crew, seconds), NATURAL: 0.0}, {MAIN}) == set()
+
+    assert not back(config.RAID_SECONDS, on_the_way=8.0)
+    assert not back(6.0, on_the_way=1.0)
+    assert back(6.0, on_the_way=6.0)
+
+
+def test_a_falling_nexus():
+    assert falls_in([(100.0, 2000.0), (101.0, 1600.0)]) == 4.0
+    assert falls_in([(100.0, 2000.0), (101.0, 2000.0)]) == math.inf
+    assert falls_in([(100.0, 1500.0), (101.0, 1510.0)]) == math.inf    # shields coming back
+    assert falls_in([(100.0, 2000.0)]) == falls_in([]) == math.inf
 
 
 def test_shelter_is_the_near_base_unless_it_is_packed_or_raiders_are_on_the_road():

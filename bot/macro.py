@@ -156,6 +156,8 @@ class Macro:
         for nexus in bot.townhalls.ready.idle:
             if have >= wanted or not bot.can_afford(U.PROBE):
                 return
+            if nexus.tag in bot.economy.closed:
+                continue      # the probes just ran away from there
             nexus.train(U.PROBE)
             have += 1
 
@@ -654,6 +656,8 @@ class Macro:
         if bot.time < 300 and bot.gas_buildings and bot.vespene > config.EARLY_GAS_BANK:
             return False  # minerals are what the first units are short of
         for nexus in bot.townhalls.ready:
+            if nexus.tag in bot.economy.closed | bot.economy.raided:
+                continue      # enemies in its mineral line
             for geyser in bot.vespene_geyser.closer_than(10, nexus):
                 if bot.gas_buildings.closer_than(1, geyser):
                     continue
