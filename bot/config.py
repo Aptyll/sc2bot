@@ -84,6 +84,32 @@ PLAN_LAG = 150.0
 # No third or fourth nexus, forge or stargate with less than this: about 60% of the army a quiet game has by then.
 SMALL_ARMY_FIRST = _flag("BULWARK_SMALL_ARMY_FIRST", True)
 SMALL_ARMY = ((240, 8), (300, 15), (360, 23), (420, 38))        # (seconds, army supply)
+# Not more gateways than our minerals keep busy next to probes, pylons and tech. In our last 26 ladder games nothing was
+# banked from 4:00 to 9:00 and every third gateway stood still for lack of money. After a timing attack read we had seven of
+# them at 4:40 on an income for four.
+GATES_BY_INCOME = _flag("BULWARK_GATES_BY_INCOME", True)
+GATES_BY_INCOME_UNTIL = 9 * 60    # later on they are for warping in a new army quickly
+GATES_ANYWAY, GATES_ANYWAY_THREAT = 4, 5     # the second with an attack on its way and two bases: ready in 53 s, they pay off
+GATES_SHARE = 0.85                # of our mineral income, the rest is for pylons and tech. Minus, all per minute:
+NEXUS_EATS = 250                  # a nexus that still makes probes: one every 12 s
+ROBO_EATS = 350                   # a robotics facility
+GATE_EATS = 310                   # and a gateway makes a stalker every 22.9 s or a zealot every 20 s
+PROBES_NEARLY_DONE = 8            # a new gateway works in 53 s: by then the last probes are out
+GATES_SPARE = 500                 # with this much banked and every gateway busy one more is welcome
+# Money that would lie there while an early attack is expected. In a copy of a ladder game (v1) probes stopped from 4:05 to
+# 4:50 with every gateway busy and up to 375 minerals banked, two of three probes left the gas, and then all gateways
+# stood idle from 5:12 to 5:58 on up to 750 minerals: a sentry, Blink, a robotics facility and a stargate waited for gas.
+SPARE_FOR_PROBES = _flag("BULWARK_SPARE_FOR_PROBES", True)   # units first, but what the gateways can't use buys probes, geysers
+NO_IDLE_GATES = _flag("BULWARK_NO_IDLE_GATES", True)         # a gateway that waits for gas makes a zealot...
+NO_IDLE_GATES_BANK = 250          # ...once this much is banked beside what we save for
+GAS_UNTIL_THEY_COME = _flag("BULWARK_GAS_UNTIL_THEY_COME", True)     # probes leave the gas when they are here, not when we read it
+STARGATE_AFTER_ATTACK = 7 * 60    # no stargate for phoenixes before this while a timing attack is read
+# No fourth nexus while their army is about as strong as ours. We bought it at 7:16 to 7:45, and in 14 of the 21 ladder games
+# with armies that close a fight came within 45 s. It pays from about 10:00 on, when the main runs dry.
+FOURTH_AFTER_FIGHT = _flag("BULWARK_FOURTH_AFTER_FIGHT", True)
+FOURTH_LEAD = 1.3                 # our army is worth this many times theirs...
+FOURTH_AT_LATEST = 9 * 60         # ...or it is this late...
+FOURTH_BANK = 1000                # ...or there is money for units too
 BEATEN_WINDOW = 20.0              # seconds: over this time...
 BEATEN_SHARE = 0.2                # ...we lost this share of the army...
 BEATEN_MIN_LOSS = 300             # ...at least this much, and more than we killed
@@ -93,7 +119,9 @@ BEATEN_SECONDS_WEAKER = 90.0      # and while the enemy army we remember is bigg
 # bigger enemy army meant a fight within a minute half of the time from 6:00 to 7:30, but only 17 to 27% before and after.
 WEAKER_FROM, WEAKER_UNTIL = 6 * 60, 7.5 * 60
 WEAKER_MIN_WORTH = 1000           # they are worth at least this much
-WEAKER_RATIO = 1.0                # by damage and health, 1.0 is an even fight
+WEAKER_RATIO = 1.0                # by damage and health, 1.0 is an even fight...
+WEAKER_RATIO_ZERG = 0.6           # ...but this is one against Zerg: 23 stalkers rated 0.51 came out even with 128 zerglings
+WEAKER_MEMORY = 40.0              # seconds
 WEAKER_SECONDS = 10.0
 # When only gas is missing, what costs none goes on: geysers, the next nexus, gateways, zealots. And nothing else takes the
 # gas that Blink waits for. With two geysers everything stood still for 75 s: six idle warpgates, 970 minerals banked.
@@ -283,6 +311,14 @@ SCOUT_MAIN_LOOKS = 4              # places in the enemy main a scout visits, spr
 SCOUT_MAIN_LOOK_SIGHT = 9.0
 SCOUT_MAIN_WEIGHT = 1.5           # each of them, as much as a known base
 SCOUT_TARGET_TIMEOUT = 18.0       # give up on a scouting target after this long and pick the next one
+# Their army comes before the tour of bases when most of what we know of it has not been seen for this long.
+# The first scout (3:35) keeps going for their main: it tells hidden production and early tech.
+SCOUT_ARMY_FIRST = _flag("BULWARK_SCOUT_ARMY", True)
+SCOUT_ARMY_FROM = 4 * 60 + 30
+SCOUT_ARMY_EVERY = 30.0
+SCOUT_ARMY_CLOSE = 7.0            # how close it flies: from the edge of its sight (10) it counts half of them
+SCOUT_ARMY_SHARE = 0.25           # a group worth less than this share of all we know of is not where their army is
+SCOUT_ARMY_TIMEOUT = 30.0         # it is a long way from our bases to their natural: up to 25 s
 SCOUT_RETREAT_SECONDS = 2.5       # after taking fire, back out of range this long before going in again
 SCOUT_CAREFUL_HP = 0.5            # below this share of hp+shields the scout no longer dips into fire
 

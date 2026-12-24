@@ -67,6 +67,7 @@ class Recon:
         self.last_hp: dict[int, float] = {}
         self.hurt_until: dict[int, float] = {}
         self.poi_seen: dict[tuple[int, int], float] = {}
+        self.looks: list[tuple[Point2, float]] = []  # where scouts looked in the last seconds, and when
         self._main_looks: tuple[Point2, list[Point2]] | None = None  # their main, and where to look at it from
         self._next_freshness = 540.0
         self.last_cast = -math.inf
@@ -263,10 +264,47 @@ class Recon:
             pts.append((cluster[0], "army", 1.6))  # their army itself is the best counterattack warning
         return [p for p in pts if self.enemy_side(p[0])] or [(enat, "staging", 1.0)]
 
+    def army_looks(self) -> list[Point2]:
+        """Where to look for their army, best guess first. Empty while we have seen most of it lately.
+
+        The tour of all places counts "never seen" as long ago. So the second scout (5:10 to 5:55) went round expansions
+        that nobody had taken, and from 4:20 to 6:45 we did not know how big their army was. From 5:00 to 7:30 on the ladder
+        it stood in front of their natural 41% of the time, 22% on our half, and mostly next to the natural otherwise.
+        """
+        bot, sc = self.bot, self.bot.scouting
+        if (not config.SCOUT_ARMY_FIRST or bot.time < config.SCOUT_ARMY_FROM
+                or (sc.army_book and sc.army_located(config.SCOUT_ARMY_EVERY))):
+            return []
+        main, us = sc.enemy_main_guess, bot.army.rally_point()
+        natural = sc.enemy_natural() or main
+        group = self._their_group(config.ENEMY_UNIT_MEMORY_SECONDS)
+        looks = [group] if group is not None else []
+        looks += [natural.towards(us, 12), natural]
+        others = [s.position for s in sc.structures.values() if s.type_id in TOWNHALLS_SET]
+        looks += sorted((p for p in others if min(p.distance_to(main), p.distance_to(natural)) > 5), key=us.distance_to)
+        return [p for p in looks if self.enemy_side(p) and not self._looked_lately(p)]
+
+    def _their_group(self, max_age: float) -> Point2 | None:
+        """The middle of their biggest group seen in the last max_age seconds, unless it is only a unit or two of many."""
+        sc = self.bot.scouting
+        group = sc.enemy_army_cluster(max_age=max_age)
+        if group is None or group[1] < config.SCOUT_ARMY_SHARE * sum(s.value for s in sc.army_book.values()):
+            return None
+        return group[0] if self.enemy_side(group[0]) else None
+
+    def _looked_lately(self, p: Point2) -> bool:
+        """Also when what we looked at has moved a few steps since: a scout once followed a zergling around."""
+        return any(self.bot.time - t <= config.SCOUT_ARMY_EVERY and p.distance_to(q) <= config.SCOUT_ARMY_CLOSE
+                   for q, t in self.looks)
+
     def _pick_target(self, ph: Unit) -> ScoutJob:
         bot = self.bot
         now = bot.time
         taken = {self._poi_key(j.target) for t, j in self.jobs.items() if t != ph.tag}
+        if self.role.get(ph.tag) != "watch" and not any(j.kind == "find" for t, j in self.jobs.items() if t != ph.tag):
+            looks = self.army_looks()
+            if looks:
+                return ScoutJob(looks[0], "find", now)
         best, best_score = None, -math.inf
         pois = self.watch_points() if self.role.get(ph.tag) == "watch" else self.points_of_interest()
         for p, kind, weight in pois:
@@ -287,6 +325,17 @@ class Recon:
 
     def _mark_seen(self, p: Point2) -> None:
         self.poi_seen[self._poi_key(p)] = self.bot.time
+
+    def _looked(self, job: ScoutJob) -> None:
+        """A scout is done with a place."""
+        self._mark_seen(job.target)
+        now = self.bot.time
+        self.looks = [(p, t) for p, t in self.looks if now - t <= config.SCOUT_ARMY_EVERY] + [(job.target, now)]
+        if job.kind == "find":
+            book = self.bot.scouting.army_book.values()
+            log.info("[%s] scout looked for their army at (%.0f, %.0f): saw %.0f of the %.0f we know of",
+                     self.bot.time_formatted, job.target.x, job.target.y,
+                     sum(s.value for s in book if now - s.last_seen < 5), sum(s.value for s in book))
 
     # ------------------------------------------------------------ scouting --
     def air_threats(self) -> list[tuple[Point2, float]]:
@@ -315,12 +364,16 @@ class Recon:
             # Taking fire: what we came for is in view. Back out, then move on to the next place.
             self.hurt_until[ph.tag] = now + config.SCOUT_RETREAT_SECONDS
             if job is not None:
-                self._mark_seen(job.target)
+                self._looked(job)
                 self.jobs.pop(ph.tag, None)
                 job = None
-        if job is None or bot.is_visible(job.target) or now - job.since > config.SCOUT_TARGET_TIMEOUT:
+        if job is not None and job.kind == "find":
+            met = self._their_group(max_age=0.5)
+            if met is not None:
+                job.target = met            # they are here, not where we thought: count them
+        if job is None or self._done(ph, job):
             if job is not None:
-                self._mark_seen(job.target)
+                self._looked(job)
             job = self._pick_target(ph)
             self.jobs[ph.tag] = job
             self.target_kinds[job.kind] = self.target_kinds.get(job.kind, 0) + 1
@@ -328,6 +381,13 @@ class Recon:
         careful = hp < config.SCOUT_CAREFUL_HP * (ph.health_max + ph.shield_max)
         retreating = now < self.hurt_until.get(ph.tag, -1.0)
         ph.move(self.scout_step(ph.position, job.target, threats, ph.radius, retreating, careful))
+
+    def _done(self, ph: Unit, job: ScoutJob) -> bool:
+        """Has the scout seen what it came for, or tried long enough?"""
+        spent = self.bot.time - job.since
+        if job.kind == "find":
+            return ph.distance_to(job.target) < config.SCOUT_ARMY_CLOSE or spent > config.SCOUT_ARMY_TIMEOUT
+        return self.bot.is_visible(job.target) or spent > config.SCOUT_TARGET_TIMEOUT
 
     @staticmethod
     def scout_step(pos: Point2, target: Point2, threats: list[tuple[Point2, float]], radius: float,
