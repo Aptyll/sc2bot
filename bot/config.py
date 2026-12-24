@@ -750,7 +750,7 @@ FORMATION_SPACING = 1.7           # spacing between units in the idle formation 
 # Where their army comes from (Posts.road): the walk from where we last saw most of it to where ours waits. A lookout stands on it,
 # and the army faces along it. Before, both looked towards the enemy main.
 FACE_THE_ROAD = _flag("BULWARK_FACE_THE_ROAD", True)
-ROAD_MEMORY = 90.0                # seconds since we saw it
+THEIR_ROAD_MEMORY = 90.0          # seconds since we saw it
 ROAD_SHARE = 0.25                 # worth this much of our army, otherwise it is only a group
 ROAD_STEP = 6.0                   # it has to move this far before we look at the road again
 ROAD_AHEAD = 14                   # cells: this far in front of the army is the point it faces
