@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import logging
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from typing import TYPE_CHECKING
 
@@ -214,17 +214,30 @@ class Strike:
             for s in sc.structures.values() if s.type_id in TOWNHALLS and s.type_id is not U.COMMANDCENTERFLYING
         ]
 
-    def _next_target(self, bases: list[Base]) -> Base | None:
-        """The best base to hit, but not where we just had to leave a fight. When none is left, any building."""
+    def _next_target(self, bases: list[Base], middle: Point2 | None = None) -> Base | None:
+        """The best base to hit, but not where we just had to leave a fight. When none is left, any building.
+
+        middle: where the group stands, if it is out already. Then the way there counts from here, on foot, and a group that
+        finishes the game takes the closest one. It used to be the one closest to our own bases: the group went back and
+        forth four times to take six bases."""
         judge = self.army.judge
         self._any_building = config.LEAD and not bases
         if self._any_building:
-            return self._last_building()
-        return pick_base([b for b in bases if not (judge.on and judge.avoid(b.position))])
+            return self._last_building(middle)
+        bases = [b for b in bases if not (judge.on and judge.avoid(b.position))]
+        if middle is not None and config.FINISH_TOGETHER and bases:
+            walk = self.army.posts.ground.walks(middle, [b.position for b in bases])
+            bases = [replace(b, from_us=w) for b, w in zip(bases, walk)]
+            if self._finishing():
+                return min(bases, key=lambda b: b.from_us)
+        return pick_base(bases)
 
-    def _last_building(self) -> Base | None:
+    def _finishing(self) -> bool:
+        return config.FINISH_TOGETHER and (self.pressing or self.army.closing_out())
+
+    def _last_building(self, middle: Point2 | None = None) -> Base | None:
         """No base of theirs known any more: any building we remember will do, the closest one first."""
-        front = self.army.rally_point()
+        front = middle if middle is not None and config.FINISH_TOGETHER else self.army.rally_point()
         left = [s for s in self.bot.scouting.structures.values()
                 if s.type_id not in LIFTED and s.type_id not in TOWNHALLS
                 and self.bot.in_pathing_grid(s.position.towards(front, 4))]
@@ -257,7 +270,7 @@ class Strike:
             if self.army.mode is Mode.DEFEND:
                 self._maybe_launch(threats)
             return
-        if self.army.mode is Mode.ATTACK or not group:
+        if self.army.mode is Mode.ATTACK and not self.army.second_front or not group:
             self._finish("joined the main attack" if group else "group lost")
             return
         for u in group:
@@ -468,7 +481,7 @@ class Strike:
         if not self._target_stands():
             self._bases_hit += 1
             log.info("[%s] strike: base at (%.0f, %.0f) is gone", bot.time_formatted, self.target.x, self.target.y)
-            following = self._next_target(self._bases()) if self.level >= 2 else None
+            following = self._next_target(self._bases(), middle) if self.level >= 2 else None
             if following is None:
                 self._go_home("base destroyed")
                 self._retreat(group)
@@ -510,8 +523,9 @@ class Strike:
                 u.attack(self.target)
 
     def _turn_to_closer_base(self, middle: Point2) -> None:
-        """An early group walks past a base we didn't know of, often one still being built: that one first."""
-        if not (self.early and config.EARLY_HITS):
+        """An early group, or one that finishes the game, walks past a base we didn't know of, often one still being built:
+        that one first."""
+        if not (self.early and config.EARLY_HITS or self._finishing()):
             return
         there = middle.distance_to(self.target)
         found = [s.position for s in self.bot.scouting.structures.values()
@@ -608,8 +622,8 @@ class Strike:
     def _reinforce(self, group: Units) -> bool:
         """Keep the pressure up: new units walk over together, never one by one. True when a pack has left."""
         bot, army = self.bot, self.army
-        if self.level < 2 or self._joining or bot.time < self._next_reinforce:
-            return False
+        if self.level < 2 or self._joining or bot.time < self._next_reinforce or army.second_front and army.attacking():
+            return False    # with a second group out nobody is left at home to follow
         self._next_reinforce = bot.time + 5
         if config.PACKS and self._raid > config.PACK_MAX_RAID:
             return False    # their raid is worth an answer first

@@ -572,6 +572,10 @@ JUDGE_CHASE = 35.0                # defending, we go this far from our bases aft
 JUDGE_FORGET = 6.0                # no enemy near for this long: the fight is over
 WAY_HOME_KEEP = 3.0               # a group on its way home keeps its destination, until nobody asked for this long
 CLOSE_IN_GAP = 3.0                # closing in, stalkers walk up to this gap while they reload
+# Stalkers go for a Carrier or Brood Lord first and leave its Interceptors and Broodlings alone, archons too. They shot what was
+# in range and stepped back from the Interceptors: in staged fights 4 Carriers killed 16 stalkers and none of them died, and one
+# Carrier with 10 stalkers and 3 immortals cost us 3,275 for 2,788. With this it is 300 to 440, and 500 for all 3,475.
+MAKERS_FIRST = _flag("BULWARK_MAKERS_FIRST", True)
 # Our bases are attacked (bot/answer.py): the army meets their biggest group, a few units each raid.
 ANSWER = _flag("BULWARK_ANSWER", True)
 ANSWER_FROM = 6.5 * 60          # before that a handful of units stays together (bot/early_positions.py)
@@ -1015,6 +1019,11 @@ CLOSEOUT_LEAD = 1.5               # the older closeout rule (kills against losse
 COLLAPSED_LEAD = 3.0              # this many times their army: finish it off, whatever the fights before cost...
 COLLAPSED_OVER = 1.5              # ...until they turn out to have more than ours divided by this
 COLLAPSED_FROM = 9 * 60
+# The game is won while a strike is out: the strike takes the closest base next, and the units at home take another one, as a
+# second group. In a check game half of the army supply (four carriers, a colossus, 14 others) stood at home from 13:00 to
+# 16:00 against an army of 1,200, while 25 stalkers walked from base to base and the Zerg built new ones.
+FINISH_TOGETHER = _flag("BULWARK_FINISH_TOGETHER", True)
+SECOND_FRONT = 1.5                # those at home go when they alone are this many times the army of theirs we know of
 
 # Attacking early when clearly ahead (research/early-lead.md). BULWARK_EARLY_LEAD=0 turns it off.
 # In 63 ladder games our army was at least 1.5 times theirs in 43% of them at 5:00 and in 52% at 8:00, and stayed home
