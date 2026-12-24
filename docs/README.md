@@ -74,7 +74,8 @@ Add an entry at the top of `docs/data/ideas.js`. The comment there explains the 
    `ffmpeg -i docs/media/<name>.mp4 -vf scale=768:-2 -crf 28 -an -movflags +faststart docs/media/small/<name>.mp4`
 4. Use `clip: "<name>"` in a data file, or `<div class="media" data-clip="<name>" data-alt="What it shows"></div>` in a page.
 
-Clips play only while on screen, and stay still for people who ask their system for less motion.
+Clips play only while on screen, and stay still for people who ask their system for less motion. Their stills load just before they come
+into view, so scroll through the page before you take a full-page screenshot.
 
 ## Preview locally
 
