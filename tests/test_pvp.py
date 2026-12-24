@@ -108,7 +108,7 @@ def templar_army(templar, archons, gas, supply_left=20):
     army.units = lambda: SimpleNamespace(of_type=lambda t: SimpleNamespace(amount=counts.get(t, 0)))
     army.bot = SimpleNamespace(vespene=gas, reserve_vespene=0, supply_left=supply_left,
                                structures=lambda t: SimpleNamespace(ready=[1]), already_pending=lambda t: 0,
-                               pvp=plan(GROUND_ARMY), midgame=SimpleNamespace(templar=False), macro=fake_macro(0))
+                               pvp=plan(GROUND_ARMY), pvz=None, midgame=SimpleNamespace(templar=False), macro=fake_macro(0))
     return army
 
 

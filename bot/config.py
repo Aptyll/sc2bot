@@ -560,6 +560,12 @@ RUSH_STAND = 4.5                  # where: this far from the nexus centre toward
 RUSH_AHEAD_SUPPLY = 14            # with this army, and this much stronger than all we saw lately, the economy goes on
 RUSH_AHEAD_FLOOD = 24             # the same once a zergling flood is read
 RUSH_AHEAD_RATIO = 2.0
+POOL_OVER = _flag("BULWARK_POOL_OVER", True)   # an early pool that was only an opening: our second base doesn't wait until 3:30
+POOL_OVER_FROM = 150              # not before this second...
+POOL_OVER_SUPPLY = 6              # ...with this much army once their second base is seen...
+POOL_OVER_SUPPLY_BLIND = 8        # ...or this much without
+POOL_OVER_RATIO = 2.0             # ...that is this much stronger than every enemy fighter seen so far and not killed...
+POOL_OVER_UNTIL_RATIO = 1.4       # ...and until it is weaker than this
 CLEAR_UNTIL = 8 * 60              # once clearly stronger, the army kills enemy buildings on our side of the map
 CLEAR_SUPPLY = 14                 # 4 or 5 units took 30 s for a hatchery, and zerglings were at the probes meanwhile
 CLEAR_START = 1.6                 # this much stronger to go, and to keep going
@@ -669,6 +675,39 @@ ARCHON_DANGER = 6.0               # ...or when an enemy is this close to them
 TEMPLAR_BEHIND = 4.0              # distance behind the front unit in a fight
 TEMPLAR_FIGHT_ENERGY = 45         # in a fight: next storm is 40 s or more away (fresh ones arrive with 50)
 TEMPLAR_KEEP_ENERGY = 20          # out of combat, a templar below this becomes half an archon
+
+# Against Zerg (bot/pvz.py): Void Rays, then Carriers above the stalkers, instead of phoenix guards, a second forge and colossi.
+PVZ = _flag("BULWARK_PVZ", True)
+PVZ_FROM = 4 * 60                 # nothing changes before this: early rushes are handled the same against every race
+# Stalkers first: with Stargates at 4:30 and 5:40 we met the first flood with 14 stalkers instead of 28.
+# 1st, 2nd and 3rd Stargate: not before this second, probes, ground army supply and banked gas.
+PVZ_STARGATES = [(450, 58, 52, 200), (510, 62, 60, 250), (600, 64, 76, 400)]
+PVZ_BEACON = (450, 58, 56)        # Fleet Beacon: second, probes, ground army supply
+PVZ_VOID_FROM = (300, 30)         # against roaches or mutalisks the 1st Stargate comes already now: second, ground army supply
+PVZ_ROACH_SHARE = 0.5             # that much of their army has to be roaches and ravagers
+PVZ_ROBO_TIME = 8 * 60            # only observers come out of it now; earlier when we need them
+PVZ_GATEWAYS_PER_STARGATE = 2     # a Stargate at work eats the gas of two to three gateways: build that many fewer
+PVZ_GATEWAYS = 5                  # but never fewer than this; an idle Stargate gets the money before more than this
+PVZ_VOID_RAYS = 4                 # built until the Fleet Beacon is ready, or until...
+PVZ_ANTI_AIR = 900                # ...we have seen this much that can shoot up (6 hydralisks, or a den and 4)
+PVZ_CARRIERS = 8
+PVZ_AIR_WEAPONS_FROM = 3          # flyers out before their weapons are upgraded
+PVZ_GROUND_FIRST = 30             # below this much ground army supply no money is kept back for flyers
+PVZ_SENTRIES = 3                  # enough for a scout in the air at all times; more only died in fights
+PVZ_MIX = {"stalker": 0.92, "zealot": 0.0, "sentry": 0.08}
+PVZ_GAS_BANK = 700                # with a Stargate, probes stay on gas until this much is in the bank (else 450)
+PVZ_SECOND_FORGE_TIME = 9 * 60
+PVZ_PRISM_TIME = 9 * 60           # the prism's 250 minerals are two stalkers in the first big fight
+
+# Void Rays, Tempests and Carriers in the army (bot/airsupport.py)
+AIR_MARGIN = 1.5                  # an anti-air unit this close to having them in range counts as shooting
+AIR_LEAVE_SHIELD = 0.1            # they leave with less than this share of their shields...
+AIR_LEAVE_HEALTH = 0.7            # ...and less than this share of their health, while something can hit them
+AIR_BEHIND = 2.5                  # distance behind the front ground unit
+ALIGNMENT_COOLDOWN = 43.0         # Void Ray: extra damage to armored units for 14 s (Liquipedia, checked in our test client)
+CARRIER_MARGIN = 2.5              # Carriers step back from an anti-air unit this close to having them in range
+CARRIER_EMPTY = 1                 # with this few interceptors left it leaves the fight...
+CARRIER_READY = 4                 # ...until it has this many again (9 s each)
 
 # Phoenix hunting group (bot/hunters.py)
 GRAVITON_ENERGY = 50

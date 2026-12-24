@@ -78,6 +78,7 @@ class EnemySnapshot:
     lings_away: int = 0                        # zerglings seen in the last seconds, far from their own bases
     searched_our_half: bool = False            # a probe walked the ground near our natural and found no hidden buildings
     pool_excused: bool = False                 # harmless_pool() was true since the last time we saw zerglings coming
+    pool_over: bool = False                    # the zerglings of their early pool are beaten (bot/rush.py)
     remembered: set = field(default_factory=set)  # signals read earlier in the game that still apply
 
 
@@ -197,7 +198,7 @@ def read_build(s: EnemySnapshot) -> BuildRead:
     # A normal one starts at ~0:50 and its first zerglings are out just before 2:00.
     pool = s.started.get(U.SPAWNINGPOOL)
     lings = s.units.get(U.ZERGLING, 0)
-    if s.race == "Zerg" and s.time <= config.EARLY_POOL_UNTIL:  # over by then: a normal game again
+    if s.race == "Zerg" and s.time <= config.EARLY_POOL_UNTIL and not s.pool_over:  # over by then: a normal game again
         if pool is not None and (pool < 35 or (pool < 42 and s.bases <= 1)) and not s.pool_excused:
             add(Signal.EARLY_POOL, "spawning pool started by %ds" % pool)
         if lings >= 2 and s.time < 110 and not s.pool_excused:
@@ -205,11 +206,12 @@ def read_build(s: EnemySnapshot) -> BuildRead:
         if lings >= 6 and s.time < 140:
             add(Signal.EARLY_POOL, f"{lings} zerglings before 2:20")
     warren = U.ROACHWARREN in s.structures
-    if s.race == "Zerg" and s.bases <= 2 and lings >= flood_size(s.time, warren) and Signal.EARLY_POOL not in r.signals:
-        add(Signal.LING_FLOOD, f"{lings} zerglings at {s.time:.0f}s")
-    elif (s.race == "Zerg" and s.bases <= 2 and s.lings_away >= (config.FLOOD_SIZE_WITH_WARREN if warren else config.LINGS_AWAY)
-          and 140 <= s.time < 270 and Signal.EARLY_POOL not in r.signals):
-        add(Signal.LING_FLOOD, f"{s.lings_away} zerglings on their way at {s.time:.0f}s")
+    # While the zerglings of an early pool are beaten (pool_over), the ones still alive are no flood.
+    if s.race == "Zerg" and s.bases <= 2 and Signal.EARLY_POOL not in r.signals and not s.pool_over:
+        if lings >= flood_size(s.time, warren):
+            add(Signal.LING_FLOOD, f"{lings} zerglings at {s.time:.0f}s")
+        elif s.lings_away >= (config.FLOOD_SIZE_WITH_WARREN if warren else config.LINGS_AWAY) and 140 <= s.time < 270:
+            add(Signal.LING_FLOOD, f"{s.lings_away} zerglings on their way at {s.time:.0f}s")
 
     # --- one base --------------------------------------------------------------------
     # Only trust "no expansion" if we looked at their natural after the usual expand time.
@@ -264,7 +266,7 @@ def read_build(s: EnemySnapshot) -> BuildRead:
         add(Signal.GREEDY, f"{s.bases} bases at {s.time:.0f}s")
 
     for sig in s.remembered:
-        if sig is Signal.EARLY_POOL and s.time > config.EARLY_POOL_UNTIL:
+        if sig is Signal.EARLY_POOL and (s.time > config.EARLY_POOL_UNTIL or s.pool_over):
             continue
         if sig is Signal.LING_FLOOD and (s.time > config.LING_FLOOD_UNTIL or s.bases > 2):
             continue

@@ -40,6 +40,15 @@ def test_the_early_pool_read_ends():
     assert not read_build(s).response.rushed
 
 
+def test_the_early_pool_read_ends_when_its_zerglings_are_beaten():
+    then = dict(time=170, bases=2, started={U.SPAWNINGPOOL: 20}, remembered={Signal.EARLY_POOL})
+    assert read_build(zerg(**then)).response.hold_natural
+    after = read_build(zerg(**then, pool_over=True))
+    assert not after.response.rushed and not after.response.hold_natural
+    beaten = zerg(time=185, bases=1, started={U.SPAWNINGPOOL: 20}, units={U.ZERGLING: 9}, pool_over=True)
+    assert not read_build(beaten).has(Signal.LING_FLOOD)      # the opening's own zerglings, still alive
+
+
 def test_no_second_base_is_read_at_two_minutes_ten():
     late = EnemySnapshot(race="Protoss", time=131, bases=1, seen_main=True, natural_seen_at=128)
     assert read_build(late).has(Signal.ONE_BASE)
