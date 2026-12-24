@@ -255,11 +255,11 @@ def read_build(s: EnemySnapshot) -> BuildRead:
     # Our first nexus is due at 1:10, while the scout walks through their main. By 1:08 it has seen a gateway or
     # barracks in nearly every normal game. If not, the 400 minerals wait until the tour is over: with hidden
     # gateways the proxy read came 3 seconds after we had placed the nexus.
-    if s.race != "Zerg" and 55 <= s.time < config.FIRST_LOOK_BY and production_at_home(s) == 0:
+    if config.HOLD_NATURAL and s.race != "Zerg" and 55 <= s.time < config.FIRST_LOOK_BY and production_at_home(s) == 0:
         r.response.hold_natural = True
     # Two or more of them, and we know where: this is no feint.
-    if (r.has(Signal.PROXY) and s.time < config.DROP_NATURAL_UNTIL and _count(s.structures_near_us, PRODUCTION)
-            and _count(s.structures, PRODUCTION) >= 2):
+    if (config.HOLD_NATURAL and r.has(Signal.PROXY) and s.time < config.DROP_NATURAL_UNTIL
+            and _count(s.structures_near_us, PRODUCTION) and _count(s.structures, PRODUCTION) >= 2):
         r.response.drop_natural = True
     return r
 

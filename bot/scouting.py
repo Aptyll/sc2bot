@@ -22,7 +22,7 @@ from sc2.position import Point2
 
 from bot import config
 from bot.build_read import PRODUCTION, TOWNHALLS, WORKERS, BuildRead, EnemySnapshot, Signal, read_build
-from bot.early_scout import EarlyScout
+from bot.early_scout import CircleScout, EarlyScout
 
 if TYPE_CHECKING:
     from bot.main import BulwarkBot
@@ -96,7 +96,7 @@ class Scouting:
         self.location_seen: dict[Point2, float] = {}
         self._hunt_points: list[Point2] | None = None
 
-        self.scout = EarlyScout(bot)
+        self.scout = EarlyScout(bot) if config.EARLY_SCOUT else CircleScout(bot)
         self._last_cluster_dist: float | None = None
         self._incoming: tuple[float, Point2 | None] = (-1.0, None)
         self._logged_bases: set[tuple[int, int]] = set()

@@ -660,3 +660,54 @@ class ProxySearch:
             self.scout.note("the searching probe died")
             self.bot.reserved_workers.discard(tag)
             self.tag = None
+
+
+class CircleScout(EarlyScout):
+    """The scout we had before, kept as the other side of A/B tests (BULWARK_EARLY_SCOUT=0).
+
+    It circles their townhall until 3:30 or until it is nearly dead. It never tells how much of their main it has seen,
+    so the reads that need to know that stay off too.
+    """
+
+    def __init__(self, bot: BulwarkBot) -> None:
+        super().__init__(bot)
+        self.route: list[Point2] = []
+
+    def main_share(self, since: float = 0.0) -> float:
+        return 0.0
+
+    @staticmethod
+    def _circle(center: Point2) -> list[Point2]:
+        return [Point2((center.x + 7 * math.cos(i * math.pi / 3), center.y + 7 * math.sin(i * math.pi / 3))) for i in range(6)]
+
+    def step(self) -> None:
+        bot, sc = self.bot, self.bot.scouting
+        natural = sc.enemy_natural()
+        last = [natural] if natural is not None else []
+        if not self.sent:
+            if bot.supply_used >= config.PROBE_SCOUT_SUPPLY and (bot.structures(U.GATEWAY) or bot.already_pending(U.GATEWAY)):
+                worker = bot.economy.pick_worker(bot.enemy_start_locations[0])
+                if worker is not None:
+                    self.sent, self.tag = True, worker.tag
+                    bot.reserved_workers.add(worker.tag)
+                    starts = sorted(bot.enemy_start_locations, key=lambda s: s.distance_to(bot.start_location))
+                    self.route = [p for s in starts for p in self._circle(s)] + last
+            return
+        scout = bot.workers.find_by_tag(self.tag) if self.tag is not None else None
+        if scout is None:
+            return
+        if bot.time > 210 or (scout.shield == 0 and scout.health < 15):
+            self.release("back to mining")
+            return
+        if sc.enemy_main is not None:  # their main is found: the other start locations don't matter any more
+            others = [s for s in bot.enemy_start_locations if s != sc.enemy_main]
+            self.route = [p for p in self.route if all(p.distance_to(s) >= 14 for s in others)]
+        while self.route and scout.distance_to(self.route[0]) < 3:
+            self.route.pop(0)
+        if (last and sc.seen_main and sc.enemy_natural_at is None
+                and config.ONE_BASE_FROM - 15 < bot.time < config.ONE_BASE_FROM + 5):
+            scout.move(natural)
+            return
+        if not self.route:
+            self.route = self._circle(sc.enemy_main_guess) + last
+        scout.move(self.route[0])

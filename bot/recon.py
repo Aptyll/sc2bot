@@ -112,7 +112,7 @@ class Recon:
                 continue
             self.born[ph.tag] = self.bot.time
             others = [self.role.get(t) for t in scouts.tags if t != ph.tag]
-            spare = self.bot.units(U.SENTRY).amount >= config.WATCH_FROM_SENTRIES
+            spare = not config.MAIN_LOOKS or self.bot.units(U.SENTRY).amount >= config.WATCH_FROM_SENTRIES
             self.role[ph.tag] = "watch" if spare and "recon" in others and "watch" not in others else "recon"
 
     def step(self) -> None:
@@ -206,6 +206,8 @@ class Recon:
         """Places that show all of their main between them. The townhall alone shows the near edge: more than half
         of the building ground lies further than 10 cells from it, and that is where the tech stands."""
         main = self.bot.scouting.enemy_main_guess
+        if not config.MAIN_LOOKS:
+            return [main]
         if self._main_looks is None or self._main_looks[0] != main:
             cells = self.bot.scouting.scout.main_cells(main)
             self._main_looks = (main, spread(cells, config.SCOUT_MAIN_LOOKS, config.SCOUT_MAIN_LOOK_SIGHT) or [main])
@@ -239,7 +241,7 @@ class Recon:
         for sight in sc.units.values():
             if sight.type_id in SIEGE_TYPES and self.enemy_side(sight.position):
                 pois.append((sight.position, "siege", 1.4))
-        pois += [(p, "main", config.SCOUT_MAIN_WEIGHT) for p in self.main_looks()]
+        pois += [(p, "main", config.SCOUT_MAIN_WEIGHT if config.MAIN_LOOKS else 1.0) for p in self.main_looks()]
         return [poi for poi in pois if self.enemy_side(poi[0])]
 
     def watch_points(self) -> list[tuple[Point2, str, float]]:
