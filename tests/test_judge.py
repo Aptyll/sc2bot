@@ -230,6 +230,16 @@ def test_a_straggler_that_meets_them_alone_does_not_decide_for_everyone():
     assert judge.look("strike", ours) is not None
 
 
+def test_a_few_units_do_not_answer_for_the_whole_strike():
+    strike, late = crowd(20, 20, 20, True), [FakeUnit(50, 100, 100, True)]
+    judge, bot = judge_with(strike + late, crowd(12, 106, 100, False, 100))
+    for _ in range(3):
+        assert judge.look("strike", strike + late) is None
+        assert not judge.closing_in("strike", Units(late, None))      # the same step, only those with an enemy near
+        assert not judge.leaving("strike", Units(strike + late, None))
+        bot.time += 0.1
+
+
 def test_losing_units_to_something_it_cannot_see_it_leaves():
     ours = crowd(12, 40, 40, True)
     judge, bot = judge_with(ours, [])

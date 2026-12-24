@@ -105,6 +105,8 @@ class Verdict:
 class _Group:
     """What we decided for one group of ours (the main army, a strike)."""
     verdict: Verdict | None = None
+    asked: float = -99.0             # the last step somebody asked...
+    answer: Verdict | None = None    # ...and what we said
     since: float = -99.0             # when it last changed between staying and leaving
     where: Point2 | None = None      # between the two armies, at the last look
     gap: float = 99.0                # between the closest two units of both sides, at the last look
@@ -218,8 +220,18 @@ class Judge:
         return said
 
     def look(self, name: str, group: list[Unit]) -> Verdict | None:
-        """What the units in `group` do. None: no enemy fighters near, or nothing worth a decision."""
+        """What the units in `group` do. None: no enemy fighters near, or nothing worth a decision.
+
+        One answer per step, the one for whoever asks first: that is the whole group. Army._micro asks again with only the
+        units that have an enemy near, and one reinforcement that met 14 of theirs on its way used to call off a strike of
+        26 that stood in their base.
+        """
         g = self.groups.setdefault(name, _Group())
+        if g.asked != self.bot.time:
+            g.asked, g.answer = self.bot.time, self._look(name, g, group)
+        return g.answer
+
+    def _look(self, name: str, g: _Group, group: list[Unit]) -> Verdict | None:
         now = self.bot.time
         if g.verdict is not None and now - g.verdict.at < config.JUDGE_EVERY:
             return g.verdict
