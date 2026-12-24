@@ -84,6 +84,7 @@ class Macro:
         self._spot_ordered: dict[tuple[float, float], tuple[float, int]] = {}
         self._next_outside_search = 0.0
         self._next_new_spot = 0.0
+        self._next_anywhere = 0.0
         self._opened: dict[int, float] = {}                          # nexus: when it last got a pylon for new places
         self._wall_pylon_ordered = -99.0
         self._wall_failures = 0
@@ -1231,7 +1232,8 @@ class Macro:
         gates_up = bot.structures({U.GATEWAY, U.WARPGATE} if config.REPLACE_TECH else U.GATEWAY).ready
         if gates_up and self.count(U.CYBERNETICSCORE) < 1 and not zealot_first and not self._nexus_before_core():
             if bot.can_afford(U.CYBERNETICSCORE):
-                return await self.build_near_pylon(U.CYBERNETICSCORE)
+                return (await self.build_near_pylon(U.CYBERNETICSCORE)
+                        or t > config.ANYWHERE_FROM and await self.build_anywhere(U.CYBERNETICSCORE))
             self.saving_for = U.CYBERNETICSCORE
             return True
         if self.units_first() or bot.army.rush.imminent:
@@ -1394,6 +1396,9 @@ class Macro:
                 self.saving_for = type_id
                 return False
             if await self._asking("place", self.build_near_pylon, type_id):
+                return True
+            if (type_id == U.ROBOTICSFACILITY and not self.count(type_id) and bot.army.rush.nest.guns()
+                    and await self._asking("place", self.build_anywhere, type_id)):
                 return True
             if t < config.SKIP_FULL_FROM:
                 return False
@@ -2088,6 +2093,41 @@ class Macro:
         needed = config.CLEAR_FRONT and self.supply_made() < 200
         if (type_id != U.GATEWAY or rich or needed) and bot.time >= self._next_new_spot:
             return await self.open_spot_at_a_base()
+        return False
+
+    async def build_anywhere(self, type_id: U) -> bool:
+        """The one building that everything waits for, and no tidy place for it: any place with power where nobody shoots. Without one a pylon at
+        the base that is furthest from them, and it goes there next.
+
+        Three cannons in our main shot the Cybernetics Core at 3:48 (practice game on Persephone, 2026-12-24). They reached most places of our
+        plan, and a Stalker of theirs stood near the others. The new one came at 5:34: until then 600 gas lay there and we made only Zealots."""
+        bot, army = self.bot, self.bot.army
+        if bot.time < self._next_anywhere:
+            return False
+        self._next_anywhere = bot.time + 1.5
+        danger = [*army.rush._guns, *(e.position for e in army.enemy_fighters() if e.type_id not in WORKERS)]
+
+        def away(p: Point2) -> float:
+            return min((p.distance_to(d) for d in danger), default=99.0)
+
+        halls, fields = bot.townhalls, [*bot.mineral_field, *bot.vespene_geyser]
+        ramp = bot.main_base_ramp.top_center
+        cells = {(int(p.position.x) + dx, int(p.position.y) + dy) for p in bot.structures(U.PYLON).ready
+                 for dx in range(-6, 7) for dy in range(-6, 7)}
+        spots = [p for p in (Point2((x + 0.5, y + 0.5)) for x, y in cells)
+                 if self._powered(p) and away(p) > config.ANYWHERE_AWAY and p.distance_to(ramp) > 5
+                 and all(p.distance_to(n) > 5.5 for n in halls) and all(p.distance_to(f) > 3.5 for f in fields)]
+        spots.sort(key=lambda p: (-min(away(p), 20.0), p.distance_to(bot.start_location)))
+        for p in (await self._placeable(type_id, spots[:60]))[:10]:
+            worker = None if self.shut_in((p.x, p.y), 3) else bot.economy.pick_worker(p)
+            if worker is not None:
+                worker.build(type_id, p)
+                self._spot_ordered[(p.x, p.y)] = (bot.time, 3)
+                log.info("[%s] build %s at (%.1f, %.1f), no tidy place is left for it", bot.time_formatted, type_id.name, p.x, p.y)
+                return True
+        for nexus in sorted(halls.ready, key=lambda n: -away(n.position)):
+            if away(nexus.position) > config.ANYWHERE_AWAY + 3 and not bot.structures(U.PYLON).closer_than(12, nexus):
+                return await self._pylon_at_base(nexus)
         return False
 
     async def open_spot_at_a_base(self) -> bool:

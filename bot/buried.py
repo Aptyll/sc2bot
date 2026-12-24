@@ -103,14 +103,71 @@ def nests(places: list[tuple[float, float]]) -> list[int]:
     return nest
 
 
-class Buried:
-    def __init__(self, bot: BulwarkBot) -> None:
+class OutOfReach:
+    """Keeps units out of circles (x, y, radius), and lets them fight from outside."""
+
+    def __init__(self, bot: BulwarkBot, belt: float) -> None:
         self.bot = bot
-        self.spots: dict[Hashable, Spot] = {}      # unit tag, or the place if we only ever saw its spines
-        self._logged = -99.0
+        self.belt = belt            # who is this close to a circle doesn't walk in either
         self._steps: tuple[np.ndarray, np.ndarray] | None = None      # [y, x] steps on foot out of their reach, see steps_out
         self._key: tuple = ()
         self._until = -99.0
+
+    def _out(self, u: Unit, zones: list[tuple[float, float, float]]) -> bool:
+        """Further out. False if it is as far away as it needs to be: some cells beyond their reach. All of them stopped right
+        at the edge, 20 units on three cells, and those behind them could not get out."""
+        cell = int(u.position.x), int(u.position.y)
+        steps = way(*self._steps_out(zones), cell)
+        left = steps[cell[1], cell[0]]
+        if left > 0:
+            a, b = follow(steps, cell, config.BURIED_STEPS)
+            u.move(Point2((a + 0.5, b + 0.5)))
+        elif left < 0:
+            u.move(self.bot.army.rally_point())
+        return left != 0
+
+    def _wait(self, u: Unit, seen: Units, zones: list[tuple[float, float, float]]) -> None:
+        """Out of their reach, but close: shoot what is in range from here, or go for those who came out to us. The army's own
+        order would lead it back in, half a step at every other look."""
+        def safe(p: Point2) -> bool:
+            return all(math.dist(p, (x, y)) > r + u.radius + config.DODGE_MARGIN for x, y, r in zones)
+
+        def way_is_safe(to: Point2) -> bool:
+            return all(safe(u.position.towards(to, step)) for step in range(1, int(u.distance_to(to)))) and safe(to)
+
+        around = [e for e in seen.closer_than(self.belt + 9, u) if e.can_be_attacked]
+        shots = [e for e in around if u.target_in_range(e)]
+        came_out = [e for e in around if way_is_safe(e.position.towards(u.position, min(u.ground_range, u.distance_to(e))))]
+        if shots:
+            u.attack(min(shots, key=lambda e: e.health + e.shield))
+        elif came_out:
+            u.attack(min(came_out, key=u.distance_to))
+        elif self._out(u, zones):
+            pass
+        elif any(e.target_in_range(u, 0.5) for e in around):
+            x, y, _ = min(zones, key=lambda z: math.dist(u.position, z[:2]) - z[2])
+            u.move(u.position.towards(Point2((x, y)), -2))
+        else:
+            u.hold_position()
+
+    def _steps_out(self, zones: list[tuple[float, float, float]]) -> tuple[np.ndarray, np.ndarray]:
+        """Three searches over the map, 12 ms: only when a lurker is new or gone, or after ten seconds of new buildings."""
+        bot = self.bot
+        key = tuple(sorted((round(x), round(y), round(r)) for x, y, r in zones))
+        if self._steps is None or key != self._key or bot.time > self._until:
+            self._key, self._until = key, bot.time + 10.0
+            room = 0.625 + config.DODGE_MARGIN + self.belt - 1.0      # a stalker's radius, and past the edge
+            home = bot.main_base_ramp.top_center if bot.townhalls.empty else bot.townhalls.closest_to(bot.start_location).position
+            self._steps = steps_out(bot.game_info.pathing_grid.data_numpy.astype(bool), [(x, y, r + room) for x, y, r in zones],
+                                    (int(home.x), int(home.y)))
+        return self._steps
+
+
+class Buried(OutOfReach):
+    def __init__(self, bot: BulwarkBot) -> None:
+        super().__init__(bot, config.BURIED_BELT)
+        self.spots: dict[Hashable, Spot] = {}      # unit tag, or the place if we only ever saw its spines
+        self._logged = -99.0
 
     def update(self) -> None:
         if not config.BURIED:
@@ -212,52 +269,3 @@ class Buried:
             log.info("[%s] %d burrowed lurkers at (%.0f, %.0f), %d units step out of their reach until an observer is there (%d)",
                      bot.time_formatted, len(hidden), hidden[0].position.x, hidden[0].position.y, gone,
                      bot.units.of_type(OBSERVERS).amount)
-
-    def _out(self, u: Unit, zones: list[tuple[float, float, float]]) -> bool:
-        """Further out. False if it is as far away as it needs to be: some cells beyond their reach. All of them stopped right
-        at the edge, 20 units on three cells, and those behind them could not get out."""
-        cell = int(u.position.x), int(u.position.y)
-        steps = way(*self._steps_out(zones), cell)
-        left = steps[cell[1], cell[0]]
-        if left > 0:
-            a, b = follow(steps, cell, config.BURIED_STEPS)
-            u.move(Point2((a + 0.5, b + 0.5)))
-        elif left < 0:
-            u.move(self.bot.army.rally_point())
-        return left != 0
-
-    def _wait(self, u: Unit, seen: Units, zones: list[tuple[float, float, float]]) -> None:
-        """Out of their reach, but close: shoot what is in range from here, or go for those who came out to us. The army's own
-        order would lead it back in, half a step at every other look."""
-        def safe(p: Point2) -> bool:
-            return all(math.dist(p, (x, y)) > r + u.radius + config.DODGE_MARGIN for x, y, r in zones)
-
-        def way_is_safe(to: Point2) -> bool:
-            return all(safe(u.position.towards(to, step)) for step in range(1, int(u.distance_to(to)))) and safe(to)
-
-        around = [e for e in seen.closer_than(config.BURIED_BELT + 9, u) if e.can_be_attacked]
-        shots = [e for e in around if u.target_in_range(e)]
-        came_out = [e for e in around if way_is_safe(e.position.towards(u.position, min(u.ground_range, u.distance_to(e))))]
-        if shots:
-            u.attack(min(shots, key=lambda e: e.health + e.shield))
-        elif came_out:
-            u.attack(min(came_out, key=u.distance_to))
-        elif self._out(u, zones):
-            pass
-        elif any(e.target_in_range(u, 0.5) for e in around):
-            x, y, _ = min(zones, key=lambda z: math.dist(u.position, z[:2]) - z[2])
-            u.move(u.position.towards(Point2((x, y)), -2))
-        else:
-            u.hold_position()
-
-    def _steps_out(self, zones: list[tuple[float, float, float]]) -> tuple[np.ndarray, np.ndarray]:
-        """Three searches over the map, 12 ms: only when a lurker is new or gone, or after ten seconds of new buildings."""
-        bot = self.bot
-        key = tuple(sorted((round(x), round(y), round(r)) for x, y, r in zones))
-        if self._steps is None or key != self._key or bot.time > self._until:
-            self._key, self._until = key, bot.time + 10.0
-            room = 0.625 + config.DODGE_MARGIN + config.BURIED_BELT - 1.0      # a stalker's radius, and past the edge
-            home = bot.main_base_ramp.top_center if bot.townhalls.empty else bot.townhalls.closest_to(bot.start_location).position
-            self._steps = steps_out(bot.game_info.pathing_grid.data_numpy.astype(bool), [(x, y, r + room) for x, y, r in zones],
-                                    (int(home.x), int(home.y)))
-        return self._steps

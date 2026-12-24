@@ -199,3 +199,51 @@ class Nothing(list):
 
     def exclude_type(self, _):
         return self
+
+
+def anywhere(enemies=(), guns=(), pylons=((20, 20), (60, 20)), shut=()):
+    """The core that is ordered when nothing tidy is left: our main nexus is at (12, 20), the other base at (68, 20)."""
+    class Of(list):
+        ready = property(lambda self: self)
+
+        def closer_than(self, d, where):
+            return [p for p in self if p.position.distance_to(where.position) < d]
+
+    def thing(x, y, **kw):
+        return NS(position=Point2((x, y)), **kw)
+
+    built, asked = [], []
+    halls = Of(NS(position=Point2(p), distance_to=Point2(p).distance_to, tag=i) for i, p in enumerate([(12, 20), (68, 20)]))
+    power = [Point2(p) for p in pylons]
+    macro = Macro.__new__(Macro)
+    macro._next_anywhere, macro._spot_ordered = 0.0, {}
+    macro.bot = NS(time=230.0, time_formatted="03:50", townhalls=halls, start_location=Point2((12, 20)), mineral_field=[], vespene_geyser=[],
+                   structures=lambda _: Of(thing(*p) for p in pylons), main_base_ramp=NS(top_center=Point2((40, 40))),
+                   economy=NS(pick_worker=lambda p: NS(build=lambda kind, at: built.append((kind, at)))),
+                   army=NS(rush=NS(_guns=[Point2(g) for g in guns]), enemy_fighters=lambda: [thing(*e, type_id=U.STALKER) for e in enemies]))
+    macro._powered = lambda p: any(p.distance_to(q) < 6.5 for q in power)
+    macro.shut_in = lambda spot, size: spot in shut
+
+    async def everywhere(type_id, spots):
+        return spots
+
+    async def a_pylon(nexus):
+        asked.append(nexus.position)
+        return True
+    macro._placeable, macro._pylon_at_base = everywhere, a_pylon
+    return asyncio.run(macro.build_anywhere(U.CYBERNETICSCORE)), built, asked
+
+
+def test_the_only_core_goes_wherever_nobody_shoots():
+    # Three cannons in our main killed it, and for 1:46 there was no tidy place for another: only Zealots, 600 gas unused.
+    done, [(kind, at)], asked = anywhere(guns=[(20, 26)])
+    assert done and kind is U.CYBERNETICSCORE and not asked
+    assert at.distance_to(Point2((60, 20))) < 6.5                                   # at the other base, far from the cannon
+    done, [(_, at)], _ = anywhere(enemies=[(60, 24)])
+    assert at.distance_to(Point2((20, 20))) < 6.5 and at.distance_to(Point2((12, 20))) > 5.5
+
+
+def test_without_a_safe_pylon_one_goes_up_at_the_base_furthest_from_them():
+    done, built, asked = anywhere(guns=[(20, 22)], pylons=[(20, 20)])
+    assert done and not built and asked == [Point2((68, 20))]
+    assert anywhere(guns=[(20, 22)], enemies=[(66, 22)], pylons=[(20, 20)]) == (False, [], [])
