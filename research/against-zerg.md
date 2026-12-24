@@ -182,7 +182,8 @@ Now:
 
 - Once we have seen a hydralisk den, the robotics facility comes from 6:00 on, and the first observer was out at 7:08 to 7:21.
 - Once we know of lurkers, no attack leaves without an observer, for two minutes at most (`BULWARK_LURKER_EYES`).
-- If we have only one observer, it goes along whenever more than half of the army attacks (`BULWARK_EYES_WITH_MOST`). In a first
+- If we have only one observer, it goes along whenever more than half of the army attacks (`BULWARK_EYES_WITH_MOST`), against every
+  race, except when they have Dark Templar or Banshees: then it stays at our bases, unless hidden units beat an attack before. In a first
   version it stayed at home: an attack that had killed 5,175 for 700 met three lurkers, went home blind and lost 3,150 on the way.
 
 One game each, same maps and seeds:

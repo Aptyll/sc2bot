@@ -91,8 +91,12 @@ def test_known_lurkers_no_attack_without_an_observer():
 
 
 def test_who_gets_the_only_observer():
-    s = NS(needs_eyes=False, _lurkers=lambda: False, units=lambda: NS(amount=30), army=NS(units=lambda: NS(amount=40)))
+    s = NS(needs_eyes=False, _lurkers=lambda: False, units=lambda: NS(amount=30), army=NS(units=lambda: NS(amount=40)),
+           bot=NS(scouting=NS(first_seen={})))
     assert Strike.eyes_first(s)                       # 30 of 40 are out there
+    s.bot.scouting.first_seen = {U.DARKSHRINE: 300.0}
+    assert not Strike.eyes_first(s)                   # home needs it
+    s.bot.scouting.first_seen = {}
     s.units = lambda: NS(amount=12)
     assert not Strike.eyes_first(s)
     s._lurkers = lambda: True

@@ -47,6 +47,7 @@ SUPPORT = {U.SENTRY, U.HIGHTEMPLAR, U.DISRUPTOR}
 FLAT_LURKER_DPS = 40.0      # one burrowed Lurker, its spines hit about two of us
 # Shoots at ground units: counted as part of the defence of a base.
 STATIC_GROUND = {U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.PLANETARYFORTRESS}
+HIDDEN_RAIDERS = {U.DARKSHRINE, U.DARKTEMPLAR, U.BANSHEE}      # against these our only observer stays at home
 
 
 # ---------------------------------------------------------------- decisions --
@@ -602,9 +603,11 @@ class Strike:
     def eyes_first(self) -> bool:
         """Does our only observer go along? After hidden enemies beat us, against lurkers, and whenever most of the army is out:
         an attack that had killed 5,175 for 700 met three lurkers, went home blind and lost 3,150 on the way, while the
-        observer hung over ten units at home."""
-        return (self.needs_eyes or self._lurkers()
-                or config.EYES_WITH_MOST and 2 * self.units().amount > self.army.units().amount)
+        observer hung over ten units at home. It stays there if they have something hidden that raids bases."""
+        if self.needs_eyes or self._lurkers():
+            return True
+        raiders = any(t in self.bot.scouting.first_seen for t in HIDDEN_RAIDERS)
+        return config.EYES_WITH_MOST and not raiders and 2 * self.units().amount > self.army.units().amount
 
     def _ask_for_eyes(self) -> None:
         """The next strikes take an observer, and wait for one for a while."""
