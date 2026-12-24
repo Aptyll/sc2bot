@@ -282,6 +282,22 @@ def test_nobody_left_in_the_fight_is_no_error():
     assert judge.leaving("army", ours[4:])      # back together: the four are not forgotten
 
 
+def test_one_simulated_fight_per_step():
+    """At normal speed the game doesn't wait: five of them in one step took more than the time between two looks."""
+    army, strike = crowd(24, 40, 40, True), crowd(20, 40, 90, True, 50)
+    foes = crowd(10, 56, 40, False, 100) + crowd(10, 56, 90, False, 150)
+    judge, bot = judge_with(army + strike, foes)
+    asked = []
+    forecast = judge.forecast
+    judge.forecast = lambda *a, **k: (asked.append(bot.time), forecast(*a, **k))[1]
+    for _ in range(40):     # 3.6 seconds
+        judge.army._seen = {tag: (u, bot.time) for tag, (u, _) in judge.army._seen.items()}
+        assert judge.look("army", army).way is judge.look("strike", strike).way is Way.CLOSE_IN
+        bot.time += 0.09
+    assert max(asked.count(t) for t in asked[2:]) == 1      # both needed their first answer at once
+    assert 7 <= len(asked) <= 8     # and both still get a new one every second
+
+
 def test_colossi_that_shoot_at_our_buildings_are_at_our_base():
     class Buildings:
         def closest_distance_to(self, p):

@@ -16,6 +16,7 @@ import math
 from dataclasses import dataclass
 
 import numpy as np
+from scipy.spatial.distance import cdist
 
 STEP = 0.5                    # seconds per step
 WOUNDED_SHARE = 0.3           # a unit that lost all but its last hit point counts as this much of its cost
@@ -112,7 +113,7 @@ def simulate(ours: list[Fighter], theirs: list[Fighter], damage, walkable: np.nd
     steps = int(seconds / STEP)
     t = 0
     for t in range(1, steps + 1):
-        d = np.sqrt(np.subtract.outer(a.pos[:, 0], b.pos[:, 0]) ** 2 + np.subtract.outer(a.pos[:, 1], b.pos[:, 1]) ** 2)
+        d = cdist(a.pos, b.pos)
         hits_b, hits_a = _shoot(a, b, d), _shoot(b, a, d.T)
         a.hp -= hits_a
         b.hp -= hits_b
@@ -184,13 +185,16 @@ def _move(x: _Side, y: _Side, walkable: np.ndarray | None) -> None:
     solid = (x.hp > 0) & ~x.flying
     side = np.where(left % 2, 1.0, -1.0)
     for turn in (0.0, 0.9, -0.9):
-        c, s = math.cos(turn), math.sin(turn) * side
-        step = np.stack((way[:, 0] * c - way[:, 1] * s, way[:, 0] * s + way[:, 1] * c), axis=1)
+        step = way
+        if turn:
+            c, s = math.cos(turn), math.sin(turn) * side
+            step = np.empty_like(way)
+            step[:, 0], step[:, 1] = way[:, 0] * c - way[:, 1] * s, way[:, 0] * s + way[:, 1] * c
         want = x.pos.copy()
-        want[left] += step
+        want[left] = there = x.pos[left] + step
         go = np.ones(len(left), bool)
         if walkable is not None:
-            go = _all_open(walkable, want[left]) & _all_open(walkable, want[left] - step / 2)
+            go = _all_open(walkable, there) & _all_open(walkable, there - step / 2)
         go &= ~_touching(x, want, left, want, solid & (rank < rank[left, None]))      # -1: stands or has moved already
         stay = np.zeros(x.n, bool)
         stay[left[~go]] = True
@@ -206,9 +210,7 @@ def _move(x: _Side, y: _Side, walkable: np.ndarray | None) -> None:
 
 def _touching(x: _Side, at: np.ndarray, who: np.ndarray, where: np.ndarray, others: np.ndarray) -> np.ndarray:
     """Would each of `who`, standing at `at`, bump into one of the `others` of its side, standing at `where`?"""
-    dx = np.subtract.outer(at[who, 0], where[:, 0])
-    dy = np.subtract.outer(at[who, 1], where[:, 1])
-    near = (dx * dx + dy * dy < x.elbow[who]) & others
+    near = (cdist(at[who], where, "sqeuclidean") < x.elbow[who]) & others
     near[np.arange(len(who)), who] = False
     return near.any(1)
 

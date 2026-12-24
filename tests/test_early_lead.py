@@ -29,13 +29,14 @@ class _Units(list):
         return _Units(u for u in self if keep(u))
 
 
-def _army(stalkers, sentries=0, shield=80, time=360.0, estimate=1000.0, fresh=True, located=True):
+def _army(stalkers, sentries=0, shield=80, time=360.0, estimate=1000.0, fresh=True, located=True, proxy=False):
     """Just enough of a game for Strike to decide whether it may leave early."""
     units = _Units(NS(tag=i, type_id=U.STALKER if i < stalkers else U.SENTRY, shield=shield, shield_max=80,
                       distance_to=lambda _: 0.0) for i in range(stalkers + sentries))
     bot = NS(time=time, time_formatted="06:00", state=NS(upgrades=set()), pvp=None, pvt=None,
              scouting=NS(army_info_fresh=lambda: fresh, army_located=lambda: located, army_estimate=lambda: estimate))
     return Strike(NS(bot=bot, units=lambda: units, detached={}, posts=NS(active=False), rally_point=lambda: None,
+                     rush=NS(unfinished=proxy),
                      value=lambda group: sum(175 if u.type_id is U.STALKER else 150 for u in group)))
 
 
@@ -51,6 +52,10 @@ def test_yenniku_at_6_50():
 
 def test_goes_when_far_ahead():
     assert _army(stalkers=11)._ahead_early()
+
+
+def test_hidden_gateways_next_to_us_come_first():
+    assert not _army(stalkers=11, proxy=True)._ahead_early()
 
 
 def test_stays_against_a_normal_army():
