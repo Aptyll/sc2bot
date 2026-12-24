@@ -266,11 +266,13 @@ MIN_PHOENIX_HUNTERS = 3
 MAX_PHOENIX_HUNTERS = 3
 HUNTERS_FROM = 6 * 60
 
-# Against Protoss (bot/pvp.py): immortals and charging zealots around a few Blink stalkers, instead of 45 stalkers.
+# Against Protoss (bot/pvp.py): stalkers and a steady stream of immortals, later archons and charging zealots,
+# instead of 45 stalkers. Measured in staged fights and full games: research/pvp-army.md.
 PVP_ARMY = _flag("BULWARK_PVP_ARMY", True)
-PVP_ROBO_TIME = 160               # robotics facility instead of the third gateway
+PVP_ROBO_TIME = 200               # 40 s earlier left us with 5 stalkers at 5:00 instead of 7, later 1 immortal less at 6:00
 PVP_SECOND_ROBO_TIME = 5 * 60     # and with a third base
 PVP_IMMORTALS = 10                # keep this many; supply for the next ones stays free
+PVP_CHRONO_IMMORTALS = True       # after Blink, before probes
 PVP_SAVE_AHEAD = 0.75             # save for the next immortal once the current one is this far along
 PVP_PRISM_FROM_IMMORTALS = 4      # the probe-carrying warp prism waits for this many
 PVP_SENTRIES = 3                  # enough for the scouting

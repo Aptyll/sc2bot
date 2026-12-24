@@ -170,6 +170,9 @@ class Macro:
             targets += [g for g in bot.structures({U.WARPGATE, U.GATEWAY}).ready if not g.is_idle or g.type_id == U.WARPGATE]
         targets += [s for s in bot.structures(U.TWILIGHTCOUNCIL).ready
                     if self._is_researching(s) and self.upgrade_state(Up.CHARGE) == 0]  # Blink
+        if config.PVP_CHRONO_IMMORTALS and bot.pvp is not None and not self.rebuilding():
+            targets += [r for r in bot.structures(U.ROBOTICSFACILITY).ready
+                        if r.orders and "IMMORTAL" in r.orders[0].ability.id.name]
         if bot.time < 240 or (config.CHRONO_PROBES_FIRST and not self.under_threat() and self.wants_probes()):
             targets += [n for n in bot.townhalls.ready if not n.is_idle]
         for t in (U.CYBERNETICSCORE, U.GATEWAY, U.FORGE, U.TWILIGHTCOUNCIL, U.TEMPLARARCHIVE):

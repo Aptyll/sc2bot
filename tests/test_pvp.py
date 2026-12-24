@@ -77,9 +77,9 @@ class Group(list):
     (10, 2, 196, True),        # all there: nothing to keep free
     (6, 2, 196, False),
     (6, 2, 180, True),
-    (0, 2, 180, True),         # never more than two robos can fill soon
-    (0, 2, 184, False),
-    (0, 1, 188, True),
+    (0, 2, 190, True),         # only the next one of each robo
+    (0, 2, 192, False),
+    (0, 1, 194, True),
 ])
 def test_supply_stays_free_for_the_next_immortals(have, robos, used, room):
     army = Army.__new__(Army)
