@@ -26,14 +26,13 @@ from sc2.ids.unit_typeid import UnitTypeId as U
 from bot import config
 
 # Resources per unit that our ground army can't reach without stalkers or archons.
-AIR = {
-    U.VOIDRAY: 400, U.CARRIER: 600, U.TEMPEST: 425, U.MOTHERSHIP: 800, U.PHOENIX: 250, U.ORACLE: 300,
-}
+SHIPS = {U.VOIDRAY: 400, U.CARRIER: 600, U.TEMPEST: 425, U.MOTHERSHIP: 800}
+RAIDERS = {U.PHOENIX: 250, U.ORACLE: 300}      # after our probes; they do nothing to an army on the ground but lift a few of it
 GROUND = {
     U.ZEALOT: 100, U.STALKER: 175, U.SENTRY: 150, U.ADEPT: 125, U.HIGHTEMPLAR: 200, U.DARKTEMPLAR: 250, U.ARCHON: 400,
     U.IMMORTAL: 375, U.COLOSSUS: 500, U.DISRUPTOR: 300,
 }
-# Buildings that promise units before we see them.
+# Buildings that promise ships before we see them.
 AIR_BUILDINGS = {U.STARGATE: 250, U.FLEETBEACON: 900}
 
 
@@ -70,8 +69,15 @@ class Memory:
 
 
 def air_share(units: Counter, structures: Counter) -> float:
-    """How much of the Protoss army we know of can fly, 0 to 1. A first Stargate alone does not decide it."""
-    air = sum(v * units[t] for t, v in AIR.items()) + sum(v * structures[t] for t, v in AIR_BUILDINGS.items())
+    """How much of the Protoss army we know of fights from the air, 0 to 1. A Stargate, an Oracle and a few Phoenixes are none.
+
+    They used to count in full: one Stargate, one Oracle and three Phoenixes (two of them fake) next to 2,600 on the ground
+    turned the ladder win over LiquidP (5231058) into two immortals and no disruptor from 6:05 on.
+    """
+    ships = sum(v * units[t] for t, v in SHIPS.items())
+    raiders = sum(v * units[t] for t, v in RAIDERS.items())
+    promised = sum(v * structures[t] for t, v in AIR_BUILDINGS.items())
+    air = max(ships + max(0, raiders - config.PVP_FEW_RAIDERS), promised)       # not both: the ships are what was promised
     ground = sum(v * units[t] for t, v in GROUND.items())
     return air / max(air + ground, config.PVP_AIR_MIN_EVIDENCE)
 
