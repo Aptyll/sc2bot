@@ -20,6 +20,7 @@ from sc2.units import Units
 from bot import config
 from bot.combat import Stance, strength_ratio
 from bot.rovers import escape, pick_waypoint, waypoints
+from bot.shots import loaded
 from bot.split import Ground, divide, local_answer, match_posts, outer_bases
 from bot.wall_planner import _walk_grid
 
@@ -359,7 +360,7 @@ class RoverDuty:
             return
         if danger:
             in_range = danger.filter(lambda e: u.target_in_range(e))
-            if u.weapon_cooldown == 0:
+            if loaded(u):
                 u.attack(min(in_range, key=lambda e: e.health + e.shield) if in_range else danger.closest_to(u))
             elif danger.closest_to(u).ground_range < u.ground_range:
                 u.move(u.position.towards(danger.closest_to(u).position, -2))

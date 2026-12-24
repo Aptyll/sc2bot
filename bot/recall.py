@@ -25,6 +25,7 @@ from sc2.units import Units
 
 from bot import config
 from bot.build_read import WORKERS
+from bot.shots import loaded
 from bot.strike import ROLE
 
 if TYPE_CHECKING:
@@ -185,7 +186,7 @@ class Recall:
     def _shoot_and_step_back(self, units: Units, base: Point2) -> None:
         enemies = self.army.enemy_fighters()
         for u in units:
-            near = enemies.filter(lambda e, u=u: u.target_in_range(e)) if u.weapon_cooldown == 0 else None
+            near = enemies.filter(lambda e, u=u: u.target_in_range(e)) if loaded(u) else None
             if near:
                 u.attack(self.army._stalker_target(u, near) if u.type_id is U.STALKER
                          else min(near, key=lambda e: e.health + e.shield))

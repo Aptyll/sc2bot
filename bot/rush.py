@@ -32,6 +32,7 @@ from bot import config
 from bot.build_read import WORKERS
 from bot.combat import Side, strength_ratio
 from bot.power import can_start
+from bot.shots import loaded
 
 if TYPE_CHECKING:
     from bot.army import Army
@@ -519,7 +520,7 @@ class RushDefense:
             return
         if u.type_id in (U.STALKER, U.SENTRY):
             in_range = close.filter(lambda e: u.target_in_range(e))
-            if in_range and (u.weapon_cooldown <= 0 or u.type_id == U.SENTRY):
+            if in_range and (loaded(u) or u.type_id == U.SENTRY):
                 u.attack(min(in_range, key=lambda e: (e.health + e.shield, e.distance_to(u))))
                 return
             chasing = close.filter(lambda e: e.type_id == U.ZEALOT and e.distance_to(u) < config.RUSH_BACK_OFF)
