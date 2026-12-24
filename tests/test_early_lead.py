@@ -204,10 +204,15 @@ def test_a_part_stays_home_when_everyone_would_be_too_few(monkeypatch):
     assert _later(**about).phase is Phase.IDLE
     full = _later(supply=config.PRESS_SUPPLY, **about)
     assert full.phase is Phase.GATHER and not full.pressing and 20 < _left(full) < 35      # we can't grow: a part goes
-    unknown = _later(located=False, **about)
-    assert unknown.phase is Phase.GATHER and not unknown.pressing       # it looks for them itself
+    # Double-income Protoss, 11:19: a second after "not enough" the last look was too old, and 19 units left all the same.
+    assert _later(located=False, **about).phase is Phase.IDLE
     monkeypatch.setattr(config, "ALL_OR_NOBODY", False)
     assert _later(**about).phase is Phase.GATHER
+
+
+def test_a_part_looks_for_an_army_we_should_beat_but_lost_sight_of():
+    strike = _later(stalkers=41, estimate=3750, seen=3000, located=False)
+    assert strike.phase is Phase.GATHER and not strike.pressing and 20 < _left(strike) < 35
 
 
 def test_full_and_ahead_is_still_enough():

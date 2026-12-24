@@ -87,12 +87,22 @@ All 88 attacks of ours that left between 7:00 and 16:00 in 63 ladder games, by t
 Now (`BULWARK_ALL_OR_NOBODY`):
 
 - **The rule of the early attacks goes on after 10:00, at any supply:** nearly everyone goes when that group is worth 1.35 times their whole army as it will be 45 seconds later, and we have just seen it.
-- **Below full supply nobody goes** when we have just seen that it is not enough. When we don't know where their army is, a part still leaves and looks.
+- **Below full supply nobody goes** while our guess of their army says that everyone would be too few. If everyone should be enough but we have lost sight of their army, a part still leaves and looks.
 - At full supply nothing changes: everyone from 1.4 times their army on (less with a full bank), else a part, because we can't grow any more.
 
 How well the bot knows their army when it decides was checked by running its rule over 67 ladder games: from 8:00 to 15:00 its guess is 3% to 5% too high in the middle, between 0.8 and 1.4 times the truth in
 eight of ten cases. From 10:00 to 16:00 the new rule would have sent everyone 29 times below full supply. 35 seconds later the group was worth 1.5 times their real army in the middle, and less than
 1.1 times in 4 of 25 cases.
+
+What the rule would have said to the 17 attacks of ours in which a part left below full supply (8:30 to 16:00):
+
+| The guess says | Attacks | Army killed / lost | Bases destroyed | Workers killed |
+| --- | ---: | --- | ---: | ---: |
+| not enough: nobody goes | 11 | 23,950 / 37,100 = 0.65 | 3 | 34 |
+| enough: everyone goes, or a part if we lost sight of them | 6 | 19,325 / 13,000 = 1.49 | 8 | 128 |
+
+The first version held them back only while the last look at their army was fresh. In a test game against a Protoss with double income it said "not enough" at 11:19, the look got too old one second later,
+and 19 units left all the same. Now the guess alone decides.
 
 What this can't show: nearly all attacks with everyone left at full supply, because the old rule asked for that, and the opponents were not the same. Six more attacks of that size are not worth waiting for,
 so the ladder decides.

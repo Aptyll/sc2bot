@@ -157,6 +157,7 @@ class Strike:
         self._bases_hit = 0
         self._logged = -99.0
         self._looked = -99.0
+        self._enough = True             # could everyone together beat what they probably have?
         self._ended = -999.0
         self._waited = 0.0        # seconds the leaders have been waiting for the rest
         self._stepped = 0.0
@@ -379,28 +380,24 @@ class Strike:
         self.early, self.pressing = False, True
         return self._ahead()
 
-    def _known(self) -> bool:
-        """Have we just seen most of their army?"""
-        sc = self.bot.scouting
-        return sc.army_info_fresh() and sc.army_located()
-
     def _not_enough(self) -> bool:
-        """We can still grow, and what we know of their army is too much for everyone to go: then a part stays home as well."""
+        """We can still grow, and all we could send is too little for what they probably have: then a part stays home as well."""
         return (config.ALL_OR_NOBODY and not self.pressing and not self.early
-                and self.bot.supply_used < config.PRESS_SUPPLY and self._known())
+                and self.bot.supply_used < config.PRESS_SUPPLY and not self._enough)
 
     def _ahead(self) -> bool:
         """Is what we could send now far more than their whole army, and have we just seen it?"""
         sc, now = self.bot.scouting, self.bot.time
         group = self.army.value(self._spare(self._fewest()))
-        theirs, known = sc.army_estimate(), self._known()
+        theirs, known = sc.army_estimate(), sc.army_info_fresh() and sc.army_located()
         there = theirs + config.ARMY_GROWTH * config.EARLY_LEAD_WALK / 60
         if now - self._looked > 15:
             self._looked = now
             log.info("[%s] %s lead? %.0f could go, they have about %.0f, %.0f when we get there%s", self.bot.time_formatted,
                      "early" if self.early else "clear", group, theirs, there,
                      "" if known else ", but we have not seen enough of it lately")
-        return known and group > 0 and early_lead(group, there)
+        self._enough = group > 0 and early_lead(group, there)
+        return known and self._enough
 
     def _fewest(self) -> int:
         return config.EARLY_LEAD_UNITS if self.early else config.STRIKE_MIN_UNITS

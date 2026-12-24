@@ -619,10 +619,10 @@ STRIKE_LEAVE_RATIO = 0.85         # in contact and weaker than this: go home
 STRIKE_LEAVE_RATIO_RICH = 0.65    # the same at (nearly) full supply with a bank to rebuild from
 STRIKE_RICH_BANK = 1200
 # Everyone goes or nobody (research/mid-game-strikes.md). 74 ladder attacks of ours from 7:00 to 16:00 left with at least 1.35
-# times their army on the map: the 43 with nearly everyone destroyed 101 bases, the 31 with a part of the army 23. Without that
-# lead the eight parts that left below full supply lost 31,500 for 16,800 and destroyed nothing. So the rule of the early
-# attacks (EARLY_LEAD_RATIO, below) goes on after STRIKE_FROM, and when we have just seen that it is not enough, a part stays
-# home too. At full supply a part still goes: we can't grow any more.
+# times their army on the map: the 43 with nearly everyone destroyed 101 bases, the 31 with a part of the army 23. So the rule
+# of the early attacks (EARLY_LEAD_RATIO, below) goes on after STRIKE_FROM, and while our guess of their army says that everyone
+# would be too few, a part stays home too: the eleven parts that left all the same below full supply lost 37,100 for 23,950. At
+# full supply a part still goes: we can't grow any more.
 ALL_OR_NOBODY = _flag("BULWARK_ALL_OR_NOBODY", True)
 STRIKE_TURN_RATIO = 1.4           # on the way home, turn on chasers we beat this clearly
 STRIKE_LOSS_SHARE = 0.35          # lost this share of the group and less killed than lost: go home
