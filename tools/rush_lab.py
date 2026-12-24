@@ -1,0 +1,368 @@
+"""Practice opponents that copy early rushes, and how often Bulwark survives them.
+
+    python tools/rush_lab.py --rushes all --maps ladder --seeds 1 --parallel 3 --out replays/rush.jsonl
+    python tools/rush_lab.py --rushes flood --maps TorchesAIE_v4 --bot-dir /path/to/another/checkout
+    python tools/rush_lab.py --summary replays/old.jsonl replays/new.jsonl
+
+The built-in AI's "rush" is one attack with one shape, and most real rushes look different. Four of these copy the build
+times, worker counts and wave sizes of ladder games we lost (pool, flood, roach, marines); the rest are standard rushes
+from research/early-attacks.md. They keep attacking until --time-limit.
+
+--bot-dir runs the Bulwark code of another folder, to compare two versions on the same maps and seeds. Copy a version
+to its own folder before a long batch, so that edits don't leak into running games.
+A game counts as held when we end it with a nexus, at least 20 probes, and no bigger enemy army than ours at home.
+Each game runs two clients: 3 at once is the most for 4 cores and 16 GB.
+"""
+
+from __future__ import annotations
+
+import argparse
+import itertools
+import json
+import os
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+LADDER_MAPS = ["MagannathaAIE_v2", "UltraloveAIE_v2", "LeyLinesAIE_v3", "TorchesAIE_v4", "PersephoneAIE_v4",
+               "IncorporealAIE_v4", "PylonAIE_v4"]
+
+
+@dataclass
+class Rush:
+    race: str
+    workers: int                                # stop making workers here
+    build: list = field(default_factory=list)   # (worker count that must exist, or seconds if > 30, structure name)
+    units: list = field(default_factory=list)   # (unit, most to own or None), in order of preference
+    first_wave: int = 8                         # attack once this many are out...
+    wave: int = 6                               # ...then send reinforcements in groups of this many
+    gas: int = 0                                # workers on gas
+    gas_until: float = 999.0
+    upgrade: str | None = None
+    queens: int = 0
+    proxy: bool = False                         # production goes up near our natural
+    warpgate: bool = False
+
+
+RUSHES = {
+    # Copies of ladder losses. Build times are from the replays.
+    "pool": Rush("Zerg", 14, [(17, "SPAWNINGPOOL")], [("ZERGLING", None)], 12, 6),                             # supavibe-random 4:41
+    "flood": Rush("Zerg", 22, [(57, "HATCHERY"), (64, "SPAWNINGPOOL"), (68, "EXTRACTOR")], [("ZERGLING", None)],
+                  26, 10, gas=3, gas_until=140, upgrade="ZERGLINGMOVEMENTSPEED", queens=2),                    # Speedling-Flood 5:59
+    "roach": Rush("Zerg", 20, [(46, "EXTRACTOR"), (49, "SPAWNINGPOOL"), (71, "HATCHERY"), (138, "ROACHWARREN")],
+                  [("ROACH", 8), ("ZERGLING", None)], 18, 8, gas=3, queens=1),                                 # ReLLM 6:56
+    "marines": Rush("Terran", 19, [(14, "SUPPLYDEPOT"), (40, "BARRACKS"), (54, "BARRACKS"), (76, "BARRACKS"), (102, "BARRACKS")],
+                    [("MARINE", None)], 9, 5),                                                                 # Firo 5:44
+    # Standard rushes.
+    "proxygate": Rush("Protoss", 17, [(20, "PYLON"), (44, "GATEWAY"), (50, "GATEWAY"), (100, "GATEWAY")], [("ZEALOT", None)], 3, 2,
+                      proxy=True),
+    "proxyrax": Rush("Terran", 18, [(14, "SUPPLYDEPOT"), (42, "BARRACKS"), (50, "BARRACKS"), (90, "BARRACKS")], [("MARINE", None)], 5, 3,
+                     proxy=True),
+    "hellions": Rush("Terran", 24, [(14, "SUPPLYDEPOT"), (40, "BARRACKS"), (46, "REFINERY"), (86, "FACTORY"), (90, "REFINERY"),
+                                    (130, "FACTORY")], [("HELLION", None), ("MARINE", 4)], 4, 4, gas=3),
+    "fourgate": Rush("Protoss", 22, [(18, "PYLON"), (38, "GATEWAY"), (46, "ASSIMILATOR"), (85, "CYBERNETICSCORE"),
+                                     (95, "ASSIMILATOR"), (125, "GATEWAY"), (135, "GATEWAY"), (150, "GATEWAY")],
+                     [("STALKER", None), ("ZEALOT", None)], 7, 4, gas=3),
+}
+
+
+# ------------------------------------------------------------------ one game --
+def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, replay: str | None) -> dict:
+    sys.path.insert(0, bot_dir)
+    from sc2 import maps
+    from sc2.bot_ai import BotAI
+    from sc2.data import Race
+    from sc2.ids.unit_typeid import UnitTypeId as U
+    from sc2.ids.upgrade_id import UpgradeId
+    from sc2.main import run_game
+    from sc2.player import Bot
+    from sc2.position import Point2
+
+    from bot.main import BulwarkBot
+
+    spec = RUSHES[rush_name]
+    townhalls = {"Zerg": U.HATCHERY, "Terran": U.COMMANDCENTER, "Protoss": U.NEXUS}
+    supply = {"Zerg": U.OVERLORD, "Terran": U.SUPPLYDEPOT, "Protoss": U.PYLON}[spec.race]
+    worker = {"Zerg": U.DRONE, "Terran": U.SCV, "Protoss": U.PROBE}[spec.race]
+    army_types = {U[n] for n, _ in spec.units}
+    gas_types = {"EXTRACTOR", "REFINERY", "ASSIMILATOR"}
+    production = {U.BARRACKS, U.FACTORY, U.GATEWAY}
+    shared = {"army": 0.0, "first_wave_at": None}
+
+    class Rusher(BotAI):
+        async def on_start(self) -> None:
+            self.client.game_step = 4
+            self.done = 0                # entries of the build list ordered
+            self.ordered_at = -99.0
+            self.sent: set[int] = set()
+            self.proxy_spot = None
+            self.proxy_worker = None
+            if spec.proxy:
+                # 30 or so cells outside the natural that is closest to the enemy on foot, away from the straight attack path.
+                naturals = sorted(self.expansion_locations_list, key=lambda p: p.distance_to(self.enemy_start_locations[0]))
+                natural = naturals[1]
+                self.proxy_spot = natural.towards(self.game_info.map_center, 26)
+
+        async def on_step(self, iteration: int) -> None:
+            if not self.townhalls:
+                return
+            shared["army"] = sum(self.calculate_unit_value(u.type_id).minerals + self.calculate_unit_value(u.type_id).vespene
+                                 for u in self.units.of_type(army_types) if u.type_id != U.ZERGLING) + 25 * self.units(U.ZERGLING).amount
+            self.make_workers()
+            await self.follow_build()
+            await self.make_supply()
+            self.make_units()
+            self.upgrade()
+            if iteration % 6 == 0:
+                self.mine()
+            self.attack_waves(iteration)
+
+        def make_workers(self) -> None:
+            if self.supply_workers + self.already_pending(worker) >= spec.workers or self.supply_left < 1:
+                return
+            if spec.race == "Zerg":
+                if self.larva and self.can_afford(U.DRONE):
+                    self.larva.random.train(U.DRONE)
+            else:
+                for th in self.townhalls.ready.idle:
+                    if self.can_afford(worker):
+                        th.train(worker)
+
+        def saving(self) -> bool:
+            """The next building is due: its money is not spent on units."""
+            return self.done < len(spec.build) and self.time >= spec.build[self.done][0] - 3
+
+        async def follow_build(self) -> None:
+            if self.done >= len(spec.build) or self.time < spec.build[self.done][0] - (12 if spec.proxy else 0):
+                return
+            t = U[spec.build[self.done][1]]
+            if spec.proxy and self.proxy_worker is None:
+                self.proxy_worker = self.workers.random.tag
+            builder = self.units.find_by_tag(self.proxy_worker) if self.proxy_worker else None
+            away = spec.proxy and t in production | {U.PYLON}
+            if away and builder is not None and builder.distance_to(self.proxy_spot) > 8:
+                builder.move(self.proxy_spot)
+            if not self.can_afford(t) or self.time < spec.build[self.done][0] or self.tech_requirement_progress(t) < 1:
+                return
+            home = self.start_location
+            if spec.build[self.done][1] in gas_types:
+                free = [g for g in self.vespene_geyser.closer_than(10, home) if not self.gas_buildings.closer_than(1, g)]
+                w = self.select_build_worker(home)
+                if free and w is not None:
+                    w.build_gas(free[0])
+                    self.done += 1
+                return
+            if t == townhalls[spec.race]:
+                if await self.get_next_expansion() is not None:
+                    await self.expand_now()
+                    self.done += 1
+                return
+            if t in {U.GATEWAY, U.CYBERNETICSCORE} and not self.structures(U.PYLON).ready:
+                return
+            if t == U.PYLON:
+                near = self.proxy_spot if spec.proxy else home.towards(self.game_info.map_center, 7)
+            elif spec.race == "Protoss":
+                near = self.structures(U.PYLON).ready.first.position
+            else:
+                near = self.proxy_spot if away else home.towards(self.game_info.map_center, 9)
+            spot = await self.find_placement(t, near, max_distance=16, placement_step=2 if spec.race != "Terran" else 3)
+            w = builder if away and builder is not None else self.select_build_worker(spot or home)
+            if spot is not None and w is not None and (not away or w.distance_to(spot) < 25):
+                w.build(t, spot)
+                self.done += 1
+
+        async def make_supply(self) -> None:
+            if self.supply_cap >= 200 or self.time < 25:
+                return
+            busy = self.structures.of_type(production).ready.amount + self.townhalls.ready.amount * 2
+            if self.supply_left >= 2 + busy or self.already_pending(supply) >= (1 if self.time < 150 else 2) or not self.can_afford(supply):
+                return
+            if spec.race == "Zerg":
+                if self.larva:
+                    self.larva.random.train(U.OVERLORD)
+            else:
+                await self.build(supply, near=self.start_location.towards(self.game_info.map_center, 6), max_distance=20)
+
+        def make_units(self) -> None:
+            if spec.race == "Zerg" and self.structures(U.SPAWNINGPOOL).ready:
+                if self.units(U.QUEEN).amount + self.already_pending(U.QUEEN) < spec.queens:
+                    for th in self.townhalls.ready.idle:
+                        if self.can_afford(U.QUEEN):
+                            th.train(U.QUEEN)
+                            break
+                for q in self.units(U.QUEEN).idle:
+                    if q.energy >= 25:
+                        from sc2.ids.ability_id import AbilityId
+                        q(AbilityId.EFFECT_INJECTLARVA, self.townhalls.ready.closest_to(q))
+            if self.saving():
+                return
+            makers = list(self.larva) if spec.race == "Zerg" else list(self.structures.of_type(production).ready.idle)
+            for m in makers:
+                for name, cap in spec.units:
+                    t = U[name]
+                    if cap is not None and self.units(t).amount + self.already_pending(t) >= cap:
+                        continue
+                    if (t == U.HELLION) != (m.type_id == U.FACTORY) and spec.race == "Terran":
+                        continue
+                    if self.tech_requirement_progress(t) < 1 or not self.can_afford(t) or self.supply_left < 2:
+                        continue
+                    m.train(t)
+                    break
+
+        def upgrade(self) -> None:
+            if spec.upgrade and self.structures(U.SPAWNINGPOOL).ready and not self.already_pending_upgrade(UpgradeId[spec.upgrade]):
+                self.research(UpgradeId[spec.upgrade])
+
+        def mine(self) -> None:
+            on_gas = spec.gas if self.time < spec.gas_until else 0
+            for g in self.gas_buildings.ready:
+                here = self.workers.filter(lambda w: w.order_target == g.tag or (w.is_carrying_vespene and w.distance_to(g) < 9))
+                if here.amount < on_gas:
+                    free = self.workers.filter(lambda w: w.is_gathering and not w.is_carrying_vespene and w not in here)
+                    if free:
+                        free.closest_to(g).gather(g)
+                elif here.amount > on_gas:
+                    here.random.gather(self.mineral_field.closest_to(self.townhalls.first))
+            for w in self.workers.idle:
+                if w.tag == self.proxy_worker and self.done < len(spec.build):
+                    continue
+                w.gather(self.mineral_field.closest_to(self.townhalls.ready.closest_to(w) if self.townhalls.ready else w))
+
+        def attack_waves(self, iteration: int) -> None:
+            army = self.units.of_type(army_types)
+            waiting = army.tags_not_in(self.sent)
+            need = spec.wave if self.sent else spec.first_wave
+            if waiting.amount >= need:
+                if shared["first_wave_at"] is None:
+                    shared["first_wave_at"] = round(self.time)
+                self.sent |= waiting.tags
+            if iteration % 5:
+                return
+            bases = self.enemy_structures.of_type({U.NEXUS})
+            main = self.enemy_start_locations[0]
+            for u in army.tags_in(self.sent):
+                close = self.enemy_units.filter(lambda e: not e.is_flying and e.distance_to(u) < 9)
+                if close:
+                    if u.type_id == U.HELLION:
+                        probes = close.of_type({U.PROBE})
+                        if u.weapon_cooldown > 5:
+                            u.move((probes or close).closest_to(u).position)
+                        else:
+                            u.attack((probes or close).closest_to(u))
+                    elif u.is_idle or u.is_moving:
+                        u.attack(close.closest_to(u).position)
+                    continue
+                target = bases.closest_to(u).position if bases else main
+                if u.is_idle or iteration % 40 == 0:
+                    u.attack(target if u.distance_to(target) > 4 else (self.enemy_structures.closest_to(u).position
+                                                                       if self.enemy_structures else main))
+            for u in waiting.idle:
+                gather = self.proxy_spot or self.start_location.towards(self.game_info.map_center, 14)
+                if u.distance_to(gather) > 8 and u.tag not in self.sent:
+                    u.attack(Point2(gather))
+
+    class Reporter(BulwarkBot):
+        lines: list = []
+        final: dict = {}
+        next_line = 120.0
+
+        async def on_step(self, iteration: int) -> None:
+            await super().on_step(iteration)
+            army = self.army.units()
+            now = {"t": round(self.time), "probes": self.workers.amount, "probes_lost": self.probes_lost,
+                   "army": round(self.army.value(army)), "units": army.amount, "theirs": round(shared["army"]),
+                   "nexus": self.townhalls.ready.amount, "gates": round(self.macro.count(U.GATEWAY)), "bank": [self.minerals, self.vespene],
+                   "collected": round(self.state.score.collected_minerals + self.state.score.collected_vespene),
+                   "read": self.scouting.read.summary()}
+            Reporter.final = now
+            if self.time >= self.next_line:
+                self.next_line += 15
+                Reporter.lines.append(now)
+                print("LINE", json.dumps(now), flush=True)
+            if self.time >= limit or self.workers.amount <= 3:
+                await self.client.leave()
+
+    run_game(maps.get(map_name), [Bot(Race.Protoss, Reporter()), Bot(Race[spec.race], Rusher())], realtime=False,
+             random_seed=seed, game_time_limit=limit + 20, save_replay_as=replay)
+    f = Reporter.final
+    held = f["nexus"] >= 1 and f["probes"] >= 20 and f["army"] >= 0.7 * f["theirs"]
+    return {"rush": rush_name, "map": map_name, "seed": seed, "held": held, "attack_at": shared["first_wave_at"], **f,
+            "errors": 0, "lines": Reporter.lines}
+
+
+# -------------------------------------------------------------------- batches --
+def batch(args) -> None:
+    rushes = list(RUSHES) if args.rushes == ["all"] else args.rushes
+    maps = LADDER_MAPS if args.maps == ["ladder"] else args.maps
+    out = Path(args.out).resolve()
+    logs = out.with_suffix("")
+    logs.mkdir(parents=True, exist_ok=True)
+
+    def one(job) -> None:
+        seed, rush, map_name = job
+        name = f"{rush}-{map_name}-{seed}"
+        cmd = [sys.executable, str(Path(__file__).resolve()), "--one", rush, map_name, str(seed), "--bot-dir", args.bot_dir,
+               "--time-limit", str(args.time_limit), "--replay", str(logs / f"{name}.SC2Replay")]
+        with open(logs / f"{name}.log", "w") as log:
+            try:
+                subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, env=dict(os.environ, PYTHONHASHSEED="0"), cwd=args.bot_dir, timeout=900)
+            except subprocess.TimeoutExpired:
+                pass
+        rows = [line[7:] for line in (logs / f"{name}.log").read_text().splitlines() if line.startswith("RESULT ")]
+        if not rows:
+            print(f"{name}: no result, see its log", flush=True)
+            return
+        with open(out, "a") as f:
+            f.write(rows[-1] + "\n")
+        r = json.loads(rows[-1])
+        print(f"{'held' if r['held'] else 'LOST'}  {name}  {r['t']}s probes {r['probes']} (lost {r['probes_lost']})"
+              f" army {r['army']} vs {r['theirs']}, read {r['read']}", flush=True)
+
+    with ThreadPoolExecutor(args.parallel) as pool:
+        list(pool.map(one, itertools.product(args.seeds, rushes, maps)))
+
+
+def summary(paths: list[str]) -> None:
+    tables = [{(r["rush"], r["map"], r["seed"]): r for r in map(json.loads, Path(p).read_text().splitlines())} for p in paths]
+    common = set(tables[0]).intersection(*tables[1:])
+    print(f"{len(common)} games in all files. Held / probes lost / our army minus theirs at the end")
+    for rush in [r for r in RUSHES if any(k[0] == r for k in common)] + ["all"]:
+        keys = [k for k in common if rush in (k[0], "all")]
+        cells = []
+        for t in tables:
+            rows = [t[k] for k in keys]
+            n = len(rows)
+            cells.append(f"{sum(r['held'] for r in rows):>3}/{n:<3} {sum(r['probes_lost'] for r in rows) / n:>5.1f}"
+                         f" {sum(r['army'] - r['theirs'] for r in rows) / n:>6.0f}")
+        print(f"  {rush:<10} " + "   |   ".join(cells))
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--rushes", nargs="+", default=["all"], choices=["all", *RUSHES])
+    ap.add_argument("--maps", nargs="+", default=["ladder"], help="map names, or 'ladder' for the season's 7")
+    ap.add_argument("--seeds", nargs="+", type=int, default=[1])
+    ap.add_argument("--parallel", type=int, default=3)
+    ap.add_argument("--time-limit", type=int, default=390)
+    ap.add_argument("--bot-dir", default=str(ROOT), help="folder with the Bulwark version to test")
+    ap.add_argument("--out", default="replays/rush.jsonl")
+    ap.add_argument("--summary", nargs="+", metavar="FILE")
+    ap.add_argument("--one", nargs=3, metavar=("RUSH", "MAP", "SEED"), help="play a single game in this process")
+    ap.add_argument("--replay")
+    args = ap.parse_args()
+    if args.summary:
+        summary(args.summary)
+    elif args.one:
+        import logging
+        logging.basicConfig(level=logging.INFO, format="%(message)s")
+        print("RESULT " + json.dumps(play(args.one[0], args.one[1], int(args.one[2]), args.time_limit, args.bot_dir, args.replay)))
+    else:
+        batch(args)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
