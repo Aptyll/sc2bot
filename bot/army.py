@@ -1275,8 +1275,9 @@ class Army:
         if bot.pvp is not None:
             # Always in pairs: half an archon is no use to anyone.
             missing = self.templar_missing()
+            gas, supply = (150, 2) if missing % 2 else (300, 4)
             return (missing > 0 and bool(bot.structures(U.TEMPLARARCHIVE).ready)
-                    and bot.vespene - bot.reserve_vespene >= (150 if missing % 2 else 300))
+                    and bot.vespene - bot.reserve_vespene >= gas and bot.supply_left >= supply)
         if not bot.midgame.templar or not bot.structures(U.TEMPLARARCHIVE).ready:
             return False
         if bot.already_pending_upgrade(Up.PSISTORMTECH) < 0.5 or bot.vespene < config.SPARE_GAS:
@@ -1301,7 +1302,10 @@ class Army:
         """
         bot = self.bot
         if bot.pvp is not None:
-            return 4 if bot.structures(U.TEMPLARARCHIVE).ready and bot.vespene >= 200 and self.templar_missing() else 0
+            missing = self.templar_missing() if bot.structures(U.TEMPLARARCHIVE).ready else 0
+            if missing % 2:
+                return 2    # the second half of an archon
+            return 4 if missing and bot.vespene >= 200 else 0
         if not bot.midgame.templar or self.army_supply() < config.EXTRA_TECH_ARMY:
             return 0
         return 2 * self.templar_missing()

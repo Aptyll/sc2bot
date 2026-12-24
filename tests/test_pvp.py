@@ -102,20 +102,31 @@ def test_no_room_is_kept_without_a_plan_or_a_robo():
     assert army._leaves_room(U.ZEALOT)
 
 
-def templar_army(templar, archons, gas):
+def templar_army(templar, archons, gas, supply_left=20):
     army = Army.__new__(Army)
     counts = {U.HIGHTEMPLAR: templar, U.ARCHON: archons}
     army.units = lambda: SimpleNamespace(of_type=lambda t: SimpleNamespace(amount=counts.get(t, 0)))
-    army.bot = SimpleNamespace(vespene=gas, reserve_vespene=0, structures=lambda t: SimpleNamespace(ready=[1]), already_pending=lambda t: 0,
+    army.bot = SimpleNamespace(vespene=gas, reserve_vespene=0, supply_left=supply_left,
+                               structures=lambda t: SimpleNamespace(ready=[1]), already_pending=lambda t: 0,
                                pvp=plan(GROUND_ARMY), midgame=SimpleNamespace(templar=False))
     return army
 
 
-@pytest.mark.parametrize("templar, archons, gas, wanted", [
-    (0, 0, 290, False),                         # not enough for a pair: half an archon is no use
-    (0, 0, 300, True),
-    (1, 0, 150, True),                          # the second half
-    (0, config.PVP_ARCHONS, 2000, False),
+@pytest.mark.parametrize("templar, archons, gas, supply_left, wanted", [
+    (0, 0, 290, 20, False),                     # not enough for a pair: half an archon is no use
+    (0, 0, 300, 20, True),
+    (0, 0, 300, 3, False),                      # no room for the second half
+    (1, 0, 150, 2, True),                       # the second half
+    (0, config.PVP_ARCHONS, 2000, 20, False),
 ])
-def test_templar_are_bought_in_pairs(templar, archons, gas, wanted):
-    assert templar_army(templar, archons, gas).wants_templar() is wanted
+def test_templar_are_bought_in_pairs(templar, archons, gas, supply_left, wanted):
+    assert templar_army(templar, archons, gas, supply_left).wants_templar() is wanted
+
+
+@pytest.mark.parametrize("templar, archons, gas, held", [
+    (0, 0, 100, 0), (0, 0, 200, 4),
+    (1, 0, 0, 2),                               # stalkers must not take the place of the second half
+    (0, config.PVP_ARCHONS, 2000, 0),
+])
+def test_supply_stays_free_for_archons(templar, archons, gas, held):
+    assert templar_army(templar, archons, gas).held_supply() == held
