@@ -56,7 +56,7 @@ People do. Of 103 recorded games that lasted 4:30 or longer, 21 had an attack by
 A copy of one of them (24 zerglings at 4:00, 70 made by 5:16) met our bot as it was on Incorporeal, Torches and Pylon. On Torches our phoenix saw all 24 at 4:00, the bot read "greedy" and
 started its third nexus at 4:02. On Incorporeal it lost nine units, that nexus and seven probes, and stood at 39 probes and two stalkers at 5:30.
 
-Now from 3:15 to 5:00 a Zerg with three or more bases floods us too, if we know of 12 zerglings (until 3:30), 14 (4:00), 16 (4:25) or 20 (5:00), or if 8 are on their way (`flood_from_three` in
+Now from 3:15 to 5:00 a Zerg with three or more bases floods us too, if we know of 12 zerglings (until 3:30), 14 (4:00), 16 (4:25) or 20 (5:00) (`flood_from_three` in
 `bot/build_read.py`, `BULWARK_FLOOD_THIRD=0` is the old rule). The probe scout stays out until 4:10 for that. The read ends 40 seconds after we last knew of so many. The answer is the one for
 floods from two bases: zealots, pylons that shut our natural's entrance (`bot/gate.py`), and no third nexus until we have the army.
 
@@ -85,6 +85,16 @@ The alarm rang between 3:45 and 3:53 and the entrance was shut between 3:52 and 
 
 What a false alarm costs is not measured well: in two recorded games with many zerglings that stayed home the rule rang once, at 4:59, after our third nexus had been started, and changed
 nothing. Rung at 3:45 for nothing it holds the third nexus back until our army is twice as big as the zerglings we know, about a minute.
+
+**What was wrong with it.** For its first hour and a half the rule also rang when 8 zerglings were on their way, the bar for floods from two bases. That part had never been checked. On the
+recorded games it rang 25 times and an attack worth 400 followed 6 times: people send eight zerglings out to look around. In a practice game nine of them, which never attacked, shut
+our entrance at 4:53 while our third nexus was already being built outside. From 5:20 to 7:45 up to 21 probes stood behind the pylons, 65 probes brought in 2,050 minerals a minute
+instead of 2,900, and at 9:00 the Zerg was ahead. That part is gone, and the entrance opens sooner (`research/early-rushes.md`, "Shutting the entrance"). The same game now:
+
+| At 7:30 | Our army | Theirs | Drones | Killed for lost |
+| --- | ---: | ---: | ---: | --- |
+| before | 3,073 | 3,450 | 63 | 2,550 for 1,575 |
+| now | 4,245 | 0 | 29 | 5,375 for 1,550 |
 
 ## The biggest attacks for their time, played against our bot
 

@@ -693,7 +693,7 @@ class Army:
         run("hunters", self._hunters)
         run("worms", self.worms.step)
         run("spies", self.spies.step, not no_lookouts and not threats)
-        run("gate", bot.gate.open_up, not no_lookouts and not threats)
+        run("gate", bot.gate.open_up, threats, not no_lookouts)
         run("runby", self.runby.step, self.value(threats) < config.RUNBY_CALM * ours)
         run("drops", self.drops.meet, threats)
         threats = run("airwatch", self.airwatch.step, threats, otherwise=threats)

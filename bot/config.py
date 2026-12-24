@@ -965,6 +965,10 @@ GATE_SPARE_SUPPLY = 24            # with this much room left without its pylons,
 GATE_SPARE_MINERALS = 500
 GATE_CREW = 4                     # ...so many stalkers...
 GATE_CREW_FROM = 40.0             # ...from this close shoot it down after GATE_FIGHT_UNTIL
+# The pylon that shuts it goes sooner: when we are clearly ahead and a base of ours stands outside, when an attack of ours wants to
+# leave, and also while everybody else is out attacking. Off: only after the flood's read has ended, with units to spare.
+GATE_LET_OUT = _flag("BULWARK_GATE_LET_OUT", True)
+GATE_DIGGERS = 12                 # with no unit near, so many probes do it
 TWO_GATES_BY = 75                 # a second gateway or barracks this early, or a third by the time below, is for an attack
 THREE_GATES_BY = 125
 EARLY_ROACH_WARREN = 155          # a warren started before this is for an attack, not for the mid game

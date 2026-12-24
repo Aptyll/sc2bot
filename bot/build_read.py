@@ -141,15 +141,14 @@ def flood_size(time: float, warren: bool = False, sizes: tuple = config.FLOOD_SI
 def flood_from_three(s: EnemySnapshot) -> str | None:
     """Why we think that a Zerg with three or more bases floods us with zerglings right now, or None.
 
-    No bot on the ladder does that, people do (research/human-zergs.md)."""
+    No bot on the ladder does that, people do (research/human-zergs.md). Eight of them on their way say nothing here: in 25 recorded
+    games they ran around between 3:15 and 5:00, and a flood followed in 6."""
     if not config.FLOOD_THIRD or s.race != "Zerg" or s.bases < 3 or s.time < config.FLOOD_THIRD_FROM:
         return None
     warren = U.ROACHWARREN in s.structures
     lings = s.units.get(U.ZERGLING, 0)
     if lings >= flood_size(s.time, warren, config.FLOOD_SIZES_THIRD):
         return f"{lings} zerglings at {s.time:.0f}s from {s.bases} bases"
-    if s.lings_away >= (config.FLOOD_SIZE_WITH_WARREN if warren else config.LINGS_AWAY) and s.time < config.FLOOD_SIZES_THIRD[-1][0]:
-        return f"{s.lings_away} zerglings on their way at {s.time:.0f}s"
     return None
 
 

@@ -399,7 +399,11 @@ class Strike:
                 or self.army.rush.unfinished or self.bot.macro.holding()):
             return False
         self.early = True       # decides who may go
-        return self._ahead()
+        ahead = self._ahead()
+        if ahead and config.GATE_LET_OUT and self.bot.gate.shut:
+            self.bot.gate.asked_at = self.bot.time      # first the way out
+            return False
+        return ahead
 
     def _ahead_late(self) -> bool:
         """The same from STRIKE_FROM on, also when we are not full: right after a fight we won, for example."""

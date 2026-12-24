@@ -217,6 +217,8 @@ class Gate:
         self._slots: dict[tuple[int, bool], list[Point2]] = {}    # by the number of pylons, and whether Force Fields close the gap
         self._held_at = -99.0
         self._crew: set[int] = set()           # stalkers that shoot the gate down again
+        self._diggers: set[int] = set()        # probes that do it, with no unit near
+        self.asked_at = -99.0                  # an attack of ours wanted to get out
         self._called_at = -99.0                # when the probes were needed last
         self._field_at = -99.0                 # the last Force Field...
         self._caster = 0                       # ...and whose it was
@@ -237,7 +239,7 @@ class Gate:
         rush = bot.army.rush
         return (self.plan is not None and config.GATE_FROM < bot.time < config.GATE_UNTIL and self._failures < 10
                 and bot.natural is not None and bool(bot.townhalls.closer_than(3, bot.natural)) and self._wall_stands()
-                and not rush.grouped
+                and not rush.grouped and not self._let_out()
                 and not rush.contested(Point2(self.plan.narrow.pylons[0]), config.GATE_CLEAR))
 
     async def build(self) -> bool:
@@ -267,38 +269,95 @@ class Gate:
         log.info("[%s] gate: pylon at %s", bot.time_formatted, spot.rounded)
         return True
 
-    def open_up(self, calm: bool) -> None:
+    # ------------------------------------------------------------- opening --
+    @property
+    def shut(self) -> bool:
+        """Its last pylon stands or is being built: nobody walks in or out."""
+        return self.plan is not None and self.plan.shut is not None and self.stage() is self.plan.shut
+
+    def outside(self) -> Units:
+        """Our bases on the other side of it, also those still being built."""
+        bot = self.bot
+        return bot.townhalls.filter(lambda n: n.distance_to(bot.start_location) > 5 and n.distance_to(bot.natural) > 5
+                                    and not self.inside(n.position))
+
+    def cut_off(self) -> set[int]:
+        """Those bases while it is shut: no new probes go there."""
+        return {n.tag for n in self.outside()} if config.GATE_LET_OUT and self.shut else set()
+
+    def _let_out(self) -> bool:
+        """A base or an attack of ours needs the way out, and we beat what we know of with ease, whatever the scouting still reads.
+
+        In a practice game nine zerglings that never came shut it at 4:53. Our third nexus stood outside, 20 probes waited behind the
+        pylons from 5:20 to 7:45, and 3 of the 14 units of our first attack as well."""
+        if not config.GATE_LET_OUT:
+            return False
+        return self.bot.time - self.asked_at < 2 or self.bot.army.rush.ahead and bool(self.outside())
+
+    def open_up(self, threats: Units, lookouts: bool) -> None:
         """The pylon in the gap goes as soon as the flood is over: nobody gets out past it. The others once we have supply to
-        spare, because big armies walk through here later. A few units shoot them down."""
+        spare, because big armies walk through here later. A few units shoot them down, or probes if none is near.
+
+        lookouts: the army can spare a few units. For the pylon in the gap it always can."""
         bot, army = self.bot, self.bot.army
         spots = (self.plan.shut or self.plan.narrow).pylons[::-1] if self.plan and self._ordered else []
         standing = [p for spot in spots for p in bot.structures(U.PYLON).closer_than(1.0, Point2(spot))]
         narrow = [] if not standing else [p for p in standing if any(p.distance_to(Point2(q)) < 1 for q in self.plan.narrow.pylons)]
         supply = 8 * len(narrow)
         spare = bot.supply_left >= supply + config.GATE_SPARE_SUPPLY or bot.macro.supply_made() - supply >= 200
-        over = not army.rush.flood_read() and (not self.holding and bot.time - self._held_at > config.GATE_OVER)
         shut = len(standing) > len(narrow)
+        over = ((not army.rush.flood_read() or shut and self._let_out())
+                and not self.holding and bot.time - self._held_at > config.GATE_OVER)
+        calm = lookouts and not threats
+        if shut and config.GATE_LET_OUT:
+            calm = not threats.closer_than(config.GATE_CLEAR, standing[0])      # a raid at a base outside: all the more
         go = calm and standing and over and (
             shut or bot.time > config.GATE_FIGHT_UNTIL and spare and (bot.minerals >= config.GATE_SPARE_MINERALS or self._crew))
         if not go:
-            for tag in self._crew:
-                if army.detached.get(tag) == ROLE:
-                    del army.detached[tag]
-            self._crew = set()
+            self._dismiss()
             return
         crew = army.units().filter(lambda u: u.tag in self._crew and army.detached.get(u.tag) == ROLE)
         if not crew:
             near = army.units().tags_not_in(set(army.detached)).closer_than(config.GATE_CREW_FROM, standing[0])
             near = near.filter(lambda u: u.can_attack_ground)
             if near.amount < (1 if shut else config.GATE_CREW):
+                if shut and config.GATE_LET_OUT:
+                    self._dig(standing[0])
                 return
             crew = near.closest_n_units(standing[0], config.GATE_CREW)
+            self._dismiss()
             self._crew = crew.tags
             army.detached.update((tag, ROLE) for tag in self._crew)
             log.info("[%s] gate: %d units open it", bot.time_formatted, crew.amount)
         for u in crew:
             if u.order_target != standing[0].tag:
                 u.attack(standing[0])
+
+    def _dig(self, pylon: Unit) -> None:
+        """Every unit is out: probes take the pylon down, twelve of them in 9 seconds."""
+        bot = self.bot
+        crew = bot.workers.tags_in(self._diggers)
+        if crew.amount < config.GATE_DIGGERS / 2:
+            free = bot.army.rush.free_probes().tags_not_in(self._diggers).closer_than(config.GATE_CREW_FROM, pylon)
+            free = free.filter(lambda w: not w.is_carrying_resource and self.inside(w.position))
+            if not free:
+                return
+            crew += free.closest_n_units(pylon, config.GATE_DIGGERS - crew.amount)
+            self._diggers = crew.tags
+            bot.reserved_workers |= self._diggers
+            log.info("[%s] gate: %d probes open it", bot.time_formatted, crew.amount)
+        for w in crew:
+            if w.order_target != pylon.tag:
+                w.attack(pylon)
+
+    def _dismiss(self) -> None:
+        """Whoever opened it goes back to the army or the minerals."""
+        detached = self.bot.army.detached
+        for tag in self._crew:
+            if detached.get(tag) == ROLE:
+                del detached[tag]
+        self.bot.reserved_workers -= self._diggers
+        self._crew, self._diggers = set(), set()
 
     # ------------------------------------------------------------- holding --
     def _wall_stands(self) -> bool:
@@ -329,7 +388,8 @@ class Gate:
             return False
         ground = threats.filter(lambda e: not e.is_flying)
         # Waiting there only once the last pylon is placed: who stands in the gap would block it.
-        if not (rush._melee(threats) if ground else rush.flood_read() and not threats and stage is self._aim()):
+        if not (rush._melee(threats) if ground
+                else rush.flood_read() and not threats and stage is self._aim() and not self._let_out()):
             return False
         got_in = ground.filter(lambda e: bool(stage.ours[int(e.position.y), int(e.position.x)]))
         middle = Point2(self.plan.narrow.middle)

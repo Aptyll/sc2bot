@@ -38,7 +38,7 @@ from bot.probe_safety import (
 )
 from bot.safe_way import Way
 from bot.split import walk_distance
-from tests.stand_ins import NO_DROPS
+from tests.stand_ins import NO_DROPS, OPEN_GATE
 
 MAIN, NATURAL, THIRD = 1, 2, 3
 WALK = 10.0
@@ -326,7 +326,7 @@ class Scripted(ProbeSafety):
         eco = SimpleNamespace(closed=set(), raided=set(), refill_gas_until=0.0, patches_at=lambda tag: 8, patch_of={})
         eco.patches_open = lambda: {t * 10 + i: t for t in crews if t not in eco.closed for i in range(8)}
         army = SimpleNamespace(rush=SimpleNamespace(grouped=False, _base=None), worker_defenders=set(), drops=NO_DROPS)
-        super().__init__(SimpleNamespace(townhalls=halls, economy=eco, army=army, time=0.0, time_formatted="", workers=[],
+        super().__init__(SimpleNamespace(townhalls=halls, economy=eco, army=army, gate=OPEN_GATE, time=0.0, time_formatted="", workers=[],
                                          enemy_units=[], state=SimpleNamespace(game_loop=0),
                                          client=SimpleNamespace(game_step=2)))
         self.crews, self.raid, self.alone = crews, {}, []
@@ -504,7 +504,8 @@ class Road:
                 self.eco._minerals[h.tag * 10 + k] = Thing(h.tag * 10 + k, h.position.x, h.position.y)
         army = SimpleNamespace(rush=SimpleNamespace(grouped=False, _base=None), worker_defenders=set(), units=lambda: Units(),
                                drops=NO_DROPS)
-        bot = SimpleNamespace(townhalls=self.halls, economy=self.eco, army=army, time=100.0, time_formatted="", workers=[self.probe],
+        bot = SimpleNamespace(townhalls=self.halls, economy=self.eco, army=army, gate=OPEN_GATE, time=100.0, time_formatted="",
+                              workers=[self.probe],
                               units=[], reserved_workers=set(), state=SimpleNamespace(game_loop=0), enemy_units=[],
                               start_location=Point2((10, 30)), is_visible=lambda pos: self.sight, expansion_locations_list=[],
                               client=SimpleNamespace(game_step=2))

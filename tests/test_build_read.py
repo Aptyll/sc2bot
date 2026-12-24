@@ -156,8 +156,7 @@ def test_people_flood_from_three_bases():
     assert not flood(185, 14)                              # so early they are for our scout and our first units
     assert not flood(310, 40)                              # and this late their normal army
     assert not flood(240, 24, bases=2)                     # that one has its own rule
-    assert flood(250, 0, lings_away=8) and not flood(250, 0, lings_away=6)
-    assert not flood(250, 0, lings_away=10, structures=Counter({U.ROACHWARREN: 1}))
+    assert not flood(289, 9, lings_away=8)                 # a few that run around: 19 of 25 times nothing followed
 
 
 def test_a_flood_from_three_bases_ends_by_itself():
