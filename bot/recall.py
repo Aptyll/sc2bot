@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import math
+from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -44,7 +45,8 @@ DETOUR = 1.25           # walking distance against the straight line
 
 
 def best_circle(points: list[Pos], reach: list[float], weight: list[float]) -> tuple[Pos, list[int]]:
-    """The cast point that takes the most weight, and which units it takes. reach: how far each unit may be from it.
+    """The cast point that takes the most weight, and which units it takes. reach: how far each unit may be from it. A unit with
+    a negative weight had better not be in it.
 
     Tries every unit and the middle between any two that fit into one circle."""
     p, r, w = np.array(points, float), np.array(reach, float), np.array(weight, float)
@@ -94,29 +96,37 @@ class Recall:
         return {bases.closest_to(self.army.rally_point()).tag}
 
     # ------------------------------------------------------------------ cast --
-    def bring(self, name: str, group: Units, where: Point2, called: bool = False, need: float = math.inf) -> set[int]:
+    def bring(self, name: str, group: Units, where: Point2, called: bool = False, need: float = math.inf,
+              least: int = config.RECALL_MIN_UNITS, stay: Sequence[Unit] = ()) -> set[int]:
         """Call this every step while a group is on its way home to `where`. Returns the units it gives orders to itself:
         those that bunch up for a moment before the cast, and those already on their way.
 
         called: they are needed at home. Otherwise only a group with enemies at its heels is worth the energy.
-        need: the value that must arrive for home to hold. If one cast brings that much, the others may walk."""
+        need: the value that must arrive for home to hold. If one cast brings that much, the others may walk.
+        least: not for fewer units than this.
+        stay: ours who fight on where they are. The cast takes everyone in its circle, so the group first walks clear of them."""
         now = self.bot.time
         if self._away:
             flying = group.tags_in(self._away)
             self._shoot_and_step_back(flying, where)
             return flying.tags
-        if not self.ready() or group.amount < config.RECALL_MIN_UNITS:
+        if not self.ready() or group.amount < least:
             return set()
         nexus = self._nexus(where)
         far = group.filter(lambda u: saves_time(u.distance_to(where), nexus.distance_to(where)))
-        if far.amount < config.RECALL_MIN_UNITS:
+        if far.amount < least:
             return set()
         chased = self._chased(far)
         if not (called or chased):
             return set()
-        units = list(far)
+        units, others = list(far), [u for u in stay if far.closest_distance_to(u) < 2 * RADIUS + 1]
         weights = self._weights(units)
-        spot, inside = best_circle([u.position for u in units], [RADIUS + u.radius for u in units], weights)
+        spot, inside = best_circle([u.position for u in units + others], [RADIUS + u.radius for u in units + others],
+                                   weights + [-self.army.value([u]) for u in others])
+        along = [others[i - len(units)] for i in inside if i >= len(units)]
+        inside = [i for i in inside if i < len(units)]
+        if self.army.value(along) > config.RECALL_ALONG * self.army.value([units[i] for i in inside]):
+            return set()
         since, asked = self._bunch.get(name, (now, now))
         since = now if now - asked > 2.0 else since
         self._bunch[name] = (since, now)
@@ -125,7 +135,7 @@ class Recall:
         # A group nobody follows is not torn apart: the first half would meet the enemy at home without the second.
         together = (chased or sum(weights[i] for i in inside) >= config.RECALL_TOGETHER * sum(weights)
                     or self.army.value([units[i] for i in inside]) >= need)
-        if len(inside) >= config.RECALL_MIN_UNITS and together and (full or now - since >= patience):
+        if len(inside) >= least and together and (full or now - since >= patience):
             self._do(name, nexus, Point2(spot), [units[i] for i in inside], len(units))
             return set()
         if now - since > patience + 1.0:
@@ -140,7 +150,7 @@ class Recall:
         nexus(AbilityId.EFFECT_MASSRECALL_NEXUS, spot)
         self._cast = (now, nexus.tag, nexus.energy)
         self._next, self._home_at = now + COOLDOWN, now + DELAY
-        self._away = {u.tag for u in units}
+        self._away = {u.tag for u in units} | {u.tag for u in self.army.units() if u.distance_to(spot) < RADIUS + u.radius}
         self._bunch.pop(name, None)
         self.times += 1
         self.brought += len(units)

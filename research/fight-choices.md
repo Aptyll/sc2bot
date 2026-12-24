@@ -249,3 +249,28 @@ average of two to six rounds (theirs in brackets if any was left; one round diff
 - **Running into stimmed Marines is wrong** unless we have twice their army, and even then it gains nothing. The bot starts with its distance and goes in only late, so it loses little by it.
 - An army worth 10% more than such a push loses everything and leaves them a third. Only Colossi changed that.
 - **Looked at and dropped:** counting a fight 20 to 25 cells from our bases as one at home. 26 ladder fights there went 0.60 worse than their score (standard error 0.20), like all others away from home.
+
+## Bases with a Planetary Fortress, cannons, bunkers or spines
+
+2026-12-24, a test game on Ephemeron against the computer with double income. At 14:02 a strike of 22 units left a base because of "losses to something we can't see", at 14:27 the
+whole army of 35. Both times the only thing that shot at them was a Planetary Fortress, with 238 and 510 of its 1,500 health left.
+
+- **A lone building was no enemy.** The judge looked for units only. Without one in sight, losing three Stalkers counted as an invisible attacker, and everybody left.
+- **Most of the army stood outside.** With an attack order the first ones stop at the edge of their range and shut the others out: 5 to 10 of 32 units shot at the fortress.
+- **SCVs repair it faster than 20 Stalkers shoot it down.** Ten of them kept it above 1,400 health while 22 Stalkers fired at it. Each SCV dies from three or four shots.
+
+Now (`BULWARK_FORTS=0` for the old rules): buildings that shoot are part of the fight the judge plays out, also alone. The share of one that we shot away counts as killed, because the score of
+the game shows nothing until it falls. Units with nothing else in front of them shoot the workers beside it first, and step closer while they reload when we are clearly stronger.
+
+Staged with the whole bot, a strike of 22 Stalkers (3,850) next to the base, all upgrades on both sides, two games each (script: fort_lab.py in the project files):
+
+| The base | Before | Now |
+| --- | --- | --- |
+| Planetary Fortress, SCVs repair it | gave up twice, lost 525 and 1,050, killed 150 and 250 | fell in both, lost 525 and 700, killed 1,300 |
+| the same with 12 Marines and 3 Marauders | gave up twice, lost 700, killed 975 | fell in both, lost 700, killed 2,275 |
+| two bunkers with 8 Marines | gave up once, 700 lost | fell in both, 525 lost, 15 seconds sooner |
+| four cannons and two batteries | fell, 525 lost | fell 7 to 10 seconds sooner, 350 lost |
+| four spines and two Queens | fell, 350 lost | fell 3 to 4 seconds sooner, 175 and 350 lost |
+| Planetary Fortress with 28 Marines and Marauders and 3 sieged tanks | leaves, about half lost | the same |
+
+Ten Stalkers are too few for a fortress that is being repaired, before and now. They leave, but take ten SCVs with them.
