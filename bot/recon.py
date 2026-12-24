@@ -30,6 +30,7 @@ from sc2.unit import Unit
 from sc2.units import Units
 
 from bot import config
+from bot.build_read import LIFTED
 from bot.build_read import TOWNHALLS as TOWNHALLS_SET
 from bot.scouting import SIEGE_UNITS as SIEGE_TYPES
 
@@ -77,6 +78,7 @@ class Recon:
         # Guards
         self.guard_route: dict[int, list[Point2]] = {}
         self.guard_kills = 0
+        self._sky: dict[Point2, float] = {}          # grid over the whole map -> when last seen, to find lifted buildings
         self.alert: Point2 | None = None             # where the guards want the army
         self.alert_until = 0.0
 
@@ -379,10 +381,38 @@ class Recon:
                 pts.append(behind.towards(edge, min(12.0, edge.distance_to(behind))))
         return pts
 
+    def _finish_lifted(self, guards: Units) -> bool:
+        """Closing out: Terran buildings lift off and sit over cliffs and corners where no stalker can shoot them.
+        The phoenixes can. With no building known at all, they look over the places nobody can walk to."""
+        bot = self.bot
+        known = bot.scouting.structures
+        lifted = [(tag, s.position) for tag, s in known.items() if s.type_id in LIFTED]
+        if not lifted and known:
+            return False
+        if not lifted and not self._sky:
+            area = bot.game_info.playable_area
+            self._sky = {Point2((x, y)): 0.0 for x in range(area.x + 5, area.x + area.width - 4, 12)
+                         for y in range(area.y + 5, area.y + area.height - 4, 12)}
+        for p in self._sky:
+            if bot.is_visible(p):
+                self._sky[p] = bot.time
+        taken: set[Point2] = set()
+        for g in guards:
+            if g.shield < 0.3 * g.shield_max and self.air_threats():
+                g.move(bot.start_location)
+            elif lifted:
+                tag, where = min(lifted, key=lambda s: s[1].distance_to(guards.center))
+                g.attack(bot.enemy_structures.find_by_tag(tag) or where)
+            else:
+                spot = min((p for p in self._sky if p not in taken), key=lambda p: (self._sky[p] // 30, p.distance_to(g)))
+                taken.add(spot)
+                g.move(spot)
+        return True
+
     def _guard(self) -> None:
         bot = self.bot
         guards = self.guards()
-        if not guards:
+        if not guards or (config.LEAD and bot.army.closing_out() and self._finish_lifted(guards)):
             return
         bases = bot.townhalls
         if not bases:

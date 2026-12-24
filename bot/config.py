@@ -291,6 +291,39 @@ LIFT_REACH = 18.0                 # look this far for something to lift while ou
 GRAVITON_SECONDS = 7.0            # how long a phoenix that lifts is left alone
 HUNT_MAX_COVER = 0.8              # hunt where enemy anti-air is worth at most this share of the group
 
+# Pressing a lead (research/finishing.md). BULWARK_LEAD=0 brings the old rules back for comparing.
+# We fill up at 9 to 10 minutes with about 1.5 times their army. From then on ours can't grow and theirs does, so
+# that is the moment to go, with everybody.
+LEAD = _flag("BULWARK_LEAD", True)
+ARMY_BOOK_SECONDS = 240.0         # an enemy unit counts until we see it die, or have not seen it for this long
+ARMY_UNSEEN_FACTOR = 1.1          # their army is usually a bit bigger than what we know of...
+ARMY_UNSEEN = 500.0               # ...by this factor plus this much (ladder replays, 7:00 to 20:00)
+ARMY_GROWTH = 900.0               # ...and it grows about this much per minute since we saw the units we count
+ARMY_INFO_SECONDS = 75.0          # without a look at their army, main or natural this recent we know too little
+GREEDY_ARMY_SHARE = 0.9           # before STRIKE_FROM: go only if their army, as far as we know it, is under this share of ours
+PRESS_LEAD = 1.4                  # nearly full and this much more than our guess of their army: go now. On the ladder our
+                                  # attacks killed 1.8 per 1 lost from 1.5 times their army on, and 0.9 below that
+PRESS_FROM = 7 * 60 + 30
+PRESS_SUPPLY = 183                # really used, room kept free for templar not counted...
+PRESS_LOCATED = 0.5               # ...and this share of their known army seen in the last PRESS_LOCATED_SECONDS: an army
+PRESS_LOCATED_SECONDS = 45.0      # we can't find may be on its way to us, past ours
+GUARD_FROM = 400.0                # while the army is away: attacks on our bases from this value on get a guard sent back,
+GUARD_RATIO = 1.5                 # this much stronger than the attack...
+GUARD_MAX_SHARE = 0.45            # ...unless that takes more than this share of the army: then everyone comes home
+GUARD_STAY = 4.0                  # seconds the guard stays after the last attacker was seen
+PRESS_HOME_MIN = 3                # pressing, only this many units stay home (new ones warp in there anyway)...
+PRESS_HOME_SHARE = 0.06           # ...or this share
+PRESS_RECALL_SHARE = 0.4          # pressing, an attack on our bases by less than this share of their army is left to home
+PRESS_PAUSE = 30.0                # full again with the lead: this long after a bad trade is enough
+PRESS_BANK = 3000                 # full with this much banked: even a somewhat losing trade is rebuilt...
+PRESS_BANK_LEAD = 1.15            # ...so go with less...
+PRESS_BANK_HUGE = 10000           # ...and with this much banked (Voltron copy: idle for 5 minutes with 13,000 to 22,000)...
+PRESS_BANK_HUGE_LEAD = 0.7        # ...into a somewhat bigger army: we rebuild all of ours, and go again
+CLOSEOUT_LEAD = 1.5               # the older closeout rule (kills against losses) also needs this much more army today
+COLLAPSED_LEAD = 3.0              # this many times their army: finish it off, whatever the fights before cost...
+COLLAPSED_OVER = 1.5              # ...until they turn out to have more than ours divided by this
+COLLAPSED_FROM = 9 * 60
+
 STAND_BY_WORKERS = _flag("BULWARK_STAND_BY_WORKERS", True)    # stalkers don't step back from workers while they reload
 
 # Stepping out of storms, ravager and disruptor shots, nukes (bot/dodge.py)
