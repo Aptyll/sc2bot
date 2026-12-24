@@ -29,7 +29,8 @@ from client import LOOPS_PER_SECOND  # noqa: E402  (also sets SC2PATH)
 from ladder_status import SITE, Arena, global_id  # noqa: E402
 
 BOT = 1591
-SKIPPING, FILMING = 110, 3.0  # game steps a second when only stepping through, and when drawing, with 4 at once
+SKIPPING = 110  # game steps a second when only stepping through, with 4 copies at once
+FILMING = (3.1, 1.8, 18000)  # pictures a second at the start, and from that step on, when armies are large
 MATCH = """{node(id:"%s"){... on MatchType{databaseId started map{name downloadLink}
   result{type gameSteps replayFile}
   participant1{databaseId name playsRace{name}} participant2{databaseId name playsRace{name}}}}}"""
@@ -62,16 +63,19 @@ def fetch(match: int, work: Path) -> dict:
 
 
 def split(loops: int, copies: int) -> list[tuple[int, int]]:
-    """Later parts are shorter, because the game first has to play up to them."""
-    low, high = 0.0, loops / FILMING + loops / SKIPPING
-    for _ in range(50):
-        budget, at, parts = (low + high) / 2, 0.0, []
+    """Parts that take equally long. Later ones are shorter: the game first has to play up to them, and draws slower."""
+    early, late, full = FILMING
+    steps = np.arange(loops)
+    cost = np.concatenate([[0], np.cumsum(1 / (early + (late - early) * np.minimum(1, steps / full)))])
+    low, high = 0.0, cost[-1] + loops / SKIPPING
+    for _ in range(40):
+        budget, at, ends = (low + high) / 2, 0, []
         for _ in range(copies):
-            size = max(0.0, (budget - at / SKIPPING) * FILMING)
-            parts.append((int(at), int(at + size)))
-            at += size
+            at = int(np.searchsorted(cost, cost[at] + max(0.0, budget - at / SKIPPING), "right")) - 1
+            ends.append(at)
         low, high = (budget, high) if at < loops else (low, budget)
-    return [(a, min(b, loops)) for a, b in parts[:-1]] + [(parts[-1][0], loops)]
+    ends[-1] = loops
+    return [(a, min(b, loops)) for a, b in zip([0, *ends], ends)]
 
 
 def heat(scan: dict, seconds: int) -> np.ndarray:

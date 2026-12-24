@@ -41,12 +41,12 @@ jobs:
           MATCHES: ${{ inputs.matches }}
           COUNT: ${{ inputs.count || '2' }}
         run: |
-          if [ -z "$YOUTUBE_REFRESH_TOKEN" ]; then
-            echo "The YOUTUBE_ secrets are not set yet, so there is nothing to do."
-            echo "matches=[]" >> "$GITHUB_OUTPUT"
-          elif [ -n "$MATCHES" ]; then
+          if [ -n "$MATCHES" ]; then  # without the secrets this films, but uploads nothing: a way to try the filming
             echo "$MATCHES" | grep -Eq '^[0-9]+( *, *[0-9]+)*$' || { echo "Match numbers only, please."; exit 1; }
             echo "matches=[$MATCHES]" >> "$GITHUB_OUTPUT"
+          elif [ -z "$YOUTUBE_REFRESH_TOKEN" ]; then
+            echo "The YOUTUBE_ secrets are not set yet, so there is nothing to do."
+            echo "matches=[]" >> "$GITHUB_OUTPUT"
           else
             pip install -q requests
             found=$(python tools/youtube/upload.py todo --count "$COUNT")
@@ -71,4 +71,6 @@ jobs:
           python-version: "3.12"
       - run: tools/youtube/setup.sh
       - run: python tools/youtube/film.py ${{ matrix.match }} out
-      - run: python tools/youtube/upload.py send out/${{ matrix.match }}.mp4
+      - run: ls -la out && ffprobe -v error -show_entries format=duration,size out/${{ matrix.match }}.mp4
+      - if: env.YOUTUBE_REFRESH_TOKEN != ''
+        run: python tools/youtube/upload.py send out/${{ matrix.match }}.mp4
