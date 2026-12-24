@@ -781,6 +781,15 @@ WORM_QUEUE = 8.0                  # somebody of ours is this close behind: the f
 WORM_CLOSE = 1.0                  # ... until they are this close to it
 WORM_PROBES = 12                  # more don't get around it
 WORM_PROBE_HP = 20
+# Overlords, overseers, changelings above our bases (bot/spies.py).
+SPIES = _flag("BULWARK_SPIES", True)
+SPY_NEAR = 12.0                   # this close to a building of ours: they see 11 far
+SPY_CLEAR = 14.0                  # no armed enemy this close to them
+SPY_WALK = 25.0                   # stalkers walk this far for one, on foot
+SPY_TEAM = 3
+SPY_HEALTH_EACH = 75.0            # one stalker for this many hit points
+SPY_AT_ONCE = 2
+SPY_LOOK_EVERY = 1.0              # seconds between two looks at who goes and where to
 FOOTHOLD_REACH = 55               # a building of theirs this close to our natural or main is a proxy...
 FOOTHOLD_HALL = 25                # ...and a base of theirs this close is on our land
 PROBES_ON_BUILDINGS = 10          # probes against buildings next to our bases, at most...

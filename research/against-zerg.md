@@ -122,6 +122,16 @@ The third worm on Magannatha showed what goes wrong in tight places. The first s
 between a gateway and a geyser, and 13 others stood behind it for 15 seconds. Now the front ones walk on between two shots as long as
 others are behind them. The same spot with 14 stalkers, staged: the worm died after 11.2 seconds instead of 22.9.
 
+**Overlords above our bases.** All six ladder games we looked at had one or two of them there by 2:40. A unit without orders shoots what
+comes into its range but never walks there: on Pylon an overlord hung four cells from our nexus from 2:10 to 6:57, with up to 23
+stalkers standing eleven cells away, and on Persephone one got away with 78 of its 200 hit points. We killed half an overlord per game by
+8:00, the best Protoss bots on the ladder up to 4.
+
+Now, while nobody attacks, up to three stalkers from close by walk over, shoot overlords, overseers, changelings and observers we can
+see, and go back to their post (`bot/spies.py`, `BULWARK_SPIES`). The practice Zergs send two overlords to our bases now, like the real
+ones. In six practice games on four maps all 11 above our bases were dead by 3:24, most of them shot by our first stalker. Three of those games were
+zergling floods, and all three were held with 1 or 2 probes lost.
+
 **Mutalisks in an open fight** are no reason for other units. For the same money 30 stalkers beat 90 zerglings with 12 mutalisks 4 times
 out of 4, killing 3.4 per 1 lost. With 2 or 5 phoenixes or 3 archons instead of some of them it was 1.9 to 2.3. 37 stalkers beat 60
 zerglings with 20 mutalisks 4 times out of 4. What mutalisks cost us in full games is probes.

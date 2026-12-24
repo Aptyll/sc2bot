@@ -181,6 +181,8 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
             self.next_worm = style.nydus
             self.worms = 0
             self.worm_seen = self.helped = False
+            self.watchers: dict[int, str] = {}      # overlords above their bases
+            self.sent_watchers = 0
             self.ordered_at = 0.0
 
         async def on_step(self, iteration: int) -> None:
@@ -207,11 +209,27 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
                     w.gather(m)
             for w in self.workers.idle:
                 w.gather(self.mineral_field.closest_to(self.townhalls.ready.closest_to(w) if self.townhalls.ready else w))
+            self.watch()
             if not await self.nydus(iteration):
                 self.fight(iteration)
             if self.free_units:
                 await self.client.debug_create_unit(self.free_units)
                 self.free_units = []
+
+        def watch(self) -> None:
+            """The first two overlords fly to their natural and their main and stay there, like those of every Zerg we met."""
+            overlords = self.units(U.OVERLORD)
+            for tag in [t for t in self.watchers if overlords.find_by_tag(t) is None]:
+                print(f"OVERLORD above their {self.watchers.pop(tag)} shot at {self.time:.0f} s", flush=True)
+            home = self.enemy_start_locations[0]
+            for i, name in enumerate(("natural", "main")):
+                if self.sent_watchers == i and overlords.tags_not_in(self.watchers):
+                    natural = sorted(self.expansion_locations_list, key=home.distance_to)[1]
+                    o = overlords.tags_not_in(self.watchers).closest_to(home)
+                    o.move(natural.towards(home, 4) if name == "natural" else home.towards(natural, 5))
+                    self.watchers[o.tag] = name
+                    self.sent_watchers += 1
+                    break
 
         def value(self, units) -> float:
             return sum(COST.get(u.type_id.name, 0) for u in units)
