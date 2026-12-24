@@ -89,7 +89,12 @@ def play(name: str, seed: int, limit: int, strength: float, bot_dir: str, env: d
         async def on_start(self) -> None:
             self.client.game_step = 8
             self.to_come = [(t, u) for t, u in spec["units"] if u not in SKIP]
-            self.to_build = list(spec["buildings"])
+            # Buildings appear finished, so they come when the real ones were done: a pool that is done at 0:50 reads as
+            # an early pool. Bases come when they were started, because the scout counts unfinished ones too.
+            def seen_at(t: float, name: str) -> float:
+                return t if name in ("Hatchery", "Nexus", "CommandCenter") else (
+                    t + self.game_data.units[U[name.upper()].value].cost.time / 22.4)
+            self.to_build = sorted((seen_at(t, b), b, x, y) for t, b, x, y in spec["buildings"])
             self.owed = 0.0
             self.upgraded = 0
             self.sent: set[int] = set()
