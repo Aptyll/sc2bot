@@ -215,3 +215,40 @@ def test_the_next_immortal_comes_before_two_more_stalkers():
     m.bot.scouting = SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(rushed=False)))
     asyncio.run(m.build_structures())
     assert m.saving_for is U.IMMORTAL
+
+
+def test_joining_templar_are_left_alone():
+    """The formation called them back every second: one pair took 65 s to become an archon."""
+    from sc2.position import Point2
+    from sc2.units import Units
+
+    from bot.strike import ROLE, Strike
+    from bot.templar import TemplarControl
+
+    class Templar:
+        type_id, is_ready, is_hallucination = U.HIGHTEMPLAR, True, False
+
+        def __init__(self, tag, x):
+            self.tag, self.position = tag, Point2((x, 20))
+
+        def distance_to(self, other):
+            return self.position.distance_to(other.position)
+
+    async def sent(action):
+        return None
+
+    home, out = [Templar(1, 20), Templar(2, 50), Templar(3, 24)], [Templar(4, 90), Templar(5, 52)]
+    everyone = Units(home + out, None)
+    bot = SimpleNamespace(time=600.0, time_formatted="10:00", units=lambda t: everyone, pvp=plan(GROUND_ARMY),
+                          client=SimpleNamespace(_execute=sent))
+    bot.army = SimpleNamespace(bot=bot, detached={4: ROLE, 5: ROLE}, units=lambda: everyone)
+    bot.templar = TemplarControl(bot)
+    bot.templar._loaded = True
+    strike = Strike(bot.army)
+    assert strike.units().amount == 2
+    asyncio.run(bot.templar.merge())
+    # 1 with 3, not with 2 further away, and nobody at home with the ones out on the map, although 5 stands next to 2.
+    assert [bot.templar.busy(u) for u in home + out] == [True, False, True, True, True]
+    assert strike.units().amount == 0
+    bot.time += 7
+    assert not bot.templar.busy(home[0])        # and are told again, if it took longer

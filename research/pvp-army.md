@@ -119,6 +119,10 @@ units, buildings and timing but no micro, no spells and no upgrades, so this onl
 | Slenderina | won, 13:23 | 20,300 | 4,675 | 5 / 10 |
 | LiquidP | ahead at 14:00 | 23,600 | 8,000 | 2 / 7 |
 
+Those games also showed templar that stood around for up to two minutes before they became an archon: the army's formation
+gave them a new order every second. Now nobody else commands a pair that is joining (against every race). Seconds until two
+templar joined at home, one try each: 6 apart 55 before and 3 now, 20 apart 13 and 4, 45 apart 19 and 9.
+
 ## Tried and dropped
 
 - Charging zealots with immortals and hardly any stalkers from the first minutes on: lost to the built-in AI at 12:29,
