@@ -55,6 +55,17 @@ start. It costs a round of units and pays from about 10:00 on, when the main run
 Now it waits until our army is worth 1.3 times theirs, until 9:00, or until there is money for units too (`Macro.fight_before_fourth`,
 `BULWARK_FOURTH_AFTER_FIGHT`). On paper that holds it back in 21 of 52 games, for 2 to 103 seconds, and the fight comes first in 16.
 
+The fourth round is about the minutes between the scout's warning and the attack. Copies of ladder attacks
+(`tools/attack_lab.py`) showed that a "timing attack" read made our army smaller, not bigger: 4,800 instead of 5,800 at 7:00 in one
+of them. The money went into gateways that it could not feed, or lay in the bank:
+
+| Leak | How big | Now | Switch |
+| --- | --- | --- | --- |
+| More gateways than the income feeds | Seven at 4:40 on an income for four. In 26 normal ladder games every third one stood still from 4:00 to 9:00, with about 80 minerals in the bank | As many as the income keeps busy beside probes, pylons and robotics facilities (`Macro.gates_we_feed`), one more from 500 banked | `BULWARK_GATES_BY_INCOME` |
+| Probes stop with every gateway busy | 45 seconds, up to 375 minerals banked | What the gateways can't use buys probes and geysers (`Macro.gates_fed`) | `BULWARK_SPARE_FOR_PROBES` |
+| Two of three probes leave the gas when an attack is read | Blink, robotics facility, sentry and stargate then waited for gas one after the other | They leave it when the attack is here. The stargate for phoenixes waits until 7:00 | `BULWARK_GAS_UNTIL_THEY_COME` |
+| Warpgates wait for gas on a full bank | All five idle from 5:12 to 5:58 on 300 to 750 minerals | From 250 spare minerals they make zealots, also early on | `BULWARK_NO_IDLE_GATES` |
+
 "The army is being beaten" (`Army.beaten`) means one of two things. We lost a fifth of the army within 20 seconds, at least 300, and
 more than we killed. Or, from 6:00 to 7:30, the enemies seen in the last 40 seconds would beat our whole army, by damage
 and health. On paper the first rule was on for 32 s a game in the 14 recent wins and for 180 s in the 9 recent losses. Against Zerg the

@@ -90,8 +90,11 @@ SMALL_ARMY = ((240, 8), (300, 15), (360, 23), (420, 38))        # (seconds, army
 GATES_BY_INCOME = _flag("BULWARK_GATES_BY_INCOME", True)
 GATES_BY_INCOME_UNTIL = 9 * 60    # later on they are for warping in a new army quickly
 GATES_ANYWAY, GATES_ANYWAY_THREAT = 4, 5     # the second with an attack on its way and two bases: ready in 53 s, they pay off
-GATES_SHARE, GATES_SHARE_THREAT = 0.7, 0.85  # of our mineral income can go into units from gateways
-GATE_EATS = 310                   # minerals a minute: a stalker every 22.9 s or a zealot every 20 s
+GATES_SHARE = 0.85                # of our mineral income, the rest is for pylons and tech. Minus, all per minute:
+NEXUS_EATS = 250                  # a nexus that still makes probes: one every 12 s
+ROBO_EATS = 350                   # a robotics facility
+GATE_EATS = 310                   # and a gateway makes a stalker every 22.9 s or a zealot every 20 s
+PROBES_NEARLY_DONE = 8            # a new gateway works in 53 s: by then the last probes are out
 GATES_SPARE = 500                 # with this much banked and every gateway busy one more is welcome
 # Money that would lie there while an early attack is expected. In a copy of a ladder game (v1) probes stopped from 4:05 to
 # 4:50 with every gateway busy and up to 375 minerals banked, two of three probes left the gas, and then all gateways

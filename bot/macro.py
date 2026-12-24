@@ -700,10 +700,13 @@ class Macro:
     def gates_we_feed(self) -> int:
         """So many gateways does our income keep busy. Between two rounds of units they are all busy and the money for the
         next round is there: that used to buy a gateway, and the round after it came up short."""
-        income = self.bot.state.score.collection_rate_minerals
-        if self.under_threat() and self.bases >= 2:
-            return max(config.GATES_ANYWAY_THREAT, int(config.GATES_SHARE_THREAT * income / config.GATE_EATS))
-        return max(config.GATES_ANYWAY, int(config.GATES_SHARE * income / config.GATE_EATS))
+        bot = self.bot
+        threat = self.under_threat() and self.bases >= 2
+        left = config.GATES_SHARE * bot.state.score.collection_rate_minerals
+        left -= config.ROBO_EATS * bot.structures(U.ROBOTICSFACILITY).ready.amount
+        if not threat and bot.economy.workers_total() < bot.economy.ideal_worker_count() - config.PROBES_NEARLY_DONE:
+            left -= config.NEXUS_EATS * bot.townhalls.ready.amount
+        return max(config.GATES_ANYWAY_THREAT if threat else config.GATES_ANYWAY, int(left / config.GATE_EATS))
 
     def want_nexus(self) -> bool:
         bot = self.bot

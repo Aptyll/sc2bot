@@ -45,12 +45,14 @@ def test_with_few_probes_the_plan_waits_for_them():
     assert plan(900, 0) == 900 - config.PLAN_LAG
 
 
-def wanted_gates(time, workers, minerals=100, waiting=0, have=4, extra=0, threat=False):
+def wanted_gates(time, workers, minerals=100, waiting=0, have=4, extra=0, threat=False, bases=3, robos=0):
     """How many gateways does the bot want?"""
     m = macro(minerals, time=time, workers=workers)
-    m.under_threat, m.bot.townhalls = lambda: threat, SimpleNamespace(amount=2)
     m.count = lambda t: have
-    m.bot.structures = lambda t: SimpleNamespace(ready=SimpleNamespace(amount=have))
+    m.bot.structures = lambda t: SimpleNamespace(ready=SimpleNamespace(amount=robos if t is U.ROBOTICSFACILITY else have))
+    m.under_threat = lambda: threat
+    m.bot.townhalls = SimpleNamespace(amount=bases, ready=SimpleNamespace(amount=bases))
+    m.bot.economy.ideal_worker_count = lambda: 70
     m.bot.army.waiting_production = waiting
     m.bot.scouting.read.response.extra_gateways = extra
     return m.gateway_target()
@@ -67,12 +69,13 @@ def test_no_more_gateways_than_few_probes_can_feed(monkeypatch):
 
 
 def test_no_more_gateways_than_our_income_keeps_busy():
-    assert wanted_gates(240, 38, extra=2) == 4
-    assert wanted_gates(280, 38, extra=2, threat=True) == 5    # a timing attack is read: this used to be seven at 4:40
-    assert wanted_gates(360, 54) == 5
-    assert wanted_gates(420, 66) == 6
-    assert wanted_gates(420, 66, minerals=config.GATES_SPARE) == 11       # all of them busy, and that much money left
-    assert wanted_gates(420, 66, minerals=config.GATES_SPARE, waiting=2) == 6
+    assert wanted_gates(240, 38, bases=2) == 4
+    assert wanted_gates(280, 42, bases=2, extra=2, threat=True) == 5      # an early attack is read: this used to be seven at 4:40
+    assert wanted_gates(360, 54) == 4                                     # three nexuses still make probes
+    assert wanted_gates(390, 63) == 7                                     # the last probes are on their way
+    assert wanted_gates(420, 66, robos=1) == 7
+    assert wanted_gates(420, 60, minerals=config.GATES_SPARE) == 10       # all of them busy, and that much money left
+    assert wanted_gates(420, 60, minerals=config.GATES_SPARE, waiting=2) == 5
     assert wanted_gates(config.GATES_BY_INCOME_UNTIL, 66) == 11           # for a new army after a big fight
 
 
