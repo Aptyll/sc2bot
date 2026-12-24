@@ -39,6 +39,7 @@ from bot.build_read import WORKERS
 from bot.combat import Side, Stance, battery_hp, choose_point, decide, probes_needed, sentry_cap, strength_ratio
 from bot.engage import DIVE_TARGETS, Engage
 from bot.posts import VISION_ROLES, Posts, RoverDuty
+from bot.regroup import Regroup
 from bot.split import gathered
 from bot.strike import Strike
 
@@ -132,6 +133,7 @@ class Army:
         self._alarm_until = -99.0         # lookouts stay with the army until then
         self._muster_until = -99.0        # an attack waits for everyone until then, at the latest
         self.posts = Posts(self)          # two halves at our two outermost bases
+        self.regroup = Regroup(self)      # after a lost fight: gather first, then go back together
         self.rovers = RoverDuty(self)     # stalkers walking the middle of the map for vision
 
     def on_unit_destroyed(self, tag: int) -> None:
@@ -143,7 +145,7 @@ class Army:
     @property
     def giving_ground(self) -> bool:
         """Our bases are attacked and we are not strong enough to go out: no moment to pay for another nexus."""
-        return self.strongpoint is not None and self.stance is not Stance.FIGHT
+        return self.regroup.active or self.strongpoint is not None and self.stance is not Stance.FIGHT
 
     # -------------------------------------------------- judging a fight --
     def _dps(self, attacker: Unit, target: Unit) -> float:
@@ -361,6 +363,8 @@ class Army:
 
     def rally_point(self) -> Point2:
         bot = self.bot
+        if self.regroup.active:
+            return self.regroup.point    # a strike on its way home and lookouts come here too
         enemy = bot.scouting.enemy_main_guess
         # A nexus being built is the most exposed thing we own: stand on it until it finishes,
         # so units sent to snipe it meet the army instead of a lone building.
@@ -505,8 +509,13 @@ class Army:
         if not threats and bot.time - self._stance_at > 5:
             self.stance, self.strongpoint = Stance.HOLD, None
 
+        waiting = None
+        if self.mode is Mode.DEFEND and not config.GATHER:
+            army, waiting = self.regroup.split(army, threats)
+        if waiting:
+            self._formation(waiting, self.regroup.point)
         self._micro(army, target, rally)
-        self._observers(army, target)
+        self._observers(waiting or army, target)
 
     def _intel_target(self, army: Units) -> Point2 | None:
         """Nothing is hitting our buildings yet, but the scouts or guards saw something worth moving for."""
@@ -1308,6 +1317,9 @@ class Army:
         if bot.time < config.EARLY_ZEALOT_UNTIL and bot.macro.under_threat():
             # A rush is coming: units that shoot first, then one sentry for every three of them.
             return min(n, self.units().exclude_type(U.SENTRY).amount // 3)
+        if self.regroup.on and (self.regroup.active or bot.macro.rebuilding()):
+            # Our army is gone: what replaces it has to shoot. (yenniku, 2026-12-23: 25 sentries among 106 lost units.)
+            return min(n, self.units().exclude_type(U.SENTRY).amount // config.FIGHTERS_PER_SENTRY)
         if n > config.SCOUT_SENTRIES:
             others = self.units().exclude_type(U.SENTRY).amount
             if bot.macro.under_threat() or others < 6 * n:
@@ -1388,10 +1400,10 @@ class Army:
         if not pylons:
             return None
         # During an attack new units gather at the strongpoint, not at the front one by one.
-        rally = self.strongpoint or self.posts.reinforce_point() or self.rally_point()
+        rally = self.strongpoint or (None if self.regroup.active else self.posts.reinforce_point()) or self.rally_point()
         # Avoid warping into an ongoing fight unless that is all we have.
         fighters = self.enemy_fighters()
-        safe = pylons.filter(lambda p: not fighters.closer_than(10 if config.GATHER else 8, p))
+        safe = pylons.filter(lambda p: not fighters.closer_than(14 if self.regroup.active else 10 if config.GATHER else 8, p))
         return (safe or pylons).closest_to(rally)
 
 

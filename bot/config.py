@@ -129,6 +129,24 @@ POINT_MIN_SECONDS = 8.0           # the same for which base we gather at
 STRENGTH_SMOOTHING = 1.0          # seconds; sight and distances jump around, the balance of a fight doesn't
 ENEMY_FIGHT_MEMORY = 20.0         # count enemy units that stepped out of sight this recently: they are still there
 FIGHTERS_PER_SENTRY = 6           # one sentry per this many other army units
+# Regroup (bot/regroup.py): after a lost fight new units gather first instead of walking in one by one. Ratios as above.
+REGROUP = _flag("BULWARK_REGROUP", True)
+REGROUP_FROM = 5 * 60             # before this every unit helps at once (bot/early_positions.py)
+REGROUP_BELOW = 0.6               # our whole army together is weaker than this: stop feeding it in
+REGROUP_WINDOW = 40.0             # ...if in this many seconds...
+REGROUP_LOST = 1000.0             # ...we lost at least this much army...
+REGROUP_TRADE = 0.6               # ...and killed less than this share of it
+REGROUP_GO = 0.9                  # the group goes back when it is this strong...
+REGROUP_GO_LATE = 0.65            # ...or this, once it has waited REGROUP_PATIENCE: waiting costs bases
+REGROUP_PATIENCE = 90.0
+REGROUP_STAND = 0.5               # they come to us: fight there together from this ratio, below it move to another base
+REGROUP_CONTACT = 9.0             # an enemy this close: too late to walk away, fight...
+REGROUP_LEAVE = 14.0              # ...until they are this far off again
+REGROUP_DISTANCE = 24.0           # gather at least this far from them (further is better, up to REGROUP_FAR)...
+REGROUP_FAR = 45.0
+REGROUP_MOVE_ON = 17.0            # ...and decide again when they get this close
+REGROUP_EVACUATE = 22.0           # probes leave a base we don't hold when they are this close to it
+REGROUP_COUNT_RADIUS = 40.0       # their army: all fighters seen in the last 40 s this close to where the main group is
 # Strike (bot/strike.py): from the mid game on we attack their outer bases instead of waiting.
 STRIKE_LEVEL = 2                  # 0 off, 1 one base per trip, 2 keep going with reinforcements
 STRIKE_HOLD_MAXED = _flag("BULWARK_STRIKE_HOLD", True)   # with strikes on, no whole-army attack into a bigger army
