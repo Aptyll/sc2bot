@@ -19,6 +19,7 @@ All 63 ladder games up to 2026-12-24 were replayed twice: once with our side's v
 | 0:17 | Leaves with the first pylon |
 | 0:58-1:20 | Tours their main: 6 to 8 stops that show 90% of the building ground, off the mining lanes |
 | 1:30 | Another tour if there is one production building at most, no gas and no second base |
+| 1:46 | Zerg: a second tour, for a roach warren. The first tour is over before one can stand |
 | 1:40, 2:05, 2:52, 3:10, 3:27, 3:45 | Looks at their natural, and in between waits 24 steps in front of it, on the way an attack takes |
 | 2:18 | Still one base: another tour |
 | 2:23 | Zerg on two bases: a walk past the two places for a third |
@@ -39,12 +40,12 @@ away within 60 s (mean of the 7 ladder maps).
 | Hidden gateways or barracks | No production anywhere in at least 85% of their main at 1:10 or later, or a production building more than 30 cells from all of their bases | Every other opponent had a gateway or barracks by 1:03, seen by 1:12 in 41 of 43 games. In the first 5 minutes normal production stood within 18 cells of a base, hidden production at least 74 away |
 | Zergling flood | 9 zerglings by 3:10, 10 by 3:30, 14 by 4:00, or 8 more than 30 cells from their bases. 14 with a roach warren | At 3:00 both ladder floods had 10, every other Zerg at most 6. At 2:50 the floods have 6 too, so counting earlier tells nothing |
 | Many gateways or barracks | Second one started by 1:15, third by 2:05 | |
-| Early roaches | Warren started by 2:35 | |
+| Early roaches | Warren started by 2:35, or a roach seen by 3:33 (it comes 58 s after the warren was started) | With the tour at 1:46 the warrens of 3 of the 17 Zerg games are seen at 1:56 to 2:23 instead of 3:02 to 4:02, and the scout dies no sooner |
 | One base | None at the natural at 2:10. A base with gas and one or two production buildings gets until 2:45, if the scout has been back inside | Players who expand late |
 
 Our natural follows from it. The first nexus waits until 1:22 at most while no production of theirs has been seen (it is
 due at 1:10, and the read of hidden gateways came 3 s too late). If hidden production turns up while the nexus is less
-than 60% done, it is cancelled and comes back later.
+than 80% done, it is cancelled and comes back later.
 
 ## Phoenix scouts
 
@@ -70,7 +71,7 @@ the same games, so expect a little less):
 | Dangerous early attacks flagged before 3:20 | 5 of 14 | 12 of 14 |
 | Median time from the flag to the attack | 63 s | 68 s |
 | Calm games with any rush alarm before 5:00 | 20 of 49 | 23 of 49 |
-| Seconds on alarm in a calm game, on average | 44 | 63 |
+| Seconds on alarm in a calm game, on average | 44 | 59 |
 
 In practice games together with the rush defense (`tools/rush_lab.py`, one game per ladder map unless noted):
 
@@ -79,7 +80,7 @@ In practice games together with the rush defense (`tools/rush_lab.py`, one game 
 | Zergling flood | 7 of 7 | read at 3:00 to 3:07, 1.9 probes lost on average |
 | 8 pool with drones and a forward hatchery | 7 of 7 | 2.1 probes lost |
 | Four hidden gateways that spend everything | 7 of 7 | 1 of 4 when we keep the natural |
-| Firo's hidden barracks with SCVs | 8 of 9 | found at 1:25 to 1:59 in the games we held, at 2:05 in the lost one. The search goes to the likely places first since then |
+| Firo's hidden barracks with SCVs | 10 of 11 | found at 1:24 to 1:59 in the games we held, at 2:05 in the lost one (Persephone). The search goes to the likely places first since then, and Persephone is held too |
 | Normal openings of all three races (5 openings on 3 maps) | | no rush alarm in 14 of 15 games. The other one read a Terran who expands at 2:35 as one base for 106 s |
 
 **Giving up the natural pays.** Against hidden production that spends its money, the natural dies anyway and takes probes
@@ -93,9 +94,11 @@ Two scouting checks stood still that way (`bot.state.game_loop % 8`).
 One cloaked Banshee killed 29 probes in 48 s on the ladder (yenniku): the tech lab stood at 3:09, the attack came at 5:12,
 our first observer at 5:59. The robotics facility used to wait behind forge and stargate, and the observer behind stalkers.
 Now both come before everything but a rush defense once we see a tech lab on a starport, a dark shrine, a lurker den or an
-invisible unit, or 55 s after a starport that was started by 2:55 (1 of 27 Terran games on the ladder). Robotics facility
-and observer take 67 s together. In a practice game with yenniku's times three banshees killed 11 probes by 6:30. Off
-switch: `BULWARK_EARLY_DETECTION=0`.
+invisible unit, or 55 s after a starport that was started by 4:30 and shows no reactor, at once if it was finished when
+we first saw it (5 of 27 Terran games on the ladder). Robotics facility and observer take 67 s together, and without any
+of these signs the first observer is there at 6:40. In a practice game with yenniku's times three banshees killed 11
+probes by 6:30. With probes that run away (`bot/probe_safety.py`) it was 0 and 1 in two games. Off switch:
+`BULWARK_EARLY_DETECTION=0`.
 
 ## Switches
 

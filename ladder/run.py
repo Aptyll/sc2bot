@@ -26,13 +26,29 @@ from sc2.player import Bot  # noqa: E402
 from sc2.portconfig import Portconfig  # noqa: E402
 
 from bot.main import BulwarkBot  # noqa: E402
+from bot.report import Report, build_commit  # noqa: E402
 
 
 class LadderBulwark(BulwarkBot):
-    """Bulwark plus a step-time report in the ladder log, so timeouts show up in AI Arena's logs."""
+    """Bulwark plus match tags (bot/report.py) and a step-time report in the ladder log, so timeouts show up there."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.report: Report | None = Report(self, build_commit(HERE))
+
+    async def _send_tags(self) -> None:
+        if self.report is None:
+            return
+        try:
+            for tag in self.report.step():
+                await self.client.chat_send(f"Tag:{tag}", team_only=True)
+        except Exception:
+            logging.exception("match tags failed, no more of them in this game")
+            self.report = None
 
     async def on_step(self, iteration: int) -> None:
         await super().on_step(iteration)
+        await self._send_tags()
         if iteration and iteration % 1000 == 0:
             lo, avg, hi, last = self.step_time
             print(f"[ladder] {self.time_formatted} step_ms avg={avg:.1f} max={hi:.1f} last={last:.1f}", flush=True)

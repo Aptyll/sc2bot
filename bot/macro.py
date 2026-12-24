@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
+import numpy as np
 from sc2.data import Race
 from sc2.ids.ability_id import AbilityId
 from sc2.ids.buff_id import BuffId
@@ -46,6 +47,16 @@ PREVIOUS_LEVEL = {
     Up.PROTOSSGROUNDARMORSLEVEL3: Up.PROTOSSGROUNDARMORSLEVEL2,
     Up.PROTOSSSHIELDSLEVEL2: Up.PROTOSSSHIELDSLEVEL1,
 }
+
+
+# Not with a small army (Macro.small_army).
+LUXURIES = {U.FORGE, U.STARGATE, U.FLEETBEACON, U.ROBOTICSBAY, U.TEMPLARARCHIVE}
+
+
+def time_of_probes(probes: int) -> float:
+    """When a quiet game has this many probes, in seconds. Infinite from the last number in config.PLAN_PROBES on."""
+    times, counts = zip(*config.PLAN_PROBES)
+    return float(np.interp(probes, counts, times, right=np.inf))
 
 
 class Macro:
@@ -264,6 +275,10 @@ class Macro:
                         if r.orders and "IMMORTAL" in r.orders[0].ability.id.name]
         if bot.pvz is not None:
             targets += [s for s in bot.structures(U.STARGATE).ready if not s.is_idle]
+        if bot.pvt is not None and not self.rebuilding():
+            targets += [r for r in bot.structures(U.ROBOTICSFACILITY).ready
+                        if r.orders and any(n in r.orders[0].ability.id.name for n in ("IMMORTAL", "COLOSSUS"))]
+            targets += [b for b in bot.structures(U.ROBOTICSBAY).ready if b.orders]
         if bot.time < 240 or (config.CHRONO_PROBES_FIRST and not self.under_threat() and self.wants_probes()):
             targets += [n for n in bot.townhalls.ready if not n.is_idle]
         for t in (U.CYBERNETICSCORE, U.GATEWAY, U.FORGE, U.TWILIGHTCOUNCIL, U.TEMPLARARCHIVE):
@@ -394,11 +409,50 @@ class Macro:
         bot = self.bot
         if bot.pvp is None or bot.supply_left < 4 or self.robo_unit_wanted() is not U.IMMORTAL or self.losing_early():
             return False
-        # With every geyser empty nothing would ever be built again, not even the nexus with new ones.
-        if (bot.vespene < bot.calculate_cost(U.IMMORTAL).vespene
-                and bot.state.score.collection_rate_vespene < config.PVP_GAS_COMING):
+        if self._no_gas_for(U.IMMORTAL):
             return False
-        return any(r.is_idle or r.orders[0].progress > config.PVP_SAVE_AHEAD for r in bot.structures(U.ROBOTICSFACILITY).ready)
+        return self._robo_free(config.PVP_SAVE_AHEAD)
+
+    def _robo_free(self, ahead: float) -> bool:
+        """Does a robotics facility take the next unit now, or in a moment? One without power takes no order: until it has a
+        pylon again, nothing waits for it."""
+        return any(r.is_powered and (r.is_idle or r.orders[0].progress > ahead)
+                   for r in self.bot.structures(U.ROBOTICSFACILITY).ready)
+
+    def _no_gas_for(self, unit: U) -> bool:
+        """Not enough and next to none coming. Waiting for it with every geyser empty, nothing would ever be built again,
+        not even the nexus with new ones."""
+        bot = self.bot
+        return (bot.vespene < bot.calculate_cost(unit).vespene
+                and bot.state.score.collection_rate_vespene < config.PVP_GAS_COMING)
+
+    def colossi(self) -> float:
+        return self.bot.units(U.COLOSSUS).amount + self.bot.already_pending(U.COLOSSUS)
+
+    def robo_due(self) -> U | Up | None:
+        """Against Terran, what the money goes into first: the bay once it is time, the lance once there are colossi, and the
+        next unit when a robotics facility is free or will be in a moment. Behind the gateways the stalkers took all the gas,
+        and the first colossus was out at 10:14."""
+        bot = self.bot
+        if bot.pvt is None or self.losing_early() or bot.army.army_supply() < config.PVT_ROBO_ARMY:
+            return None
+        if not self.units_first():
+            bay = bot.structures(U.ROBOTICSBAY)
+            if (bot.pvt.bay and bot.pvt.colossi and not self.count(U.ROBOTICSBAY) and not self.small_army()
+                    and bot.structures(U.ROBOTICSFACILITY).ready and not self._no_gas_for(U.ROBOTICSBAY)):
+                return U.ROBOTICSBAY
+            if bay.ready.idle and self.colossi() and self.upgrade_state(Up.EXTENDEDTHERMALLANCE) == 0:
+                return Up.EXTENDEDTHERMALLANCE
+        unit = self.robo_unit_wanted()
+        if unit is None or bot.supply_left < bot.calculate_supply_cost(unit) or self._no_gas_for(unit):
+            return None
+        return unit if self._robo_free(config.PVT_SAVE_AHEAD) else None
+
+    def _colossi_first(self) -> bool:
+        """Against Terran storm waits for a few colossi, or for gas that nothing else uses. The tech for both costs 1,300."""
+        bot = self.bot
+        return (bot.pvt is not None and bot.pvt.colossi > 0 and self.colossi() < config.PVT_COLOSSI_BEFORE_STORM
+                and bot.vespene < config.PVT_STORM_GAS)
 
     def train_robo(self) -> None:
         bot = self.bot
@@ -486,13 +540,14 @@ class Macro:
             return U.IMMORTAL if self.immortals() < bot.pvp.immortals else None
         if bot.pvz is not None:
             return None      # against Zerg the Robotics Facility only makes observers: Carriers take that supply
+        if bot.pvt is not None:
+            return bot.pvt.next_unit(self.colossi(), self.immortals(), bool(bot.structures(U.ROBOTICSBAY).ready))
         immortals_early = bot.midgame.immortals if bot.midgame_tech and bot.time > config.IMMORTALS_FROM else 0
         if not self.spare(275, config.SPARE_GAS):
             immortals_early = 0
         # While the army is being beaten an immortal is as good as two stalkers, and it doesn't take a gateway.
         late = config.LATE_TECH and bot.time >= config.LATE_TECH_TIME and (not self.under_threat() or self.units_first())
-        colossi = bot.units(U.COLOSSUS).amount + bot.already_pending(U.COLOSSUS)
-        immortals = self.immortals()
+        colossi, immortals = self.colossi(), self.immortals()
         if immortals < immortals_early:
             return U.IMMORTAL
         if not late:
@@ -512,8 +567,10 @@ class Macro:
         unit = self.robo_unit_wanted() if config.ROOM_FOR_ROBO else None
         if unit is None:
             return 0
-        idle = self.bot.structures(U.ROBOTICSFACILITY).ready.idle.amount
-        return int(idle * self.bot.calculate_supply_cost(unit))
+        robos = self.bot.structures(U.ROBOTICSFACILITY).ready
+        # Against Terran also for the one that comes after the unit being built.
+        n = robos.amount if self.bot.pvt is not None else robos.idle.amount
+        return int(n * self.bot.calculate_supply_cost(unit))
 
     def probe_supply(self) -> int:
         """Supply that gateways leave free for probes when many are missing: one for each nexus.
@@ -538,6 +595,8 @@ class Macro:
     def wants_colossus(self) -> bool:
         if self.bot.pvz is not None:
             return False       # against Zerg the gas goes into flyers
+        if self.bot.pvt is not None:
+            return self.bot.pvt.colossi > 0
         # One splash tech at a time: storm takes the place of colossi. But a Robotics Bay that stands is paid for, and storm
         # is still minutes away then. Two ladder games against Terran had the bay and got neither colossi nor storm.
         return self.enemy_race() in (Race.Terran, Race.Zerg) and (
@@ -575,10 +634,22 @@ class Macro:
             return self.bot.gas_buildings.amount
         return sum(1 for g in self.bot.gas_buildings if g.vespene_contents > 0)
 
+    def plan_time(self) -> float:
+        """The clock for tech and gateways: how late it would be in a quiet game with this many probes.
+
+        They used to come at fixed times. In a test game that held an early zergling attack we had 30 probes at 5:00
+        instead of 48, and still bought a forge, a stargate, weapons 1 and a 6th gateway. From 5:00 to 6:00 only 22% of
+        the minerals went into the army, and the gateways stood idle.
+        """
+        t = self.bot.time
+        if not config.PLAN_BY_PROBES:
+            return t
+        return min(t, max(t - config.PLAN_LAG, time_of_probes(self.bot.economy.workers_total())))
+
     def gateway_target(self) -> int:
         bot = self.bot
         resp = bot.scouting.read.response
-        t = bot.time
+        t = self.plan_time()
         if t < 100:
             base = 1
         elif t < 170:
@@ -599,7 +670,7 @@ class Macro:
         # sat unused from 3:36 to 4:30 while the army died in ones and twos.
         have = self.count(U.GATEWAY)
         building = have - bot.structures({U.GATEWAY, U.WARPGATE}).ready.amount
-        if (t < 330 and self.under_threat() and bot.minerals >= 250 + 150 * building
+        if ((bot.time < 330 and self.under_threat() or t < bot.time) and bot.minerals >= 250 + 150 * building
                 and not bot.army.waiting_production):
             base = max(base, min(have + 1, 8))
         return base
@@ -634,9 +705,10 @@ class Macro:
             return bot.supply_used >= 17 and self.count(U.GATEWAY) >= 1
         if n == 2:
             earliest = 200 if resp.expand_earlier else 225
-            return bot.time > earliest and army >= self.army_before_third() and not resp.hold_expansion
+            return (self.plan_time() > earliest and army >= self.army_before_third() and not self.small_army()
+                    and not resp.hold_expansion)
         if n == 3:
-            return bot.time > 420 and bot.economy.workers_total() >= 50
+            return bot.time > 420 and bot.economy.workers_total() >= 50 and not self.small_army()
         # 5th base and beyond: when we are near the worker cap or bases are running dry.
         if config.REPLACE_DRY_BASES and bot.economy.running_dry():
             return True
@@ -649,6 +721,17 @@ class Macro:
         bot = self.bot
         attack = bot.time < config.THIRD_AT_LATEST and bot.scouting.read.has(Signal.TIMING_ATTACK)
         return config.THIRD_ARMY_SUPPLY if config.THIRD_AFTER_ARMY and attack else 8
+
+    def small_army(self) -> bool:
+        """Our army is much smaller than usual for this time: it comes before more bases and before LUXURIES.
+
+        In a test game that an early zergling attack had set back, the third nexus came at 6:09 with 18 army supply, forge
+        and stargate at 6:30, the fourth nexus at 7:31 with 26. Their army was worth twice as much as ours at 6:30.
+        """
+        bot = self.bot
+        times, supply = zip(*config.SMALL_ARMY)
+        return (config.SMALL_ARMY_FIRST and bot.time >= times[0] and bot.minerals < config.REBUILD_BASES_FROM
+                and bot.army.army_supply() < np.interp(bot.time, times, supply))
 
     async def build_structures(self) -> bool:
         bot = self.bot
@@ -701,6 +784,13 @@ class Macro:
         if self.immortal_due():
             self.saving_for = U.IMMORTAL
             return False
+        due = self.robo_due()       # the same against Terran
+        if due is U.ROBOTICSBAY and bot.can_afford(due):
+            if await self.build_near_pylon(due):
+                return True
+        elif due is not None:
+            self.saving_for = due
+            return False
         if self.units_first():
             # Only what makes units sooner. A geyser when stalkers wait for gas: we stayed on two of them until 8:30.
             gas, minerals = config.GAS_FOR_UNITS
@@ -744,6 +834,7 @@ class Macro:
                     and bot.can_afford(U.GATEWAY)):
                 return await self.build_near_pylon(U.GATEWAY)
             return False
+        t = self.plan_time()   # from here on by the size of our economy, not by the clock
         # A forge this early is only for cannons.
         danger = config.STATIC_DEFENSE and (resp.hold_expansion or resp.extra_cannons_natural > 0)
         cannons_see = resp.need_detection and (config.STATIC_DEFENSE or not config.EARLY_DETECTION)
@@ -751,7 +842,7 @@ class Macro:
         # (structure, how many we want now), highest priority first. The first unmet entry gets the
         # money: if we can't afford it yet we save for it instead of spending on something lower.
         wants: list[tuple[U, int]] = [(U.GATEWAY, gates if self.under_threat() else min(gates, 3))]
-        robos = bot.pvp.robos if bot.pvp is not None else 0
+        robos = bot.pvp.robos if bot.pvp is not None else bot.pvt.robos if bot.pvt is not None else 0
         if robos and not self.losing_early():
             wants.insert(1 if self.under_threat() else 0, (U.ROBOTICSFACILITY, 1))
         # Later upgrades need one too, so a dead one is replaced.
@@ -768,6 +859,7 @@ class Macro:
         if t > (330 if bot.pvz is None else config.PVZ_ROBO_TIME) or resp.need_detection:
             wants.append((U.ROBOTICSFACILITY, max(1, robos)))
         if (bot.midgame.templar and t > config.TEMPLAR_TIME and self.bases >= 3 and not self.under_threat()
+                and not self._colossi_first()
                 and self.upgrade_state(Up.BLINKTECH) > 0  # Blink first: stalkers are the core
                 and self.spare(0, config.SPARE_GAS, saved_for=U.TEMPLARARCHIVE)):
             wants.append((U.TEMPLARARCHIVE, 1))
@@ -789,9 +881,10 @@ class Macro:
             if (bot.minerals > config.THIRD_FORGE_BANK and t > config.LATE_TECH_TIME
                     and self.upgrade_state(Up.PROTOSSSHIELDSLEVEL2) == 0):
                 wants.append((U.FORGE, 3))
+        small = self.small_army()
         flyer_first = bot.pvz is not None and self._save_for_flyer()
         for type_id, n in wants:
-            if self.count(type_id) >= n:
+            if self.count(type_id) >= n or small and type_id in LUXURIES:
                 continue
             if self.gas_for_blink and bot.calculate_cost(type_id).vespene:
                 continue
