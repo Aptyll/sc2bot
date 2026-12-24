@@ -80,15 +80,16 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-ARMY_TYPES = {U.ZEALOT, U.STALKER, U.SENTRY, U.IMMORTAL, U.COLOSSUS, U.DISRUPTOR, U.HIGHTEMPLAR, U.ARCHON} | AIR_TYPES
+ARMY_TYPES = {U.ZEALOT, U.STALKER, U.SENTRY, U.ADEPT, U.IMMORTAL, U.COLOSSUS, U.DISRUPTOR, U.HIGHTEMPLAR, U.ARCHON} | AIR_TYPES
 WARP_ABILITY = {
     U.ZEALOT: AbilityId.WARPGATETRAIN_ZEALOT,
     U.STALKER: AbilityId.WARPGATETRAIN_STALKER,
     U.SENTRY: AbilityId.WARPGATETRAIN_SENTRY,
+    U.ADEPT: AbilityId.TRAINWARP_ADEPT,
     U.HIGHTEMPLAR: AbilityId.WARPGATETRAIN_HIGHTEMPLAR,
 }
 WARP_ABILITIES = set(WARP_ABILITY.values())
-WARP_COOLDOWN = {U.ZEALOT: 20.0, U.STALKER: 23.0, U.SENTRY: 23.0, U.HIGHTEMPLAR: 32.0}   # seconds, without chrono
+WARP_COOLDOWN = {U.ZEALOT: 20.0, U.STALKER: 23.0, U.SENTRY: 23.0, U.ADEPT: 20.0, U.HIGHTEMPLAR: 32.0}   # seconds, without chrono
 MIX_KEYS = {"zealot": U.ZEALOT, "stalker": U.STALKER, "sentry": U.SENTRY}
 HARMLESS = {
     U.LARVA, U.EGG, U.OVERLORD, U.OVERLORDCOCOON, U.OVERSEER, U.OBSERVER, U.OBSERVERSIEGEMODE,
@@ -2289,7 +2290,7 @@ class Army:
 
     def desired_type(self) -> U | None:
         bot = self.bot
-        if bot.four_gate.attacking:
+        if bot.four_gate.chooses:
             return bot.four_gate.next_unit()
         if self.rush.lings and (bot.pvz is None or self.rush.weaker or self.rush.flood_read()):
             mix = self.rush.flood_mix   # from 4:00 only for a real flood: most Zergs show nothing but zerglings until 6:00
