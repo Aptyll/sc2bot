@@ -677,6 +677,7 @@ class Army:
         run("probe_fight", self.probe_fight.look_after_the_hurt)
         run("rush", self.rush.look, self.threats())
         run("rush", self.rush.save_refunds)
+        run("bunker_watch", self.rush.bunkers.step)
         threats = self.threats()
         threats = run("early_posts", bot.early.leave_to_guards, threats, otherwise=threats)
         ours = self.value(self.units())
