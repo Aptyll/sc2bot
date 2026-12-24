@@ -199,6 +199,11 @@ def bases_to_close(stay: dict[int, float], leave: dict[int, float], closed: set[
     return out
 
 
+def outruns_probes(u: Unit) -> bool:
+    """It could shoot and walk away faster than they come (Reapers, Stalkers). Many just stand there and shoot."""
+    return u.ground_range > 2 and u.movement_speed * GAME_SPEED > config.STAND_CATCH * PROBE_SPEED
+
+
 @dataclass(frozen=True)
 class Raider:
     """One enemy as the probes that attack it see it."""
@@ -275,7 +280,6 @@ class Line:
     manned_since: float = 0.0     # enough probes are there to see whether the raiders kill any
     crew: int = 0                 # probes working here (when it closed), or that would come if nobody does
     stood_at: float = -99.0       # the probes here began to fight raiders together
-    stood_until: float = 0.0      # by then they should have won
     no_stand_until: float = -99.0
     lost: int = 0
     why: str = ""
@@ -326,6 +330,8 @@ class ProbeSafety:
         self.follow: dict[U, float] = {}                     # unit type -> chance that it comes after fleeing probes
         self._flights: list[Flight] = []
         self.stand: Stand | None = None                      # raiders the probes attack together
+        self._foe_hp: dict[int, float] = {}                  # their hit points at the last look...
+        self._hits: list[tuple[float, float]] = []           # ...and how much they lost when, in the last seconds
         self.left = 0             # times a mineral line was emptied
         self.stood = 0            # times probes went to fight raiders together
         self.ducked = 0
@@ -449,9 +455,8 @@ class ProbeSafety:
             foes = self._beatable(close)
             if foes is None:
                 continue
-            if standing and now > line.stood_until:
-                # They should have won by now: these raiders dance away or are stronger than they look.
-                line.no_stand_until = now + config.STAND_PAUSE
+            if standing and not self._hitting(foes, line, now):
+                line.no_stand_until = now + (config.STAND_PAUSE_FAST if any(map(outruns_probes, foes)) else config.STAND_PAUSE)
                 continue
             killed, watched = self._evidence(line, now)
             theory = config.PROBE_WORTH / PROBE_HP * sum(self._dps(u) for u in foes)
@@ -465,16 +470,29 @@ class ProbeSafety:
             if len(halls) > 1 and line.costs[0] and not standing:
                 other = min(other, line.costs[1])        # once they fight, that price counts on them winning
             crew = crews[tag] + (len(self.bot.army.worker_defenders) if standing else 0)
-            probes, cost, takes = self._stand_plan(foes, crew, 0.5 if standing else config.STAND_GAP)
+            probes, cost = self._stand_plan(foes, crew, 0.5 if standing else config.STAND_GAP)
             gain = other * (config.STAND_KEEP if standing else 1.0) - cost - (0.0 if standing else config.STAND_MARGIN)
             if probes and gain > best:
                 best, self.stand, kinds = gain, Stand(tag, {u.tag for u in foes}, probes), Counter(u.type_id.name.lower() for u in foes)
                 if not standing:
-                    line.stood_at, line.stood_until = now, now + config.STAND_PATIENCE * takes + 2.0
+                    line.stood_at, self._foe_hp, self._hits = now, {}, []
         if self.stand is not None and (before is None or before.base != self.stand.base):
             self.stood += 1
             log.info("[%s] %d probes fight at (%.0f, %.0f): %s", self.bot.time_formatted, self.stand.probes,
                      *halls[self.stand.base].position, ", ".join(f"{n} {k}" for k, n in sorted(kinds.items())))
+
+    def _hitting(self, foes: list[Unit], line: Line, now: float) -> bool:
+        """Do the probes hurt them? If not, these raiders dance away. (We used to give up after twice the time a win
+        should take: a Stalker that had 20 of its 160 hit points left killed 5 probes afterwards.)"""
+        hp = {u.tag: u.health + u.shield for u in foes}
+        self._hits.append((now, sum(max(0.0, was - hp.get(tag, 0.0)) for tag, was in self._foe_hp.items())))
+        self._foe_hp = hp
+        self._hits = [h for h in self._hits if now - h[0] < config.STAND_LOOK]
+        if now - line.stood_at < config.STAND_LOOK:
+            return True
+        fighting = max(1, min(len(self.bot.army.worker_defenders), config.STAND_ROOM))
+        could = fighting * PROBE_DAMAGE / PROBE_COOLDOWN * config.STAND_HITS * config.STAND_LOOK
+        return sum(h for _, h in self._hits) >= config.STAND_MIN_HITS * could
 
     def _beatable(self, close: list[Unit]) -> list[Unit] | None:
         """Everyone the probes would have to fight there, or None if probes should keep their hands off."""
@@ -482,22 +500,19 @@ class ProbeSafety:
         for u in foes:
             if u.is_flying or not u.can_be_attacked or u.type_id in SPLASH or u.is_structure:
                 return None
-            if u.ground_range > 2 and u.movement_speed * GAME_SPEED > config.STAND_CATCH * PROBE_SPEED:
-                return None      # it shoots and walks away faster than they come
         healers = self.bot.enemy_units.of_type(U.MEDIVAC) if foes else ()
         return None if any(m.distance_to(u) < 8 for m in healers for u in foes) else foes
 
-    def _stand_plan(self, foes: list[Unit], crew: int, gap: float) -> tuple[int, float, float]:
-        """(how many probes to send, what that costs, how long it takes): the cheapest number that wins. 0: don't."""
+    def _stand_plan(self, foes: list[Unit], crew: int, gap: float) -> tuple[int, float]:
+        """(how many probes to send, what that costs): the cheapest number that wins. 0: don't."""
         raiders = [Raider(u.health + u.shield, self._dps(u), config.STAND_KILLS_MELEE if u.ground_range < 2 else config.STAND_KILLS)
                    for u in foes]
         dps = sum(max(0.5, PROBE_DAMAGE - u.armor) for u in foes) / len(foes) / PROBE_COOLDOWN
-        best = (0, math.inf, 0.0)
+        best = (0, math.inf)
         for n in range(3, min(crew, config.STAND_MOST) + 1):
-            lost, seconds = stand_fight(n, crew, dps, raiders, gap)
-            cost = stand_cost(n, lost, seconds)
+            cost = stand_cost(n, *stand_fight(n, crew, dps, raiders, gap))
             if cost < best[1]:
-                best = (n, cost, seconds)
+                best = (n, cost)
         return best
 
     def _crowding(self, tag: int, crew: int, away: bool) -> float:

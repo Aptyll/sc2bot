@@ -269,7 +269,7 @@ class Scripted(ProbeSafety):
 
 
 def adept(hp=140.0):
-    unit = SimpleNamespace(tag=9, type_id=UnitTypeId.ADEPT, health=hp / 2, shield=hp / 2, armor=1.0, ground_range=4.0)
+    unit = SimpleNamespace(tag=9, type_id=UnitTypeId.ADEPT, health=hp / 2, shield=hp / 2, armor=1.0, ground_range=4.0, movement_speed=2.5)
     unit._weapons = [weapon(10, 1.61, bonus=12)]
     return unit
 
@@ -284,7 +284,7 @@ def test_probes_fight_a_lone_adept_together_until_it_is_dead():
     assert safety.stand is None and safety.stood == 1
 
 
-def test_probes_that_fight_do_not_run_and_give_up_when_it_takes_too_long():
+def test_probes_that_fight_do_not_run_and_give_up_when_they_do_not_hit_it():
     safety = Scripted({MAIN: 16, NATURAL: 16})
     safety.raid, safety.alone = {MAIN: (0.0, 0.0)}, [adept()]
     safety.go_on(1.0)
@@ -293,6 +293,19 @@ def test_probes_that_fight_do_not_run_and_give_up_when_it_takes_too_long():
     safety.raid = {MAIN: (0.0, 0.0)}
     safety.go_on(25.0)                          # it dances away: they stop, and do not start again right away
     assert safety.stand is None and safety.stood == 1
+
+
+def test_probes_go_on_as_long_as_they_hurt_it():
+    safety = Scripted({MAIN: 16, NATURAL: 16})
+    foe = adept()
+    safety.raid, safety.alone = {MAIN: (0.0, 0.0)}, [foe]
+    safety.bot.army.worker_defenders.update(range(5))
+    for _ in range(12):                         # longer than a win should take, but it is going down
+        safety.go_on(1.0)
+        foe.health -= 5.8
+        assert safety.stand is not None
+    safety.go_on(6.0)
+    assert safety.stand is None
 
 
 def test_three_probes_do_not_attack_an_adept():

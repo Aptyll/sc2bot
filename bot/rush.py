@@ -574,21 +574,26 @@ class RushDefense:
             if not wanted and not here:
                 self._send_back()
         toward = ground.closest_to(base).position if self.striking else self.stand
-        for w in free.tags_not_in(members).sorted_by_distance_to(toward):
-            if len(members) >= wanted:
-                break
-            members.add(w.tag)
-            bot.reserved_workers.add(w.tag)
         targets = ground.filter(lambda e: e.distance_to(self.stand) < config.RUSH_STRIKE_REACH) if self.striking else here
+        fight = self.army.probe_fight
+        fresh = [w for w in free.tags_not_in(members).sorted_by_distance_to(toward) if not fight.in_danger(w, foes)]
+        joining = fresh[:max(0, wanted - len(members))]
+        members |= {w.tag for w in joining}
+        bot.reserved_workers |= {w.tag for w in joining}
+        spare = len(fresh) - len(joining)          # as many hurt ones can step out: a fresh one takes the place in the next step
         fighting = []
         for w in free.tags_in(members):
             if w.shield < 1 and w.health <= config.RUSH_PROBE_HURT and self._run(w, base, ground):
                 continue
-            if targets:
+            if config.PROBE_FIGHT and spare > 0 and targets and fight.in_danger(w, targets):
+                spare -= 1
+                members.discard(w.tag)
+                fight.step_out(w, targets)
+            elif targets:
                 fighting.append(w)
             elif w.distance_to(self.stand) > 3:
                 w.move(self.stand)
-        self.army.probe_fight.attack(fighting, targets)
+        fight.attack(fighting, targets)
 
     def _run(self, w: Unit, base: Unit, ground: Units) -> bool:
         """A nearly dead probe leaves for another base: it costs the attackers more time than it could deal damage."""

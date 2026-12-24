@@ -1620,14 +1620,18 @@ class Army:
             # Probes only fight what has to come up to them. Against roaches, marines, stalkers... pulled probes
             # just die (lost a game to that).
             close = threats.filter(lambda e: th.closest_distance_to(e) < 10 and not e.is_flying)
-            probe_fight = close.of_type(WORKERS | {U.ZERGLING, U.ZEALOT, U.ADEPT})
+            # Adepts shoot. The probes let them come to the mineral line, where they win (ProbeSafety._choose_stand): sent out
+            # to the far side of the nexus, 8 of 14 died against two of them.
+            guns = set() if config.PROBE_SAFETY and config.PROBES_STAND and config.PROBE_FIGHT else {U.ADEPT}
+            probe_fight = close.of_type(WORKERS | {U.ZERGLING, U.ZEALOT} | guns)
             if close and probe_fight.amount == close.amount:
                 wanted = self._probes_to_win(close, army.closer_than(15, close.center))
                 if wanted:
                     targets = close
         stand = bot.safety.stand
-        if not targets and stand is not None:
-            targets, wanted = bot.enemy_units.tags_in(stand.raiders), stand.probes
+        if stand is not None and (not targets or targets.tags & stand.raiders):
+            # More probes than it takes to win can be cheaper: it is over sooner.
+            targets, wanted = bot.enemy_units.tags_in(stand.raiders | targets.tags), max(wanted, stand.probes)
         if not targets:
             if not early or not self.rush.small_jobs():
                 self._release_defenders()
