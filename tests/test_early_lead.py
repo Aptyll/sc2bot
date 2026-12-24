@@ -182,6 +182,7 @@ def _later(stalkers, supply=150, seen=0.0, lead=False, **about):
     bot.scouting.incoming_army = lambda: None
     bot.state.score = NS(killed_value_units=0, killed_value_structures=0)
     army.has_lead, army.worms = lambda ours: lead, NS(here=lambda: False)
+    army.judge = NS(damage_done=lambda: 0.0)
     strike._bases = lambda: [NS(position=Point2((100, 100)))]
     strike._next_target = lambda bases, middle=None: bases[0]
     strike._maybe_launch(_Units())

@@ -109,6 +109,17 @@ def test_a_big_strike_sends_as_many_home_as_are_needed_there():
     assert r.bring("strike", group, where=None, called=False, need=0) == set() and not casts
 
 
+def test_a_part_of_the_group_walks_clear_of_the_others_before_the_cast():
+    def unit(tag, x, y):
+        return SimpleNamespace(tag=tag, position=(x, y), radius=0.6, distance_to=lambda where: math.hypot(x, y), move=lambda p: None)
+    others = Group(unit(100 + i, 80.0 + i % 5, 0.8 * (i // 5)) for i in range(25))
+    for gap, cast in ((0.0, []), (9.0, [8])):       # in the middle of them, and 9 cells on the way home
+        r, _, casts = big_strike(config.RECALL_KEEP_FROM + 1)
+        guard = Group(unit(i, 81.0 - gap + i % 3, 1.0 + 0.8 * (i // 3)) for i in range(8))
+        assert r.bring("homeguard", guard, where=None, called=True, need=7, least=5, stay=others) == set()
+        assert casts == cast
+
+
 def test_ready_needs_energy_and_the_cooldown():
     assert recall(600.0, [ENERGY, 0]).ready()
     assert not recall(600.0, [ENERGY - 1, 0]).ready()
