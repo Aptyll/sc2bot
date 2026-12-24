@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Play against Bulwark</title>
-  <meta name="description" content="Download the Bulwark StarCraft II bot and play it on your own PC.">
+  <meta name="description" content="Download the free Bulwark bot and play StarCraft II against it on your own Windows PC, step by step.">
   <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
@@ -12,40 +12,96 @@
   <main class="wrap">
     <div class="intro">
       <h1>Play against it</h1>
-      <p>A normal 1v1 on your own PC. Nothing touches your Battle.net account.</p>
-      <div class="actions" style="margin-top:12px">
+      <p>You against Bulwark, one on one, on your own Windows PC. It costs nothing, and your online rank and match history stay untouched.</p>
+      <div class="actions">
         <a class="btn" href="https://github.com/Aptyll/sc2bot/releases/latest/download/Bulwark.exe">Download Bulwark.exe</a>
-        <a class="btn ghost" href="#source">Mac or Linux</a>
+        <a class="btn ghost" href="#mac">I have a Mac</a>
       </div>
-      <p style="font-size:.95rem">Windows 10 or 11, about 60 MB</p>
+      <p class="fine">Windows 10 or 11, 54 MB. <span id="newest">This button always gives you the newest version.</span></p>
+      <p class="fine phone-only">On a phone? The game needs a PC. <button type="button" id="copy">Copy this page's link</button> and open it there.</p>
     </div>
 
-    <ol class="steps" style="margin-top:24px">
-      <li><b>Install StarCraft II</b>The free Starter Edition works. Open it once, then close it.</li>
-      <li><b>Run Bulwark.exe</b>If Windows warns you, choose More info, then Run anyway. Maps download by themselves.</li>
-      <li><b>Pick a map and race</b>Play in the window named Challenger, beside the bot's window or on the full screen. Leave the other one open, it is the bot's.</li>
+    <ol class="steps">
+      <li>
+        <div><h2>Install StarCraft II</h2>
+          <p>It is free: get it with Blizzard's <a href="https://starcraft2.blizzard.com/">Battle.net app</a>. It needs about 30 GB of disk space. Open the game once so it can finish updating, then close it.</p>
+          <p>Already have it? Just close it, because the bot opens its own windows.</p></div>
+      </li>
+      <li>
+        <div><h2>Download and open Bulwark.exe</h2>
+          <p>Your browser and Windows will probably warn you, because few people have downloaded this file and it has no paid certificate. <a href="#safe">Is it safe?</a></p></div>
+        <dl class="clicks">
+          <dt>Edge says it "isn't commonly downloaded"</dt><dd>Open the <kbd>&hellip;</kbd> menu beside the file, then <kbd>Keep</kbd>, <kbd>Show more</kbd>, <kbd>Keep anyway</kbd></dd>
+          <dt>A blue box says "Windows protected your PC"</dt><dd><kbd>More info</kbd>, then <kbd>Run anyway</kbd></dd>
+        </dl>
+      </li>
+      <li>
+        <div><h2>Answer four questions</h2>
+          <p>A black text window opens. Type a number and press Enter, or press Enter alone to take the number in brackets.</p>
+          <p>The first time, it also fetches Blizzard's maps by itself (23 MB).</p></div>
+        <pre class="console" tabindex="0" role="group" aria-label="What the text window shows"><code>What do you want to do?
+  1. Play against the bot
+  2. Watch the bot play the built-in AI
+Choice [1]: <b>1</b>
+
+Which map?
+  1. AcropolisLE
+  2. DiscoBloodbathLE
+  <i>and five more</i>
+Map [1]: <b>2</b>
+
+Which race do you want to play?
+  1. Random
+  2. Protoss
+  3. Terran
+  4. Zerg
+Race [1]: <b>4</b>
+
+How do you want to see your game?
+  1. Beside the bot's window
+  2. On the full screen, with the bot's window behind it
+Window [1]: <b>1</b></code></pre>
+      </li>
+      <li>
+        <div><h2>Play in your window</h2>
+          <p>StarCraft II opens twice: once for you and once for the bot. Leave the bot's window open and don't click in it. If it covers yours, press <kbd>Alt</kbd> + <kbd>Tab</kbd>.</p>
+          <p>The bot always plays Protoss, at the normal speed of online games. To give up, leave from the menu (<kbd>F10</kbd>) or close your window.</p></div>
+        <div class="screens" role="img" aria-label="Your screen: the left window, named Challenger, is yours. The right window is the bot's.">
+          <div><b>Challenger</b>You play here</div><div><b>Bulwark</b>Leave this one alone</div>
+        </div>
+      </li>
     </ol>
 
     <h2>Questions</h2>
     <div class="narrow">
-      <details><summary>Why a download?</summary><p>StarCraft II doesn't let bots join online games, so the bot has to run on the same PC as you.</p></details>
-      <details><summary>Is it safe?</summary><p>The code is <a href="https://github.com/Aptyll/sc2bot">public</a>, and GitHub builds the file from it (<a href="https://github.com/Aptyll/sc2bot/blob/main/.github/workflows/release.yml">recipe</a>, <a href="https://github.com/Aptyll/sc2bot/releases/latest">checksum</a>). The warning appears because the file has no paid certificate. Some antivirus tools flag any packaged Python program. If yours does, run it from source.</p></details>
-      <details><summary>Does the bot cheat?</summary><p>It has the same fog of war as you. It has no limit on actions per minute.</p></details>
-      <details><summary>Can I just watch?</summary><p>Yes. Choose Watch to see it play Blizzard's AI.</p></details>
-      <details><summary>Where is my replay?</summary><p>In <code>Documents\Bulwark replays</code>, with a log of what the bot was thinking.</p></details>
-      <details><summary>It can't find StarCraft II</summary><p>Then it asks for the folder. In the Battle.net app, click the gear beside Play, then <b>Show in Explorer</b>, and paste that folder's address.</p></details>
-      <details><summary>The maps won't download</summary><p>Get a pack from <a href="https://github.com/Blizzard/s2client-proto#map-packs">Blizzard's list</a> (zip password <code>iagreetotheeula</code>) and put the <code>.SC2Map</code> files in StarCraft II's <code>Maps</code> folder.</p></details>
-      <details><summary>The window closes at once</summary><p>Run it from a Command Prompt to read the message, then send a screenshot and the newest <code>.log</code> file from <code>Documents\Bulwark replays</code>.</p></details>
+      <details id="safe"><summary>Is it safe?</summary><p>All of its code is <a href="https://github.com/Aptyll/sc2bot">public</a>, and GitHub builds the file from that code (<a href="https://github.com/Aptyll/sc2bot/blob/main/.github/workflows/release.yml">recipe</a>, <a href="https://github.com/Aptyll/sc2bot/releases/latest">checksum of the newest file</a>). Some antivirus programs flag any Python program packed into one file. If yours does, or Windows shows no <b>Run anyway</b>, you can <a href="#source">run it from its source code</a> instead.</p></details>
+      <details><summary>Why a download?</summary><p>StarCraft II doesn't let bots into normal online games, so the bot has to run on the same PC as you.</p></details>
+      <details><summary>Does the bot cheat?</summary><p>It gets no extra money and sees only what its own units see, like you. But it is a program: it takes in everything its units see at once, without moving a camera, and it has no limit on how many orders it gives.</p></details>
+      <details><summary>Can I just watch?</summary><p>Yes. Choose <b>2</b> at the first question to see it play the computer opponent that comes with StarCraft II.</p></details>
+      <details><summary>What happens after the game?</summary><p>Your window stays open for about 10 more seconds, then the text window says who won and where the recording is: in <code>Documents\Bulwark replays</code>, with a log of what the bot was thinking. For a rematch, open Bulwark.exe again.</p></details>
+      <details><summary>How do I get a newer version?</summary><p>Download it again. The file doesn't update itself.</p></details>
     </div>
 
-    <h2 id="source">Run it from source</h2>
-    <div class="narrow"><pre><code>git clone https://github.com/Aptyll/sc2bot
+    <h2>If something goes wrong</h2>
+    <div class="narrow">
+      <details><summary>It can't find StarCraft II</summary><p>Then it asks for the folder. In the Battle.net app, click the gear beside Play, then <b>Show in Explorer</b>, copy that folder's address and paste it into the text window.</p></details>
+      <details><summary>The maps won't download</summary><p>Get a pack from <a href="https://github.com/Blizzard/s2client-proto#map-packs">Blizzard's list</a> (zip password <code>iagreetotheeula</code>) and put the <code>.SC2Map</code> files in the <code>Maps</code> folder inside your StarCraft II folder. Then open Bulwark.exe again.</p></details>
+      <details><summary>The game is slow</summary><p>Your PC runs StarCraft II twice. Close every other StarCraft II window and other large programs, and lower the graphics settings in the game.</p></details>
+      <details><summary>It says "Something went wrong", or closes</summary><p>Take a screenshot of the text window and get the newest <code>.log</code> file from <code>Documents\Bulwark replays</code>. Send both to whoever gave you this link, or <a href="https://github.com/Aptyll/sc2bot/issues">report it on GitHub</a>.</p></details>
+    </div>
+
+    <h2 id="source">Run it from source code</h2>
+    <div class="narrow">
+      <p>For people who use a command line. You need <a href="https://www.python.org/downloads/">Python</a> 3.10 or newer, Git and StarCraft II.</p>
+      <pre tabindex="0"><code>git clone https://github.com/Aptyll/sc2bot
 cd sc2bot
 pip install -r requirements.txt
 python play.py</code></pre>
-    <p class="muted" style="margin-top:10px">Needs Python 3.10 or newer.</p></div>
+      <p class="muted" id="mac">On a Mac this is the only way, and we haven't tried it there yet. Blizzard makes no StarCraft II for Linux players.</p>
+    </div>
   </main>
   <footer><div class="wrap">Not affiliated with Blizzard Entertainment. <a href="https://github.com/Aptyll/sc2bot">Code on GitHub</a></div></footer>
   <script src="assets/nav.js"></script>
+  <script src="assets/download.js"></script>
 </body>
 </html>
