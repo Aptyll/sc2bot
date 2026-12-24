@@ -179,6 +179,30 @@ footer nav a[aria-current="page"] { color: var(--muted); }
 .bars .hot i { background: var(--us); }
 .idea:has(.dropped) .hot i { background: var(--them); }   /* the change that did not pay */
 
+/* Words: explained in every text (assets/terms.js), and listed on words.html */
+.term {
+  display: inline; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-stretch: inherit; letter-spacing: inherit; text-align: inherit;
+  cursor: help; text-decoration: underline dotted var(--info) 1.5px; text-underline-offset: 4px;
+}
+.term:hover, .term:focus-visible { color: var(--text); }
+.word-tip {
+  position: fixed; z-index: 30; pointer-events: none; display: flex; gap: 12px; width: max-content; max-width: min(320px, calc(100vw - 16px));
+  padding: 10px 14px 10px 10px; background: var(--bg); border: 1px solid var(--line-2); border-radius: var(--r); font-size: .92rem; line-height: 1.38;
+}
+.word-tip[hidden] { display: none; }
+.word-tip img { width: 64px; height: 64px; object-fit: cover; border-radius: 4px; flex: none; }
+.word-tip b { display: block; }
+.reel.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.races { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.races > div { display: flex; gap: 16px; align-items: center; background: var(--raise); border-radius: var(--r); overflow: hidden; padding-right: 14px; }
+.races img { width: 104px; height: 104px; object-fit: cover; flex: none; }
+.races p, .words dd { color: var(--muted); line-height: 1.4; }
+.jump { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 14px; }
+.words { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 0 32px; margin: 0; }
+.words > div { display: flex; gap: 14px; align-items: flex-start; padding: 14px 0; border-top: 1px solid var(--line); }
+.words img { width: 56px; height: 56px; object-fit: cover; border-radius: 4px; flex: none; }
+.words dt { font-weight: 700; } .words dd { margin: 0; }
+
 /* Results */
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; }
 .two h2 { margin-top: 0; }
@@ -229,7 +253,8 @@ kbd { font: inherit; font-size: .92em; font-weight: 650; color: var(--text); bor
   .stat:nth-child(odd) { padding-left: 0; border-left: 0; }
   .stat:nth-child(n+3) { border-top: 1px solid var(--line); }
   .grid { grid-template-columns: minmax(0, 1fr); }
-  .versus.three { grid-template-columns: 1fr; }
+  .versus.three, .races { grid-template-columns: 1fr; }
+  .reel.four { grid-template-columns: 1fr 1fr; }
   .reel { grid-template-columns: 1fr 1fr; gap: 18px 12px; }
   .steps li { grid-template-columns: minmax(0, 1fr); padding: 22px 0 22px 44px; } .steps li::before { font-size: 2rem; top: 20px; }
   .marker { scale: .6; }
