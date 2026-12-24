@@ -158,6 +158,9 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 - **Defence** (`bot/answer.py`, from 6:30; `BULWARK_ANSWER=0`): the army goes for the most valuable group of attackers, and small groups get a few
   units each. Before, it went for whatever enemy was closest to the middle of our bases. From 7 units on this also holds before 6:30, there
   only for tiny groups: one Zergling no longer leads the whole army around (`BULWARK_ANSWER_EARLY_UNITS=0`).
+  Nobody is sent at a few that stand in front of our army while we don't know where theirs is: they may be its front (`BULWARK_ANSWER_FRONTS=0`).
+- **Waiting at home** (from 6:30): an army that is not worth walking out to is met where we stand. Everybody stays in the rows and shoots until a
+  good part of it is upon us (`BULWARK_WAIT_LATE=0`, `BULWARK_BRACE=0`), except when it reaches further than we do, like tanks and Liberators.
 - `BULWARK_GATHER=1` turns on the older fall-back process for the home defence, see [research/army-losses.md](research/army-losses.md).
 - **Whole-army attacks:** siege units near our bases are attacked while the army can win that fight. Moves out at
   185 supply, or with a 2x army value lead on known enemy units after 6:30. It first gathers at the rally point (85% of the army, at most

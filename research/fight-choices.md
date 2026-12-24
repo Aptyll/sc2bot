@@ -383,6 +383,12 @@ base or more than one probe. So it is a smaller loss, not a crushing win: thirte
 Tried in the same way and worse: standing still to the end (-3,566), until 55% are near (-1,534), until 25% are near (-606), everybody running at them once 40% are
 near (-479), Zealots that only go for enemies within 4.5 of two shooters (-721), a plain attack order when they come within 10 to 13 (-2,900 and worse).
 
+**Nobody is sent at the first few of an army** (`BULWARK_ANSWER_FRONTS`). A small group near our bases gets a squad, and the others stay in position. But the first few of an army look like a raid. In 180
+practice games 143 of 558 squads after 6:30 went for a few that had an army behind them within 10 seconds, worth at least 2.5 times as much: nine units for three Marines on Disco Bloodbath, with 56 more
+a second behind; 12, 17 and 23 units one after the other on Thunderbird, where five Zealots died out there alone. The older rule, which counts whoever we saw near a group in the last 20 seconds, doesn't
+help when we saw nobody. Now such a group gets no squad while it is within 28 cells of the place where our army waits, not yet within 12 of a nexus or 8 of another building of ours, and as much as half of
+our army's worth of theirs may be behind it.
+
 ## On the ladder, the first night
 
 Fourteen games from 03:41 to 15:00 UTC on 2026-12-24, against the 59 before. This counts everything that changed in that night, not only the fight choices. Units lost and
