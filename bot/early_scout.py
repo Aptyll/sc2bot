@@ -286,7 +286,7 @@ class EarlyScout:
         bot = self.bot
         out = []
         for e in bot.enemy_units:
-            if e.is_snapshot or e.type_id in HARMLESS or e.distance_to(scout) > 16:
+            if e.type_id in HARMLESS or e.distance_to(scout) > 16:  # also those that shoot from ground we can't see
                 continue
             if e.type_id in WORKERS:
                 # One that has left its mining lane is after us. The others don't care.
