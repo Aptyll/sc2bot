@@ -14,7 +14,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/rovers.py` | **Roaming stalkers** for vision of the middle, left and right, with a blink escape. |
 | `bot/recon.py` | **Hallucinated phoenix rotation** (sentries cast as energy allows, staggered, so one scout is always up from ~7:00) and **two real phoenix guards** over our mineral lines and drop paths. |
 | `bot/midgame.py`, `bot/templar.py`, `bot/hunters.py` | **On against Terran only** (`BULWARK_TECH=auto` or `none` overrides): High Templar with Storm, Archons, extra immortals and a phoenix hunting group, chosen by scouting. Results per race: `research/mid-game-units.md`. |
-| `bot/pvz.py` | **What to build against Zerg:** stalkers first, then Void Rays if the enemy is mostly roaches, and Carriers once 28 stalkers stand. `BULWARK_PVZ=0` turns it off. Results: `research/against-zerg.md`. |
+| `bot/pvz.py` | **What to build against Zerg:** stalkers first, then up to three colossi, or Void Rays if the enemy is mostly roaches, and Carriers once 28 stalkers stand. `BULWARK_PVZ=0` turns it off, `BULWARK_PVZ_COLOSSI=0` only the colossi. Results: `research/against-zerg.md`. |
 | `bot/airsupport.py` | How Void Rays, Carriers and Tempests fight: behind the stalkers' front line, what can shoot up first, out when their shields are gone. Carriers step back while their interceptors keep hitting. |
 | `bot/pvp.py` | **Army against Protoss:** immortals from an early robotics facility, later zealots with charge and archons beside the stalkers, stalkers again when their army flies. `BULWARK_PVP_ARMY=0` turns it off. Results: `research/pvp-army.md`. |
 | `bot/pvt.py` | **Army against Terran:** colossi and immortals from two robotics facilities beside the stalkers, immortals only against many Vikings, stalkers when their army flies. `BULWARK_PVT_ROBO=0` turns it off. Results: `research/against-terran.md`. |
@@ -33,6 +33,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/combat.py` | Judges a fight from damage and hit points, and picks one answer for the whole army: fight, hold, or fall back together. Off by default (`BULWARK_GATHER=1`): no gain in tests. |
 | `bot/strike.py` | The mid-game attack: when to go, which base, when to come home, reinforcements. |
 | `bot/regroup.py` | **An army in parts meets first:** when we would join a fight at home one group after the other, it compares that with meeting at another base for some seconds. New units follow a whole-army attack in groups of 8. |
+| `bot/cliffs.py` | **An army behind a cliff:** when they are close but the way round is long, the army waits at the base they will come to, or goes round in one piece. |
 | `bot/recall.py` | **The Nexus brings a group home at once:** a strike or a called-off attack, when they are needed at home or being chased. |
 | `bot/warpin.py` | Picks the pylon from which new units reach the army first: 3.8 s next to a nexus or gateway, 11.4 s elsewhere. |
 | `bot/dodge.py` | Gets units out of storms, ravager and disruptor shots and nukes. Runs last in every step and overrules everything else. Results: `research/dodging.md`. |
@@ -68,10 +69,12 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   batteries/cannons at the natural, holds the next expansion and adds gateways.
 - **Sentries:** 1 with the core, 2 by 4:30 (from 3:10 when 200 gas lies unused), 3 by ~5:45, so from ~7:00 a hallucinated phoenix is always scouting the enemy half. A 4th and 5th (7:00, 8:20) only while the army is healthy (6 other units per sentry, not under threat); from the 4th on every second phoenix watches the counterattack routes instead of their side. From 2 sentries on one always keeps 75 energy for Guardian Shield, but not before 5:30 while nothing attacks: scouting comes first.
 - **Stargate ~5:00** (4:00 if air or drop units are seen) for 2 phoenix guards. Not against Zerg, see the next point.
-- **Against Zerg, stalkers first** (from 4:00): no zealots, phoenix guards, early robotics, second forge or prism until
-  about 9:00. That gives 28 instead of 20 stalkers at 7:00, when the first flood of zerglings and roaches comes. A Stargate
-  follows at 5:00 if more than half of their army is roaches (4 Void Rays) or when mutalisks or a spire are seen (the 2
-  phoenix guards), otherwise from 7:30 with spare gas. The Fleet Beacon waits for 28 stalkers, then up to 8 Carriers.
+- **Against Zerg, stalkers first** (from 4:00): no zealots, phoenix guards, second forge or prism until about 9:00. That gives
+  28 instead of 20 stalkers at 7:00, when the first flood of zerglings and roaches comes. The robotics facility follows from
+  5:30 with 18 stalkers and the bay from 6:15 with 22, then up to 3 colossi, because floods of zerglings and hydralisks beat
+  stalkers alone. If more than half of their army is roaches, 4 Void Rays come instead (Stargate from 5:00), and when
+  mutalisks or a spire are seen the 2 phoenix guards. Carriers, up to 8, come from spare gas after the first 2 colossi and 28
+  stalkers.
 - **Stalkers with Blink are the core of the army** (Noah, 2026-12-22): 80% of gateway units, 10% zealots, 10% sentries.
   Zealots fill in when gas runs out, and lead only against an early pool until 5:00. Sentries walk and fight behind the
   middle of the stalkers and cast Guardian Shield when three or more ranged enemies are about to hit them.
@@ -110,6 +113,9 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   - *Recall* (`bot/recall.py`): for 50 energy a nexus brings up to 18 or so units home in 3.6 seconds. Used for groups of 8 or
     more that are called home or chased, when that saves 5 seconds or more. Of a bigger group only a part comes, if that is enough
     for home to hold. From 7:30 the nexus at the army keeps 50 energy for it, from 9:00 every nexus does. `BULWARK_RECALL=0`.
+  - *Cliffs* (`bot/cliffs.py`, from 6:00): their army can be 20 cells away in a straight line and 40 on foot, like below our 4th base on Ley
+    Lines. While a cliff is in between, the army waits up to 25 seconds at the base they are closest to on foot, and shoots what
+    comes in range. If they are already in a base or shell it, everybody goes round the same way. `BULWARK_CLIFFS=0`.
   - *Fighters first:* from 6:00, while our bases are attacked or a lost army is rebuilt, only one unit in seven is a sentry.
     `BULWARK_FIGHTERS_FIRST=0`.
 - **Strikes** (`bot/strike.py`; Noah, 2026-12-22): from 10:00, or 8:30 when the enemy is greedy (more bases than us, or

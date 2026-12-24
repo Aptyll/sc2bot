@@ -418,6 +418,26 @@ REGROUP_FAR = 45.0
 REGROUP_MOVE_ON = 17.0            # ...and decide again when they get this close
 REGROUP_EVACUATE = 22.0           # probes leave a base we don't hold when they are this close to it
 REGROUP_COUNT_RADIUS = 40.0       # their army: all fighters seen in the last 40 s this close to where the main group is
+# Cliffs (bot/cliffs.py): their army is close, but a cliff is in between and the way round is long.
+CLIFFS = _flag("BULWARK_CLIFFS", True)
+CLIFF_FROM = 6 * 60
+CLIFF_EVERY = 0.4                 # seconds between two looks
+CLIFF_NEAR = 34.0                 # their units this close in a straight line, seen in the last...
+CLIFF_MEMORY = 4.0                # ...seconds
+CLIFF_MIN_UNITS = 8               # of ours that stand together
+CLIFF_MIN_VALUE = 400             # of theirs
+CLIFF_DETOUR = 1.35               # a cliff is in between when the walk is this many times the straight line...
+CLIFF_EXTRA = 4.0                 # ...and this much more...
+CLIFF_LEAST = 24.0                # ...and at least this long
+CLIFF_SLACK = 0.85                # once it is, all three are this much lower
+CLIFF_DOOR = 20.0                 # they are at a base when their walk to it is shorter than this
+CLIFF_SECONDS = 25.0              # wait for them at a base at most this long
+CLIFF_FORGET = 10.0               # after this long without one, the next is a new one
+CLIFF_BEFORE_BASE = 4.0           # wait this far in front of the nexus, as they see it...
+CLIFF_ROOM = 5.0                  # ...anywhere this close to that point
+CLIFF_STEP = 14                   # going round: everybody walks to a point this far ahead of the main group...
+CLIFF_VIA_SECONDS = 5.0           # ...chosen anew after this long at the latest
+CLIFF_SAME = 16.0                 # a target this close to the middle of their group means that group
 # Recall (bot/recall.py): a Nexus brings a group home at once.
 RECALL = _flag("BULWARK_RECALL", True)
 RECALL_FROM = 6 * 60
@@ -804,7 +824,8 @@ TEMPLAR_BEHIND = 4.0              # distance behind the front unit in a fight
 TEMPLAR_FIGHT_ENERGY = 45         # in a fight: next storm is 40 s or more away (fresh ones arrive with 50)
 TEMPLAR_KEEP_ENERGY = 20          # out of combat, a templar below this becomes half an archon
 
-# Against Zerg (bot/pvz.py): Void Rays, then Carriers above the stalkers, instead of phoenix guards, a second forge and colossi.
+# Against Zerg (bot/pvz.py): two or three colossi, or Void Rays, then Carriers beside the stalkers, instead of phoenix guards
+# and an early second forge.
 PVZ = _flag("BULWARK_PVZ", True)
 PVZ_FROM = 4 * 60                 # nothing changes before this: early rushes are handled the same against every race
 # Stalkers first: with Stargates at 4:30 and 5:40 we met the first flood with 14 stalkers instead of 28.
@@ -813,7 +834,15 @@ PVZ_STARGATES = [(450, 58, 52, 200), (510, 62, 60, 250), (600, 64, 76, 400)]
 PVZ_BEACON = (450, 58, 56)        # Fleet Beacon: second, probes, ground army supply
 PVZ_VOID_FROM = (300, 30)         # against roaches or mutalisks the 1st Stargate comes already now: second, ground army supply
 PVZ_ROACH_SHARE = 0.5             # that much of their army has to be roaches and ravagers
-PVZ_ROBO_TIME = 8 * 60            # only observers come out of it now; earlier when we need them
+PVZ_ROBO_TIME = 8 * 60            # for the observer, when no colossi are wanted; earlier when we need one
+# Colossi against zerglings and hydralisks. Measured in staged fights: research/against-zerg.md.
+PVZ_COLOSSI = 3 if _flag("BULWARK_PVZ_COLOSSI", True) else 0
+PVZ_ROBO = (5 * 60 + 30, 36)      # Robotics Facility for them: second, ground army supply that must stand
+PVZ_BAY = (6 * 60 + 15, 44)       # Robotics Bay, the same. The first colossus is out about 100 s later, for the floods from 8:00 on
+PVZ_GUARDS_FIRST = 16             # when mutalisks or a spire are seen, both wait for this much more army
+PVZ_COLOSSI_FIRST = 2             # this many before the first Stargate for Carriers...
+PVZ_CARRIERS_WAIT = 10 * 60       # ...which waits until this second at most
+PVZ_AIR_SHARE = 0.35              # this much of their army flies: no more colossi
 PVZ_GATEWAYS_PER_STARGATE = 2     # a Stargate at work eats the gas of two to three gateways: build that many fewer
 PVZ_GATEWAYS = 5                  # but never fewer than this; an idle Stargate gets the money before more than this
 PVZ_VOID_RAYS = 4                 # built until the Fleet Beacon is ready, or until...

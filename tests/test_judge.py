@@ -283,7 +283,7 @@ def test_an_error_in_the_army_switches_the_new_parts_off():
         def __init__(self):
             self.errors, self.army = {}, Army.__new__(Army)
             self.army.bot, self.army.judge, self.army.answer = self, SimpleNamespace(enabled=True), SimpleNamespace(enabled=True)
-            self.army.regroup, self.army.recall = SimpleNamespace(on=True), SimpleNamespace(on=True)
+            self.army.regroup, self.army.recall, self.army.cliffs = (SimpleNamespace(on=True) for _ in range(3))
 
     def broken():
         raise ValueError
@@ -293,7 +293,7 @@ def test_an_error_in_the_army_switches_the_new_parts_off():
     assert bot.army.judge.enabled
     asyncio.run(bot._run("army", broken))
     assert not bot.army.judge.enabled and not bot.army.answer.enabled
-    assert not bot.army.regroup.on and not bot.army.recall.on
+    assert not bot.army.regroup.on and not bot.army.recall.on and not bot.army.cliffs.on
 
 
 def test_nothing_to_decide_without_an_enemy_near():
