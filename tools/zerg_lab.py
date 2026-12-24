@@ -47,6 +47,7 @@ class Style:
     army_from: float = 270                       # before this only the zerglings in `lings`
     react: bool = True                           # answers air units with hydralisks and spore crawlers
     nydus: float = 0                             # from this second on the army comes out of a nydus worm in our main
+    harass: int = 0                              # from this many mutalisks on they fly from mineral line to mineral line
 
 
 STYLES = {
@@ -132,6 +133,16 @@ STYLES = {
         mix=[(0, {"ZERGLING": 1}), (390, {"MUTALISK": 0.6, "ZERGLING": 0.4}), (520, {"MUTALISK": 0.35, "ZERGLING": 0.35, "ROACH": 0.3})],
         upgrades=[(110, "ZERGLINGMOVEMENTSPEED"), (260, "ZERGMELEEWEAPONSLEVEL1"), (430, "ZERGMELEEWEAPONSLEVEL2"), (440, "ZERGFLYERWEAPONSLEVEL1")],
         waves=[(400, 2200), (560, 3500)]),
+    # Mutalisks as a good human flies them: from mineral line to mineral line, away as soon as enough stalkers are there, home to heal. The
+    # rest of the army defends and comes at 9:20.
+    "muta_harass": Style(
+        build=[(47, "HATCHERY"), (56, "EXTRACTOR"), (62, "SPAWNINGPOOL"), (140, "HATCHERY"), (190, "EXTRACTOR"), (205, "LAIR"), (210, "EVOLUTIONCHAMBER"), (225, "EXTRACTOR"), (235, "EXTRACTOR"), (264, "SPIRE"),
+               (290, "EXTRACTOR"), (300, "EXTRACTOR"), (360, "HATCHERY"), (400, "ROACHWARREN"), (430, "EXTRACTOR"), (440, "EXTRACTOR"), (480, "HYDRALISKDEN")],
+        drones=[(0, 13), (120, 22), (150, 28), (180, 34), (240, 46), (300, 56), (360, 66), (420, 72), (600, 80)],
+        lings=[(110, 6), (240, 16), (330, 30)],
+        mix=[(0, {"ZERGLING": 1}), (335, {"MUTALISK": 0.85, "ZERGLING": 0.15}), (500, {"MUTALISK": 0.4, "ROACH": 0.35, "ZERGLING": 0.25})],
+        upgrades=[(120, "ZERGLINGMOVEMENTSPEED"), (300, "ZERGMELEEWEAPONSLEVEL1"), (400, "ZERGFLYERWEAPONSLEVEL1")],
+        queens=[(0, 2), (170, 4), (300, 6)], waves=[(560, 5000)], harass=8),
 }
 # The army of roach_hydra stays home until 8:20 and then comes out of worms in our main, while ours stands at the outer bases.
 STYLES["nydus_late"] = replace(STYLES["roach_hydra"], build=sorted([*STYLES["roach_hydra"].build, (430, "NYDUSNETWORK")]), waves=[(640, 4500)], nydus=500)
@@ -175,6 +186,113 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
     air = {U.VOIDRAY, U.TEMPEST, U.CARRIER, U.PHOENIX, U.ORACLE, U.MOTHERSHIP}
     theirs = {"army": 0.0, "drones": 0, "supply": 0, "halls": 0, "bank": [0, 0], "larva": 0, "units": {}, "waves": []}
 
+    class Flock:
+        """Mutalisks that kill probes and never stay for a fight they don't win. They know what they saw in the last 12 seconds."""
+
+        SHOOTS_UP = {U.STALKER: 1.0, U.SENTRY: 0.4, U.PHOENIX: 1.0, U.ARCHON: 3.0, U.VOIDRAY: 1.0, U.CARRIER: 3.0, U.PHOTONCANNON: 1.3, U.TEMPEST: 1.0, U.HIGHTEMPLAR: 1.5}
+
+        def __init__(self, bot: BotAI):
+            self.bot = bot
+            self.seen: dict[int, tuple[float, Point2, float]] = {}
+            self.way: list[Point2] = []
+            self.goal: Point2 | None = None
+            self.out = self.healing = False
+            self.came_at = self.hits = 0
+            self.visited: dict[Point2, float] = {}
+
+        def danger(self, at: Point2, reach: float = 9.5) -> float:
+            return sum(w for _, p, w in self.seen.values() if p.distance_to(at) < reach)
+
+        def lines(self) -> list[Point2]:
+            """A point behind the mineral line of each of their bases, where walking units come last."""
+            out = []
+            for n in self.bot.enemy_structures(U.NEXUS):
+                patches = self.bot.mineral_field.closer_than(10, n.position)
+                if n.build_progress > 0.99 and patches:
+                    out.append(n.position.towards(patches.center, 9))
+            return out
+
+        def route(self, a: Point2, b: Point2) -> list[Point2]:
+            """Straight, or over one or two corners of the map if stalkers are on the way."""
+            area = self.bot.game_info.playable_area
+            corners = [Point2((x, y)) for x in (area.x + 2, area.x + area.width / 2, area.x + area.width - 2)
+                       for y in (area.y + 2, area.y + area.height / 2, area.y + area.height - 2)]
+            def cost(points: list[Point2]) -> float:
+                total = 0.0
+                for p, q in zip(points, points[1:]):
+                    long = p.distance_to(q)
+                    total += long + sum(6 * self.danger(p.towards(q, d), 9) for d in range(4, int(long) - 7, 4))
+                return total
+            ways = [[a, b]] + [[a, c, b] for c in corners] + [[a, c, d, b] for c in corners for d in corners if c != d]
+            return min(ways, key=cost)[1:]
+
+        def fly(self) -> None:
+            bot = self.bot
+            mutas = bot.units(U.MUTALISK)
+            now = bot.time
+            for e in bot.enemy_units | bot.enemy_structures(U.PHOTONCANNON):
+                if e.type_id in self.SHOOTS_UP and not e.is_hallucination:
+                    self.seen[e.tag] = (now, e.position, self.SHOOTS_UP[e.type_id])
+            self.seen = {t: v for t, v in self.seen.items() if now - v[0] < 12}
+            home = bot.start_location
+            if not mutas or not self.out and mutas.amount < style.harass:
+                self.out = False
+                for m in mutas:
+                    if m.distance_to(home) > 8:
+                        m.move(home)
+                return
+            self.out = True
+            center = mutas.center
+            fit = sum(m.health_percentage for m in mutas) / mutas.amount
+            self.healing = fit < (0.9 if self.healing else 0.45)
+            if self.healing:
+                self.goal = None
+                for m in mutas:
+                    if m.distance_to(home) > 6 and bot.state.game_loop % 16 < 4:
+                        m.move(home)
+                return
+            strong = 0.33 * mutas.amount
+            here = self.danger(center)
+            lines = self.lines()
+            if not lines:
+                for m in mutas:
+                    m.attack(bot.enemy_structures.closest_to(center).position if bot.enemy_structures else bot.enemy_start_locations[0])
+                return
+            arrived = self.goal is not None and not self.way
+            if self.goal is None or here > strong or arrived and not bot.enemy_units(U.PROBE).closer_than(11, center) and now - self.came_at > 2:
+                if self.goal is not None and arrived:
+                    self.visited[self.goal] = now
+                old = self.goal
+                choices = [p for p in lines if p != old] or lines
+                if self.goal is None or arrived or here > strong and not getattr(self, "fled", False):
+                    self.goal = min(choices, key=lambda p: 20 * self.danger(p, 12) + center.distance_to(p) * 0.5 - min(60, now - self.visited.get(p, 0)))
+                    self.way = self.route(center, self.goal)
+                    self.fled = here > strong
+                    self.hits += 1
+                    print(f"MUTAS {bot.time:.0f} s: {mutas.amount} at {center.rounded}, {here:.1f} against them, on to {self.goal.rounded}", flush=True)
+            if self.way:
+                if center.distance_to(self.way[0]) < 4:
+                    self.way.pop(0)
+                    if not self.way:
+                        self.came_at, self.fled = now, False
+                if self.way:
+                    spread = max(m.distance_to(center) for m in mutas) > 9 and here == 0
+                    for m in mutas:
+                        m.move(center if spread and m.distance_to(center) > 6 else self.way[0])
+                    return
+            alone = [e for e in bot.enemy_units if e.type_id in self.SHOOTS_UP and e.distance_to(center) < 8]
+            probes = sorted(bot.enemy_units(U.PROBE).closer_than(11, center), key=lambda w: w.distance_to(center))
+            targets = [[e, (e.health + e.shield) / 8] for e in alone] + [[w, (w.health + w.shield) / 8.5] for w in probes]
+            for m in mutas:
+                if m.weapon_cooldown > 6:
+                    continue
+                t = next((t for t in targets if t[1] > 0), None)
+                if t is None:
+                    m.move(self.goal)
+                    continue
+                t[1] -= 1
+                m.attack(t[0])
+
     class Foe(BotAI):
         async def on_start(self) -> None:
             self.client.game_step = 4
@@ -191,6 +309,7 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
             self.next_worm = style.nydus
             self.worms = 0
             self.worm_seen = self.helped = False
+            self.flock = Flock(self)
             self.watchers: dict[int, str] = {}      # overlords above their bases
             self.sent_watchers = 0
             self.ordered_at = 0.0
@@ -220,6 +339,8 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
             for w in self.workers.idle:
                 w.gather(self.mineral_field.closest_to(self.townhalls.ready.closest_to(w) if self.townhalls.ready else w))
             self.watch()
+            if style.harass:
+                self.flock.fly()
             if not await self.nydus(iteration):
                 self.fight(iteration)
             if self.free_units:
@@ -444,6 +565,8 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
                 return
             t = self.time
             army = self.units.of_type(army_types)
+            if style.harass:
+                army = army.exclude_type(U.MUTALISK)
             if not army:
                 self.attacking = False
                 return

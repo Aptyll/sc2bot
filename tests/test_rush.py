@@ -161,3 +161,22 @@ def test_two_units_at_our_natural_do_not_press_us_because_their_army_is_big():
     assert pressed([U.STALKER] * 3, at_home=0)
     assert pressed([U.STALKER] * 3, at_home=6)
     assert not pressed([U.PHOENIX] * 3, at_home=6)          # a look at our base is no attack
+
+
+def test_a_rush_is_beaten_when_nobody_is_here_and_those_that_are_left_are_no_match():
+    def beaten(quiet=20.0, supply=14, ratio=6.0, alive=3, proxy=None, flood=False, attacked=True):
+        rush = RushDefense.__new__(RushDefense)
+        rush.bot = SimpleNamespace(time=250.0, time_formatted="04:10")
+        rush.army = SimpleNamespace(army_supply=lambda: supply)
+        rush.under_attack_at, rush.beaten, rush._beaten_at = 250.0 - quiet if attacked else -999.0, False, -999.0
+        rush._proxy, rush._alive = proxy, {i: i for i in range(alive)}
+        rush.flood_read, rush._against = lambda: flood, lambda foes: ratio
+        return rush._is_beaten()
+    assert beaten()
+    assert beaten(alive=0, ratio=0.0)
+    assert not beaten(attacked=False)           # they are still at home, or on their way
+    assert not beaten(quiet=config.RUSH_BEATEN_QUIET - 1)
+    assert not beaten(supply=config.RUSH_BEATEN_SUPPLY - 2)
+    assert not beaten(ratio=config.RUSH_BEATEN_RATIO - 0.1)
+    assert not beaten(proxy=Point2((40, 40)))   # hidden gateways go on making zealots
+    assert not beaten(flood=True)               # a flood comes again and again: bot/gate.py

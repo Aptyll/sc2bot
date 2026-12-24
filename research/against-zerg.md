@@ -136,6 +136,11 @@ zergling floods, and all three were held with 1 or 2 probes lost.
 out of 4, killing 3.4 per 1 lost. With 2 or 5 phoenixes or 3 archons instead of some of them it was 1.9 to 2.3. 37 stalkers beat 60
 zerglings with 20 mutalisks 4 times out of 4. What mutalisks cost us in full games is probes.
 
+A person doesn't fight with them. `muta_harass` in `tools/zerg_lab.py` flies like one: from 8 mutalisks on (7:12) from mineral line to
+mineral line, around the stalkers it saw in the last 12 seconds, away as soon as they come, home to heal below 45% health. Two games,
+both won (10:53 and 13:00). On Torches it killed 3 probes, on Persephone 55: while our army met theirs at the third base, 10 to 20 mutalisks
+were over the main and the natural for up to 16 seconds without a stalker near.
+
 **Lurkers** that walk at us lose: 37 stalkers beat 6 of them with 18 hydralisks, 8 roaches and 40 zerglings 4 times out of 4, and so do 27
 stalkers with 3 colossi. Dug in they are about even at the same cost (0.9 to 1.1 killed per 1 lost), with an observer there. The fight
 forecast sees that and stays out. 14 of 139 Zergs in our replays built a lurker den.
