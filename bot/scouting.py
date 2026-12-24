@@ -99,6 +99,7 @@ class Scouting:
         self.scout = EarlyScout(bot) if config.EARLY_SCOUT else CircleScout(bot)
         self._last_cluster_dist: float | None = None
         self._incoming: tuple[float, Point2 | None] = (-1.0, None)
+        self._next_location_check = 0.0
         self._logged_bases: set[tuple[int, int]] = set()
         self._last_summary = "standard"
 
@@ -180,7 +181,9 @@ class Scouting:
                 self.enemy_natural_at = round(now)
 
         self.peak_enemy_army_value = max(self.peak_enemy_army_value, self.enemy_army_value())
-        if bot.state.game_loop % 22 == 0:  # about once a second is plenty
+        if now >= self._next_location_check:  # about once a second is plenty
+            # By the clock: at normal game speed steps skip loops, and "every 22nd loop" can stay away for minutes.
+            self._next_location_check = now + 0.95
             for p in bot.expansion_locations_list:
                 if bot.is_visible(p):
                     self.location_seen[p] = now

@@ -67,6 +67,7 @@ class Recon:
         self.hurt_until: dict[int, float] = {}
         self.poi_seen: dict[tuple[int, int], float] = {}
         self._main_looks: tuple[Point2, list[Point2]] | None = None  # their main, and where to look at it from
+        self._next_freshness = 540.0
         self.last_cast = -math.inf
         self.casts = 0
         self.lifetimes: list[float] = []
@@ -141,9 +142,10 @@ class Recon:
         """From 9:00, once a second: is every known enemy base seen within 60 s and their army within 30 s?
         (What bot/strike.py needs before it launches.)"""
         bot = self.bot
-        if bot.time < 540 or bot.state.game_loop % 22:
-            return
         now = bot.time
+        if now < self._next_freshness:
+            return
+        self._next_freshness = now + 0.95  # by the clock: at normal game speed steps skip loops
         halls = [s for s in bot.scouting.structures.values() if s.type_id in TOWNHALLS_SET]
         self.fresh_samples += 1
         if halls and all(now - s.last_seen <= 60 for s in halls):

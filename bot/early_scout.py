@@ -206,6 +206,7 @@ class EarlyScout:
         self._dist: dict[tuple[int, int, bool], np.ndarray] = {}
         self._closest: tuple[Point2, float, float] | None = None  # stop we walk to, fewest steps left so far, since when
         self._run_until = 0.0                      # running past a lone slow unit until then
+        self._mark_next = 0.0
         self.search = ProxySearch(self)
 
     # --------------------------------------------------------------- setup --
@@ -383,10 +384,12 @@ class EarlyScout:
         log.info("[%s] probe scout: %s", self.bot.time_formatted, what)
 
     def _mark_seen(self) -> None:
-        if self.bot.state.game_loop % 8 or not self.main or self.bot.time > 360:
+        now = self.bot.time
+        if now < self._mark_next or not self.main or now > 360:
             return
+        self._mark_next = now + 0.35  # by the clock: at normal game speed steps skip loops, and "every 8th loop" may never come
         visible = self.bot.state.visibility.data_numpy
-        self.seen_at[[visible[y, x] == 2 for x, y in self.main]] = self.bot.time
+        self.seen_at[[visible[y, x] == 2 for x, y in self.main]] = now
 
     # ---------------------------------------------------------------- goals --
     def _goal(self, scout: Unit, threats: list[Threat]) -> Point2 | None:
@@ -590,6 +593,7 @@ class ProxySearch:
         self.stops: list[Point2] = []
         self.planned = 0                           # stops in the whole round
         self.came_up_empty = False                 # walked most of the round and found nothing
+        self._next_check = 0.0
         self._rest: tuple[Point2, float] | None = None
 
     def wanted(self) -> bool:
@@ -625,7 +629,10 @@ class ProxySearch:
     def step(self) -> None:
         bot = self.bot
         if not self.started:
-            if bot.state.game_loop % 8 or not self.wanted():
+            if bot.time < self._next_check:
+                return
+            self._next_check = bot.time + 0.35
+            if not self.wanted():
                 return
             self.started = True
             self.stops = self.plan()
