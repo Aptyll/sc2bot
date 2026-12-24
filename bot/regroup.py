@@ -202,7 +202,7 @@ class Regroup:
                 point = self._pick(army, foes)
                 self._plan = self._look(army, all_foes, point) if point is not None else (0.0, 0.0)
                 # Sight jumps around: only a second of it counts.
-                if self._plan[1] < config.REGROUP_GAIN + config.REGROUP_DOUBT * self._plan[0]:
+                if point is None or self._plan[1] < config.REGROUP_GAIN + config.REGROUP_DOUBT * self._plan[0]:
                     self._good_since = None
                 elif self._good_since is None:
                     self._good_since = now
