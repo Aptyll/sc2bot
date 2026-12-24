@@ -45,6 +45,7 @@ CLEAR_FIRST = [ARMED, {U.PYLON}, {U.GATEWAY, U.WARPGATE, U.BARRACKS, U.FACTORY, 
 IGNORED = {U.CREEPTUMOR, U.CREEPTUMORBURROWED, U.CREEPTUMORQUEEN, U.BARRACKSFLYING, U.FACTORYFLYING, U.STARPORTFLYING,
            U.COMMANDCENTERFLYING, U.ORBITALCOMMANDFLYING}
 BUNKER_DPS = 40.0                     # four marines
+ZEALOT = Side(18.6, 150.0)
 STAY_HOME = {U.QUEEN, U.SPINECRAWLER, U.SPINECRAWLERUPROOTED}   # seen by a scout, but not on their way to us
 
 
@@ -110,6 +111,7 @@ class RushDefense:
         self._base: int | None = None         # the base being fought for
         self.ratio: float | None = None       # our army against the enemy army seen lately; None: nobody seen
         self.clearing: Point2 | None = None   # the enemy building on our side that the army is killing
+        self._proxy: Point2 | None = None     # an enemy building on our side, whether we can kill it yet or not
         self._guns: list[Point2] = []         # their finished cannons, bunkers and spine crawlers near our bases
         self._biters: dict[int, float] = {}   # enemy workers that hit one of ours, and when they last did
         self._bitten: dict[int, float] = {}   # hit points of our probes that have an enemy worker next to them
@@ -122,6 +124,7 @@ class RushDefense:
     def look(self, threats: Units) -> None:
         """Once per step, before anything is decided: how strong are they, against what we have?"""
         self._guns = self._find_guns()
+        self._proxy = self.foothold() if config.RUSH_DEFENSE and self.bot.time < config.CLEAR_UNTIL else None
         if not self.early:
             return
         self._watch_workers()
@@ -255,6 +258,12 @@ class RushDefense:
     def fighting(self) -> bool:
         """Enemies are at our bases or were a moment ago: no saving for a nexus or tech now."""
         return self.early and self.bot.time - self.under_attack_at < config.RUSH_FIGHT_SECONDS
+
+    @property
+    def all_hands(self) -> bool:
+        """No lookouts and no guards while a rush goes on. Against proxied gateways four of our eight units stood
+        somewhere on the map as lookouts, and the other four went for the gateways alone, five times in a row."""
+        return self.early and (self.weaker or self.fighting or self._proxy is not None)
 
     def contested(self, spot: Point2, radius: float = config.RUSH_NO_BUILDING) -> bool:
         """Enemy fighters stand where we want to build, or cannons cover it: the probe would die on its way, again and
@@ -556,16 +565,17 @@ class RushDefense:
         sending units, and a hatchery on our natural keeps us on one base.
         """
         bot, a = self.bot, self.army
-        spot = None
-        if config.RUSH_DEFENSE and bot.time < config.CLEAR_UNTIL and a.army_supply() >= config.CLEAR_SUPPLY:
-            spot = self.foothold()
+        spot = self._proxy if sum(bot.calculate_supply_cost(u.type_id) for u in army) >= config.CLEAR_SUPPLY else None
         if spot is None or any(e.distance_to(spot) > config.CLEAR_LEASH for e in threats):
             self.clearing = None
             return False
         armed = [s for s in bot.enemy_structures if s.type_id in ARMED and s.is_ready and s.distance_to(spot) < 14]
         foes = self.known_enemies() + armed
+        makers = sum(s.type_id in CLEAR_FIRST[2] and s.position.distance_to(spot) < 16 for s in bot.scouting.structures.values())
         if foes:
             theirs = a._side(foes, list(army)).plus(BUNKER_DPS * sum(s.type_id == U.BUNKER for s in armed))
+            # Each gateway or barracks there puts one more unit into the fight before it falls.
+            theirs = theirs.plus(ZEALOT.dps * makers, ZEALOT.hp * makers)
             ratio = strength_ratio(a._side(list(army), foes), theirs)
             if ratio < (config.CLEAR_STOP if self.clearing else config.CLEAR_START):
                 if self.clearing:

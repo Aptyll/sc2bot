@@ -101,7 +101,7 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
     army_types = {U[n] for n, _ in spec.units}
     gas_types = {"EXTRACTOR", "REFINERY", "ASSIMILATOR"}
     production = {U.BARRACKS, U.FACTORY, U.GATEWAY}
-    shared = {"army": 0.0, "first_wave_at": None, "path": None}
+    shared = {"army": 0.0, "first_wave_at": None}
 
     class Rusher(BotAI):
         async def on_start(self) -> None:
@@ -110,7 +110,6 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             self.ordered_at = -99.0
             self.sent: set[int] = set()
             self.proxy_spot = None
-            self.proxy_shift = 0
             self.proxy_worker = None
             self.fighters: set[int] = set()
             self.hatch_worker = None
@@ -145,24 +144,23 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                 w.build(t, spot)
                 self.cannon_ordered_at = self.time
 
-        def place_for_proxies(self, path: list) -> Point2:
-            """Next to the way to their natural, about PROXY_DISTANCE from it, where a pylon and four buildings fit.
+        async def place_for_proxies(self) -> Point2:
+            """About PROXY_DISTANCE steps from their natural, not far off our way there, where a pylon and four buildings fit.
 
-            The point on the path itself is often in a narrow place. On Torches nothing could be built there until 3:50,
-            and on Persephone the fourth gateway never found room."""
+            Asked from the game, because the path in our own map model runs through a mineral wall on Torches: the
+            builder stood there until 3:50. A fixed place on the path is often too narrow for the fourth gateway."""
             grid = self.game_info.placement_grid.data_numpy
             high, wide = grid.shape
-
-            def room(x: float, y: float) -> int:
-                x, y = int(x), int(y)
-                return int(grid[max(0, y - 7):y + 8, max(0, x - 7):x + 8].sum()) if 8 < x < wide - 8 and 8 < y < high - 8 else 0
-
-            last = len(path) - 1
-            options = [(x + dx, y + dy, abs(i - PROXY_DISTANCE) + math.hypot(dx, dy))
-                       for i in range(min(PROXY_DISTANCE - 8, last), min(PROXY_DISTANCE + 9, last + 1), 2) for x, y in [path[i]]
-                       for dx in range(-9, 10, 3) for dy in range(-9, 10, 3)]
-            x, y, _ = max(options, key=lambda o: min(room(o[0], o[1]), 190) - 3 * o[2])
-            return Point2((x, y))
+            nat = shared["natural"]
+            spots = [Point2((x, y)) for x in range(10, wide - 10, 4) for y in range(10, high - 10, 4)
+                     if 16 < nat.distance_to((x, y)) < PROXY_DISTANCE + 5 and grid[y - 7:y + 8, x - 7:x + 8].sum() >= 185]
+            spots = [p for p in spots if self.in_pathing_grid(p)]
+            theirs = await self.client.query_pathings([[nat, p] for p in spots])
+            ours = await self.client.query_pathings([[self.workers.first.position, p] for p in spots])
+            whole = await self.client.query_pathing(self.workers.first.position, nat) or 150.0
+            good = [(abs(t - PROXY_DISTANCE) + 0.5 * max(0.0, t + o - 1.1 * whole), p)
+                    for t, o, p in zip(theirs, ours, spots) if t > 25 and o > 0]
+            return min(good, key=lambda g: g[0])[1] if good else nat.towards(self.start_location, PROXY_DISTANCE)
 
         async def forward_hatchery(self) -> None:
             nat = shared.get("natural")
@@ -190,9 +188,9 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             if not self.townhalls:
                 return
             if spec.proxy and self.proxy_spot is None:
-                if shared["path"] is None:
+                if shared.get("natural") is None or not self.workers:
                     return
-                self.proxy_spot = self.place_for_proxies(shared["path"])
+                self.proxy_spot = await self.place_for_proxies()
             shared["army"] = sum(self.calculate_unit_value(u.type_id).minerals + self.calculate_unit_value(u.type_id).vespene
                                  for u in self.units.of_type(army_types) if u.type_id != U.ZERGLING) + 25 * self.units(U.ZERGLING).amount
             shared["army"] += 150 * self.structures(U.PHOTONCANNON).ready.amount
@@ -244,10 +242,6 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                 last = U[names[-1]]
                 if self.structures(last).amount < names.count(names[-1]) and last != U.HATCHERY:
                     self.done -= 1       # the builder never got there: order it again
-                    if spec.proxy and not self.structures.closer_than(16, self.proxy_spot):
-                        # On Torches the first spot can't be built on: try a little further along the path.
-                        self.proxy_shift += 4
-                        self.proxy_spot = Point2(shared["path"][min(PROXY_DISTANCE + self.proxy_shift, len(shared["path"]) - 1)])
             if self.done >= len(spec.build) or self.time < spec.build[self.done][0] - (12 if spec.proxy else 0):
                 return
             t = U[spec.build[self.done][1]]
@@ -405,7 +399,6 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
         async def on_start(self) -> None:
             await super().on_start()
             natural = self.natural or self.start_location
-            shared["path"] = self.army.posts.ground.path_to_enemy(natural)
             shared["natural"] = natural
 
         async def on_step(self, iteration: int) -> None:

@@ -445,7 +445,7 @@ class Army:
         # A raid that one half of the army handles is no reason to call the lookouts home.
         if threats.amount >= 4 and not self.posts.local:
             self._alarm_until = bot.time + config.ALARM_SECONDS
-        everyone_home = bot.time < self._alarm_until
+        everyone_home = bot.time < self._alarm_until or self.rush.all_hands
         self.rovers.run(everyone_home)
         self._pickets(everyone_home)
         self._vision_duty(everyone_home)
@@ -834,7 +834,7 @@ class Army:
             if bot.time < self._picket_cooldown.get(_key(spot), 0):
                 continue
             free = units.tags_not_in(self.detached).of_type(U.STALKER)
-            if (units.tags_not_in(self.detached).amount - 1 < config.PICKET_MIN_ARMY or not free or self.rush.weaker
+            if (units.tags_not_in(self.detached).amount - 1 < config.PICKET_MIN_ARMY or not free
                     or self.vision_room() <= 0):
                 break
             pick = free.closest_to(spot)
