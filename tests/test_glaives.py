@@ -319,7 +319,7 @@ def zerg(bases, counted=0.0, signals=(), **has):
 def test_whom_we_attack_early():
     assert zerg(bases=3, ZERGLING=4, signals=[Signal.GREEDY])
     assert not zerg(bases=2, ZERGLING=4)                        # nobody has looked how many there are
-    assert zerg(bases=2, counted=0.9, ZERGLING=6)
+    assert zerg(bases=2, counted=0.6, ZERGLING=6) and not zerg(bases=2, counted=0.4, ZERGLING=6)
     assert not zerg(bases=2, counted=0.9, ZERGLING=10)
     assert not zerg(bases=1, counted=0.9)
     assert not zerg(bases=3, ROACHWARREN=1) and not zerg(bases=3, ROACH=1) and not zerg(bases=3, BANELINGNEST=1)

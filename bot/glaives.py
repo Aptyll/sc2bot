@@ -51,12 +51,12 @@ if TYPE_CHECKING:
 
 def is_greedy(s: EnemySnapshot, signals: set[Signal]) -> bool:
     """A Zerg with nothing to hold us: few zerglings, no Roaches and no building that makes them. We know that when he has a third base already,
-    or when our scout has been all over his main to count."""
+    or when our scout has been through his main to count. It often dies there, with about half of it seen."""
     if s.race != "Zerg" or signals - {Signal.GREEDY} or any(s.structures.get(k) for k in (U.ROACHWARREN, U.BANELINGNEST)):
         return False
     if s.units.get(U.ZERGLING, 0) > config.GLAIVES_GREEDY_LINGS or any(s.units.get(k) for k in (U.ROACH, U.RAVAGER, U.BANELING)):
         return False
-    return s.bases >= 3 or s.bases == 2 and s.main_share_since(config.SCOUT_COUNT_FROM) >= 0.75
+    return s.bases >= 3 or s.bases == 2 and s.main_share_since(config.SCOUT_COUNT_FROM) >= config.GLAIVES_GREEDY_SHARE
 
 
 class Glaives(FourGate):

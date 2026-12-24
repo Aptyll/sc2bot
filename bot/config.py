@@ -1112,6 +1112,7 @@ GLAIVES_GREEDY = _flag("BULWARK_GLAIVES_GREEDY", True)   # also against any Zerg
 GLAIVES_GREEDY_FROM = 2 * 60     # ...if we see that from here...
 GLAIVES_GREEDY_UNTIL = 3 * 60 + 25   # ...to here: our scout counts his zerglings at about 3:00 to 3:20
 GLAIVES_GREEDY_LINGS = 6         # he has no more than this
+GLAIVES_GREEDY_SHARE = 0.5       # with two bases known: so much of his main was searched for them since 2:52
 GLAIVES_ROACHES = 8              # so many Roaches before we have left: no attack
 EARLY_ROACH_WARREN = 155          # a warren started before this is for an attack, not for the mid game
 RUSH_ZEALOTS = 5
