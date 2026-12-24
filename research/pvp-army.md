@@ -468,6 +468,10 @@ army value lost for army and buildings killed, one entry for each game:
 
 His Tempests are 2,125 to 2,550 of what we kill, and nearly always all of them die.
 
+The same match at 12:00, 44 Stalkers against 13 Tempests, played on for 215 seconds. In the real game we lost 12,375 there and killed 5,725.
+Without the hunt it is 12,700 for 6,725, so the practice Tempests come close to the real ones. With it 5,775 and 5,075 for 7,475, everything
+he had, and the game is over at 14:26 and 13:58 instead of 22:10.
+
 A copy of ArgoBot from the start of the game (`tools/ghost.py`, its Tempests come to our bases from the third on): five games won at 8:29 to
 10:24 with 1,400 to 3,550 lost. Without the hunt at 11:27 with 5,000 lost.
 
