@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Bulwark, a StarCraft II bot</title>
-  <meta name="description" property="og:description" content="Bulwark is a defensive Protoss bot for StarCraft II. Watch it mine, scout and fight, or play against it.">
+  <title>Bulwark: a program built to beat a StarCraft II player</title>
+  <meta name="description" property="og:description" content="The story of a program that plays StarCraft II on its own, written with an AI to beat one very good human player.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Bulwark">
-  <meta property="og:title" content="Bulwark, a StarCraft II bot">
+  <meta property="og:title" content="Bulwark: a program built to beat a StarCraft II player">
   <meta property="og:url" content="https://aptyll.github.io/sc2bot/">
   <meta property="og:image" content="https://aptyll.github.io/sc2bot/images/preview.jpg">
   <meta property="og:image:width" content="1200">
@@ -23,31 +23,63 @@
   <header id="site-nav"></header>
   <main class="wrap">
     <div class="hero">
-      <div class="media" data-clip="speed-mining" data-alt="Close-up of probes mining. Green arrows flash where the bot gives each probe an order."></div>
+      <div>
+        <div class="media" data-clip="speed-mining" data-alt="Close-up of worker robots carrying blue crystals to a base. Green arrows flash where the bot gives each of them an order."></div>
+        <div class="cap"><p>No human is playing here. Each green arrow is an order Bulwark gives to one worker.</p></div>
+      </div>
       <div>
         <h1>Bulwark</h1>
-        <p>A StarCraft II bot built to beat one Masters player. Every green arrow is an order to a single probe.</p>
+        <p>A program that plays the strategy game StarCraft II on its own. It has one job: beat a human friend who is ranked Masters, about the top 4% of players.</p>
         <div class="actions">
-          <a class="btn" href="download.html">Play against it</a>
-          <a class="btn ghost" href="#game">Watch a full game</a>
+          <a class="btn" href="#story">Read the story</a>
+          <a class="btn ghost" href="download.html">Play against it</a>
         </div>
       </div>
     </div>
     <div class="stats" data-ladder="stats"></div>
+    <p class="muted asof" data-ladder="note"></p>
 
-    <h2>What it does</h2>
+    <h2>New here? Start with this</h2>
     <div class="grid">
-      <a class="cell" href="notebook.html#mining"><div class="media" data-clip="mining-compare" data-alt="Normal mining and speed mining side by side. Red trails show probes slowing down."></div><div class="cap"><h3>Mines faster</h3><p>Red trails are probes braking</p></div></a>
-      <a class="cell" href="notebook.html#scout"><div class="media" data-clip="scout" data-alt="A hallucinated phoenix flies over a Zerg base and spots ravagers."></div><div class="cap"><h3>Scouts for free</h3><p>A fake phoenix finds the attack early</p></div></a>
-      <a class="cell" href="notebook.html#wall"><div class="media" data-clip="wall" data-alt="Timelapse of the second base being built behind its choke."></div><div class="cap"><h3>Builds at the choke</h3><p>Worked out from the map, not memorised</p></div></a>
-      <a class="cell" href="notebook.html#hold"><div class="media" data-clip="hold-early" data-alt="Stalkers hold a base next to a shield battery against a Zerg attack."></div><div class="cap"><h3>Fights at home</h3><p>Loses 2, kills 13</p></div></a>
-      <a class="cell" href="notebook.html#guard"><div class="media" data-clip="guard" data-alt="Two phoenixes chase a medivac away from a mineral line."></div><div class="cap"><h3>Hunts drops</h3><p>Phoenixes guard the mineral lines</p></div></a>
-      <a class="cell" href="notebook.html#finish"><div class="media" data-clip="finish" data-alt="A large Protoss army clears a Zerg base."></div><div class="cap"><h3>Finishes the game</h3><p>No retreat once far ahead</p></div></a>
+      <div><div class="media"><img src="images/t-420.jpg" alt="A StarCraft II base from above: workers carry crystals to the big building, an army stands beside it" loading="lazy"></div><div class="cap"><h3>The game</h3><p>Two players each run a base. They collect crystals, spend them on an army and try to destroy the other side. Nobody takes turns. <a href="words.html">The game in a minute</a></p></div></div>
+      <div><div class="media"><img src="images/t-385.jpg" alt="A larger base with many buildings and two aircraft on guard" loading="lazy"></div><div class="cap"><h3>The player</h3><p>Bulwark is code, not a person. The map is hidden from it as it is from you, so it has to send scouts. But it can give orders all over the map at once.</p></div></div>
+      <div><div class="media"><img src="images/t-745.jpg" alt="Two large armies meet" loading="lazy"></div><div class="cap"><h3>Why it is hard</h3><p>Fast hands are easy for a program. Knowing when to attack, what to build and when a fight is lost is the hard part.</p></div></div>
+    </div>
+
+    <h2 id="story">The story so far</h2>
+    <div class="chart" data-ladder="rating" data-steps="[[2,15],[3,34],[4,69],[5,81]]" data-alt="Line of Bulwark's league rating: up from 1600 to 1656 on 21 December, down to 1619 on 22 December, then up to 1709 on 24 December."></div>
+    <div class="cap"><p>Bulwark's rating after each ranked game. Every bot starts at 1600. A win moves it up, a loss moves it down.</p></div>
+    <ol class="story">
+      <li><time>20 Dec</time><h3>An empty folder</h3><p>One goal, no code. The plan: earn money faster than a person can, stay alive, win with the bigger army.</p></li>
+      <li><time>21 Dec</time><h3>15 wins in a row</h3><p>First day on AI Arena, a public league where people's bots play each other around the clock.</p></li>
+      <li><time>22 Dec</time><h3>Then it got beaten up</h3><p>Better opponents, bigger enemy armies: 8 wins and 13 losses in one day.</p></li>
+      <li><time>24 Dec</time><h3>Nine rematches won</h3><p>Lost games were replayed to find the mistakes. Nine bots that had beaten Bulwark lost to it on this day.</p></li>
+      <li><time>24 Dec</time><h3>Beating the best</h3><p>Atlas is number 1 of the league. Bulwark lost 8 test games to it, got a new early attack, then won 3 in a row. These don't count for the rating.</p></li>
+      <li class="todo"><time>Next</time><h3>The friend</h3><p>The bots were practice, and work on the bot rests for now. No game against a person has been recorded yet. That is the one that counts.</p></li>
+    </ol>
+
+    <h2>How it plays</h2>
+    <div class="grid">
+      <a class="cell" href="notebook.html#mining"><div class="media" data-clip="mining-compare" data-alt="Normal mining and speed mining side by side. Red trails show workers slowing down."></div><div class="cap"><h3>Earns faster</h3><p>Workers normally brake (red trails). Bulwark steers each one, for 10.6% more income.</p></div></a>
+      <a class="cell" href="notebook.html#scout"><div class="media" data-clip="scout" data-alt="A fake aircraft flies over an enemy base and spots an attack force."></div><div class="cap"><h3>Spies with fakes</h3><p>It sends an illusion of an aircraft to see which attack is coming.</p></div></a>
+      <a class="cell" href="notebook.html#wall"><div class="media" data-clip="wall" data-alt="Timelapse of the second base being built behind its narrow entrance."></div><div class="cap"><h3>Blocks the way in</h3><p>It finds the narrowest entrance on any map and builds there.</p></div></a>
+      <a class="cell" href="notebook.html#hold"><div class="media" data-clip="hold-early" data-alt="A small army holds its base next to a building that heals it."></div><div class="cap"><h3>Defends well</h3><p>In this fight it loses 2 units and kills 13.</p></div></a>
+      <a class="cell" href="notebook.html#guard"><div class="media" data-clip="guard" data-alt="Two aircraft chase an enemy transport away from the workers."></div><div class="cap"><h3>Chases raiders</h3><p>Two fast aircraft keep enemy transports away from its workers.</p></div></a>
+      <a class="cell" href="notebook.html#finish"><div class="media" data-clip="finish" data-alt="A large army clears an enemy base."></div><div class="cap"><h3>Finishes the game</h3><p>Once far ahead, it stops retreating and clears every base.</p></div></a>
     </div>
 
     <h2 id="game">A full game in 25 seconds</h2>
     <div class="media" data-clip="full-game" data-controls data-alt="Map replay of a full match: Bulwark in gold beats amur in red after 17 minutes."></div>
-    <div class="cap"><p>Ladder win against amur (Zerg). Crosses are deaths.</p></div>
+    <div class="cap"><p>The map from above: Bulwark is gold, a rival bot called amur is red. Squares are buildings, dots are units, crosses are deaths. Bulwark wins after 17 minutes.</p></div>
+
+    <h2>How it was made</h2>
+    <ol class="loop">
+      <li><h3>A person decided</h3><p>Aptyll owns the project, watched games and picked what to try next.</p></li>
+      <li><h3>An AI wrote it</h3><p>Claude, an AI assistant, wrote the code and tested it in practice games.</p></li>
+      <li><h3>The bot played</h3><p>New versions went straight to the league to meet other people's bots.</p></li>
+      <li><h3>Losses taught</h3><p>Lost games were replayed second by second. What went wrong was the next thing to fix.</p></li>
+    </ol>
+    <p class="muted" style="margin-top:20px">Round and round for five days: more than 190 updates. Everything is public, so you can <a href="https://github.com/Aptyll/sc2bot">read the code</a> or <a href="results.html">see every result</a>.</p>
   </main>
   <footer><div class="wrap">Not affiliated with Blizzard Entertainment. <a href="https://github.com/Aptyll/sc2bot">Code on GitHub</a></div></footer>
   <script src="assets/nav.js"></script>

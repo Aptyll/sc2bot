@@ -77,6 +77,7 @@ def match_row(part: dict, bot_id: int) -> dict:
         "result": part["result"],
         "length": f"{seconds // 60}:{seconds % 60:02d}",
         "ranked": part["eloChange"] is not None,
+        "change": part["eloChange"] or 0,
     }
 
 
@@ -107,7 +108,7 @@ def fetch(bot_id: int, competition: int) -> dict:
         raise SystemExit(f"Bot {bot_id} is not active in {season}. Rejoin from the bot's page on aiarena.net.")
     played = sorted((match_row(p, bot_id) for p in parts if p["result"]), key=lambda m: m["started"], reverse=True)
     return {
-        "updated": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+        "updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ"),
         "bot": name,
         "botUrl": f"{SITE}bots/{bot_id}/",
         "season": season,

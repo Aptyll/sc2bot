@@ -6,8 +6,8 @@ Static site for GitHub Pages. No build step.
 
 | File | Page |
 | --- | --- |
-| `index.html` | Home |
-| `results.html` | Ladder record, where units die, benchmarks, what is unproven |
+| `index.html` | What this is, the story with the rating chart, how it plays, how it was made |
+| `results.html` | Ladder record, the ten best bots, what a loss looks like, what is unproven |
 | `ideas.html` | Theories about the game and what happened, from `data/ideas.js` |
 | `strategy.html` | The plan in pictures. Update it when the design changes |
 | `notebook.html` | Annotated clips and pictures from `data/annotations.js` |
