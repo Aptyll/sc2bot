@@ -61,7 +61,8 @@ SCOUT_LOOK_LATE = 12.0            # a second look this late is dropped: the next
 SCOUT_LOOK_TIMEOUT = 9.0
 SCOUT_BLOCKED_AFTER = 2.5             # no closer to the next stop for this long: run past the guard or skip the stop
 SCOUT_RUN_SECONDS = 6.0               # how long it then ignores slow units
-SCOUT_COUNT_TIMEOUT = 16.0
+HIDDEN_FROM = 30                  # production this far from all of their bases is hidden there for an attack
+SCOUT_COUNT_FROM = 172            # the count of their zerglings is about what we see from here on
 SCOUT_HOME_ZERG = 250              # against a Zerg on two bases
 LINGS_AWAY = 8                      # this many zerglings far from their bases before 4:30 are an attack
 SCOUT_REPLACE_UNTIL = 200         # a scout that dies before this against Zerg is replaced once, to stand watch
@@ -73,6 +74,7 @@ SCOUT_HOME_AFTER_HALLUCINATION = 210  # ...or once a hallucinated phoenix has ta
 # Looking for hidden production on our half when their main looks too empty for the time.
 SCOUT_PROXY_FROM = 70
 SCOUT_PROXY_UNTIL = 170
+SCOUT_PROXY_AGAIN = (150, 200)    # or a bit later, when one base still shows a single production building
 SCOUT_PROXY_REACH = 62            # ground steps from our natural
 SCOUT_PROXY_SECONDS = 45
 HALLUCINATION_ENERGY = 75         # Liquipedia, no research needed (checked 2026-12-20)
@@ -91,6 +93,9 @@ HALLUCINATION_MIN_GAP = 8.0       # never two casts closer than this
 # while the fighting army is healthy (see Army.sentries_scheduled): after a lost fight, stalkers come first.
 SENTRY_SCHEDULE = [(150, 1), (270, 2), (345, 3), (420, 4), (500, 5)]
 SCOUT_SENTRIES = 3                # sentries always kept for scouting; more only with a healthy army
+SCOUT_MAIN_LOOKS = 4              # places in the enemy main a scout visits, spread so that together they show all of it
+SCOUT_MAIN_LOOK_SIGHT = 9.0
+SCOUT_MAIN_WEIGHT = 1.5           # each of them, as much as a known base
 SCOUT_TARGET_TIMEOUT = 18.0       # give up on a scouting target after this long and pick the next one
 SCOUT_RETREAT_SECONDS = 2.5       # after taking fire, back out of range this long before going in again
 SCOUT_CAREFUL_HP = 0.5            # below this share of hp+shields the scout no longer dips into fire

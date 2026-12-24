@@ -23,6 +23,7 @@ import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+import numpy as np
 from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
@@ -65,6 +66,7 @@ class Recon:
         self.last_hp: dict[int, float] = {}
         self.hurt_until: dict[int, float] = {}
         self.poi_seen: dict[tuple[int, int], float] = {}
+        self._main_looks: tuple[Point2, list[Point2]] | None = None  # their main, and where to look at it from
         self.last_cast = -math.inf
         self.casts = 0
         self.lifetimes: list[float] = []
@@ -195,6 +197,15 @@ class Recon:
         stalker pickets and the army, so a hallucination's 43 s are spent only over there (Noah, 2026-12-22)."""
         return p.distance_to(self.bot.scouting.enemy_main_guess) <= p.distance_to(self.bot.start_location)
 
+    def main_looks(self) -> list[Point2]:
+        """Places that show all of their main between them. The townhall alone shows the near edge: more than half
+        of the building ground lies further than 10 cells from it, and that is where the tech stands."""
+        main = self.bot.scouting.enemy_main_guess
+        if self._main_looks is None or self._main_looks[0] != main:
+            cells = self.bot.scouting.scout.main_cells(main)
+            self._main_looks = (main, spread(cells, config.SCOUT_MAIN_LOOKS, config.SCOUT_MAIN_LOOK_SIGHT) or [main])
+        return self._main_looks[1]
+
     def points_of_interest(self) -> list[tuple[Point2, str, float]]:
         """(place, kind, weight) for every place worth looking at, all on the enemy half of the map.
         Higher weight = look more often."""
@@ -223,7 +234,7 @@ class Recon:
         for sight in sc.units.values():
             if sight.type_id in SIEGE_TYPES and self.enemy_side(sight.position):
                 pois.append((sight.position, "siege", 1.4))
-        pois.append((main, "main", 1.0))
+        pois += [(p, "main", config.SCOUT_MAIN_WEIGHT) for p in self.main_looks()]
         return [poi for poi in pois if self.enemy_side(poi[0])]
 
     def watch_points(self) -> list[tuple[Point2, str, float]]:
@@ -458,6 +469,23 @@ class Recon:
                      bot.time_formatted, where.x, where.y)
         self.alert = where
         self.alert_until = bot.time + 8
+
+
+def spread(cells: list[tuple[int, int]], count: int, sight: float) -> list[Point2]:
+    """Up to `count` of these cells that see as many of the others as possible, the best one first."""
+    if not cells:
+        return []
+    c = np.array(cells, dtype=float) + 0.5
+    spots = c[::4]
+    sees = np.hypot(spots[:, None, 0] - c[None, :, 0], spots[:, None, 1] - c[None, :, 1]) <= sight
+    left = np.ones(len(c), dtype=bool)
+    out: list[Point2] = []
+    while len(out) < count and left.sum() > 0.03 * len(c):
+        gain = (sees & left).sum(axis=1)
+        best = int(np.argmax(gain))
+        out.append(Point2((float(spots[best][0]), float(spots[best][1]))))
+        left &= ~sees[best]
+    return out
 
 
 def _segment_distance(a: Point2, b: Point2, p: Point2) -> float:

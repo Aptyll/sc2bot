@@ -65,7 +65,7 @@ class EnemySnapshot:
     bases: int = 0
     seen_main: bool = False                    # have we had eyes on their main yet
     natural_seen_at: float = -1.0              # last time we had eyes on their natural
-    structures_near_us: Counter = field(default_factory=Counter)
+    structures_near_us: Counter = field(default_factory=Counter)  # and production hidden anywhere away from their bases
     workers_near_us: int = 0
     workers_away: int = 0                      # enemy workers seen just now, together and far from their own bases
     main_share_since: Callable[[float], float] = lambda t: 0.0  # share of their main's ground in view at time t or later
@@ -122,9 +122,14 @@ def flood_size(time: float) -> int:
     return 999
 
 
+def production_at_home(s: EnemySnapshot) -> int:
+    """Production buildings known at their own bases. Hidden ones must not make their main look normal."""
+    return _count(s.structures, PRODUCTION) - _count(s.structures_near_us, PRODUCTION)
+
+
 def looks_empty(s: EnemySnapshot) -> bool:
     """One production building at most, no gas and no second base: the money we don't see went somewhere."""
-    return (s.race != "Zerg" and s.bases <= 1 and _count(s.structures, PRODUCTION) <= 1
+    return (s.race != "Zerg" and s.bases <= 1 and production_at_home(s) <= 1
             and _count(s.structures, GAS) == 0)
 
 
@@ -136,7 +141,7 @@ def money_missing(s: EnemySnapshot) -> bool:
     """
     if s.race == "Zerg" or s.bases > 1:
         return False
-    if _count(s.structures, PRODUCTION) == 0 and s.time >= 70 and s.main_share_since(62) >= 0.85:
+    if production_at_home(s) == 0 and s.time >= 70 and s.main_share_since(62) >= 0.85:
         return True
     return looks_empty(s) and not s.searched_our_half and s.time >= 95 and s.main_share_since(90) >= 0.5 and s.natural_seen_at >= 80
 
@@ -152,11 +157,11 @@ def read_build(s: EnemySnapshot) -> BuildRead:
     # --- proxies and worker rushes -------------------------------------------------
     proxied = _count(s.structures_near_us, PRODUCTION | {U.PYLON, U.PHOTONCANNON, U.BUNKER, U.HATCHERY})
     if proxied and s.time < 300:  # later on, "near us" is more likely just their far-away base
-        add(Signal.PROXY, f"{proxied} enemy structure(s) near our bases")
+        add(Signal.PROXY, f"{proxied} enemy structure(s) near our bases or hidden on the map")
     elif s.time <= 210 and s.race in ("Terran", "Protoss") and (
-            money_missing(s) or s.seen_main and s.time >= 100 and _count(s.structures, PRODUCTION) == 0):
+            money_missing(s) or s.seen_main and s.time >= 100 and production_at_home(s) == 0):
         add(Signal.PROXY, "their main is too empty at %ds: %d production, %d gas" % (
-            s.time, _count(s.structures, PRODUCTION), _count(s.structures, GAS)))
+            s.time, production_at_home(s), _count(s.structures, GAS)))
 
     if s.workers_near_us >= 5 and s.time < 240:
         add(Signal.WORKER_RUSH, f"{s.workers_near_us} enemy workers in our base")

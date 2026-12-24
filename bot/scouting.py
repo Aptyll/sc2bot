@@ -222,8 +222,8 @@ class Scouting:
         near_us = Counter(
             s.type_id
             for s in self.structures.values()
-            if (self.enemy_main is None or s.position.distance_to(self.enemy_main) > 30)
-            and (min(s.position.distance_to(h) for h in home) < 30 or self._forward(s))
+            if self._hidden(s) or min(s.position.distance_to(h) for h in home) < 30
+            and (self.enemy_main is None or s.position.distance_to(self.enemy_main) > 30)
         )
         workers_near = sum(
             1 for s in self.units.values()
@@ -261,12 +261,17 @@ class Scouting:
             searched_our_half=self.scout.search.came_up_empty,
         )
 
-    def _forward(self, s: Sighting) -> bool:
-        """Production built nearer to us than to them. Two ladder losses came from barracks 53-57 cells from our main."""
+    def _hidden(self, s: Sighting) -> bool:
+        """Production away from all of their bases, wherever that is: it is there for an attack.
+
+        In 63 ladder games every other gateway, barracks, factory or stargate of the first five minutes stood
+        within 18 cells of a base of theirs, and every hidden one at least 74 away.
+        """
         if s.type_id not in PRODUCTION or self.enemy_main is None:
             return False
-        ours = getattr(self.bot, "natural", None) or self.bot.start_location
-        return s.position.distance_to(ours) < min(60.0, s.position.distance_to(self.enemy_natural() or self.enemy_main))
+        bases = [self.enemy_main, self.enemy_natural()]
+        bases += [b.position for b in self.structures.values() if b.type_id in TOWNHALLS]
+        return all(b is None or s.position.distance_to(b) > config.HIDDEN_FROM for b in bases)
 
     def hunt_points(self) -> list[Point2]:
         """Base locations plus a grid over the playable area: hidden or floating buildings sit in corners."""
