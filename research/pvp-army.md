@@ -1,0 +1,102 @@
+# Which army against Protoss
+
+`bot/pvp.py`, numbers in the `PVP_` block of `bot/config.py`, switch `BULWARK_PVP_ARMY` (`0` brings the old army back).
+Only against Protoss; nothing changes against Terran and Zerg.
+
+## Why
+
+We lost 7 of 17 ladder games against Protoss (up to 2026-12-24). In those seven, enemy immortals did half of all the
+killing: 113,000 of 225,000 resources. We had 40 to 46 stalkers, no archon and at most one or two immortals, although we
+were ahead in probes and army value most of the time. Stalkers are armored, and an immortal does 50 instead of 20 damage
+to armored units.
+
+## What the bot builds now
+
+| Time | Before | Now |
+| --- | --- | --- |
+| 3:50 | robotics facility at 5:30 | robotics facility (gateways first while an attack is expected) |
+| from 5:00 | stalkers | stalkers, and one immortal after the other with chrono boost: 3 to 4 by 7:00, about 8 by 9:00, 10 at most |
+| 6:30 | charge at 9:00 | charge, done at about 8:15, before the first big fights |
+| from 7:20 | stalkers up to 200 supply | new units and losses: 5 stalkers, 4 zealots, 1 sentry in every 10 |
+| 7:30 | one robotics facility | a second one, and Templar Archives from spare gas, then up to 6 archons (templar come in pairs and merge at once) |
+| their army flies (35% or more of what we saw) | the same | 80% stalkers, archons, 2 immortals |
+
+## Real fights from the ladder, staged again
+
+The same enemy units on the same spots as in our ranked games. Our side has the same total cost in every column, once
+with the units we really had and once with the new mix, and is moved by the bot. The enemy attack-moves. All 32 fights
+against Protoss in which their army was worth 40% to 160% of ours, one round each. Resources killed per 1 lost:
+
+| Fights | Before | Immortals and stalkers | **With zealots and archons** |
+| --- | --- | --- | --- |
+| all 32 | 1.47 | 1.72 | **1.93** |
+| 12 from the games we lost | 0.68 | 0.98 | **1.22** |
+| 20 from the games we won | 3.75 | 3.34 | 3.18 |
+
+Fight by fight the new mix was clearly better in 14 and worse in 8. A second round of the first 8 fights said the same
+(1.04 before, 1.55 now). The biggest gain is against Vesper, who beat us twice with charging zealots, archons and
+immortals. In the three fights against an army of Void Rays the old army was no worse.
+
+## Staged fights with equal supply or cost
+
+Value left at the end, ours minus theirs, as a share of the whole army. +1.00 is a win without a loss, 0 a draw.
+Both sides have Blink, charge and the first upgrades. The first two enemies are moved by our own bot, the others
+attack-move. Each number is the mean of 2 to 3 rounds; a single round varies by about 0.3.
+
+| Our army at 200 supply | 36 stalkers, 6 immortals | 43 stalkers, 5 sentries, 3 zealots | 22 zealots, 8 immortals, 5 archons, 5 stalkers | mixed with 3 colossi | 8 Void Rays, 20 stalkers, 4 templar | 5 Carriers, 6 Void Rays, 16 stalkers |
+| --- | --- | --- | --- | --- | --- | --- |
+| 43 stalkers, 5 sentries, 3 zealots (before) | -0.49 | 0.0 | -0.42 | -0.45 | +0.08 | -0.82 |
+| 10 immortals, 24 stalkers, 6 zealots, 3 sentries | +0.21 | +0.56 | -0.42 | -0.35 | +0.49 | -0.47 |
+| **10 immortals, 5 archons, 14 stalkers, 10 zealots** | **+0.39** | **+0.47** | **-0.26** | **+0.07** | **+0.53** | **-0.39** |
+| 8 immortals, 22 zealots, 5 archons, 5 stalkers | +0.38 | +0.45 | -0.25 | -0.16 | -0.45 | -0.60 |
+
+At 9:00, about 8,600 resources on both sides:
+
+| Our army | 34 stalkers, 6 immortals, 4 zealots | 20 zealots, 7 immortals, 6 archons, 9 stalkers | 22 stalkers, 14 zealots, 6 immortals, 5 sentries |
+| --- | --- | --- | --- |
+| 8 immortals, 28 stalkers, 3 zealots, 3 sentries | -0.06 | -0.50 | -0.28 |
+| **8 immortals, 21 stalkers, 15 zealots, 3 sentries** | **+0.12** | **-0.37** | **+0.22** |
+| 8 immortals, 2 archons, 21 stalkers, 7 zealots, 3 sentries | +0.03 | -0.38 | +0.03 |
+
+## When the robotics facility goes up
+
+Army value in games against the built-in AI (Macro build, same seeds, nobody attacks before 7:00), Persephone / Ultralove:
+
+| Robotics | 5:00 | 5:30 | 6:00 | 6:30 | 7:00 |
+| --- | --- | --- | --- | --- | --- |
+| before (5:30, first immortals after 9:00) | 2,150 / 1,975 | 2,500 / 2,425 | 3,275 / 2,925 | 3,900 / 3,625 | 4,600 / 4,600 |
+| 3:20 | 1,625 / 1,450 | 2,525 / 2,525 | 3,400 / 2,850 | 4,300 / 3,925 | 5,200 / 5,175 |
+| **3:50** | **2,150 / 1,800** | **2,150 / 2,250** | **3,025 / 2,750** | **3,925 / 3,825** | **5,000 / 5,075** |
+
+Whenever it comes, about 600 resources are missing for a minute. At 3:20 that hits the smallest army. Against a copy of
+Seraph's attack at 4:35 we stood there with 925 instead of 1,625 at 5:00 and were nearly dead at 7:20. That is one game
+for each version, and they started in different corners, so it is a hint and no proof. 3:50 keeps the army of 5:00 nearly
+as it was.
+
+- Two robotics facilities before 6:00 left us 5 to 6 stalkers short at 6:00. One with chrono boost makes an immortal
+  every 28 seconds, which is enough until 7:30.
+- A later third nexus gained nothing: at 4:45 gas is what runs out, not minerals.
+- In small fights (5:00, about 1,800 resources) an immortal is worth no more than the stalkers it replaces. It starts to
+  pay from about 7:00.
+
+## Whole games against the bot without it
+
+Six games of new against old, with the robotics facility at 3:20 and small differences in the mix: 3 won (11:29, 11:51,
+12:38), 1 lost (12:30), 2 stopped undecided. Too few to say more than that nothing broke.
+
+## Tried and dropped
+
+- Charging zealots with immortals and hardly any stalkers from the first minutes on: lost to the built-in AI at 12:29,
+  helpless against anything that flies.
+- Colossi (3 or 4): no better than stalkers with immortals, and they die to the immortals and stalkers of the enemy.
+- Immortals and stalkers only, no archons: much better than stalkers alone against stalkers and immortals, no better
+  against zealots, archons and immortals.
+- Pulling immortals and stalkers back together: no change.
+- Zealots and archons that wait for the shooters before they charge: no better in six staged fights. Zealots still trade
+  badly (0.37 killed per lost in full games) because they arrive first and alone.
+
+## What top Protoss bots do
+
+110 ladder games between the best Protoss bots: the winner's robotics facility comes at 3:14 (median), the third nexus at
+6:44 (ours at 4:20), and the winner's army at 9:00 is worth 3,700. Ours is worth 8,000 or more by then, so units alone do
+not decide these games: how and when we fight does.

@@ -17,6 +17,7 @@ Working notes for the bot. Everything here is a draft: add, cross out, argue in 
 | [early-army.md](early-army.md) | More units by 3:45, holding an early pool, what it costs the economy |
 | [early-attacks.md](early-attacks.md) | Common attacks of the first 5 minutes, where they come from, where our units stand |
 | [mid-game-units.md](mid-game-units.md) | High Templar, Archons, Immortals, phoenix hunters: what was measured, and why they are on against Terran only |
+| [pvp-army.md](pvp-army.md) | Which army against Protoss: immortals, zealots with charge and archons beside the stalkers, tested in real ladder fights |
 | [open-questions.md](open-questions.md) | Things we still need to decide or test |
 
 ## Ground rules
