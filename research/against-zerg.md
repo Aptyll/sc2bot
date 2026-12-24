@@ -70,7 +70,7 @@ bot of an hour before on the same maps:
 | Roach flood | won 11:04, 10,175 and 800 (Void Rays, no colossus) | won 11:36, 12,625 and 2,925 |
 | Zerglings, then hydralisks, other map | won 10:31, 14,375 and 3,150 | |
 | Roaches, then hydralisks | won 11:14, 10,850 and 3,650 | |
-| Zerglings and mutalisks | @@MUTA@@ | |
+| Zerglings and mutalisks | won 12:55, 22,275 and 5,075, 25 probes lost | |
 
 One game each, and games with the same seed drift apart, so this shows that it works, not how much it gains. The first colossus is
 out between 8:50 and 9:20: the robotics facility comes at about 5:45, but a bay has to wait while a flood is at the door.
