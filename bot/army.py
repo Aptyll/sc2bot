@@ -1572,6 +1572,9 @@ class Army:
                 wanted = self._probes_to_win(close, army.closer_than(15, close.center))
                 if wanted:
                     targets = close
+        stand = bot.safety.stand
+        if not targets and stand is not None:
+            targets, wanted = bot.enemy_units.tags_in(stand.raiders), stand.probes
         if not targets:
             if not early or not self.rush.small_jobs():
                 self._release_defenders()
