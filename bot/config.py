@@ -718,6 +718,7 @@ STRIKE_ARMY_UNKNOWN = 30.0        # distance to assume when we don't know where 
 STRIKE_BLIND_SECONDS = 20.0       # hidden enemies near a strike without an observer: go home if in this time...
 STRIKE_BLIND_SHARE = 0.25         # ...they would deal damage worth this share of the group's health
 STRIKE_EYES_SECONDS = 120.0       # after that no strike leaves without an observer, for this long
+EYES_WITH_MOST = _flag("BULWARK_EYES_WITH_MOST", True)     # with most of the army out, our only observer goes along
 STRIKE_WALK_SPEED = 4.13          # stalkers, cells a second
 STRIKE_STATIC_COST = 6.0          # each cannon, bunker or spine makes a base this much less attractive
 STALKER_BLINK_SHIELD_FRACTION = 0.1
@@ -1223,6 +1224,9 @@ PVZ_BEACON = (450, 58, 56)        # Fleet Beacon: second, probes, ground army su
 PVZ_VOID_FROM = (300, 30)         # against roaches or mutalisks the 1st Stargate comes already now: second, ground army supply
 PVZ_ROACH_SHARE = 0.5             # that much of their army has to be roaches and ravagers
 PVZ_ROBO_TIME = 8 * 60            # for the observer, when no colossi are wanted; earlier when we need one
+# Our first attack walked into dug-in lurkers at 8:00 to 8:30 and lost about 3,000 there; the first observer came at 8:03 to 8:47.
+PVZ_LURKER_EYES = _flag("BULWARK_LURKER_EYES", True)   # no attack without an observer once we know of lurkers, and...
+PVZ_DEN_ROBO = (6 * 60, 40)       # ...a Robotics Facility from here on once a hydralisk den is seen: second, ground army supply
 # Colossi against zerglings and hydralisks. Measured in staged fights: research/against-zerg.md.
 PVZ_COLOSSI = 3 if _flag("BULWARK_PVZ_COLOSSI", True) else 0
 PVZ_ROBO = (5 * 60 + 30, 36)      # Robotics Facility for them: second, ground army supply that must stand
