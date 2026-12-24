@@ -133,11 +133,24 @@ class RushDefense:
 
     def save_refunds(self) -> None:
         """Three quarters of the price come back for an unfinished building that is about to die: 300 for a nexus."""
+        self._drop_natural()
         for s in self.bot.structures.not_ready:
             if (worth_cancelling(s.build_progress, s.health + s.shield, s.health_max + s.shield_max)
                     and self.army.enemy_fighters().closer_than(10, s)):
                 log.info("[%s] %s is about to die, cancelled", self.bot.time_formatted, s.type_id.name)
                 s(AbilityId.CANCEL_BUILDINPROGRESS)
+
+    def _drop_natural(self) -> None:
+        """Hidden barracks or gateways were found and our natural has just been started: take the 300 back.
+
+        Against a copy of Firo's rush (3 barracks, 11 SCVs) the natural died anyway and cost us 1 to 34 probes. Cancelled
+        at 1:31, it paid for a zealot at 2:00 and four units by 3:15: one probe lost in each of 3 games."""
+        if not self.early or not self.bot.scouting.read.response.drop_natural:
+            return
+        for n in self.bot.townhalls.not_ready:
+            if n.build_progress < config.DROP_NATURAL_PROGRESS:
+                log.info("[%s] hidden production near us: natural cancelled", self.bot.time_formatted)
+                n(AbilityId.CANCEL_BUILDINPROGRESS)
 
     def known_enemies(self) -> list[Unit]:
         """Fighters seen in the last config.RUSH_MEMORY seconds, wherever they were."""
