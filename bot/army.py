@@ -2019,19 +2019,7 @@ class Army:
         # Gas piling up: spend it on stalkers instead of zealots. Not next to immortals: there more stalkers lose fights.
         if best == U.ZEALOT and core and bot.vespene > 400 and not immortal_army:
             best = U.STALKER
-        elif best == U.STALKER and self._zealots_instead(army.of_type(U.STALKER).amount + self.pending(U.STALKER)):
-            best = U.ZEALOT
         return best
-
-    def _zealots_instead(self, stalkers: int) -> bool:
-        """Against marines and marauders, once Charge is on its way: enough stalkers, zealots from here on.
-
-        The same fights against a big push, set up again at the same cost with 14 zealots in place of 8 of 22 stalkers: 9,450 killed
-        for 6,675 lost, before 8,550 for 8,450. The gas goes to colossi and upgrades. Near full supply stalkers fight better."""
-        bot = self.bot
-        plan = bot.pvt
-        return (plan is not None and plan.first > 0 and not plan.air and stalkers >= config.PVT_STALKERS and bot.vespene <= 400
-                and bot.supply_used < config.PVT_ZEALOT_SUPPLY and bot.macro.upgrade_state(Up.CHARGE) > 0)
 
     def wants_templar(self) -> bool:
         """High Templar once the archives stand and storm is far enough along that they arrive with energy."""

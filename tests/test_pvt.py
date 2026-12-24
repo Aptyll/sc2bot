@@ -169,18 +169,6 @@ def test_the_lance_comes_with_the_first_colossus():
     assert robotics(colossi=1, units=MECH).robo_due() is Up.EXTENDEDTHERMALLANCE
 
 
-def test_zealots_after_16_stalkers_once_charge_is_on_its_way():
-    a = Army.__new__(Army)
-    a.bot = SimpleNamespace(pvt=TerranPlan(first=4), vespene=120, supply_used=150, macro=SimpleNamespace(upgrade_state=lambda up: 0.3))
-    assert a._zealots_instead(config.PVT_STALKERS) and not a._zealots_instead(config.PVT_STALKERS - 1)
-    for name, value in (("pvt", None), ("pvt", TerranPlan(first=0)), ("pvt", TerranPlan(first=4, air=True)), ("vespene", 450),
-                        ("supply_used", 190), ("macro", SimpleNamespace(upgrade_state=lambda up: 0))):
-        before = getattr(a.bot, name)
-        setattr(a.bot, name, value)
-        assert not a._zealots_instead(30), name
-        setattr(a.bot, name, before)
-
-
 @pytest.mark.parametrize("quiet", [True, False])
 def test_stronger_marines_on_paper_dont_stop_the_bay(quiet):
     # They were stronger on paper from 6:00 on in every practice game, and the bay came at 7:08 to 7:42.

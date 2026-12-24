@@ -995,9 +995,7 @@ PVT_AIR_SHARE = 0.4               # this much of their army flies: stalkers inst
 PVT_AIR_LEAVE = 0.25              # ...until it is below this again
 PVT_AIR_MIN_EVIDENCE = 4000.0     # count their army as at least this much: with 2,500 a few early Banshees were an air army
 PVT_IMMORTALS_VS_AIR = 1
-PVT_MIX = {"stalker": 0.90, "zealot": 0.0, "sentry": 0.10}     # zealots only from minerals that no gas goes with...
-PVT_STALKERS = int(_number("BULWARK_PVT_STALKERS", 16))        # ...and after this many stalkers, once Charge is on its way (999: never),
-PVT_ZEALOT_SUPPLY = 185           # ...until this much supply is used
+PVT_MIX = {"stalker": 0.90, "zealot": 0.0, "sentry": 0.10}     # zealots only from minerals that no gas goes with
 PVT_SECOND_FORGE_TIME = _number("BULWARK_PVT_SECOND_FORGE", 5 * 60 + 20)      # armor 1 before the first big push: marines hit often
                                   # and little. With 6:00 the forge came at 7:29 to 8:36, behind the gateways, and armor 1 at 9:16
 
