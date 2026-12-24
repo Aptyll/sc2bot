@@ -319,7 +319,9 @@ class EarlyPositions:
         others = threats.tags_not_in(intruders.tags)
         # Too much for the guards, or a real fight elsewhere: they fight with the army.
         if (intruders and army.value(intruders) > config.GUARD_ALONE_RATIO * max(army.value(guards), 1.0)
-                or others and army.value(others) > config.GUARD_JOINS_VALUE):
+                or others and army.value(others) > config.GUARD_JOINS_VALUE
+                or config.WATCH_LINE and not read.has(Signal.AIR)       # on its way already: it takes 12 seconds to the third base
+                and (push := bot.scouting.incoming_army()) and push.value > config.GUARD_JOINS_VALUE):
             wanted = 0
         if army.rush.all_hands and not read.has(Signal.AIR):
             wanted = 0  # every unit counts

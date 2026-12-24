@@ -84,3 +84,31 @@ CheatInsane AI set to `AIBuild.Rush`, capped at 7:30. "Wiped out" means we have 
   human rush is smaller.
 - Always set the AI's build (`Computer(race, difficulty, AIBuild.Rush)`) and the seed when comparing. With the
   build left random, one side faced early attacks the other never saw, and the comparison misled us at first.
+
+## Lookouts: the ways in, not the shortest road (2026-12-24)
+
+Lost ladder game against Minomega (Protoss, Magannatha, 10:15): 7 stalkers, an immortal and 3 zealots stood in front of our third base at
+5:32, and we had noticed them 8 seconds before. Three stalkers and a zealot of ours were somewhere else on the map. Two reasons:
+
+- **One lookout on the shortest road from their main sees little.** An army that comes from its own third base, or walks around, passes it.
+  Every cell of a map lies on some way from their main to one of our bases, and the longer the detour, the less likely it is (a detour of
+  6 cells counts half, more than 16 not at all). The cells at the same walking distance from our bases are a line across all these ways.
+  `bot/lookouts.py` picks the places on such a line that together see most of it. Share of the ways that are seen, average of 14 maps:
+
+  | Our bases | The old lookout | One at the new place | Two | Three | Two, worst map |
+  |---|---|---|---|---|---|
+  | 2 | 45% | 75% | 98% | 100% | 93% |
+  | 3 | 38% | 57% | 87% | 96% | 68% |
+  | 4 | 34% | 53% | 83% | 95% | 66% |
+  | 5 | 25% | 46% | 72% | 88% | 60% |
+
+- **At 5:00 nobody stood there at all.** The place on the road moved by 6 cells, which counted as a new place: its lookout went back to the
+  army, and a zealot for a watchtower took the last free seat. Now a place that moves takes its lookout along, and the first places are
+  filled first.
+
+Also new, for armies below 16 units: everybody who is out comes home the moment a push is on its way, the guard in our main included.
+
+The attack of that ladder game played again from 4:50 on: noticed at 5:15 instead of 5:24. Five other early Protoss attacks from ladder games,
+copied, one game each: with Minomega's units the warning came at 5:04 instead of 5:16 (4,200 killed for 2,400 lost instead of 3,275), LiquidP and
+Seraph about equal or a little better. The one-base attack of ProbePils at 4:00 comes before any lookout stands: four games, held once, with the old
+lookouts, and lost three times, with old and new ones.

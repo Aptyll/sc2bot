@@ -431,7 +431,7 @@ class RoverDuty:
             if side in self.side.values() or not self.sides()[side]:
                 continue
             free = stalkers.filter(lambda u: a.detached.get(u.tag) in (None, "picket")
-                                   and u.shield > 0.7 * u.shield_max)
+                                   and u.shield > 0.7 * u.shield_max and not a.on_watch(u.tag))
             if a.vision_room() <= 0:
                 free = free.filter(lambda u: a.detached.get(u.tag) == "picket")
             if not free:

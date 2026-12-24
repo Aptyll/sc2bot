@@ -769,6 +769,17 @@ ROAD_PICKET_LEAST = 14
 # we have to walk to that base. Six practice pushes at 6:20 out of six went to the base we didn't wait at, past the only lookout, and we
 # saw them 4 to 8 s before they were there. The walk takes 9 s, so our army arrived one by one.
 BOTH_ROADS = _flag("BULWARK_BOTH_ROADS", True)
+# Where lookouts stand while nobody knows where their army is (bot/lookouts.py)
+WATCH_LINE = _flag("BULWARK_WATCH_LINE", True)
+WATCH_DISTANCES = (30, 34, 38, 42, 46)      # cells of walking from our bases, the last one that sees (nearly) as much as any other counts
+WATCH_SIGHT = 9.5                 # a stalker sees 10
+WATCH_DETOUR = 16.0               # ways that are longer than the shortest one by more than this don't count...
+WATCH_DETOUR_HALF = 6.0           # ...and with this much detour half as much
+WATCH_CLIFF = 8                   # steps of the height map (1 of the game's units): higher ground than that is out of sight
+WATCH_LEAST = 0.08                # one more lookout has to see at least this much more of the ways
+WATCH_FURTHER = 0.05              # further out, and so seconds earlier, is worth this much of the ways
+FEW_UNITS = 16                    # with fewer units than this two share the line instead of three, nobody stands further out than that,
+                                  # and all of them come home as soon as their army is on its way
 INCOMING_RADIUS = 45.0            # an enemy army seen this close to our bases, and coming closer, is a push
 INCOMING_VALUE = 300.0            # smaller groups are a raid...
 INCOMING_SHARE = 0.1              # ...and so are groups worth less than this share of our army

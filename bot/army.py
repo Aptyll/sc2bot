@@ -50,6 +50,7 @@ from bot.engage import DIVE_TARGETS, Engage
 from bot.flak import RAIDERS, SHOOTERS, Flak
 from bot.judge import Judge
 from bot.lance import best_line, colossus
+from bot.lookouts import WatchLine
 from bot.march import WALKERS, March
 from bot.parts import part
 from bot.per_step import per_step
@@ -165,6 +166,7 @@ class Army:
         self._poke_started = 0.0
         self._last_siege_log = -99.0
         self._picket_spot: dict[int, Point2] = {}
+        self.watch = WatchLine(self)
         self._picket_cooldown: dict[Point2, float] = {}
         self._tower_cooldown: dict[Point2, float] = {}    # cell of a watchtower -> stay away until then
         self._homeward: dict[int, float] = {}     # lookouts on their way back: tag -> with the army then at the latest
@@ -647,7 +649,7 @@ class Army:
         # called them all and 3 colossi nobody.
         if self.value(threats) >= config.ALARM_SHARE * ours and threats and not self.posts.local:
             self._alarm_until = bot.time + config.ALARM_SECONDS
-        no_lookouts = bot.time < self._alarm_until or self.rush.all_hands or self.strike.takes_everyone
+        no_lookouts = bot.time < self._alarm_until or self.rush.all_hands or self.strike.takes_everyone or self._few_against_a_push()
         run("rovers", self.rovers.run, no_lookouts)
         run("pickets", self._pickets, no_lookouts)
         run("vision", self._vision_duty, no_lookouts)
@@ -1272,9 +1274,14 @@ class Army:
                 self._next_poke = bot.time + 75
                 log.info("[%s] poking the enemy natural for information", bot.time_formatted)
 
+    def _few_against_a_push(self) -> bool:
+        """Their army is on its way and ours is small: every lookout comes home now, not when the fight has begun."""
+        return config.WATCH_LINE and self.units().amount < config.FEW_UNITS and self.bot.scouting.incoming() is not None
+
     # -------------------------------------------------------------- pickets --
     def picket_spots(self) -> list[Point2]:
-        """Places one stalker each should watch: the road their army takes, our next expansion, the base after next."""
+        """Places one stalker each should watch, the most important first: the road their army takes from where we saw it, the ways to
+        our bases as a whole (bot/lookouts.py), our next expansion, the base after next."""
         bot = self.bot
         enemy_main = bot.scouting.enemy_main_guess
         rally = self.rally_point()
@@ -1289,9 +1296,15 @@ class Army:
         future = [loc.towards(enemy_main, PICKET_OFFSET) for loc in free[:2]]
         roads = self._road_spots(rally)
         # Their army in the middle of the map is seconds away, a base we don't have yet can wait.
-        first = roads if self.posts.their_place is not None else []
+        order = [*roads, *future] if self.posts.their_place is not None else [*future[:1], *roads, *future[1:]]
+        if config.WATCH_LINE:
+            few = self.units().amount < config.FEW_UNITS
+            line = self.watch.places(2 if few else 3)
+            if few:     # everybody has to be back before their army is here
+                future = [p for p in future if self.watch.walk(p) <= config.WATCH_DISTANCES[-1]]
+            order = [*(roads if self.posts.their_place is not None else ()), *line, *future]
         spots: list[Point2] = []
-        for spot in [*first, *future[:1], *roads, *future[1:]]:
+        for spot in order:
             if not any(spot.distance_to(p) < 10 for p in spots):
                 spots.append(spot)
         return spots[: config.MAX_PICKETS]
@@ -1361,30 +1374,9 @@ class Army:
             return
         units = self.units()
         enemies = self.enemy_fighters()
-        spots = self.picket_spots()
-        held = {self._picket_spot[t] for t in self._picket_spot if t in self.detached}
-        for spot in spots:
-            if any(spot.distance_to(h) < 6 for h in held):
-                continue
-            if bot.time < self._picket_cooldown.get(_key(spot), 0):
-                continue
-            free = units.tags_not_in(self.detached).of_type(U.STALKER)
-            if (units.tags_not_in(self.detached).amount - 1 < config.PICKET_MIN_ARMY or not free
-                    or self.vision_room() <= 0):
-                break
-            pick = free.closest_to(spot)
-            self.detached[pick.tag] = "picket"
-            self._picket_spot[pick.tag] = spot
-            held.add(spot)
+        self._post_pickets(units)
         for tag, spot in list(self._picket_spot.items()):
             u = units.find_by_tag(tag)
-            if u is None or self.detached.get(tag) != "picket":
-                self._picket_spot.pop(tag, None)
-                continue
-            if not any(spot.distance_to(sp) < 6 for sp in spots):
-                self.detached.pop(tag, None)  # spot no longer wanted (base taken): rejoin
-                self._picket_spot.pop(tag, None)
-                continue
             danger = enemies.closer_than(11, u)
             if danger and self.value(danger) > config.PICKET_FLEE_RATIO * self.value([u]):
                 self._picket_cooldown[_key(spot)] = bot.time + config.LOOKOUT_COOL_OFF
@@ -1398,6 +1390,46 @@ class Army:
                 u.move(u.position.towards(danger.closest_to(u).position, -2))
             elif u.distance_to(spot) > 2 and not danger:
                 u.move(spot)
+
+    def _post_pickets(self, units: Units) -> None:
+        """Who stands where. The first places come first: a place that moved a few cells takes its lookout along, and one that is not
+        among the first any more gives its lookout to one that is.
+
+        Both used to end with nobody on the road: at 5:00 its place moved by 6 cells, the lookout went back to the army, and
+        a unit for a watchtower took the last free seat (lost ladder game against Minomega)."""
+        now, on = self.bot.time, self._picket_spot
+        for tag in [t for t in on if self.detached.get(t) != "picket" or units.find_by_tag(t) is None]:
+            del on[tag]
+        home = units.tags_not_in(self.detached)
+        free = home.of_type(U.STALKER)
+        room = max(0, min(self.vision_room(), home.amount - config.PICKET_MIN_ARMY, free.amount))
+        hot = [Point2(p) for p, until in self._picket_cooldown.items() if now < until]
+        spots = [s for s in self.picket_spots() if not any(s.distance_to(p) < 6 for p in hot)][: len(on) + room]
+        idle, open_spots = dict(on), []
+        for spot in spots:
+            tag = next((t for t, place in idle.items() if place.distance_to(spot) < 6), None)
+            if tag is None:
+                open_spots.append(spot)
+            else:
+                del idle[tag]
+        for spot in open_spots:
+            if idle:
+                tag = min(idle, key=lambda t: idle[t].distance_to(spot))
+                del idle[tag]
+            elif room > 0:
+                pick = free.closest_to(spot)
+                free, room, tag = free.tags_not_in({pick.tag}), room - 1, pick.tag
+                self.detached[tag] = "picket"
+            else:
+                break
+            on[tag] = spot
+        for tag in idle:        # nobody needs these places any more (base taken)
+            del on[tag], self.detached[tag]
+
+    def on_watch(self, tag: int) -> bool:
+        """Is this the lookout on one of the ways to our bases, whom nobody should take away?"""
+        spot = self._picket_spot.get(tag)
+        return config.WATCH_LINE and spot is not None and any(spot.distance_to(p) < 6 for n in (2, 3) for p in self.watch.places(n))
 
     # ------------------------------------------------------------ formation --
     def formation_slots(self, center: Point2, facing: Point2, counts: list[int]) -> list[list[Point2]]:
