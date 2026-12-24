@@ -19,6 +19,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/pvp.py` | **Army against Protoss:** immortals from an early robotics facility, later zealots with charge and archons beside the stalkers, stalkers again when their army flies. `BULWARK_PVP_ARMY=0` turns it off. Results: `research/pvp-army.md`. |
 | `bot/pvt.py` | **Army against Terran:** colossi and immortals from two robotics facilities beside the stalkers, immortals only against many Vikings, stalkers when their army flies. `BULWARK_PVT_ROBO=0` turns it off. Results: `research/against-terran.md`. |
 | `bot/lance.py` | Colossi: aim where the beam burns the most, keep their distance while they reload. `BULWARK_LANCE=0` turns it off. |
+| `bot/chase.py` | Zealots without Charge on an attack: whoever runs two seconds and gets no closer hits a building instead. `BULWARK_CHASE=0` turns it off. |
 | `bot/build_read.py` | Turns sightings into a read of the opponent's plan (proxy, 12 pool, zergling flood, one base, timing attack, air, cloak, banelings, greed, worker rush) and a response. |
 | `bot/macro.py` | Probes to 70, supply ahead of production, gas, expansions, gateways, forge/twilight/robo, upgrades, chrono boost. While the army is being beaten (`Army.beaten`) only units and pylons are bought. Buildings about to die are cancelled. What leaked and what was fixed: `research/spending.md`. |
 | `bot/wall.py`, `bot/wall_planner.py` | **Natural wall from terrain, any map:** finds the natural's choke as a minimum cut of the ground grid, then puts one gateway and its pylon where they narrow the way in the most, leaving at least 3.5 cells. Tested on 15 maps (`tests/test_wall.py`, `tools/wall_preview.py`). |
@@ -125,8 +126,10 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   Lone stalkers search the map for hidden buildings only once hardly any army of theirs is left (`BULWARK_HUNT_LAST`).
   Evidence: [research/finishing.md](research/finishing.md).
 - **Early strikes:** from 5:00, when what we can send is worth 1.35 times everything they have (as far as our scouts know,
-  and they have just looked), everyone but two units attacks. `BULWARK_EARLY_LEAD=0` turns it off. Why:
-  [research/early-lead.md](research/early-lead.md).
+  and they have just looked), everyone but two units attacks. `BULWARK_EARLY_LEAD=0` turns it off. A base they come across on
+  the way is hit first, they walk past buildings that can't shoot, new units follow in fours, and only what somebody has seen
+  turns them back (`BULWARK_EARLY_HITS`). Zealots without Charge that catch nobody tear down buildings (`bot/chase.py`,
+  `BULWARK_CHASE`). Why: [research/early-lead.md](research/early-lead.md).
 
 ## The bot-only tricks
 

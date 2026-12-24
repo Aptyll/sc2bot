@@ -4,10 +4,11 @@ from types import SimpleNamespace as NS
 
 import pytest
 from sc2.ids.unit_typeid import UnitTypeId as U
+from sc2.position import Point2
 
 from bot import config
 from bot.scouting import estimate_army
-from bot.strike import Strike, early_lead
+from bot.strike import Phase, Strike, early_lead
 
 
 class _Units(list):
@@ -106,3 +107,75 @@ def test_a_small_attack_can_call_it_home():
     assert strike._recall_value() == config.STRIKE_RECALL_VALUE
     strike.early = True
     assert strike._recall_value() < config.STRIKE_RECALL_VALUE
+
+
+# ---------------------------------------------------------------- what they hit --
+def _on_the_way(early=True, **bases):
+    """A group on its way to a main at (150, 50). bases: name -> (x, y) of their other town halls we know of."""
+    strike = _army(stalkers=9)
+    strike.early, strike.target = early, Point2((150, 50))
+    halls = {"main": (150, 50), **bases}
+    strike.bot.scouting.structures = {i: NS(type_id=U.NEXUS, position=Point2(p)) for i, p in enumerate(halls.values())}
+    return strike
+
+
+def test_a_base_on_the_way_comes_first():
+    strike = _on_the_way(natural=(125, 60))
+    strike._turn_to_closer_base(Point2((80, 50)))
+    assert strike.target == Point2((150, 50))            # still far from both
+    strike._turn_to_closer_base(Point2((115, 52)))
+    assert strike.target == Point2((125, 60))            # 13 away, their main is 35 away
+    strike._turn_to_closer_base(Point2((140, 52)))
+    assert strike.target == Point2((125, 60))            # and it stays that one
+
+
+def test_later_attacks_keep_the_base_they_chose():
+    strike = _on_the_way(early=False, natural=(125, 60))
+    strike._turn_to_closer_base(Point2((115, 52)))
+    assert strike.target == Point2((150, 50))
+
+
+def _spots(kind, *points):
+    units = [NS(type_id=kind, position=Point2(p)) for p in points]
+    for u in units:
+        u.distance_to = lambda o, u=u: u.position.distance_to(getattr(o, "position", o))
+        u.target_in_range = lambda o, bonus=0.0, u=u: u.distance_to(o) <= 7 + bonus
+    return units
+
+
+class _Field(_Units):
+    def closer_than(self, radius, where):
+        return _Field(u for u in self if u.distance_to(where) < radius)
+
+    def of_type(self, types):
+        return _Field(u for u in self if u.type_id in types)
+
+    def exclude_type(self, types):
+        return _Field(u for u in self if u.type_id not in types)
+
+
+def test_a_probe_far_off_draws_nobody_away_from_the_group():
+    strike = _on_the_way()
+    group = _Field(_spots(U.STALKER, (100, 50), (103, 50)))
+    probe = _spots(U.PROBE, (111, 50))
+    strike.army.enemy_fighters = lambda: _Field(probe)
+    assert not strike._fighting(group)                   # 11 and 8 away
+    probe[0].position = Point2((110, 50))
+    assert list(strike._fighting(group)) == [group[1]]   # 7 away: shoot it
+    strike.army.enemy_fighters = lambda: _Field(_spots(U.STALKER, (111, 50)))
+    assert len(strike._fighting(group)) == 2             # a soldier that close is a fight
+    strike.early = False
+    strike.army.enemy_fighters = lambda: _Field(_spots(U.PROBE, (111, 50)))
+    assert len(strike._fighting(group)) == 2             # as before in later attacks
+
+
+def test_new_units_follow_in_small_packs_and_nearly_all_of_them():
+    strike = _army(stalkers=15)
+    strike.phase, strike.early, strike._raid = Phase.ATTACK, True, 0.0
+    strike.bot.templar = NS(busy=lambda u: False)
+    strike.army.detached.update({i: "strike" for i in range(9)})
+    group = strike.units()
+    assert group.amount == 9
+    assert strike._reinforce(group)
+    assert sum(1 for r in strike.army.detached.values() if r == "strike") == 9 + 4      # two stay home
+    assert not strike._reinforce(strike.units())                                       # not one by one
