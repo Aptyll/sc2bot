@@ -208,8 +208,11 @@ def test_ten_zerglings_beside_a_roach_warren_are_not_a_flood():
 
 def test_a_banshee_opening_is_read_from_its_starport():
     # yenniku's: starport 2:31, tech lab 3:09, cloaked banshee over our probes at 5:12.
-    early = snap(time=170, structures=Counter({U.BARRACKS: 1, U.FACTORY: 1, U.STARPORT: 1}), started={U.STARPORT: 151})
-    assert read_build(early).response.need_detection
+    port = Counter({U.BARRACKS: 1, U.FACTORY: 1, U.STARPORT: 1})
+    assert not read_build(snap(time=170, structures=port, started={U.STARPORT: 151})).response.need_detection  # time enough
+    assert read_build(snap(time=207, structures=port, started={U.STARPORT: 151})).response.need_detection
+    reactor = port + Counter({U.STARPORTREACTOR: 1})
+    assert not read_build(snap(time=207, structures=reactor, started={U.STARPORT: 151})).response.need_detection
     medivacs = snap(time=250, structures=Counter({U.BARRACKS: 1, U.FACTORY: 1, U.STARPORT: 1}), started={U.STARPORT: 239})
     assert not read_build(medivacs).response.need_detection
     lab = snap(time=300, structures=Counter({U.BARRACKS: 1, U.STARPORT: 1, U.STARPORTTECHLAB: 1}), started={U.STARPORT: 239})

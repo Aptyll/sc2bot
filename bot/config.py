@@ -267,6 +267,7 @@ EARLY_GAS_BANK = 250              # until 5:00 no new gas above this, and in a r
 ONE_BASE_FROM = 130               # no second base by now: a rush is likely
 FIRST_LOOK_BY = 82                # our nexus waits until then if we have not seen any production of theirs
 FAST_STARPORT = 175               # a starport started by then is a banshee opening until we know better (2:31 in the one that beat us)
+FAST_STARPORT_WAIT = 55           # its first banshee is over our probes 120 s after the starport, and an observer takes us 60 to 67 s
 DROP_NATURAL_UNTIL = 130          # a natural started before hidden production was found is cancelled until then...
 DROP_NATURAL_PROGRESS = 0.6       # ...unless it is this far along
 ONE_BASE_WAIT_FOR_LOOK = 165          # until then a slow expander gets the benefit of the doubt

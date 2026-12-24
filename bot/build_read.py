@@ -237,8 +237,9 @@ def read_build(s: EnemySnapshot) -> BuildRead:
     port = s.started.get(U.STARPORT)
     if cloak:
         add(Signal.CLOAK, "cloak tech or units seen")
-    elif config.EARLY_DETECTION and port is not None and port <= config.FAST_STARPORT and s.time < 360:
-        # Medivacs and Vikings can wait, a banshee opening can't: this is the only sign of one before its tech lab.
+    elif (config.EARLY_DETECTION and port is not None and port <= config.FAST_STARPORT
+          and port + config.FAST_STARPORT_WAIT <= s.time < 360 and U.STARPORTREACTOR not in s.structures):
+        # Medivacs and Vikings can wait, a banshee opening can't, and we may not get to see its tech lab.
         add(Signal.CLOAK, "starport started by %ds" % port)
     if s.structures.get(U.BANELINGNEST, 0) or s.units.get(U.BANELING, 0):
         add(Signal.BANELINGS, "baneling nest or banelings seen")
