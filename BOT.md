@@ -24,15 +24,18 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/combat.py` | Judges a fight from damage and hit points, and picks one answer for the whole army: fight, hold, or fall back together. Off by default (`BULWARK_GATHER=1`): no gain in tests. |
 | `bot/strike.py` | The mid-game attack: when to go, which base, when to come home, reinforcements. |
 | `bot/army.py` | Gateway production by target mix, warp-ins at the front, defend/attack modes, stalker kiting/focus/blink, zealots, sentries (Guardian Shield), observers, probe pulls vs early rushes and proxies. |
+| `bot/rush.py` | **Early rushes, until 6:30:** compares both armies by damage and hit points, buys units before anything else while weaker, fights zerglings and zealots as one group with the probes, then kills enemy buildings on our side of the map. See `research/early-rushes.md`. |
 | `bot/early_positions.py` | Where the first units stand until 6:30: an arc behind the natural's opening, plus a stalker by the main minerals against reapers, oracles and drops. Predicts where a reaper enters. See research/early-attacks.md. |
 
 ## Game plan
 
 - **Opening (race-neutral, safe before the scout returns):** 14 pylon, 15-16 gateway, gas,
   nexus (~1:15), Cybernetics Core (~1:35), second gateway in the main (~2:00), warpgate, stalkers and a
-  sentry. No zealots before the core and at most 2 before 6:00 unless a rush is read. An early pool gets
-  2-3 gateways and zealots first, and probes join when that wins the fight. See `research/early-army.md`. Against Terran and
-  Protoss the nexus waits until 1:22 at most while the scout has not seen a gateway or barracks: then they are hidden. No probe harass (dropped 2026-12-21: not worth the probes).
+  sentry. One zealot while the core builds (none against Terran) and at most 2 before 6:00 unless a rush is read.
+  An early pool or a proxy gets a second gateway at once and units before everything else, and probes join when that
+  wins the fight. See `research/early-army.md` and `research/early-rushes.md`. Against Terran and Protoss the nexus waits
+  until 1:22 at most while the scout has not seen a gateway or barracks: then they are hidden, and a nexus that has just
+  been started is cancelled once we find them (`research/early-scouting.md`). No probe harass (dropped 2026-12-21: not worth the probes).
   Against a known Protoss the nexus waits for a second gateway (PvP).
 - **Mid game (herO's skeleton, see `research/pro-study/hero.md`):** third nexus ~3:45-4:00,
   twilight once 8 army supply stands (~3:30) and Blink first against every race (Charge from 9:00), forge and +1 weapons ~4:30, gateways scale with
