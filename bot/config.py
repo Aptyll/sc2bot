@@ -566,6 +566,7 @@ REGROUP_GAIN = 400.0              # waiting must promise this much more (mineral
 REGROUP_DOUBT = 40.0              # ...and this for every second of it: the further ahead, the less sure
 REGROUP_BASE_COST = 25.0          # what they destroy per second while nobody fights them (30 ladder moments)
 REGROUP_THEIR_GROWTH = 20.0       # what joins them per second (their armies grew by 27, some of that stays at home)
+REGROUP_ARMY = 1500.0             # ...if they are worth this much, a smaller group gets fewer
 REGROUP_LAW = 1.5                 # how much numbers count in a fight: 2 is the square law, 1 no advantage at all
 REGROUP_FIGHT_SPEED = 0.05        # share of an army that an equal one kills in the first second
 REGROUP_TOGETHER = 4.0            # units that arrive within this many seconds of each other fight as one group
