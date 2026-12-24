@@ -328,9 +328,26 @@ shot at a Medivac.
 
 Now (`bot/drops.py`, `BULWARK_DROPS=0` for the old way) one that comes near our bases without its army is an enemy worth its probable load, 400 on top of its own cost:
 
-- a squad of the right size leaves for the mineral line it flies to as soon as we see it, and the gateways make stalkers next to that base,
+- a squad of the right size leaves for the mineral line it flies to as soon as we see it, and the gateways make stalkers next to that base. Who goes is decided by the walk and
+  again at every moment, because a drop flies on to the next base,
 - stalkers shoot it before those who are out already, as long as somebody is inside: who has not got out yet dies with it,
 - the probes leave the mineral line 2.5 seconds before it is there, unless enough of ours wait for it.
 
 It counts as "with its army" while ground units worth more than 1.25 times the load stand within 10 of it, and for 12 seconds after that. One that hangs around for 20 seconds
 without letting anyone out is no drop either.
+
+| Three games to 10:40, the same Terran | before | now |
+|---|---|---|
+| drops, and how often they landed | 11, 13 times | 11, 5 times |
+| landings with stalkers of ours already there | 0 | 3 |
+| probes dead | 39, 21, 40 | 0, 0, 0 |
+| Marines and Marauders killed, of 161 and 157 loaded | 53 | 79 |
+| Medivacs killed, of 22 | 4 | 10 |
+| our army and his at 10:40, all three together | 27,550 and 19,845 | 26,775 and 10,175 |
+
+**Before 6:30** no squads are sent yet and everybody stays together, so up to six stalkers go to meet a drop, and nobody as long as other enemies worth 30% of our army are at our bases.
+The first version followed the Medivacs: seven stalkers walked along the edge of the main into a dead end while the drop landed in the natural. Now they wait at the mineral line it flies
+to. In three games with drops at 6:05 to 6:45 it came down twice, for two seconds each, and one probe died. Mostly it finds stalkers at every base and flies home, 1,200 worth of army
+that was away for 90 seconds.
+
+A few stalkers that always stand between the inner mineral lines, as against mutalisks, were the first idea. They are not needed: we see the Medivacs early enough.
