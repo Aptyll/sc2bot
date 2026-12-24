@@ -128,7 +128,7 @@ fight together, or go back together. `tools/restage.py --skilled` plays their ar
 | Ours, then theirs | Before (3 rounds) | Now | Rounds |
 |---|---|---|---|
 | 5 Stalkers and 2 Zealots in two groups, against 4 Stalkers | 394 / 640 | 278 / 219 | 15 |
-| 3 Stalkers, a Sentry and 2 Zealots, against 2 Stalkers and an Immortal | 314 / 674 | 276 / 345 | 18 |
+| 3 Stalkers, a Sentry and 2 Zealots, against 2 Stalkers and an Immortal | 314 / 674 | 249 / 405 | 28 |
 | The same against 3 Stalkers and an Immortal | 235 / 1,001 | 192 / 988 | 3 |
 
 **Their attacks played on** with today's bot for 110 seconds, army worth killed / lost:
@@ -140,6 +140,10 @@ fight together, or go back together. `tools/restage.py --skilled` plays their ar
 | Deimos, plain attack orders | 2,100 / 450 | 1,925 / 200 |
 | negativeZero, plain attack orders | 350 / 1,725 | 350 / 800 |
 
+**Bigger armies**: 22 recorded attacks at 3:50 to 5:30, both sides played by a complete bot with what they had, 45 seconds, nobody builds
+(`/mnt/project-files/pvp-army/fight-tools`). Share of our army left minus share of theirs: +0.09 with the rule, +0.03 without, better in 16
+of 22, a difference of 0.06 ± 0.03. So it helps a little there too, and it hurts nowhere clearly.
+
 - Single runs swing a lot: the same version lost 275 in one run and 1,000 in the next.
 - **Control doesn't replace units.** negativeZero has an Immortal at 3:55 and twice our army at 4:30, from more gateways. That is still lost.
 - **Only against Protoss.** With it, early Roaches (built-in AI, four games) killed our natural twice and the whole bot once, without it never:
@@ -148,3 +152,35 @@ fight together, or go back together. `tools/restage.py --skilled` plays their ar
 - Tried and left out: probes that join at the nexus (they died for nothing: 414 / 1,947 instead of 211 / 1,528), hurt units that always
   leave (an even fight was lost without them), and going up our ramp as soon as we are at 0.6 of their strength (the natural fell in fights
   that we could hold). Below 0.45 everybody goes up the ramp.
+- Tried and left out: an all or nothing choice when they stand in front of our place, fight to the end from 0.8 of their strength on, below that
+  leave up the ramp before they shoot. The same in the small rounds (287 / 322 instead of 249 / 405), worse in the fights with bigger armies
+  (0.07 ± 0.04 worse in 9 of them, better in 2).
+
+## A few runners before 6:30 (2026-12-24)
+
+Before 6:30 the whole army went for the enemy closest to our bases. So one Zergling that ran through them had all of our Stalkers behind it. In
+our first match against Atlas (the best bot of the ladder) 13 Stalkers followed one Zergling from the third base into the main at 5:47, while
+three Zealots stood alone against 14 others. Seconds with enemies near our bases before 6:30, and how many of them the whole army spent on a
+group worth at most 6% of it:
+
+| Games | With enemies near | Led around |
+|---|---|---|
+| Atlas, 6 matches (lost all) | 407 s | 240 s |
+| 23 ladder games against Zerg | 508 s | 106 s |
+| 23 ladder games against Protoss | 928 s | 65 s |
+
+Now the rule from after 6:30 (a few units go to each small raid, the army stays, `bot/answer.py`) also holds earlier, once we have 7 units and only
+for such tiny groups. A squad is at least 1.5 times as strong as its raid, and Zealots go last: they catch nobody.
+
+**Practice**: from 4:00 on one enemy runs from base to base and never fights, at 5:30 an attack comes at the base our army is furthest
+from. Until 6:30, army worth lost / killed:
+
+| Runner, then the attack | Before | Now |
+|---|---|---|
+| Zergling, 36 Zerglings (Pylon) | 250 / 1,300, 4 probes lost | 350 / 1,125, no probe lost |
+| Zergling, 36 Zerglings (Torches) | 0 / 50 | 0 / 125 |
+| Reaper, 18 Marines (Persephone) | 600 / 3,000 | 600 / 3,500 |
+| Adept, 5 Zealots and 3 Stalkers (Ley Lines) | 200 / 1,775 | 0 / 3,525 |
+
+One game each, so this only says that nothing got worse. Tried and left out: squads for bigger raids as after 6:30 (up to 14% of our army): 9
+Stalkers met 16 Zerglings and lost one, where all 15 of ours together lost none.
