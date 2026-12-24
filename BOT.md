@@ -140,7 +140,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   because an attack order stops at each of them. Nobody waits for the others on a ramp. Before, four stalkers shot at a gateway above
   the enemy's ramp while 17 units stood below it for 45 seconds.
 - **Early strikes:** from 5:00, when what we can send is worth 1.35 times everything they have (as far as our scouts know,
-  and they have just looked), everyone but two units attacks. `BULWARK_EARLY_LEAD=0` turns it off. A base they come across on
+  and they have just looked), everyone but two units attacks, the lookouts too (`BULWARK_EARLY_EVERYONE`).
+  `BULWARK_EARLY_LEAD=0` turns it off. A base they come across on
   the way is hit first, they walk past buildings that can't shoot, new units follow in fours, and only what somebody has seen
   turns them back (`BULWARK_EARLY_HITS`). Zealots without Charge that catch nobody tear down buildings (`bot/chase.py`,
   `BULWARK_CHASE`). Why: [research/early-lead.md](research/early-lead.md).

@@ -1,6 +1,9 @@
+from types import SimpleNamespace as NS
+
 from sc2.position import Point2
 
 from bot import config
+from bot.army import Army
 from bot.strike import Base, bad_trade, group_size, is_greedy, pack_size, pick_base, too_far_ahead
 
 
@@ -54,3 +57,12 @@ def test_reinforcement_packs_leave_the_home_share_of_the_whole_army():
     assert pack_size(available=9, fighters_home=15, fighters_out=46) == 0
     assert pack_size(available=20, fighters_home=25, fighters_out=30) == 11
     assert pack_size(available=5, fighters_home=8, fighters_out=4) == 2
+
+
+def test_who_is_together():
+    # From the first unit, at the edge, 6 of 10 are within 12. They all stand together all the same.
+    row = [NS(position_tuple=(x, 0.0)) for x in (0, 4, 6, 8, 10, 11, 14, 16, 18, 20)]
+    assert Army._body(None, row) == row
+    late = [NS(position_tuple=(60.0 + x, 0.0)) for x in range(4)]
+    assert Army._body(None, late + row) == row
+    assert Army._body(None, []) == []
