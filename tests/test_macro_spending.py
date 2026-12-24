@@ -39,7 +39,8 @@ def macro(minerals=0, time=900, workers=72):
     m.under_threat = lambda: False
     m.bot = SimpleNamespace(
         time=time, time_formatted="15:00", minerals=minerals, workers=SimpleNamespace(amount=workers), pvp=None, pvz=None, pvt=None,
-        army=SimpleNamespace(rush=NO_RUSH, waiting_production=0, shipwatch=NO_SHIPS), economy=SimpleNamespace(workers_total=lambda: workers),
+        army=SimpleNamespace(rush=NO_RUSH, waiting_production=0, shipwatch=NO_SHIPS),
+        economy=SimpleNamespace(workers_total=lambda: workers, running_dry=lambda: False),
         state=SimpleNamespace(score=SimpleNamespace(collection_rate_minerals=46 * workers)),
         unblock=SimpleNamespace(soon=False, team=set(), just_cleared=False), gate=NO_GATE,
         scouting=SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(extra_gateways=0)), structures={}),
@@ -508,7 +509,7 @@ def ordered(time, room_for, have, shields=1.0, minerals=2000, blink_gas=None):
     return build(time, room_for, have, shields, minerals, blink_gas)[1]
 
 
-def build(time, room_for, have, shields=1.0, minerals=2000, blink_gas=None, army=100):
+def build(time, room_for, have, shields=1.0, minerals=2000, blink_gas=None, army=100, change=None):
     m = macro(minerals, time=time)
     m.saving_for = None
     m.count = lambda t: have.get(t, 0)
@@ -540,8 +541,33 @@ def build(time, room_for, have, shields=1.0, minerals=2000, blink_gas=None, army
     r = m.bot.scouting.read.response
     r.rushed, r.need_detection = False, False
     m.bot.structures = lambda t: SimpleNamespace(ready=[1])
+    if change is not None:
+        change(m)
     asyncio.run(m.build_structures())
     return m, built
+
+
+@pytest.mark.parametrize("change, first", [({}, True), ({"dry": False}, False), ({"time": 400}, False), ({"beaten": True}, False),
+                                           ({"no_spot": 895}, False), ({"wanted": False}, False)])
+def test_a_new_base_comes_before_the_next_colossus_when_the_old_ones_run_dry(change, first):
+    now = dict(dry=True, time=900, beaten=False, no_spot=-99.0, wanted=True) | change
+    m = macro(300, time=now["time"])
+    m.bot.economy.running_dry = lambda: now["dry"]
+    m.units_first, m.want_nexus, m._no_base_spot_at = lambda: now["beaten"], lambda: now["wanted"], now["no_spot"]
+    assert m.base_before_robo() == first
+
+
+@pytest.mark.parametrize("first, saved", [(True, U.NEXUS), (False, U.COLOSSUS)])
+def test_the_robotics_facility_waits_for_that_base(first, saved):
+    async def somewhere():
+        return Point2((50, 50)), True
+
+    def change(m):
+        m.want_nexus, m.base_before_robo, m.robo_due = lambda: True, lambda: first, lambda: U.COLOSSUS
+        m.next_base_spot, m._walk_ahead, m.bot.can_afford = somewhere, lambda spot: None, lambda what: False
+
+    have = {U.GATEWAY: 9, U.CYBERNETICSCORE: 1, U.TWILIGHTCOUNCIL: 1, U.FORGE: 1, U.ROBOTICSFACILITY: 2, U.ROBOTICSBAY: 1}
+    assert build(900, set(), have, change=change)[0].saving_for is saved
 
 
 def test_a_gateway_without_room_does_not_stop_the_rest():

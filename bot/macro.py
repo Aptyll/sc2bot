@@ -110,6 +110,7 @@ class Macro:
         self._base_blocked: dict[Point2, tuple[float, float]] = {}   # refused by the game since, last refused
         self._base_tries: dict[Point2, list[float]] = {}             # when we sent a probe there
         self._base_paused: dict[Point2, float] = {}                  # left alone until
+        self._no_base_spot_at = -99.0                                # when there was nowhere to put one
         self.two_gates = TwoGates(self)                              # they start two gateways early: units before our second base
 
     # ------------------------------------------------------------- helpers --
@@ -1192,6 +1193,12 @@ class Macro:
             return True
         return bot.economy.workers_total() >= 66 and bot.economy.mineral_slots_free() < 6
 
+    def base_before_robo(self) -> bool:
+        """After the opening, when we have more probes than patches that last: the next nexus comes before the next colossus or immortal."""
+        bot = self.bot
+        return (config.DRY_BASE_FIRST and bot.time > config.DRY_BASE_FROM and bot.economy.running_dry() and not self.units_first()
+                and bot.time - self._no_base_spot_at > config.DRY_BASE_NO_SPOT and self.want_nexus())
+
     def _nexus_before_core(self) -> bool:
         """The spot of our second nexus was blocked until now (bot/unblock.py): it still comes before the Cybernetics Core. With the core
         first the 400 minerals took another 30 seconds. Not when cannons are coming: then the first units matter more (bot/cannon_watch.py)."""
@@ -1284,6 +1291,7 @@ class Macro:
                 w.stop()  # the nexus was paid for when the probe set out: this gives the 400 back
                 self._forget_base_try(w.order_target)
         second_base = self.two_gates.over() and self.want_nexus()
+        base_first = second_base or self.base_before_robo()
         if not second_base and self._eyes_before_units():
             if not bot.can_afford(U.ROBOTICSFACILITY):
                 self.saving_for = U.ROBOTICSFACILITY
@@ -1305,7 +1313,7 @@ class Macro:
                 return True
         # A robotics facility against Protoss never waits: 45 stalkers and one immortal lost to 8 immortals every time.
         # Not even while units come first: the warpgates took all the money, and it stood idle for 38 s at 6:16.
-        unit = self.immortal_due() if not second_base else None
+        unit = self.immortal_due() if not base_first else None
         if unit is not None:
             self.saving_for = unit
             return False
@@ -1323,7 +1331,7 @@ class Macro:
             if await self.build_near_pylon(tech):
                 log.info("[%s] %s for Tempests, he has %d battlecruisers", bot.time_formatted, tech.name, bot.army.shipwatch.known())
                 return True
-        due = self.robo_due()       # the same against Terran
+        due = self.robo_due() if not base_first else None       # the same against Terran
         if due in (U.ROBOTICSBAY, U.ROBOTICSFACILITY) and bot.can_afford(due):
             if await self.build_near_pylon(due):
                 return True
@@ -1349,7 +1357,7 @@ class Macro:
             self.gas_for_blink = config.ONLY_GAS_WAITS and bot.minerals >= config.BLINK_SPARE_MINERALS
             if not self.gas_for_blink:
                 return False
-        if self.robo_waits():
+        if self.robo_waits() and not base_first:
             self.saving_for = self.robo_unit_wanted()
             return False
         if self.want_nexus():
@@ -1362,6 +1370,7 @@ class Macro:
             if spot is not None and self.expand(spot):
                 return True
             # Nowhere to put one right now: nothing else may wait for it, and no money is held back.
+            self._no_base_spot_at = bot.time
         if await self._asking("wall", self.wall_pylon):
             return True
         if await self._asking("assimilators", self.assimilators):

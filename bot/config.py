@@ -85,6 +85,12 @@ COUNT_ALL_PROBES = _flag("BULWARK_COUNT_ALL_PROBES", True)
 # New bases when the old ones run dry. Before, that needed 66 probes, so after losing some we mined out and starved.
 REPLACE_DRY_BASES = _flag("BULWARK_REPLACE_BASES", True)
 PATCH_NEARLY_DRY = 300            # minerals; two probes empty this in about the time a new nexus takes
+# ...and before the next colossus or immortal, not after it. We lost our third base at 10:37 in a practice game and wanted another one for
+# two minutes, with 62 probes at two bases running dry. But each time a robotics facility was about to be free, what we had saved went into
+# its next unit (660 of 1,100 minerals a minute for two of them). At 15:00 our income was zero.
+DRY_BASE_FIRST = _flag("BULWARK_DRY_BASE_FIRST", True)
+DRY_BASE_FROM = 8 * 60            # the opening has its own order (Macro.third_base_first)
+DRY_BASE_NO_SPOT = 10.0           # seconds: there is nowhere to put one right now, so nothing waits for it
 # Buildings at other bases than the main stand beside the way out of the base, not in it (bot/front.py).
 CLEAR_FRONT = _flag("BULWARK_CLEAR_FRONT", True)
 CLEAR_FRONT_BUILDING = 8.0        # from the middle of a gateway to the walk from that base's nexus towards the enemy
