@@ -54,7 +54,8 @@ class Rush:
     hunt_workers: bool = False                  # run past the army and kill probes
     drones: int = 0                             # workers that join the first wave
     hidden: str | None = None                   # only these attack, and banshees cloak near us
-    hatch_at: float = 0.0                       # when a hatchery goes up in our natural (0 = never), then a spine crawler
+    hatch_at: float = 0.0                       # when a hatchery goes up in our natural or right beside it (0 = never), then...
+    spines: int = 1                             # ...so many spine crawlers around it, each by its own drone
     drones_at: float = 0.0                      # those workers leave at this time, without waiting for a wave
     crafty: bool = False                        # they move like a person's: see crafty_workers()
     at_home: int = 0                            # with proxy: this many production buildings still go up at home
@@ -105,6 +106,7 @@ RUSHES = {
     # Copies of ladder losses. Build times are from the replays.
     "pool": Rush("Zerg", 14, [(17, "SPAWNINGPOOL")], [("ZERGLING", None)], 12, 6, hunt_workers=True),                             # supavibe-random 4:41
     "pool8": Rush("Zerg", 14, [(17, "SPAWNINGPOOL")], [("ZERGLING", None)], 10, 6, hunt_workers=True, drones=8, hatch_at=65),   # the real supavibe-random 4:41
+    "spines": Rush("Zerg", 16, [(40, "SPAWNINGPOOL")], [("ZERGLING", None)], 10, 6, queens=1, hatch_at=76, spines=5),    # shared online (spawningtool.com build 204312, 2026)
     "flood": Rush("Zerg", 22, [(57, "HATCHERY"), (64, "SPAWNINGPOOL"), (68, "EXTRACTOR")], [("ZERGLING", None)],
                   26, 10, gas=3, gas_until=140, upgrade="ZERGLINGMOVEMENTSPEED", queens=2),                    # Speedling-Flood 5:59
     "roach": Rush("Zerg", 20, [(46, "EXTRACTOR"), (49, "SPAWNINGPOOL"), (71, "HATCHERY"), (138, "ROACHWARREN")],
@@ -208,7 +210,8 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             self.together = self.strike = False     # crafty workers: they have met, they have reached our mineral line
             self.hurt: set[int] = set()             # ...and these walk home
             self.hatch_worker = None
-            self.hatch_done = self.spine_done = False
+            self.hatch_done = False
+            self.spines, self.spine_at = 0, 0.0
             self.cannon_ordered_at = -99.0
             self.next_staged, self.staged = 150.0, 0
             self.resting: set[int] = set()     # Oracles without energy or shield
@@ -343,23 +346,37 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             nat = shared.get("natural")
             if not spec.hatch_at or nat is None or self.time < spec.hatch_at - 30:
                 return
+            mine = self.townhalls.closer_than(16, nat)
             if not self.hatch_done:
                 w = self.units.find_by_tag(self.hatch_worker) if self.hatch_worker else None
                 if w is None:
                     if self.workers:
                         self.hatch_worker = self.workers.random.tag
                     return
-                if any(h.distance_to(nat) < 3 for h in self.townhalls):
+                if mine:
                     self.hatch_done = True
+                    print(f"HATCHERY {self.time_formatted} {mine.first.distance_to(nat):.0f} from their natural", flush=True)
                 elif self.can_afford(U.HATCHERY) and w.distance_to(nat) < 15:
-                    w.build(U.HATCHERY, nat)
+                    taken = self.enemy_structures.closer_than(5, nat)
+                    spot = nat if not taken else await self.find_placement(U.HATCHERY, nat.towards(self.start_location, 9), max_distance=9, placement_step=1)
+                    if spot is not None:
+                        w.build(U.HATCHERY, spot)
                 elif w.distance_to(nat) > 6:
                     w.move(nat)
-            elif not self.spine_done and self.townhalls.ready.closer_than(3, nat) and self.can_afford(U.SPINECRAWLER):
-                spot = await self.find_placement(U.SPINECRAWLER, nat.towards(self.enemy_start_locations[0], 5), max_distance=8, placement_step=1)
-                if spot is not None and self.workers:
-                    self.workers.closest_to(nat).build(U.SPINECRAWLER, spot)
-                    self.spine_done = True
+                return
+            if spec.spines > 1 and mine and self.spines < spec.spines:
+                near = self.workers.closer_than(20, mine.first)
+                if mine.first.build_progress > 0.45 and near.amount < min(3, spec.spines - self.spines) and self.workers.amount > 8:
+                    self.workers.tags_not_in(near.tags).closest_to(mine.first).move(mine.first.position)
+            if self.spines < spec.spines and mine.ready and self.can_afford(U.SPINECRAWLER) and self.time > self.spine_at + 1:
+                hall = mine.ready.first.position
+                goal = self.enemy_structures.closest_to(hall).position if self.enemy_structures else self.enemy_start_locations[0]
+                spot = await self.find_placement(U.SPINECRAWLER, hall.towards(goal, 6), max_distance=8, placement_step=1)
+                near = self.workers.closer_than(20, hall) or (self.workers if spec.spines == 1 else None)
+                if spot is not None and near:
+                    near.closest_to(spot).build(U.SPINECRAWLER, spot)
+                    self.spines, self.spine_at = self.spines + 1, self.time
+                    print(f"SPINE {self.time_formatted} #{self.spines} at {spot}, {spot.distance_to(goal):.0f} from their closest building", flush=True)
 
         async def on_step(self, iteration: int) -> None:
             try:

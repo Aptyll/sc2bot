@@ -58,6 +58,7 @@ class Style:
     careful: bool = False                        # attacks the base with the fewest of ours, only if that looks won, and leaves before a fight it would lose
     hosts: int = 0                               # so many swarm hosts that shell the base with the fewest of ours every 43 seconds and are gone before we come
     salvos: list = field(default_factory=list)   # (from second, hosts): the same from nowhere, by the debug interface: the hosts appear, shoot and are gone
+    tunnel: float = 0                            # from this second on the hosts come out of a nydus worm near one of our bases, shoot and go back in
 
 
 STYLES = {
@@ -202,13 +203,86 @@ STYLES["hosts"] = Style(
     mix=[(0, {"ZERGLING": 1}), (300, {"ROACH": 0.8, "ZERGLING": 0.2}), (400, {"ROACH": 0.5, "HYDRALISK": 0.45, "RAVAGER": 0.05})],
     upgrades=[(120, "ZERGLINGMOVEMENTSPEED"), (290, "ZERGMISSILEWEAPONSLEVEL1"), (370, "GLIALRECONSTITUTION"), (430, "EVOLVEGROOVEDSPINES"), (480, "ZERGMISSILEWEAPONSLEVEL2")],
     queens=[(0, 2), (170, 4), (240, 5), (300, 6)], waves=[(500, 6000)], army_from=330, hosts=12)
+# The cheese that people share online (spawningtool.com build 203756, "1 Base Swarmhost" by Railgan, July 2026): one base, lair at 2:26,
+# infestation pit 3:28, nydus network 3:34, hosts from 4:09, a worm near one of our bases from 4:34 and the first locusts at about 4:50.
+STYLES["worm_hosts"] = Style(
+    build=[(35, "EXTRACTOR"), (62, "SPAWNINGPOOL"), (80, "EXTRACTOR"), (143, "LAIR"), (205, "INFESTATIONPIT"), (212, "NYDUSNETWORK"), (340, "HATCHERY"), (450, "HYDRALISKDEN"), (460, "EXTRACTOR")],
+    drones=[(0, 13), (60, 16), (120, 20), (180, 23), (330, 24), (450, 38), (600, 50)],
+    lings=[(100, 4), (210, 8), (300, 14), (360, 24)],
+    mix=[(0, {"ZERGLING": 1}), (480, {"HYDRALISK": 0.7, "ZERGLING": 0.3})],
+    upgrades=[(166, "ZERGLINGMOVEMENTSPEED"), (480, "EVOLVEGROOVEDSPINES")],
+    queens=[(0, 1), (360, 2)], waves=[(288, 200)], army_from=300, hosts=14, tunnel=265)
+# The same from two bases, half a minute later and with a flood of zerglings around it ("two base swarm host", r/allthingszerg, 2025).
+STYLES["worm_hosts2"] = Style(
+    build=[(47, "HATCHERY"), (56, "EXTRACTOR"), (62, "SPAWNINGPOOL"), (150, "LAIR"), (155, "EXTRACTOR"), (165, "EXTRACTOR"), (175, "EXTRACTOR"), (210, "INFESTATIONPIT"), (215, "HATCHERY"),
+           (250, "NYDUSNETWORK"), (450, "HYDRALISKDEN"), (520, "EXTRACTOR")],
+    drones=[(0, 13), (120, 22), (150, 28), (180, 34), (240, 40), (330, 44), (450, 55), (600, 66)],
+    lings=[(110, 6), (240, 10), (285, 24), (330, 40), (400, 60)],
+    mix=[(0, {"ZERGLING": 1}), (480, {"HYDRALISK": 0.6, "ZERGLING": 0.4})],
+    upgrades=[(110, "ZERGLINGMOVEMENTSPEED"), (300, "ZERGMELEEWEAPONSLEVEL1"), (480, "EVOLVEGROOVEDSPINES")],
+    queens=[(0, 2), (170, 4)], waves=[(300, 500), (420, 1200)], army_from=290, hosts=16, tunnel=285)
 # Only the locusts, as an exam for the defence: a salvo every 43 seconds, whatever we do. Prints what each of them cost us.
 STYLES["salvos"] = replace(STYLES["macro_max"], waves=[(0, 1e9)], salvos=[(360, 8), (480, 12), (600, 16)])
+# The one-base cheese once more, played without a mistake: nobody ever finds the worm.
+STYLES["worm_salvos"] = replace(STYLES["worm_hosts"], hosts=0, tunnel=0, salvos=[(288, 5), (330, 6), (373, 8), (416, 9), (459, 11), (502, 13)])
 # The army of roach_hydra stays home until 8:20 and then comes out of worms in our main, while ours stands at the outer bases.
 STYLES["nydus_late"] = replace(STYLES["roach_hydra"], build=sorted([*STYLES["roach_hydra"].build, (430, "NYDUSNETWORK")]), waves=[(640, 4500)], nydus=500)
 EARLY_DRONES = [(0, 14), (20, 15), (45, 17), (90, 19), (120, 20)]   # every normal opening; a pool before 0:30 has its own numbers
 COST = {"ZERGLING": 25, "BANELING": 50, "ROACH": 100, "RAVAGER": 200, "HYDRALISK": 150, "MUTALISK": 200, "CORRUPTOR": 250, "LURKERMP": 300,
         "LURKERMPBURROWED": 300, "BROODLORD": 550, "SWARMHOSTMP": 175}
+
+
+BUILD_TIME = {"HATCHERY": 71, "EXTRACTOR": 21, "SPAWNINGPOOL": 46, "ROACHWARREN": 39, "BANELINGNEST": 43, "HYDRALISKDEN": 29, "LURKERDENMP": 57, "EVOLUTIONCHAMBER": 25, "SPIRE": 71,
+              "INFESTATIONPIT": 36, "NYDUSNETWORK": 36, "ULTRALISKCAVERN": 46}
+RESEARCH_TIME = {"ZERGLINGMOVEMENTSPEED": 79, "GLIALRECONSTITUTION": 79, "CENTRIFICALHOOKS": 71, "EVOLVEGROOVEDSPINES": 50, "EVOLVEMUSCULARAUGMENTS": 64, "ZERGLINGATTACKSPEED": 93, "OVERLORDSPEED": 43}
+
+
+EARLY = 210          # until then six zerglings are an attack
+
+
+def copied(path: str, key: str) -> tuple[Style, dict]:
+    """The game of a person whose recording begins with `key`, written down by observe.py: buildings, drones, queens and upgrades as a
+    style, the fighters with their time of birth, and the attacks: when the army was near a building of the Protoss, and which part."""
+    with open(path) as f:
+        g = next(d for d in map(json.loads, f) if d["f"].split("/")[-1].startswith(key))
+    begun = [(b[0] - b[4] * BUILD_TIME.get(b[1], 0), b[1]) for b in g["build"] if b[1] in BUILD_TIME and b[0] > 0]
+    seen = {"LAIR": None, "HIVE": None}
+    for r in g["rows"]:
+        for n in seen:
+            if seen[n] is None and (r["u"].get(n) or r["u"].get(n + "*")):
+                seen[n] = r["t"]
+    if seen["LAIR"]:
+        begun.append((seen["LAIR"] - 57, "LAIR"))
+    if seen["HIVE"]:
+        begun.append((seen["HIVE"] - 71, "HIVE"))
+    queens, most = [(0, 0)], 0
+    for r in g["rows"]:
+        if r["u"].get("QUEEN", 0) > most:
+            most = r["u"]["QUEEN"]
+            queens.append((max(0, r["t"] - 38), most))
+    ups = [(max(0, t - RESEARCH_TIME.get(n, 114 if n.endswith("LEVEL1") else 136 if n.endswith("LEVEL2") else 157 if n.endswith("LEVEL3") else 79)), n) for n, t in g["ups"].items()]
+    style = Style(build=sorted((round(t), n) for t, n in begun), drones=[(r["t"], r["w"]) for r in g["rows"]], queens=queens, upgrades=sorted(ups), react=False, army_from=1e9)
+    born = []
+    for steps, _ in g["life"]:
+        born += [(t, kind, steps[i - 1][0] if i else None) for i, (kind, t) in enumerate(steps)]
+    g["born"] = sorted((b for b in born if b[1] in COST), key=lambda b: b[0])
+    attacks: list[dict] = []
+    for r in g["rows"]:
+        near = {}
+        for k, n in r["near"].items():
+            k = k.replace("BURROWED", "")
+            near[k] = near.get(k, 0) + n
+        size = sum(COST.get(k, 0) * n for k, n in near.items())
+        if size >= (150 if r["t"] < EARLY else 250):
+            if not attacks or r["t"] - attacks[-1]["end"] > 25:
+                attacks.append({"at": r["t"], "end": r["t"], "size": 0, "share": {}})
+            now = attacks[-1]
+            now["end"] = r["t"]
+            if size > now["size"]:
+                now["size"] = size
+                now["share"] = {k: min(1.0, n / max(1, r["u"].get(k, 0) + r["u"].get(k + "BURROWED", 0))) for k, n in near.items()}
+    g["attacks"] = attacks
+    return style, g
 
 
 def between(points: list, t: float) -> float:
@@ -227,7 +301,7 @@ def latest(points: list, t: float, default):
 
 
 # ------------------------------------------------------------------ one game --
-def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, replay: str | None, bonus: float = 0.0) -> dict:
+def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, replay: str | None, bonus: float = 0.0, human: str | None = None) -> dict:
     sys.path.insert(0, bot_dir)
     from sc2 import maps
     from sc2.bot_ai import BotAI
@@ -241,12 +315,12 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
 
     from bot.main import BulwarkBot
 
-    style = STYLES[style_name]
+    style, game = copied(human, style_name) if human else (STYLES[style_name], {})
     army_types = {U[n] for n in COST}
     halls = {U.HATCHERY, U.LAIR, U.HIVE}
     MORPHED = {"HIVE": (U.LAIR, (200, 150), AbilityId.UPGRADETOHIVE_HIVE), "GREATERSPIRE": (U.SPIRE, (100, 150), AbilityId.UPGRADETOGREATERSPIRE_GREATERSPIRE)}
     air = {U.VOIDRAY, U.TEMPEST, U.CARRIER, U.PHOENIX, U.ORACLE, U.MOTHERSHIP}
-    theirs = {"army": 0.0, "drones": 0, "supply": 0, "halls": 0, "bank": [0, 0], "larva": 0, "units": {}, "waves": [], "coming": False, "ours_at": []}
+    theirs = {"army": 0.0, "drones": 0, "supply": 0, "halls": 0, "bank": [0, 0], "larva": 0, "units": {}, "waves": [], "coming": False, "ours_at": [], "natural": None, "gate": None}
 
     class Flock:
         """Mutalisks that kill probes and never stay for a fight they don't win. They know what they saw in the last 12 seconds."""
@@ -479,6 +553,11 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
             self.next = 0.0
             self.cast_at: float | None = None
             self.hit: dict[Point2, float] = {}
+            self.worm: Point2 | None = None
+            self.stood = False
+            self.worms = 0
+            self.next_worm = self.ordered_at = self.looked_at = 0.0
+            self.salvo_at: float | None = None
 
         def danger(self, at: Point2, reach: float) -> float:
             return self.bot.raiders.danger(at, reach)
@@ -537,6 +616,69 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
                     await bot.client.debug_create_unit([[U.SWARMHOSTMP, n, spot, bot.player_id]])
                     print(f"SALVO {self.salvos} at {now:.0f} s: {n} hosts at {spot.rounded}, {d:.0f} on foot from the base at {base.rounded}, {self.danger(base, 16):.0f} of ours there", flush=True)
 
+        async def through_worm(self, iteration: int) -> None:
+            """Out of a nydus worm near one of our bases, locusts out, back in, every 43 seconds. When the worm dies the next one goes up
+            somewhere else."""
+            bot, now = self.bot, self.bot.time
+            net = next(iter(bot.structures(U.NYDUSNETWORK).ready), None)
+            if net is None:
+                return
+            hosts, inside = bot.units(U.SWARMHOSTMP), len(net.passengers)
+            worm = next(iter(bot.structures(U.NYDUSCANAL)), None)
+            if worm is None and self.worm is not None and now > self.ordered_at + 1.5:
+                print(f"WORM #{self.worms} gone at {now:.0f} s, {hosts.amount} hosts outside, {inside} inside" if self.stood else f"WORM order refused at {now:.0f} s", flush=True)
+                if not self.stood:
+                    self.worms -= 1
+                self.next_worm, self.worm, self.stood = now + (3 if self.stood else 1), None, False
+            elif worm is not None:
+                self.stood = True
+            for h in hosts:
+                far = worm is None or h.distance_to(worm) > 12
+                if self.ready_at.get(h.tag, 0) <= now and self.goal is not None and (not far or self.danger(h.position, 9) > 0) and bot.townhalls.closest_distance_to(h) > 35:
+                    h(AbilityId.EFFECT_SPAWNLOCUSTS, h.position.towards(self.goal, 5))
+                    self.ready_at[h.tag] = now + self.COOLDOWN
+                    if not self.salvo_at or now > self.salvo_at + 20:
+                        self.salvo_at = now
+                        self.salvos += 1
+                        print(f"HOSTS {now:.0f} s: salvo {self.salvos}, {hosts.amount} out and {inside} in the worm at {h.position.rounded} on the base at {self.goal.rounded}, {self.danger(self.goal, 16):.0f} of ours there", flush=True)
+                    if worm is not None and worm.is_ready:
+                        h.smart(worm, queue=True)
+                elif h.is_idle or iteration % 12 == 0 and not h.is_using_ability(AbilityId.EFFECT_SPAWNLOCUSTS):
+                    if worm is not None and worm.is_ready and not far:
+                        h.smart(worm)
+                    elif h.distance_to(net) < 60 or not far:
+                        h.smart(net)
+                    else:
+                        h.move(net.position)
+            if iteration % 4:
+                return
+            total = hosts.amount + inside
+            if self.worm is None and now >= max(style.tunnel, self.next_worm) and total >= 3 and bot.minerals >= 75 and bot.vespene >= 75 and self.worms < 12:
+                bases = [n.position for n in bot.enemy_structures(U.NEXUS) if n.build_progress > 0.99] or [bot.enemy_start_locations[0]]
+                base = min(bases, key=lambda b: self.danger(b, 20) - 5 * (now - self.hit.get(b, 0)))
+                hall = min(bot.expansion_locations_list, key=base.distance_to)
+                spots = [p for p in self.places(hall, (17, 20, 23)) if self.danger(p, 12) < 1 and not bot.enemy_structures.closer_than(10, p)]
+                random.shuffle(spots)
+                seen = [p for p in spots if bot.is_visible(p)]
+                if not seen:                          # an overlord or a zergling gives the sight
+                    if spots and now > self.looked_at + 1:
+                        self.looked_at = now
+                        await bot.client.debug_create_unit([[U.OVERLORD, 1, spots[0], bot.player_id]])
+                    return
+                free = await bot.can_place(AbilityId.BUILD_NYDUSWORM, seen)
+                spot = next((c for c, ok in zip(seen, free) if ok), None)
+                if spot is None and now > self.looked_at + 5:
+                    self.looked_at = now
+                    print(f"WORM {now:.0f} s: no room, {len(spots)} places, {len(seen)} in sight, bank {bot.minerals}/{bot.vespene}", flush=True)
+                    await bot.client.debug_create_unit([[U.OVERLORD, 1, spots[0], bot.player_id]])
+                if spot is not None:
+                    net(AbilityId.BUILD_NYDUSWORM, spot)
+                    self.goal, self.hit[base] = base, now
+                    self.worms, self.worm, self.stood, self.ordered_at = self.worms + 1, spot, False, now
+                    print(f"WORM #{self.worms} at {now:.0f} s at {spot.rounded}, {spot.distance_to(base):.0f} from the base at {base.rounded}, {total} hosts", flush=True)
+            elif worm is not None and worm.is_ready and inside and (self.salvo_at is None or now >= self.salvo_at + self.COOLDOWN - 1):
+                worm(AbilityId.UNLOADALL_NYDUSWORM)
+
         async def run(self, iteration: int) -> None:
             bot, now = self.bot, self.bot.time
             hosts = bot.units(U.SWARMHOSTMP)
@@ -557,6 +699,9 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
                     u.attack(near.closest_to(u).position if near else self.goal or bot.enemy_start_locations[0])
             if style.salvos:
                 await self.from_nowhere()
+                return
+            if style.tunnel:
+                await self.through_worm(iteration)
                 return
             if not hosts or iteration % 4:
                 return
@@ -642,6 +787,8 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
             self.air_seen = max(self.air_seen, self.enemy_units.of_type(air).filter(lambda e: not e.is_hallucination).amount)
             await self.catch_up()
             self.reserve = [100, 100] if 0 < style.nydus < self.time + 10 and self.worms < 4 and self.worm_at is None else [0, 0]
+            if 0 < style.tunnel < self.time + 5 and self.salvos.worm is None and self.salvos.worms < 12:
+                self.reserve = [75, 75]
             await self.buildings()
             self.queens()
             self.larvae()
@@ -910,6 +1057,8 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
             lings = self.units(U.ZERGLING).amount + 2 * self.already_pending(U.ZERGLING)
             drones = self.supply_workers + self.already_pending(U.DRONE)
             hosts = self.units(U.SWARMHOSTMP).amount + self.already_pending(U.SWARMHOSTMP)
+            if style.tunnel:
+                hosts += sum(len(n.passengers) for n in self.structures(U.NYDUSNETWORK))
             wanted = max(between(style.drones, t), between(EARLY_DRONES, t) if t < style.drones[1][0] else 0)
             attacked = (self.enemy_units.exclude_type({U.PROBE, U.OBSERVER}).filter(lambda e: self.townhalls.closest_distance_to(e) < 22).amount >= 6
                         or style.lookout and theirs["coming"])
@@ -1055,7 +1204,7 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
             army = self.units.of_type(army_types)
             home = self.enemy_start_locations[0]
             out = army.filter(lambda u: u.distance_to(home) < 32)
-            if not nets or self.time < style.nydus:
+            if not style.nydus or not nets or self.time < style.nydus:
                 return False
             net = nets.first
             if self.worms >= 4 and not worm and not out:
@@ -1109,6 +1258,162 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
                     u.smart(net)
             return True
 
+    class Copy(Foe):
+        """What a person had in a recorded game, at the time they had it, and their attacks when they made them. Buildings, queens and
+        upgrades are paid for, drones and fighters appear. It never does better than attack-move, so `bonus` can give it more units."""
+
+        async def on_start(self) -> None:
+            await super().on_start()
+            self.i = 0
+            self.credit = 0.0
+            self.killed = 0                      # drones that we killed
+            self.next_drone = 0.0
+            self.plan = [dict(a) for a in game["attacks"]]
+            self.act: dict | None = None
+            self.packs: list[set[int]] = []      # who left home together; a pack waits for its own, not for the ones that come after it
+            self.closed, self.wall = False, None     # no way into our natural, and the first building of the wall
+            self.next_look = self.said = 0.0
+
+        async def on_unit_destroyed(self, tag: int) -> None:
+            u = self._all_units_previous_map.get(tag)
+            if u is not None and u.type_id == U.DRONE and u.is_mine and any(p.distance_to(u.position) < 12 for _, p in theirs["ours_at"]):
+                self.killed += 1
+
+        async def find_wall(self) -> None:
+            """Is our natural closed completely (bot/gate.py)? Units with an attack order then stand behind the closest cliff for good.
+            A person goes to the wall and takes it down."""
+            self.closed, self.wall = False, None
+            group = self.units.tags_in(self.group).filter(lambda u: not u.is_flying) if self.act else None
+            nexuses = self.enemy_structures(U.NEXUS)
+            if not group or theirs["gate"] is None or any(n.distance_to(theirs["natural"]) > 5 for n in nexuses):
+                return                               # another base of ours can be reached
+
+            def ring(center: Point2, radius: float) -> list[Point2]:
+                return [center + Point2((radius * math.cos(k * math.pi / 4), radius * math.sin(k * math.pi / 4))) for k in range(8)]
+
+            first = group.closest_to(theirs["gate"])
+            if any(await self.client.query_pathings([[first, p] for p in ring(theirs["natural"], 4.5)])):
+                return
+            self.closed = True
+            parts = self.enemy_structures.of_type({U.PYLON, U.GATEWAY, U.WARPGATE}).closer_than(10, theirs["gate"])
+            spots = [(b, p) for b in parts for p in ring(b.position, b.footprint_radius + 0.9)]
+            ways = await self.client.query_pathings([[first, p] for _, p in spots]) if spots else []
+            self.wall = min(((d, b.tag, b) for d, (b, _) in zip(ways, spots) if d > 0), default=(0, 0, None))[2]
+            if self.time > self.said + 10:
+                self.said = self.time
+                print(f"WALL {self.time:.0f} s: no way in, {len(group)} go for {self.wall.name if self.wall else 'the entrance'}", flush=True)
+
+        async def catch_up(self) -> None:
+            """Drones and fighters appear when the person had them, fewer once we have killed drones."""
+            t, halls = self.time, self.townhalls.ready
+            if not halls:
+                return
+            if t >= self.next_look:
+                self.next_look = t + 1.5
+                await self.find_wall()
+            person = between(style.drones, t)
+            if t >= self.next_drone and t > 3:
+                self.next_drone = t + 1
+                short = int(person - self.killed - self.supply_workers)
+                if short > 0:
+                    hall = min(halls, key=lambda h: self.workers.closer_than(10, h).amount - 2 * self.mineral_field.closer_than(10, h).amount)
+                    await self.client.debug_create_unit([[U.DRONE, min(3, short), hall.position.towards(self.game_info.map_center, 4), self.player_id]])
+            share = min(1.0, self.supply_workers / max(12.0, person - 3))
+            new: Counter = Counter()
+            while self.i < len(game["born"]) and game["born"][self.i][0] <= t:
+                _, kind, was = game["born"][self.i]
+                self.i += 1
+                if was:
+                    old = self.units(U[was])
+                    if old:
+                        one = old.closest_to(halls.closest_to(self.enemy_start_locations[0]))
+                        await self.client.debug_kill_unit(one)
+                        await self.client.debug_create_unit([[U[kind], 1, one.position, self.player_id]])
+                    continue
+                self.credit += share * (1 + bonus)
+                n = int(self.credit)
+                self.credit -= n
+                new[kind] += n
+            if new.total():
+                near = halls.closest_to(self.enemy_start_locations[0]).position
+                at = random.choice([near, halls.random.position]).towards(self.game_info.map_center, 5)
+                await self.client.debug_create_unit([[U[k], n, at, self.player_id] for k, n in new.items() if n])
+
+        def larvae(self) -> None:
+            pass
+
+        def fight(self, iteration: int) -> None:
+            if iteration % 3:
+                return
+            t = self.time
+            army = self.units.of_type(army_types)
+            home = self.townhalls.closest_to(self.enemy_start_locations[0]).position
+            rally = home.towards(self.enemy_start_locations[0], 7)
+            enemies = self.enemy_units.exclude_type({U.OBSERVER, U.PROBE, U.INTERCEPTOR})
+            raiders = enemies.filter(lambda e: self.townhalls.closest_distance_to(e) < 24)
+            for r in self.units(U.RAVAGER):
+                close = (enemies | self.enemy_structures).closer_than(9, r)
+                if close and t >= self.bile_ready.get(r.tag, 0):
+                    r(AbilityId.EFFECT_CORROSIVEBILE, close.closest_to(r).position)
+                    self.bile_ready[r.tag] = t + 7.5
+            nexuses = self.enemy_structures(U.NEXUS)
+            way = home.distance_to(nexuses.closest_to(home).position if nexuses else self.enemy_start_locations[0])
+            while self.plan and t > self.plan[0]["end"]:
+                self.plan.pop(0)
+            if self.act is None and self.plan and t >= self.plan[0]["at"] - way / 4.0:
+                act = self.plan[0]
+                group: list = []
+                for kind, share in act["share"].items():
+                    those = sorted(army(U[kind]) if kind in U.__members__ else [], key=lambda u: u.distance_to(rally))
+                    group += those[:math.ceil(share * len(those))]
+                worth = self.value(group)
+                if worth >= (100 if t < EARLY else 250):
+                    self.plan.pop(0)
+                    self.act, self.group, self.wave_value = act, {u.tag for u in group}, worth
+                    self.packs = [set(self.group)]
+                    theirs["waves"].append((round(t), round(worth)))
+                    self.goal = self.weakest_base()[0] if set(act["share"]) <= {"ZERGLING", "MUTALISK"} else None
+                    print(f"ATTACK {t:.0f} s: {worth:.0f} of {self.value(army):.0f} leave, in the recording {act['size']} arrived at {act['at']:.0f} s and stayed until {act['end']:.0f} s: "
+                          f"{dict(Counter(u.type_id.name for u in group))}", flush=True)
+            group = army.tags_in(self.group) if self.act else army.tags_in(set())
+            waiting = army.tags_not_in(self.group) if self.act else army
+            if self.act:
+                late = [u for u in waiting if self.act["share"].get(u.type_id.name, 0) >= 0.5]
+                if self.value(late) >= (100 if t < EARLY else 300) and t < self.act["end"] - 10:
+                    self.group |= {u.tag for u in late}
+                    self.packs.append({u.tag for u in late})
+                    self.wave_value += self.value(late)
+                here = self.value(group)
+                against = self.raiders.danger(group.center, 18) if group else 0
+                over = t > self.act["end"] + 6 and against > 0.8 * here
+                if not group or here < 0.2 * self.wave_value or over:
+                    print(f"ATTACK over at {t:.0f} s, {here:.0f} of {self.wave_value:.0f} left", flush=True)
+                    self.act, self.group = None, set()
+                else:
+                    bases = nexuses or self.enemy_structures
+                    target = bases.closest_to(self.goal or home).position if bases else self.enemy_start_locations[0]
+                    for pack in (group.tags_in(p) for p in self.packs):
+                        middle = pack.center if pack else home
+                        spread = pack.closer_than(16, middle).amount < 0.6 * pack.amount and not enemies.closer_than(14, middle)
+                        for u in pack:
+                            if self.closed and not u.is_flying:
+                                biting = enemies.filter(lambda e: not e.is_flying and u.target_in_range(e, 0.3))
+                                aim = biting.closest_to(u) if biting else self.wall
+                                if aim is None:
+                                    u.move(theirs["gate"])
+                                elif u.order_target != aim.tag:
+                                    u.attack(aim)
+                            elif spread and u.distance_to(target) < middle.distance_to(target) - 6:
+                                u.move(middle)
+                            elif u.is_idle or u.is_moving or iteration % 30 == 0:
+                                u.attack(target)
+            for u in waiting:
+                if raiders.amount >= 3 or raiders and u.distance_to(raiders.closest_to(u)) < 14:
+                    if u.is_idle or u.is_moving or iteration % 9 == 0:
+                        u.attack(raiders.closest_to(u).position)
+                elif u.distance_to(rally) > 9 and (u.is_idle or iteration % 30 == 0):
+                    u.move(rally)
+
     class Reporter(BulwarkBot):
         lines: list = []
         salvo: dict | None = None
@@ -1116,6 +1421,7 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
         final: dict = {}
         ended = False
         next_line = 60.0
+        next_eyes = 0.0
 
         async def on_step(self, iteration: int) -> None:
             await super().on_step(iteration)
@@ -1130,10 +1436,19 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
             Reporter.final = now
             theirs["coming"] = self.army.strike.attacking
             theirs["ours_at"] = [(u.type_id, u.position) for u in self.units if not u.is_hallucination]
+            theirs["natural"] = self.natural
+            gate = getattr(self, "gate", None)
+            theirs["gate"] = Point2(gate.plan.narrow.middle) if gate is not None and gate.plan else None
             if self.time >= self.next_line:
                 self.next_line += 30
                 Reporter.lines.append(now)
                 print("LINE", json.dumps(now), flush=True)
+            if human and 170 <= self.time < 330 and self.time >= self.next_eyes:
+                self.next_eyes = self.time + 10
+                known = self.scouting.snapshot()
+                real = {k: v for k, v in theirs["units"].items() if k in ("ZERGLING", "BANELING", "ROACH", "RAVAGER")}
+                print(f"EYES {self.time:.0f} s: they have {real}, we know of { {k.name: v for k, v in known.units.items() if k.name in real or k.name == 'ZERGLING'} }, "
+                      f"{known.bases} bases, {known.lings_away} zerglings on their way, read {self.scouting.read.summary()}", flush=True)
             self.salvo_report(now)
             dead = self.workers.amount <= 3 and now["army"] < 1000
             won = theirs["drones"] <= 5 and theirs["army"] < 1000 and self.time > 240
@@ -1165,7 +1480,7 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
                 print("COST", json.dumps(row), flush=True)
 
     try:
-        run_game(maps.get(map_name), [Bot(Race.Protoss, Reporter()), Bot(Race.Zerg, Foe())], realtime=False,
+        run_game(maps.get(map_name), [Bot(Race.Protoss, Reporter()), Bot(Race.Zerg, Copy() if human else Foe())], realtime=False,
                  random_seed=seed, game_time_limit=limit + 20, save_replay_as=replay)
     except AssertionError:
         if not Reporter.ended:      # when we leave, python-sc2 sometimes misses the other side's result. Our numbers are complete.
@@ -1259,13 +1574,14 @@ def main() -> int:
     ap.add_argument("--one", nargs=3, metavar=("STYLE", "MAP", "SEED"), help="play a single game in this process (used by the batch)")
     ap.add_argument("--bot-dir", default=str(ROOT), help="with --one: folder of the version")
     ap.add_argument("--replay", help="with --one: where to save it")
+    ap.add_argument("--human", metavar="FILE", help="with --one: STYLE is the name of a recorded game in this file, and the opponent is a copy of its Zerg")
     args = ap.parse_args()
     if args.summary:
         summary(args.summary)
     elif args.one:
         import logging
         logging.basicConfig(level=logging.INFO, format="%(message)s")
-        print("RESULT " + json.dumps(play(args.one[0], args.one[1], int(args.one[2]), args.time_limit, args.bot_dir, args.replay, args.bonus)))
+        print("RESULT " + json.dumps(play(args.one[0], args.one[1], int(args.one[2]), args.time_limit, args.bot_dir, args.replay, args.bonus, args.human)))
     else:
         batch(args)
     return 0

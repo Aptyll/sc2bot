@@ -426,7 +426,7 @@ SCOUT_BLOCKED_AFTER = 2.5             # no closer to the next stop for this long
 SCOUT_RUN_SECONDS = 6.0               # how long it then ignores slow units
 HIDDEN_FROM = 30                  # production this far from all of their bases is hidden there for an attack
 SCOUT_COUNT_FROM = 172            # the count of their zerglings is about what we see from here on
-SCOUT_HOME_ZERG = 250              # against a Zerg on two bases
+SCOUT_HOME_ZERG = 250              # against a Zerg
 LINGS_AWAY = 8                      # this many zerglings far from their bases before 4:30 are an attack
 SCOUT_COUNT_AGAIN_UNTIL = 185     # sent before this it still gets there in time to count, later it only stands watch
 SCOUT_REPLACE_UNTIL = 200         # a scout that dies before this against Zerg is replaced once, to stand watch
@@ -926,6 +926,12 @@ POOL_LOOK_FROM = 115              # a look at their natural from then on can sho
 FLOOD_SIZES = ((187, 7), (190, 9), (210, 10), (240, 14), (300, 20))
 FLOOD_SIZE_WITH_WARREN = 14
 LING_FLOOD_UNTIL = 330            # over by then, one way or the other
+# A Zerg with three bases. No ladder bot floods us from there, people do: on 103 recorded games between Masters players
+# (research/human-zergs.md) this rule rings 23 times, and 18 times a big attack came within 90 seconds.
+FLOOD_THIRD = _flag("BULWARK_FLOOD_THIRD", True)
+FLOOD_SIZES_THIRD = ((210, 12), (240, 14), (265, 16), (300, 20))
+FLOOD_THIRD_FROM = 195
+FLOOD_THIRD_SECONDS = 40.0        # the read lasts this long after we last knew of so many
 # The gate (bot/gate.py): a flood is read, and pylons go into our natural's entrance until two cells stay open.
 GATE = _flag("BULWARK_GATE", True)
 GATE_FROM = 165
@@ -1362,8 +1368,16 @@ PVZ_LURKER_EYES = _flag("BULWARK_LURKER_EYES", True)   # no attack without an ob
 PVZ_DEN_ROBO = (6 * 60, 40)       # ...a Robotics Facility from here on once a hydralisk den is seen: second, ground army supply
 # Colossi against zerglings and hydralisks. Measured in staged fights: research/against-zerg.md.
 PVZ_COLOSSI = 3 if _flag("BULWARK_PVZ_COLOSSI", True) else 0
-PVZ_ROBO = (5 * 60 + 30, 36)      # Robotics Facility for them: second, ground army supply that must stand
-PVZ_BAY = (6 * 60 + 15, 44)       # Robotics Bay, the same. The first colossus is out about 100 s later, for the floods from 8:00 on
+# Atlas, the ladder's best bot, came at 8:28 with 70 zerglings and 20 hydralisks. Our first colossus was out at 8:40, the second at 9:58,
+# and that fight ended the match. Played on from there with seven stalkers fewer and three colossi more, it was won every time. So
+# they come 80 s sooner, from gas that lay unused: 230 to 400 at 5:00 to 6:30. A good human has half our army then.
+PVZ_EARLY = _flag("BULWARK_PVZ_EARLY", True)
+PVZ_ROBO = (4 * 60 + 50, 22) if PVZ_EARLY else (5 * 60 + 30, 36)     # Robotics Facility for them: second, ground army supply that must stand
+PVZ_BAY = (5 * 60 + 30, 28) if PVZ_EARLY else (6 * 60 + 15, 44)      # Robotics Bay, the same. The first colossus is out 85 to 100 s later
+PVZ_THIRD_FIRST_UNTIL = 6 * 60 + 15 if PVZ_EARLY else 0              # until then a third nexus that is due comes before the bay
+PVZ_SAVE_FOR_BAY = 8.0 if PVZ_EARLY else 0.0                         # money for the first colossus is put aside when the bay is this close...
+PVZ_CHRONO_FOR_BAY = 20.0 if PVZ_EARLY else 0.0                      # ...and the energy for its chrono boost from here on
+PVZ_SECOND_OBSERVER = 9 * 60 if PVZ_EARLY else 0                     # until then the colossi come before a second observer
 PVZ_GUARDS_FIRST = 16             # when mutalisks or a spire are seen, both wait for this much more army
 PVZ_COLOSSI_FIRST = 2             # this many before the first Stargate for Carriers...
 PVZ_CARRIERS_WAIT = 10 * 60       # ...which waits until this second at most

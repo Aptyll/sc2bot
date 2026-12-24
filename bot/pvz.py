@@ -124,11 +124,13 @@ def make_zerg_plan(s: Situation) -> ZergPlan:
                      for t, army in (config.PVZ_ROBO, config.PVZ_BAY))
         steps = sum(s.time >= t and s.workers >= probes and s.ground_supply >= army and s.gas >= gas
                     for t, probes, army, gas in config.PVZ_STARGATES)
-        if splash and s.colossi < config.PVZ_COLOSSI_FIRST and s.time < config.PVZ_CARRIERS_WAIT:
+        colossi_first = splash and s.colossi < config.PVZ_COLOSSI_FIRST and s.time < config.PVZ_CARRIERS_WAIT
+        if colossi_first:
             steps = min(steps, s.stargates)         # the first colossi are here sooner than Carriers, for less
         t, army = config.PVZ_VOID_FROM
-        if (voids or s.their_flyers) and s.time >= t and s.ground_supply >= army:
-            steps = max(steps, 1)      # Void Rays against roaches, phoenix guards against mutalisks
+        # Void Rays against roaches, phoenix guards against mutalisks. But a bay that stands is paid for: one tech after the other.
+        if (voids and not (config.PVZ_EARLY and colossi_first) or s.their_flyers) and s.time >= t and s.ground_supply >= army:
+            steps = max(steps, 1)
         t, probes, army = config.PVZ_BEACON
         beacon = s.stargates > 0 and s.time >= t and s.workers >= probes and s.ground_supply >= army
         t, army = config.PVZ_DEN_ROBO
