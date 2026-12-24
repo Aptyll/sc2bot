@@ -257,6 +257,9 @@ class Macro:
         if self.under_threat() and not rich and not self.gates_fed():
             # Stop around 2-base saturation and build units; tighter while the army is tiny.
             wanted = min(wanted, 30 if bot.army.army_supply() < 10 else 38)
+        elif (config.PROBES_FROM_BANK and bot.time < config.PROBES_FROM_BANK_UNTIL and self.bases >= 2
+              and bot.minerals >= config.PROBES_FROM_BANK_MINERALS):
+            wanted = min(config.MAX_WORKERS, wanted + config.PROBES_FROM_BANK_EXTRA)
         have = bot.economy.workers_total() + bot.already_pending(U.PROBE) + len(bot.prism_cargo_workers())
         if have >= wanted:
             return
@@ -1034,6 +1037,9 @@ class Macro:
         # without a single new unit, in the middle of the fight we were regrouping for.
         at_risk = self.supply_at_risk()
         limit = 1 + bot.supply_cap // 60 + min(3, at_risk // 8)
+        if (config.PYLON_FROM_BANK and bot.minerals >= config.PYLON_BANK and bot.time > config.PYLON_BANK_TIME
+                and self.saving_for is not U.NEXUS):
+            burn, limit = burn + 8, limit + 1
         if bot.supply_left - at_risk + pending * 8 < burn and pending < limit:
             return await self.build_pylon()
         return False
