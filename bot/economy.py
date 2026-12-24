@@ -28,6 +28,7 @@ from bot.geometry import (
     speed_mine_step,
     townhall_move_target,
 )
+from bot.parts import part
 
 if TYPE_CHECKING:
     from bot.main import BulwarkBot
@@ -186,8 +187,8 @@ class Economy:
             if g not in gas:
                 del self.gas_of[w]
 
-        self._balance_gas(gas)
-        self._rebalance_oversaturation()
+        part(bot, "economy_gas", self._balance_gas, gas)
+        part(bot, "economy_patches", self._rebalance_oversaturation)
         self._tell(bot.workers, gas)
 
     def _tell(self, workers: Units, gas: dict[int, Unit]) -> None:

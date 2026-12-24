@@ -10,7 +10,8 @@ defense: batteries early, cannons at every base, no all-ins.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from sc2.data import Race
@@ -27,6 +28,7 @@ from bot import config
 from bot.build_read import WORKERS
 from bot.front import front_of, pylon_places
 from bot.geometry import away_from_minerals
+from bot.parts import asking, part
 from bot.per_step import per_step
 from bot.power import can_start
 from bot.pvp import tech
@@ -126,24 +128,31 @@ class Macro:
     # ---------------------------------------------------------------- step --
     async def step(self) -> None:
         self.most_bases = max(self.most_bases, self.bot.townhalls.ready.amount)
-        self._time_the_losing()
-        self.balance_gas()
-        self.train_probes()
-        self.chrono()
-        self.upgrades()
-        self.note_upgrades()
-        self.morph_warpgates()
-        await self.research_warpgate()
-        self.train_robo()
-        self.train_stargate()
-        self.robo_research()
-        self.cancel_dying()
-        self.call_off_walker()
-        if self.units_first():
+        self._part("losing", self._time_the_losing)
+        self._part("gas", self.balance_gas)
+        self._part("train_probes", self.train_probes)
+        self._part("chrono", self.chrono)
+        self._part("upgrades", self.upgrades)
+        self._part("upgrades", self.note_upgrades)
+        self._part("warpgates", self.morph_warpgates)
+        await self._asking("warpgates", self.research_warpgate)
+        self._part("robotics", self.train_robo)
+        self._part("stargates", self.train_stargate)
+        self._part("robotics", self.robo_research)
+        self._part("cancel", self.cancel_dying)
+        self._part("walker", self.call_off_walker)
+        if self._part("units_first", self.units_first):
             self.units_first_seconds += self.bot.client.game_step / 22.4
         if self.bot.time - self._last_structure_order > 0.5:
             if await self.build_structures():
                 self._last_structure_order = self.bot.time
+
+    def _part(self, name: str, fn: Callable, *args: Any, otherwise: Any = None) -> Any:
+        """An error in one of these must not stop the others (bot/parts.py)."""
+        return part(self.bot, f"macro_{name}", fn, *args, otherwise=otherwise)
+
+    async def _asking(self, name: str, fn: Callable, *args: Any, otherwise: Any = None) -> Any:
+        return await asking(self.bot, f"macro_{name}", fn, *args, otherwise=otherwise)
 
     def balance_gas(self) -> None:
         """Move probes off gas when gas piles up and minerals are short, and back when it evens out."""
@@ -981,11 +990,11 @@ class Macro:
         resp = bot.scouting.read.response
         t = bot.time
 
-        if await bot.gate.build():
+        if await self._asking("gate", bot.gate.build):
             return True
         if self._core_due() and bot.supply_left >= (4 if bot.army.rush.imminent else 1):
             pass  # the core before the next pylon: every unit waits for it
-        elif await self.pylons():
+        elif await self._asking("pylons", self.pylons):
             return True
         if not bot.structures(U.PYLON).ready:
             return False
@@ -1058,7 +1067,7 @@ class Macro:
             self.saving_for = self.robo_unit_wanted()
             return False
         if self.want_nexus():
-            spot, free = await self.next_base_spot()
+            spot, free = await self._asking("next_base", self.next_base_spot, otherwise=(None, False))
             if spot is not None and not (free and bot.can_afford(U.NEXUS)):
                 self.saving_for = U.NEXUS
                 if free or bot.unblock.soon:
@@ -1067,9 +1076,9 @@ class Macro:
             if spot is not None and self.expand(spot):
                 return True
             # Nowhere to put one right now: nothing else may wait for it, and no money is held back.
-        if await self.wall_pylon():
+        if await self._asking("wall", self.wall_pylon):
             return True
-        if await self.assimilators():
+        if await self._asking("assimilators", self.assimilators):
             return True
         core_ready = bool(bot.structures(U.CYBERNETICSCORE).ready)
         if not core_ready:
@@ -1158,7 +1167,7 @@ class Macro:
                 # without that the 2nd and 3rd gate waited until 3:30+ in CheatInsane games.
                 self.saving_for = type_id
                 return False
-            if await self.build_near_pylon(type_id):
+            if await self._asking("place", self.build_near_pylon, type_id):
                 return True
             if t < config.SKIP_FULL_FROM:
                 return False
