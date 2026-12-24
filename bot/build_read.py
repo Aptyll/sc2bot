@@ -44,8 +44,8 @@ AIR_UNITS = {
     U.MUTALISK, U.CORRUPTOR, U.BROODLORD,
     U.BANSHEE, U.BATTLECRUISER, U.LIBERATOR, U.LIBERATORAG, U.VIKINGFIGHTER,
 }
-# A tech lab on a starport is for banshees more often than not. The first one came 75 to 86 s after it on the ladder, and
-# a robotics facility and an observer take 67 s.
+# Banshees come from a tech lab on a starport: on the ladder the first one was out 75 to 86 s after it. A robotics facility
+# and an observer take 67 s, so waiting for the banshee itself is too late.
 CLOAK_TECH = {U.DARKSHRINE, U.LURKERDENMP, U.GHOSTACADEMY, U.STARPORTTECHLAB}
 CLOAK_UNITS = {
     U.DARKTEMPLAR, U.LURKERMP, U.LURKERMPBURROWED, U.BANSHEE,
@@ -232,8 +232,12 @@ def read_build(s: EnemySnapshot) -> BuildRead:
     if air:
         add(Signal.AIR, "air tech or units seen")
     cloak = _count(s.structures, CLOAK_TECH) + _count(s.units, CLOAK_UNITS - {U.OBSERVER})
+    port = s.started.get(U.STARPORT)
     if cloak:
         add(Signal.CLOAK, "cloak tech or units seen")
+    elif port is not None and port <= config.FAST_STARPORT and s.time < 360:
+        # Medivacs and Vikings can wait, a banshee opening can't: this is the only sign of one before its tech lab.
+        add(Signal.CLOAK, "starport started by %ds" % port)
     if s.structures.get(U.BANELINGNEST, 0) or s.units.get(U.BANELING, 0):
         add(Signal.BANELINGS, "baneling nest or banelings seen")
 

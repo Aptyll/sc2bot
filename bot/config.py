@@ -261,6 +261,7 @@ THIRD_GAS_TIME = 200              # minerals, not gas, are what the first units 
 EARLY_GAS_BANK = 250              # until 5:00 no new gas above this, and in a rush its probes go to minerals
 ONE_BASE_FROM = 130               # no second base by now: a rush is likely
 FIRST_LOOK_BY = 82                # our nexus waits until then if we have not seen any production of theirs
+FAST_STARPORT = 175               # a starport started by then is a banshee opening until we know better (2:31 in the one that beat us)
 DROP_NATURAL_UNTIL = 130          # a natural started before hidden production was found is cancelled until then...
 DROP_NATURAL_PROGRESS = 0.6       # ...unless it is this far along
 ONE_BASE_WAIT_FOR_LOOK = 165          # until then a slow expander gets the benefit of the doubt

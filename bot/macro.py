@@ -509,13 +509,14 @@ class Macro:
             return False
         # A forge this early is only for cannons.
         danger = config.STATIC_DEFENSE and (resp.hold_expansion or resp.extra_cannons_natural > 0)
+        cannons_see = config.STATIC_DEFENSE and resp.need_detection
         gates = self.gateway_target()
         # (structure, how many we want now), highest priority first. The first unmet entry gets the
         # money: if we can't afford it yet we save for it instead of spending on something lower.
         wants: list[tuple[U, int]] = [(U.GATEWAY, gates if self.under_threat() else min(gates, 3))]
         if t > config.TWILIGHT_TIME and self.blink_wanted() and not self.losing_early():
             wants.append((U.TWILIGHTCOUNCIL, 1))
-        if t > 270 or (danger and t > 150) or resp.need_detection:
+        if t > 270 or (danger and t > 150) or cannons_see:
             wants.append((U.FORGE, 1))
         if config.PHOENIX_GUARDS and t > self.stargate_time():
             wants.append((U.STARGATE, 1))
