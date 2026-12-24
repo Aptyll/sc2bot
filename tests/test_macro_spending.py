@@ -26,7 +26,7 @@ def macro(minerals=0, time=900, workers=72):
     m.count = lambda t: 12
     m.under_threat = lambda: False
     m.bot = SimpleNamespace(
-        time=time, time_formatted="15:00", minerals=minerals, workers=SimpleNamespace(amount=workers),
+        pvp=None, time=time, time_formatted="15:00", minerals=minerals, workers=SimpleNamespace(amount=workers),
         army=SimpleNamespace(rush=NO_RUSH),
         scouting=SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(extra_gateways=0)), structures={}),
         structures=lambda t: SimpleNamespace(ready=SimpleNamespace(amount=12)))

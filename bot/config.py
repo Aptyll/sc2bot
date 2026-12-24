@@ -635,6 +635,29 @@ MIN_PHOENIX_HUNTERS = 3
 MAX_PHOENIX_HUNTERS = 3
 HUNTERS_FROM = 6 * 60
 
+# Against Protoss (bot/pvp.py): stalkers and a steady stream of immortals, later archons and charging zealots,
+# instead of 45 stalkers. Measured in staged fights and full games: research/pvp-army.md.
+PVP_ARMY = _flag("BULWARK_PVP_ARMY", True)
+PVP_ROBO_TIME = 230               # at 3:20 we were 3 stalkers short at 5:00 and held a copy of Seraph's attack at 4:35 worse
+PVP_SECOND_ROBO_TIME = 7 * 60 + 30   # and with a third base; at 5:00 it cost 5 stalkers at 6:00, one with chrono boost is enough
+PVP_IMMORTALS = 10                # keep this many; supply for the next ones stays free
+PVP_CHRONO_IMMORTALS = True       # after Blink, before probes
+PVP_SAVE_AHEAD = 0.75             # save for the next immortal once the current one is this far along
+PVP_GAS_COMING = 100              # gas per minute: with less than this nothing waits for the next immortal
+PVP_PRISM_FROM_IMMORTALS = 8      # the probe-carrying warp prism waits for this many: it took the place of the 5th
+PVP_SENTRIES = 3                  # enough for the scouting
+PVP_LATE_FROM = 7 * 60 + 20       # about 20 stalkers are enough: from here zealots and archons come in, see below
+PVP_MIX = {"stalker": 0.50, "zealot": 0.40, "sentry": 0.10}
+PVP_ARCHONS = 6                   # from gas the others leave over; they shoot up too
+PVP_CHARGE_TIME = 6 * 60 + 30     # done at about 8:15, before the first big fights
+PVP_STARGATE_TIME = 7 * 60 + 30   # phoenix guards: later than usual unless something flying has been seen
+PVP_AIR_SHARE = 0.35              # this much of their army flies: back to stalkers...
+PVP_AIR_LEAVE = 0.2               # ...until it is below this again
+PVP_AIR_MIN_EVIDENCE = 2500.0     # with less than this seen in total, one or two flyers decide nothing
+PVP_IMMORTALS_VS_AIR = 2
+PVP_MIX_VS_AIR = {"stalker": 0.80, "zealot": 0.10, "sentry": 0.10}
+PVP_MEMORY_SECONDS = 180.0        # judge their army by the most of each unit seen at once in this time
+
 # High Templar (bot/templar.py)
 STORM_ENERGY = 75
 FEEDBACK_ENERGY = 50
