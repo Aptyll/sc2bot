@@ -60,6 +60,14 @@ def test_a_group_that_stands_together_goes():
         assert best_wait(crowd, new, 10.0, 4200.0, 4900.0)[1] <= 0
 
 
+def test_nobody_walks_away_from_a_lone_reaper():
+    # 5:03 on Persephone: 12 units, 25 times as strong, met at another base for 8 s. "Later there are more of them to kill" was the gain.
+    units = [Part(2.07, 3.0, 4.0)] * 2 + [Part(2.07, 8.0, 9.0)] * 10
+    assert best_wait(units, [], 10.0, 100.0, 1900 / 24.87)[1] < 0
+    few = [Part(1.0, 3.0, 4.0)] * 2 + [Part(1.0, 8.0, 9.0)] * 2             # eight marines, four of our units
+    assert best_wait(few, [], 10.0, 400.0, 170.0)[1] < 0
+
+
 def test_waits_for_new_units_only_when_they_come_fast():
     assert not wait([Part(0.15, 3, 6)], rounds(0.08), value=6000.0)      # they grow as fast as we do
     assert wait([Part(0.4, 3, 6)], rounds(0.2), value=6000.0) >= 40      # 12 gateways and a full bank
