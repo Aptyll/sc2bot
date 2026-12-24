@@ -26,7 +26,10 @@ def test_waits_against_an_equal_army():
 
 def test_a_bank_makes_an_even_trade_good():
     assert should_press(ours=9000, theirs=9000, supply=200, minerals=config.PRESS_BANK)
-    assert not should_press(ours=9000, theirs=13000, supply=200, minerals=20000)
+    assert not should_press(ours=9000, theirs=13000, supply=200, minerals=config.PRESS_BANK)
+    # Copy of the Voltron game, 13:00 on: 9,043 against 10,675 with up to 22,687 banked, and we stood still.
+    assert should_press(ours=9000, theirs=10675, supply=199, minerals=20000)
+    assert not should_press(ours=9000, theirs=16000, supply=200, minerals=20000)
 
 
 def test_estimate_follows_deaths():

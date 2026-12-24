@@ -83,7 +83,10 @@ def should_press(ours: float, theirs: float, supply: float, minerals: float) -> 
     they keep growing and we can't."""
     if supply < config.PRESS_SUPPLY:
         return False
-    return ours >= (config.PRESS_BANK_LEAD if minerals >= config.PRESS_BANK else config.PRESS_LEAD) * theirs
+    if minerals < config.PRESS_BANK:
+        return ours >= config.PRESS_LEAD * theirs
+    huge = min(1.0, (minerals - config.PRESS_BANK) / (config.PRESS_BANK_HUGE - config.PRESS_BANK))
+    return ours >= (config.PRESS_BANK_LEAD - huge * (config.PRESS_BANK_LEAD - config.PRESS_BANK_HUGE_LEAD)) * theirs
 
 
 def too_far_ahead(distance: dict[int, float], spread: float) -> set[int]:

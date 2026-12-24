@@ -38,9 +38,9 @@ with the true army in 12 ladder games, through our own fog (997 samples). 1.00 w
 
 ## What the bot does now (`BULWARK_LEAD=0` turns it all off)
 
-- **Press a lead:** really near full supply, 1.2 times their army (0.9 with 3,000 banked), and a good part of their army seen in
+- **Press a lead:** really near full supply, 5% more army than our guess of theirs (90% of it with 3,000 banked, 60% with 10,000), and a good part of their army seen in
   the last 45 s: nearly everyone goes, all unit types.
-- **No blind early strike:** before 10:00 a strike needs a recent look at an army under 70% of ours. More bases alone is not
+- **No blind early strike:** before 10:00 a strike needs a recent look at an army under 90% of ours. More bases alone is not
   enough. The review of the attack code counted 13 of 20 ladder games with a strike at 8:30 on that rule.
 - **Home guard:** a raid during a whole-army attack gets about 1.5 times its value sent back. The rest goes on. If that would take over 45%
   of the army, everyone goes home.
