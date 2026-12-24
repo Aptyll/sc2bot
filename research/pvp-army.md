@@ -21,7 +21,7 @@ to armored units.
 | 7:00 | nothing | Robotics Bay, with three bases and two immortals; then 3 disruptors before the next immortal, the first at about 9:00 |
 | from 7:20 | stalkers up to 200 supply | new units and losses: 5 stalkers, 4 zealots, 1 sentry in every 10. They stop at about 162 supply: the rest is for immortals, disruptors, archons and phoenix guards |
 | from about 8:00 | nothing | Templar Archives from spare gas, then up to 6 archons (templar come in pairs and merge at once) |
-| their army flies (35% or more of what we saw) | the same | 80% stalkers, archons, 2 immortals |
+| their army flies: Void Rays, Carriers, Tempests, a Mothership or a Fleet Beacon make up 35% of what we saw | the same | 80% stalkers, archons, 2 immortals |
 
 ## Real fights from the ladder, staged again
 
@@ -231,6 +231,13 @@ see below). What holds both versions back is the number of gateways: 9 to 13, on
 that side had 5,600 gas in the bank at 18:00 and not one archon. Now a gateway or forge leaves the last places to the
 robotics facilities, the bay, the archives and the stargate that are still to come. Archives at 8:24 instead of 10:04 on
 Persephone and at 8:19 on Ley Lines, for one gateway less at 9:00.
+
+**A few flyers are no air force.** Phoenixes and Oracles used to count like Void Rays, and the Stargate on top of them. In the
+ladder win over LiquidP (24 December) one Oracle, three Phoenixes (two of them fake) and a Stargate next to 2,600 on the ground
+were "35% flying" at 6:05. That gave us two immortals, one robotics facility, no disruptor and charge at 10:41, until the
+Oracle died at 9:02. Now Phoenixes and Oracles for up to 1,000 resources count for nothing, and a Stargate only until its ships
+are seen. On all 21 ladder games against Protoss, with everything they had known to us, the plan now changes for the four real
+fleets only, and as early as before (DemsToss at 4:55 instead of 4:00, with the second Void Ray).
 
 ## Tried and dropped
 
