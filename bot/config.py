@@ -71,7 +71,6 @@ UNBLOCK_WALK = 16.0               # seconds a probe doesn't mine for the way the
 UNBLOCK_NEXUS_SECOND = 10.0       # ...and what each second without the nexus costs, in seconds of one mining probe
 UNBLOCK_LONGEST = 60.0            # a building that takes them longer than this stays for the army
 UNBLOCK_SAVE = 25.0               # done within this many seconds: the money stays for the nexus
-UNBLOCK_RUSH_BANK = 300           # in a cannon rush nobody goes for the worker before we have this much for the nexus
 UNBLOCK_LINGER = 4.0              # they stay this long after a worker stepped aside
 UNBLOCK_NEXUS_FIRST = 25.0        # for this long after that the nexus comes before the Cybernetics Core
 # Probes inside an assimilator are invisible to the bot: with 8 gases the cap of 70 really gave 77-78 probes.
