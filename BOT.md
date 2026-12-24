@@ -17,9 +17,10 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/midgame.py`, `bot/templar.py`, `bot/hunters.py` | **On against Terran only** (`BULWARK_TECH=auto` or `none` overrides): High Templar with Storm, Archons, extra immortals and a phoenix hunting group, chosen by scouting. Results per race: `research/mid-game-units.md`. |
 | `bot/pvz.py` | **What to build against Zerg:** stalkers first, then up to three colossi, or Void Rays if the enemy is mostly roaches, and Carriers once 28 stalkers stand. `BULWARK_PVZ=0` turns it off, `BULWARK_PVZ_COLOSSI=0` only the colossi. Results: `research/against-zerg.md`. |
 | `bot/airsupport.py` | How Void Rays, Carriers and Tempests fight: behind the stalkers' front line, what can shoot up first, out when their shields are gone. Carriers step back while their interceptors keep hitting. |
-| `bot/pvp.py` | **Army against Protoss:** immortals from an early robotics facility, later zealots with charge and archons beside the stalkers, stalkers again when their army flies. `BULWARK_PVP_ARMY=0` turns it off. Results: `research/pvp-army.md`. |
+| `bot/pvp.py` | **Army against Protoss:** immortals from an early robotics facility, later disruptors, zealots with charge and archons beside the stalkers, stalkers again when their army flies. `BULWARK_PVP_ARMY=0` turns it off. Results: `research/pvp-army.md`. |
 | `bot/pvt.py` | **Army against Terran:** colossi and immortals from two robotics facilities beside the stalkers, immortals only against many Vikings, stalkers when their army flies. `BULWARK_PVT_ROBO=0` turns it off. Results: `research/against-terran.md`. |
 | `bot/lance.py` | Colossi: aim where the beam burns the most, keep their distance while they reload. `BULWARK_LANCE=0` turns it off. |
+| `bot/chase.py` | Zealots without Charge on an attack: whoever runs two seconds and gets no closer hits a building instead. `BULWARK_CHASE=0` turns it off. |
 | `bot/build_read.py` | Turns sightings into a read of the opponent's plan (proxy, 12 pool, zergling flood, one base, timing attack, air, cloak, banelings, greed, worker rush) and a response. |
 | `bot/macro.py` | Probes to 70, supply ahead of production, gas, expansions, gateways, forge/twilight/robo, upgrades, chrono boost. While the army is being beaten (`Army.beaten`) only units and pylons are bought. Buildings about to die are cancelled. What leaked and what was fixed: `research/spending.md`. |
 | `bot/wall.py`, `bot/wall_planner.py` | **Natural wall from terrain, any map:** finds the natural's choke as a minimum cut of the ground grid, then puts one gateway and its pylon where they narrow the way in the most, leaving at least 3.5 cells. Tested on 15 maps (`tests/test_wall.py`, `tools/wall_preview.py`). |
@@ -32,10 +33,12 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/answer.py`, `bot/way_home.py` | **Defence in several places:** the army meets their biggest group, a few units each raid. One fixed way home for a group that leaves a fight. |
 | `bot/combat.py` | Judges a fight from damage and hit points, and picks one answer for the whole army: fight, hold, or fall back together. Off by default (`BULWARK_GATHER=1`): no gain in tests. |
 | `bot/strike.py` | The mid-game attack: when to go, which base, when to come home, reinforcements. |
+| `bot/march.py` | An attack on its way: walks past what can't hurt it, doesn't stop on ramps. |
 | `bot/regroup.py` | **An army in parts meets first:** when we would join a fight at home one group after the other, it compares that with meeting at another base for some seconds. New units follow a whole-army attack in groups of 8. |
 | `bot/cliffs.py` | **An army behind a cliff:** when they are close but the way round is long, the army waits at the base they will come to, or goes round in one piece. |
 | `bot/recall.py` | **The Nexus brings a group home at once:** a strike or a called-off attack, when they are needed at home or being chased. |
 | `bot/warpin.py` | Picks the pylon from which new units reach the army first: 3.8 s next to a nexus or gateway, 11.4 s elsewhere. |
+| `bot/nova.py` | Our own disruptors: rolls their shots into the thickest clump, steers them until they go off, keeps the disruptors behind the army. Against Protoss only so far. Results: `research/pvp-army.md`. |
 | `bot/dodge.py` | Gets units out of storms, ravager and disruptor shots and nukes. Runs last in every step and overrules everything else. Results: `research/dodging.md`. |
 | `bot/army.py` | Gateway production by target mix, warp-ins at the front, defend/attack modes, stalker kiting/focus/blink, zealots, sentries (Guardian Shield), observers, probe pulls vs early rushes and proxies. Units step away from **invisible enemies** until an observer is there. |
 | `bot/rush.py` | **Early rushes, until 6:30:** compares both armies by damage and hit points, buys units before anything else while weaker, fights zerglings and zealots as one group with the probes, then kills enemy buildings on our side of the map. See `research/early-rushes.md`. |
@@ -95,6 +98,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   army post, half way down it once we have 16 units. From 5:30, with 8 and 14 stalkers, one and then two **rovers**
   (`bot/rovers.py`) keep walking the left and right side of the middle, always to the place not seen for the longest.
   They leave when something stronger is near and blink away when it is about to shoot. All come home during a big attack.
+  A lookout that gives up its place walks home around them and takes no orders from the army until it is there. Nobody goes back
+  for 30 seconds to a place where one died.
 - **Fights** (`bot/judge.py`, from 6:30; `BULWARK_JUDGE=0` for the old rules): once a second the bot plays the fight in front of it out over the
   real terrain. Clearly stronger, everyone goes in and nobody steps back. About even, stalkers keep their distance while they reload. Weaker,
   everyone leaves together, shooting on the way, to one base; at our own bases nobody runs. After leaving, attacks go somewhere else for 90 s.
@@ -131,9 +136,15 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   Against next to nothing we finish the game: bases first, then every building, phoenixes for the ones that fly.
   Lone stalkers search the map for hidden buildings only once hardly any army of theirs is left (`BULWARK_HUNT_LAST`).
   Evidence: [research/finishing.md](research/finishing.md).
+- **On the way** (`bot/march.py`, `BULWARK_WALK_PAST=0`): until 10 cells from its target every attack walks past buildings that can't shoot,
+  because an attack order stops at each of them. Nobody waits for the others on a ramp. Before, four stalkers shot at a gateway above
+  the enemy's ramp while 17 units stood below it for 45 seconds.
 - **Early strikes:** from 5:00, when what we can send is worth 1.35 times everything they have (as far as our scouts know,
-  and they have just looked), everyone but two units attacks. `BULWARK_EARLY_LEAD=0` turns it off. Why:
-  [research/early-lead.md](research/early-lead.md).
+  and they have just looked), everyone but two units attacks, the lookouts too (`BULWARK_EARLY_EVERYONE`).
+  `BULWARK_EARLY_LEAD=0` turns it off. A base they come across on
+  the way is hit first, they walk past buildings that can't shoot, new units follow in fours, and only what somebody has seen
+  turns them back (`BULWARK_EARLY_HITS`). Zealots without Charge that catch nobody tear down buildings (`bot/chase.py`,
+  `BULWARK_CHASE`). Why: [research/early-lead.md](research/early-lead.md).
 
 ## The bot-only tricks
 

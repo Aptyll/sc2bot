@@ -293,10 +293,13 @@ class RoverDuty:
         if not config.ROVERS or everyone_home or a.mode.value == "attack" or bot.time < config.ROVERS_FROM:
             for tag in list(self.side):
                 self._drop(tag)
+                a.send_home(tag)
             return
         wanted = sum(stalkers.amount >= n for n in config.ROVER_STALKERS)
         while len(self.side) > wanted:
-            self._drop(next(iter(self.side)))
+            tag = next(iter(self.side))
+            self._drop(tag)
+            a.send_home(tag)
         for side in (0, 1):
             if len(self.side) >= wanted:
                 break

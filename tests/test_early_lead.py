@@ -4,10 +4,11 @@ from types import SimpleNamespace as NS
 
 import pytest
 from sc2.ids.unit_typeid import UnitTypeId as U
+from sc2.position import Point2
 
 from bot import config
 from bot.scouting import estimate_army
-from bot.strike import Strike, early_lead
+from bot.strike import Phase, Strike, early_lead
 
 
 class _Units(list):
@@ -34,7 +35,7 @@ def _army(stalkers, sentries=0, shield=80, time=360.0, estimate=1000.0, fresh=Tr
     units = _Units(NS(tag=i, type_id=U.STALKER if i < stalkers else U.SENTRY, shield=shield, shield_max=80,
                       distance_to=lambda _: 0.0) for i in range(stalkers + sentries))
     bot = NS(time=time, time_formatted="06:00", state=NS(upgrades=set()), pvp=None, pvt=None,
-             scouting=NS(army_info_fresh=lambda: fresh, army_located=lambda: located, army_estimate=lambda: estimate))
+             scouting=NS(army_info_fresh=lambda: fresh, army_located=lambda: located, army_estimate=lambda: estimate, army_seen=lambda: estimate))
     return Strike(NS(bot=bot, units=lambda: units, detached={}, posts=NS(active=False), rally_point=lambda: None,
                      rush=NS(unfinished=proxy),
                      value=lambda group: sum(175 if u.type_id is U.STALKER else 150 for u in group)))
@@ -92,11 +93,67 @@ def test_everyone_goes_except_two(monkeypatch):
     assert sum(u.type_id is U.SENTRY for u in group) == 3
 
 
+def _with_lookouts(stalkers, **roles):
+    """roles: how many of them are out as what, e.g. picket=3."""
+    strike = _army(stalkers=stalkers, estimate=900)
+    tags = iter(range(stalkers))
+    strike.army.detached.update({next(tags): role for role, n in roles.items() for _ in range(n)})
+    return strike
+
+
+def test_lookouts_go_along(monkeypatch):
+    # 6:00 against a copy of yenniku: 3,175 of army against 1,400, and only 1,850 counted because the rest watched the map.
+    strike = _with_lookouts(14, picket=3, rover=2, tower=1)
+    assert strike._ahead_early()
+    assert len(strike._spare(config.EARLY_LEAD_UNITS)) == 14 - config.EARLY_LEAD_KEEP
+    monkeypatch.setattr(config, "EARLY_EVERYONE", False)
+    assert not strike._ahead_early()
+
+
+def test_the_guard_of_the_mineral_line_stays_and_counts():
+    strike = _with_lookouts(12, picket=3, guard=1)
+    strike.early = True
+    group = strike._spare(config.EARLY_LEAD_UNITS)
+    guard = next(t for t, role in strike.army.detached.items() if role == "guard")
+    assert guard not in {u.tag for u in group}
+    assert len(group) == 12 - config.EARLY_LEAD_KEEP
+
+
+def test_later_attacks_leave_the_lookouts_where_they_are():
+    strike = _with_lookouts(30, picket=3)
+    pickets = {t for t, role in strike.army.detached.items() if role == "picket"}
+    assert not pickets & {u.tag for u in strike._spare(config.STRIKE_MIN_UNITS)}
+
+
+def test_nobody_is_sent_out_to_watch_while_an_early_attack_lasts():
+    strike = _army(stalkers=12)
+    strike.early = True
+    for phase in Phase:
+        strike.phase = phase
+        assert strike.takes_everyone == (phase in (Phase.GATHER, Phase.ATTACK))
+    strike.early, strike.phase = False, Phase.ATTACK
+    assert not strike.takes_everyone
+
+
 def test_turns_back_when_the_scouts_find_more():
     strike = _army(stalkers=10, estimate=1500)
     assert strike._still_ahead(strike.army.units())
-    strike.bot.scouting.army_estimate = lambda: 2500
+    strike.bot.scouting.army_estimate = lambda: 2500        # only the clock: nobody saw more of them
+    assert strike._still_ahead(strike.army.units())
+    strike.bot.scouting.army_seen = lambda: 2500
     assert not strike._still_ahead(strike.army.units())
+
+
+def test_gathering_is_no_waiting_for_stragglers():
+    # 27 units gathered for 10 s. The first look on the way counted these as waiting, more than the 8 s allowed, and left 11 behind.
+    strike = _army(stalkers=9)
+    spot = Point2((50, 50))
+    strike.army.rally_point = lambda: spot
+    strike.army.judge = NS(on=False)
+    group = [NS(position=spot) for _ in range(9)]
+    strike.phase, strike._since, strike._stepped = Phase.GATHER, strike.bot.time - 10, strike.bot.time - 10
+    strike._gather(group)
+    assert strike.phase is Phase.ATTACK and strike._stepped == strike.bot.time
 
 
 def test_a_small_attack_can_call_it_home():
@@ -104,3 +161,75 @@ def test_a_small_attack_can_call_it_home():
     assert strike._recall_value() == config.STRIKE_RECALL_VALUE
     strike.early = True
     assert strike._recall_value() < config.STRIKE_RECALL_VALUE
+
+
+# ---------------------------------------------------------------- what they hit --
+def _on_the_way(early=True, **bases):
+    """A group on its way to a main at (150, 50). bases: name -> (x, y) of their other town halls we know of."""
+    strike = _army(stalkers=9)
+    strike.early, strike.target = early, Point2((150, 50))
+    halls = {"main": (150, 50), **bases}
+    strike.bot.scouting.structures = {i: NS(type_id=U.NEXUS, position=Point2(p)) for i, p in enumerate(halls.values())}
+    return strike
+
+
+def test_a_base_on_the_way_comes_first():
+    strike = _on_the_way(natural=(125, 60))
+    strike._turn_to_closer_base(Point2((80, 50)))
+    assert strike.target == Point2((150, 50))            # still far from both
+    strike._turn_to_closer_base(Point2((115, 52)))
+    assert strike.target == Point2((125, 60))            # 13 away, their main is 35 away
+    strike._turn_to_closer_base(Point2((140, 52)))
+    assert strike.target == Point2((125, 60))            # and it stays that one
+
+
+def test_later_attacks_keep_the_base_they_chose():
+    strike = _on_the_way(early=False, natural=(125, 60))
+    strike._turn_to_closer_base(Point2((115, 52)))
+    assert strike.target == Point2((150, 50))
+
+
+def _spots(kind, *points):
+    units = [NS(type_id=kind, position=Point2(p)) for p in points]
+    for u in units:
+        u.distance_to = lambda o, u=u: u.position.distance_to(getattr(o, "position", o))
+        u.target_in_range = lambda o, bonus=0.0, u=u: u.distance_to(o) <= 7 + bonus
+    return units
+
+
+class _Field(_Units):
+    def closer_than(self, radius, where):
+        return _Field(u for u in self if u.distance_to(where) < radius)
+
+    def of_type(self, types):
+        return _Field(u for u in self if u.type_id in types)
+
+    def exclude_type(self, types):
+        return _Field(u for u in self if u.type_id not in types)
+
+
+def test_a_probe_far_off_draws_nobody_away_from_the_group():
+    strike = _on_the_way()
+    group = _Field(_spots(U.STALKER, (100, 50), (103, 50)))
+    probe = _spots(U.PROBE, (111, 50))
+    strike.army.enemy_fighters = lambda: _Field(probe)
+    assert not strike._fighting(group)                   # 11 and 8 away
+    probe[0].position = Point2((110, 50))
+    assert list(strike._fighting(group)) == [group[1]]   # 7 away: shoot it
+    strike.army.enemy_fighters = lambda: _Field(_spots(U.STALKER, (111, 50)))
+    assert len(strike._fighting(group)) == 2             # a soldier that close is a fight
+    strike.early = False
+    strike.army.enemy_fighters = lambda: _Field(_spots(U.PROBE, (111, 50)))
+    assert len(strike._fighting(group)) == 2             # as before in later attacks
+
+
+def test_new_units_follow_in_small_packs_and_nearly_all_of_them():
+    strike = _army(stalkers=15)
+    strike.phase, strike.early, strike._raid = Phase.ATTACK, True, 0.0
+    strike.bot.templar = NS(busy=lambda u: False)
+    strike.army.detached.update({i: "strike" for i in range(9)})
+    group = strike.units()
+    assert group.amount == 9
+    assert strike._reinforce(group)
+    assert sum(1 for r in strike.army.detached.values() if r == "strike") == 9 + 4      # two stay home
+    assert not strike._reinforce(strike.units())                                       # not one by one

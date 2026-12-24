@@ -104,6 +104,14 @@ GATES_SPARE = 500                 # with this much banked and every gateway busy
 # 4:50 with every gateway busy and up to 375 minerals banked, two of three probes left the gas, and then all gateways
 # stood idle from 5:12 to 5:58 on up to 750 minerals: a sentry, Blink, a robotics facility and a stargate waited for gas.
 SPARE_FOR_PROBES = _flag("BULWARK_SPARE_FOR_PROBES", True)   # units first, but what the gateways can't use buys probes, geysers
+# Against a zergling flood (first ladder game of 2026-12-24, played again as a copy) both nexuses stood idle from 4:05 to 4:45
+# on 230 to 530 minerals. Two of three probes had left the gas, and that lowered the number of probes we wanted to 40. They
+# come back to the gas, and the third nexus needs more: with this much lying there, this many probes are made early. A
+# nexus that stood still can't catch up before 8:00.
+PROBES_FROM_BANK = _flag("BULWARK_PROBES_FROM_BANK", True)
+PROBES_FROM_BANK_UNTIL = 390
+PROBES_FROM_BANK_MINERALS = 250
+PROBES_FROM_BANK_EXTRA = 10
 NO_IDLE_GATES = _flag("BULWARK_NO_IDLE_GATES", True)         # a gateway that waits for gas makes a zealot...
 NO_IDLE_GATES_BANK = 250          # ...once this much is banked beside what we save for
 GAS_UNTIL_THEY_COME = _flag("BULWARK_GAS_UNTIL_THEY_COME", True)     # probes leave the gas when they are here, not when we read it
@@ -163,6 +171,11 @@ SUPPLY_TO_THE_POINT = _flag("BULWARK_SUPPLY_POINT", True)
 NEXUS_SUPPLY_SOON = 0.7           # a nexus this far along finishes before a pylon started now
 SPARE_PYLONS_BANK = 1500
 SUPPLY_WITH_SPARES = 232
+# In that zergling flood we also stood at 54 of 54, 60 of 62 and 68 of 70 supply between 3:48 and 4:31, on 300 to 470
+# minerals, because below 60 supply only one pylon at a time is allowed. With this much banked there is one more on its way.
+PYLON_FROM_BANK = _flag("BULWARK_PYLON_FROM_BANK", True)
+PYLON_BANK = 250
+PYLON_BANK_TIME = 180             # before that the money is for the first nexus and the core
 # The warp prism that moves probes to new bases (250 minerals) waits until that money is to spare. It used to be bought
 # at 7:40, when 250 minerals are two of our 25 stalkers.
 PRISM_FROM_BANK = _flag("BULWARK_PRISM_LATE", True)
@@ -628,7 +641,10 @@ APPROACH_WINDOW = 4.0             # seconds of movement we judge it by
 APPROACH_SPEED = 1.2              # cells a second towards our base; marines walk 3.1, stalkers 4.1
 APPROACH_SHARE = 0.3              # of the group must be coming
 
+ALARM_SHARE = 0.3                 # enemies at our bases worth this share of our army call the lookouts home
 ALARM_SECONDS = 6.0               # lookouts called home by an attack stay this long after it was last seen
+LOOKOUT_COOL_OFF = 30.0           # nobody goes back for this long to a place a lookout fled from or died at
+HOMEWARD_SECONDS = 25.0           # a lookout that walks home takes orders from the army after this long at the latest
 MAX_VISION_SHARE = 0.25           # at most this share of the army (but at least 2 units) is away watching
 
 # Two army groups between fights (bot/split.py): half at each of our two outermost bases.
@@ -813,6 +829,9 @@ PVP_LATE_FROM = 7 * 60 + 20       # about 20 stalkers are enough: from here zeal
 PVP_MIX = {"stalker": 0.50, "zealot": 0.40, "sentry": 0.10}
 PVP_ARCHONS = 6                   # from gas the others leave over; they shoot up too
 PVP_CHARGE_TIME = 6 * 60 + 30     # done at about 8:15, before the first big fights
+PVP_DISRUPTORS = int(_number("BULWARK_DISRUPTORS", 3))     # keep this many (bot/nova.py); 0: none, as before
+PVP_BAY_TIME = 7 * 60             # Robotics Bay for them, done 46 s later
+PVP_IMMORTALS_BEFORE_BAY = 2      # the first immortals are not held up by it
 PVP_STARGATE_TIME = 7 * 60 + 30   # phoenix guards: later than usual unless something flying has been seen
 PVP_AIR_SHARE = 0.35              # this much of their army flies: back to stalkers...
 PVP_AIR_LEAVE = 0.2               # ...until it is below this again
@@ -952,10 +971,36 @@ EARLY_LEAD_RATIO = _number("BULWARK_EARLY_RATIO", 1.35)  # the group that goes, 
 EARLY_LEAD_ALL = _flag("BULWARK_EARLY_ALL", True)        # sentries and zealots without Charge go along
 EARLY_LEAD_UNITS = 7              # no fewer than this many fighters go
 EARLY_LEAD_KEEP = 2               # units that stay home at least; new ones warp in there anyway
+# Lookouts, rovers and tower watchers go along too, and nobody takes their place while the attack lasts. At 6:00 that is
+# five to seven stalkers, a third of the army. Without them the group was too small to leave in 17 of 50 ladder games.
+EARLY_EVERYONE = _flag("BULWARK_EARLY_EVERYONE", True)
 EARLY_LEAD_TURN = 1.1             # on the way: we find out they have more than the group divided by this, so go back
 EARLY_LEAD_COMMIT = 30.0          # this close to the target only the fight itself can turn them around
 EARLY_LEAD_RECALL = 500.0         # an attack on our bases worth this much can call the group back...
 EARLY_LEAD_RECALL_SHARE = 0.3     # ...if it is also worth this share of our army
+# How they hit (BULWARK_EARLY_HITS=0 turns this block off). The first early attack on the ladder arrived with 2.5 times
+# their army and did nothing: zealots ran after probes, stalkers shot a pylon for 20 s, 10 new units stayed at home.
+EARLY_HITS = _flag("BULWARK_EARLY_HITS", True)
+EARLY_WALK_PAST = 10.0            # further from the target than this they walk past buildings that can't shoot
+EARLY_ARMED = 11.0                # a cannon, bunker or spine this close is a reason not to
+EARLY_BASE_ON_THE_WAY = 16.0      # a base this close to the group becomes the target
+EARLY_BLIND_SHARE = 0.35          # losing this share in 6 s to something unseen sends them home (later in the game: 0.15)
+EARLY_PACK = 4                    # new units follow in packs of this many, and all but EARLY_LEAD_KEEP go
+
+# The same for every later attack (bot/march.py), and nobody stops on a ramp. An attack order stops at each building in
+# reach: the first four on the enemy's ramp shot at a gateway while 17 units waited below for 45 s.
+WALK_PAST = _flag("BULWARK_WALK_PAST", True)
+RAMP_CLEAR = 3                    # cells around a ramp where nobody waits for the others
+
+# Zealots without Charge that catch nobody hit buildings instead (bot/chase.py). BULWARK_CHASE=0 turns it off.
+CHASE = _flag("BULWARK_CHASE", True)
+CHASE_REACH = 0.6                 # cells to the edge of an enemy: closer than this it can be hit
+CHASE_SECONDS = 2.0               # after running this long...
+CHASE_RUNNING = 1.6               # ...at least this fast (cells a second, a zealot can do 3.15)...
+CHASE_CLOSER = 0.35               # ...and coming closer by less than this share of the way, it gives up...
+CHASE_REST = 8.0                  # ...for this long
+CHASE_BUILDING_RADIUS = 9.0
+CHASE_WAY_COST = 20.0             # a cell to walk counts like this much health of a building
 
 STAND_BY_WORKERS = _flag("BULWARK_STAND_BY_WORKERS", True)    # stalkers don't step back from workers while they reload
 
@@ -967,6 +1012,26 @@ DODGE_REACH = {"bile": 0.1, "nova": 2.5}     # leave when this close to it. A di
 BILE_SECONDS = 1.34               # from the spot showing up until the ravager shot lands (measured, 4.10 client)
 DODGE_SHOT_SECONDS = 0.35         # what one shot costs before walking out
 NOVA_RADIUS = 1.5                 # what a disruptor shot hits around itself
+
+# Our own Disruptors (bot/nova.py). Numbers of the shot as measured in the 4.10 client.
+NOVA_SPEED = 5.95                 # the ball, per second
+NOVA_SECONDS = 2.1                # it rolls this long, then it goes off
+NOVA_COOLDOWN = 21.5
+NOVA_DAMAGE = 145.0
+NOVA_SHIELD_DAMAGE = 55.0         # on top, only against shields
+NOVA_REACH = 11.0                 # shoot at clumps this close. The ball gets 12.5 far, but they walk
+NOVA_MIN_GAIN = 330.0             # resources a shot has to be worth: about two stalkers
+NOVA_HURT_SHARE = 0.7             # a unit that survives it counts for this share of the health it lost
+NOVA_FRIENDLY_WEIGHT = 1.5        # our own losses count this much more
+NOVA_FRIENDLY_MARGIN = 0.4        # keep this far from our own even when it is about to go off
+NOVA_SLACK = 1.3                  # someone may be this far off per second that the ball still rolls
+NOVA_THINK_AHEAD = 0.7            # seconds: nobody walks straight on for longer than that in a fight
+NOVA_MOST_FOES = 40               # look at the most valuable ones only
+NOVA_ORDER_SECONDS = 0.5          # no ball after this long: the order got lost, shoot again
+NOVA_BEHIND = 3.5                 # behind the front unit with a shot ready...
+NOVA_BEHIND_EMPTY = 7.5           # ...and while reloading
+NOVA_COMES_BACK = 3.0             # seconds before the next shot it walks to the front again
+NOVA_SEES = 17.0                  # keeps its place in the fight as long as enemies are this close
 
 # Closeout: when far ahead, attack without retreating and sweep the map for every last building.
 CLOSEOUT_EARLIEST = 12 * 60

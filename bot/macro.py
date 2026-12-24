@@ -257,6 +257,9 @@ class Macro:
         if self.under_threat() and not rich and not self.gates_fed():
             # Stop around 2-base saturation and build units; tighter while the army is tiny.
             wanted = min(wanted, 30 if bot.army.army_supply() < 10 else 38)
+        elif (config.PROBES_FROM_BANK and bot.time < config.PROBES_FROM_BANK_UNTIL and self.bases >= 2
+              and bot.minerals >= config.PROBES_FROM_BANK_MINERALS):
+            wanted = min(config.MAX_WORKERS, wanted + config.PROBES_FROM_BANK_EXTRA)
         have = bot.economy.workers_total() + bot.already_pending(U.PROBE) + len(bot.prism_cargo_workers())
         if have >= wanted:
             return
@@ -286,7 +289,7 @@ class Macro:
                     if self._is_researching(s) and self.upgrade_state(Up.CHARGE) == 0]  # Blink
         if config.PVP_CHRONO_IMMORTALS and bot.pvp is not None and not self.rebuilding():
             targets += [r for r in bot.structures(U.ROBOTICSFACILITY).ready
-                        if r.orders and "IMMORTAL" in r.orders[0].ability.id.name]
+                        if r.orders and any(n in r.orders[0].ability.id.name for n in ("IMMORTAL", "DISRUPTOR"))]
         if bot.pvz is not None:
             targets += [r for r in bot.structures(U.ROBOTICSFACILITY).ready
                         if r.orders and "COLOSSUS" in r.orders[0].ability.id.name]
@@ -428,14 +431,25 @@ class Macro:
     def immortals(self) -> float:
         return self.bot.units(U.IMMORTAL).amount + self.bot.already_pending(U.IMMORTAL)
 
-    def immortal_due(self) -> bool:
-        """Against Protoss: a robotics facility is free, or will be in a moment. The money for the next immortal comes first."""
+    @per_step
+    def disruptors(self) -> float:
+        return self.bot.units(U.DISRUPTOR).amount + self.bot.already_pending(U.DISRUPTOR)
+
+    def immortal_due(self) -> U | None:
+        """Against Protoss: a robotics facility is free, or will be in a moment. The money for its next immortal or
+        disruptor comes first."""
         bot = self.bot
-        if bot.pvp is None or bot.supply_left < 4 or self.robo_unit_wanted() is not U.IMMORTAL or self.losing_early():
-            return False
-        if self._no_gas_for(U.IMMORTAL):
-            return False
-        return self._robo_free(config.PVP_SAVE_AHEAD)
+        unit = self.robo_unit_wanted() if bot.pvp is not None else None
+        if unit is None or bot.supply_left < 4 or self.losing_early() or self._no_gas_for(unit):
+            return None
+        return unit if self._robo_free(config.PVP_SAVE_AHEAD) else None
+
+    def wants_disruptor_bay(self) -> bool:
+        """After the first immortals, and not from the money for an army that is being beaten."""
+        plan = self.bot.pvp
+        return (plan is not None and plan.disruptors > 0 and self.immortals() >= config.PVP_IMMORTALS_BEFORE_BAY
+                and bool(self.bot.structures(U.ROBOTICSFACILITY).ready) and self.upgrade_state(Up.BLINKTECH) > 0
+                and not self.under_threat() and not self._no_gas_for(U.ROBOTICSBAY))
 
     def _robo_free(self, ahead: float) -> bool:
         """Does a robotics facility take the next unit now, or in a moment? One without power takes no order: until it has a
@@ -570,6 +584,9 @@ class Macro:
         """
         bot = self.bot
         if bot.pvp is not None:
+            if (self.disruptors() < bot.pvp.disruptors and bot.structures(U.ROBOTICSBAY).ready
+                    and self.immortals() >= config.PVP_IMMORTALS_BEFORE_BAY):
+                return U.DISRUPTOR
             return U.IMMORTAL if self.immortals() < bot.pvp.immortals else None
         if bot.pvz is not None:
             return U.COLOSSUS if bot.structures(U.ROBOTICSBAY).ready and self.colossi() < bot.pvz.colossi else None
@@ -637,6 +654,8 @@ class Macro:
 
     def robo_research(self) -> None:
         bot = self.bot
+        if bot.pvp is not None:
+            return      # against Protoss the bay is there for disruptors, there are no colossi
         if bot.pvz is not None and not (self.colossi() >= config.PVZ_COLOSSI_FIRST and self.spare(0, config.SPARE_GAS)):
             return      # two or three colossi did as well without the longer range in staged fights: only from spare gas
         for bay in can_start(bot.structures(U.ROBOTICSBAY)):
@@ -836,8 +855,9 @@ class Macro:
                 return True
         # A robotics facility against Protoss never waits: 45 stalkers and one immortal lost to 8 immortals every time.
         # Not even while units come first: the warpgates took all the money, and it stood idle for 38 s at 6:16.
-        if self.immortal_due():
-            self.saving_for = U.IMMORTAL
+        unit = self.immortal_due()
+        if unit is not None:
+            self.saving_for = unit
             return False
         due = self.robo_due()       # the same against Terran
         if due is U.ROBOTICSBAY and bot.can_afford(due):
@@ -914,6 +934,8 @@ class Macro:
             wants.append((U.STARGATE, 1))
         if t > (330 if bot.pvz is None else config.PVZ_ROBO_TIME) or resp.need_detection:
             wants.append((U.ROBOTICSFACILITY, max(1, robos)))
+        if self.wants_disruptor_bay():
+            wants.append((U.ROBOTICSBAY, 1))
         if (bot.midgame.templar and t > config.TEMPLAR_TIME and self.bases >= 3 and not self.under_threat()
                 and not self._colossi_first()
                 and self.upgrade_state(Up.BLINKTECH) > 0  # Blink first: stalkers are the core
@@ -1034,6 +1056,9 @@ class Macro:
         # without a single new unit, in the middle of the fight we were regrouping for.
         at_risk = self.supply_at_risk()
         limit = 1 + bot.supply_cap // 60 + min(3, at_risk // 8)
+        if (config.PYLON_FROM_BANK and bot.minerals >= config.PYLON_BANK and bot.time > config.PYLON_BANK_TIME
+                and self.saving_for is not U.NEXUS):
+            burn, limit = burn + 8, limit + 1
         if bot.supply_left - at_risk + pending * 8 < burn and pending < limit:
             return await self.build_pylon()
         return False
