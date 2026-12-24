@@ -50,6 +50,7 @@ GUN_REACH = 8.6                                     # from the middle of a canno
 GUN_DPS = 22.4
 PROBE_DPS = 3.6                                     # on a building: 4.7 on paper, less for armor and for walking around it
 PROBE_SPEED = 3.94
+ZEALOT_SPEED = 3.15
 
 
 # ------------------------------------------------------------------ pure --
@@ -84,17 +85,19 @@ def dead_at(p: Piece, start: float, rate: float) -> float:
     return start + hp / max(rate, 0.1)
 
 
-def under_fire(order: Sequence[Piece], rate: float, walk: float, home: Point2 | None = None) -> float:
+def under_fire(order: Sequence[Piece], rate: float, walk: float, home: Point2 | None = None, gap: float = 6.0, pace: float = 0.0) -> float:
     """For how many seconds cannons shoot at us, summed over the cannons, if we kill these one after the other.
 
     A cannon shoots at who it can reach, once it is finished and as long as a finished pylon beside it stands. When we know of
-    none, it is one that we have not seen. Probes stand beside their target, units with a `home` shoot from that side of it.
+    none, it is one that we have not seen. Probes stand beside their target, units with a `home` on that side of it, this `gap` away.
+    pace: seconds a cell for those who have to walk up to each of them, through the reach of the cannons.
     """
-    now, spans, dead = walk, [], {}
+    now, spans, dead, at = walk, [], {}, None
     for p in order:
-        dead[p] = dead_at(p, now, rate)
-        spans.append((p.place if home is None else p.place.towards(home, 6.0), now, dead[p]))
-        now = dead[p]
+        stand = p.place if home is None else p.place.towards(home, gap)
+        dead[p] = dead_at(p, now + pace * (GUN_REACH - gap if at is None else at.distance_to(stand)), rate)
+        spans.append((stand, now, dead[p]))
+        now, at = dead[p], stand
     total = 0.0
     for gun in (p for p in order if p.gun):
         power = [p for p in order if not p.gun and p.place.distance_to(gun.place) <= POWER]
@@ -107,7 +110,8 @@ def under_fire(order: Sequence[Piece], rate: float, walk: float, home: Point2 | 
     return total
 
 
-def plan(pieces: Sequence[Piece], rate: float, walk: float, home: Point2 | None = None) -> tuple[list[Piece], float]:
+def plan(pieces: Sequence[Piece], rate: float, walk: float, home: Point2 | None = None, gap: float = 6.0,
+         pace: float = 0.0) -> tuple[list[Piece], float]:
     """In which order to kill them, and for how many seconds their cannons will shoot at us meanwhile.
 
     Cannons first, the one that is finished first before the others: they are weakest now. Unless another order spares us
@@ -118,7 +122,7 @@ def plan(pieces: Sequence[Piece], rate: float, walk: float, home: Point2 | None 
     orders = [guns + pylons, pylons + guns]
     for first in guns + pylons:
         orders += [[first] + [p for p in rest if p is not first] for rest in orders[:2]]
-    costs = [under_fire(order, rate, walk, home) for order in orders]
+    costs = [under_fire(order, rate, walk, home, gap, pace) for order in orders]
     best = min(range(len(orders)), key=lambda i: round(costs[i]))
     return orders[best], costs[best]
 
@@ -269,10 +273,17 @@ class CannonWatch:
         """We have just looked around our natural, and no cannon of theirs stands beside us, finished or not, or we are killing
         the last ones. Waiting for a moment without any cost us a minute: one builder placed the next for as long as he had money.
         """
-        if any(p.gun for _, p in self.pieces()) and self.goal is None:
+        if self.goal is None and any(p.gun and not self._up_in_our_main(p.place) for _, p in self.pieces()):
             return False
         return (len(self._seen_at) > 0
                 and float((self._seen_at >= self.bot.time - config.CANNON_LOOK_FRESH).mean()) >= config.CANNON_LOOK_SHARE)
+
+    def _up_in_our_main(self, where: Point2) -> bool:
+        """And too far from our natural to shoot at a nexus there. With cannons in our main a second base is what we live from."""
+        bot = self.bot
+        if not config.CANNON_NEST or bot.natural is None or where.distance_to(bot.natural) < config.GUN_REACH_NEXUS + 2:
+            return False
+        return abs(bot.get_terrain_z_height(where) - bot.get_terrain_z_height(bot.start_location)) < 1
 
     def bases_under_fire(self) -> set[int]:
         """Our nexuses where finished cannons reach part of the mineral line. The probes work elsewhere: nobody ran from cannons,
@@ -353,10 +364,15 @@ class CannonWatch:
         if not there or not army:
             return False
         middle = Point2.center([p.place for _, p in there])
-        rate = 0.9 * sum(u.ground_dps for u in army)
-        order, fire = plan([p for _, p in there], rate, army.center.distance_to(middle) / 4.0, army.center)
+        # Zealots walk up to it, and between two pylons only a few find room beside it. Counted like Stalkers, eight of them against three
+        # cannons looked like 15 s under fire. They killed one, and all of them died.
+        melee = sorted((u.ground_dps for u in army if u.ground_range < 3), reverse=True)
+        rate = 0.9 * (sum(u.ground_dps for u in army if u.ground_range >= 3) + sum(melee[:config.CANNON_ROOM]))
+        gap, pace = (1.5, 1 / ZEALOT_SPEED) if melee else (6.0, 0.0)
+        order, fire = plan([p for _, p in there], rate, army.center.distance_to(middle) / 4.0, army.center, gap, pace)
         health = sum(u.health + u.shield for u in army)
-        if fire * GUN_DPS > (config.CANNON_UNITS_ON if before else config.CANNON_UNITS) * health or self._guarded(order[0].place):
+        if not self.rush.nest.storming and (fire * GUN_DPS > (config.CANNON_UNITS_ON if before else config.CANNON_UNITS) * health
+                                            or self._guarded(order[0].place)):
             return False
         if not before:
             log.info("[%s] cannon rush: %d units go for %d buildings, a %s first, %.0f s under fire", self.bot.time_formatted, army.amount,
@@ -367,9 +383,24 @@ class CannonWatch:
         return True
 
     def _send(self, army: Units) -> None:
-        """Everybody for that building. But who shoots takes the worker that places them once he is near: he sat between his own pylons
-        where no probe reached him and placed 14 cannons in two minutes, and ten of our probes did nothing else but kill those."""
+        """Everybody for that building, and for those of their units who are in reach on the way. But who shoots takes the worker that places
+        them once he is near: he sat between his own pylons where no probe reached him and placed 14 cannons in two minutes, and ten of our
+        probes did nothing else but kill those."""
         builders = self.bot.enemy_units.of_type(WORKERS).closer_than(9, self.goal)
+        foes = [e for e in self.rush.army.enemy_fighters() if e.type_id not in WORKERS and e.can_be_attacked and not e.is_flying]
+
+        def gap(u: Unit, e: Unit) -> float:
+            return u.distance_to(e) - u.radius - e.radius - u.ground_range
+
         for u in army:
-            near = [b for b in builders if u.ground_range > 2 and u.distance_to(b) - u.radius - b.radius < u.ground_range + config.CANNON_BUILDER_STEP]
+            shoots = u.ground_range > 2
+            near = [e for e in foes if gap(u, e) < (0.0 if shoots else config.CANNON_MELEE_STEP)]
+            near = near or [b for b in builders if shoots and gap(u, b) < config.CANNON_BUILDER_STEP]
             u.attack(min(near, key=u.distance_to) if near else self.goal)
+
+    def among_themselves(self, threats: Units, army: Units) -> bool:
+        """The only enemies near are a few beside those buildings: our units deal with them on the way. Otherwise a Stalker with 3 hit points
+        between their pylons turned seven of ours round five times: seen, too far from our place, back, out of sight, forward again."""
+        there = [p.place for _, p in self.pieces()] if self.rushed else []
+        return (all(any(e.position.distance_to(p) < config.CANNON_AMONG for p in there) for e in threats)
+                and self.rush.army.value(threats) < config.CANNON_FEW * self.rush.army.value(army))
