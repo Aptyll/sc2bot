@@ -29,6 +29,22 @@ Every bot starts at 1600 Elo (K-factor 16). Active bots in a division play round
 months; bots are deactivated when a new season starts, so rejoin then. Results, replays and the bot's logs (everything
 `run.py` prints, including the `[ladder]` step-time lines) are on the bot's page.
 
+## Match tags
+
+Our log on the ladder is only for the owner of the bot, but the tags of a match are public. So `run.py` sends a few with
+team chat messages like `Tag:v_1762e9b` (`bot/report.py`; other bots do the same). They show on the match's page, and
+`python tools/ladder_status.py --tags 10` prints them for the newest matches, together with our time per step.
+
+| Tag | Meaning |
+| --- | --- |
+| `v_1762e9b` | The commit that played |
+| `err_army_1029` | That part of the bot (the names in `BulwarkBot.on_step`) failed at 10:29 for the first time. After an error in `army`, fight choices, regroup and recall stay off for the rest of the game (`Army.play_safe`) |
+| `read_early_pool_0057` | What the scouts made of the opening (`Signal` in `bot/build_read.py`), and when for the first time |
+| `t06_w42_a28_b2_k5_l3` | At 6:00: probes, army supply, bases, killed and lost in hundreds of resources |
+| `x08_rg1_rc0_st1_sq3_pf2_uf60` | Until 8:00: regroups, Nexus recalls, strikes that are over, squads sent against raids, times probes ran away, seconds in which units came before everything else |
+
+AI Arena keeps 32 tags per match, so the last six places are kept for errors.
+
 ## Local ladder-style test
 
 Needs Docker. SC2 4.10 for Linux comes out of AI Arena's own `aiarena/arenaclient-sc2` image:

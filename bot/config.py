@@ -76,6 +76,14 @@ UNITS_FIRST_BANK = 500            # with more than this banked every gateway is 
 UNITS_FIRST_AT_MOST = 90.0        # seconds: a probe pays for itself in 70, so a longer war needs the economy too...
 LOSING_PAUSE = 30.0               # ...and it is a new one after this long without a lost fight
 NEXUS_WHILE_LOSING = 1500         # a nexus is a whole round of warp-ins: only with this much
+# Tech, gateways and the third nexus wait for the probes that pay for them (Macro.plan_time). A quiet game has at least
+# this many probes at these times; with fewer, it counts as earlier than it is, by PLAN_LAG seconds at most.
+PLAN_BY_PROBES = _flag("BULWARK_PLAN_BY_PROBES", True)
+PLAN_PROBES = ((0, 0), (120, 18), (180, 25), (240, 34), (300, 43), (360, 52), (420, 58))
+PLAN_LAG = 150.0
+# No third or fourth nexus, forge or stargate with less than this: about 60% of the army a quiet game has by then.
+SMALL_ARMY_FIRST = _flag("BULWARK_SMALL_ARMY_FIRST", True)
+SMALL_ARMY = ((240, 8), (300, 15), (360, 23), (420, 38))        # (seconds, army supply)
 BEATEN_WINDOW = 20.0              # seconds: over this time...
 BEATEN_SHARE = 0.2                # ...we lost this share of the army...
 BEATEN_MIN_LOSS = 300             # ...at least this much, and more than we killed
@@ -528,8 +536,10 @@ THIRD_AFTER_ARMY = _flag("BULWARK_THIRD_AFTER_ARMY", True)
 THIRD_ARMY_SUPPLY = 20            # with a timing attack read, this much army stands before the third nexus...
 THIRD_AT_LATEST = 315             # ...or it is this late
 FIRST_LOOK_BY = 82                # our nexus waits until then if we have not seen any production of theirs
-FAST_STARPORT = 175               # a starport started by then is a banshee opening until we know better (2:31 in the one that beat us)
-FAST_STARPORT_WAIT = 55           # its first banshee is over our probes 120 s after the starport, and an observer takes us 60 to 67 s
+# A starport's first banshee is over our probes 120 s after the starport was started, and an observer takes us 60 to 67 s.
+# (Until a reactor shows that it makes medivacs.) Later starports get no special treatment: our robotics facility comes at 5:30 anyway.
+STARPORT_TO_ROBO = 55
+STARPORT_MATTERS_UNTIL = 270
 DROP_NATURAL_UNTIL = 140          # a natural started before hidden production was found is cancelled until then...
 DROP_NATURAL_PROGRESS = 0.8       # ...unless it is this far along
 ONE_BASE_WAIT_FOR_LOOK = 165          # until then a slow expander gets the benefit of the doubt

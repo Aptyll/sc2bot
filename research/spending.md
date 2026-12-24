@@ -36,6 +36,13 @@ The second round came from a review of the build order, counted in 23 games:
 | Shields 1 before weapons 3 | Weapons 3 90 s late in all 13 games that got it | Shields last, from a third forge if money piles up | `BULWARK_SHIELDS_LAST`, `BULWARK_THIRD_FORGE` |
 | Everything waits while Blink waits for its gas | 75 s with six idle warpgates, 1,285 minerals banked and only two geysers, in one of our test games | Only the gas waits. Geysers, bases, gateways and zealots go on | `BULWARK_ONLY_GAS_WAITS` |
 
+The third round is about games that an early attack has set back:
+
+| Leak | How big | Now | Switch |
+| --- | --- | --- | --- |
+| Tech, gateways and the third nexus come by the clock, also with 30 probes instead of 48 | In a test game only 22% of the minerals went into the army from 5:00 to 6:00, and six gateways stood idle half of the time | They wait for the probes that pay for them (`Macro.plan_time`), 150 s at most | `BULWARK_PLAN_BY_PROBES` |
+| Bases, forge and stargate are bought with a tiny army | In 11 of our 23 ladder losses: Seraph with a forge at 6:19 and 6 army supply, then a nexus at 7:17 with 10 | Not below about 60% of the usual army for that time (`Macro.small_army`), unless 1,200 minerals are banked | `BULWARK_SMALL_ARMY_FIRST` |
+
 "The army is being beaten" (`Army.beaten`) means one of two things. We lost a fifth of the army within 20 seconds, at least 300, and
 more than we killed. Or, from 6:00 to 7:30, the enemies seen in the last 40 seconds would beat our whole army, by damage
 and health. On paper the first rule was on for 32 s a game in the 14 recent wins and for 180 s in the 9 recent losses.
@@ -78,6 +85,10 @@ The price is income: 7 probes fewer from 7:00 on, and 4% less collected by 10:00
 
 **Round two, 6 pairs of openings** (2 maps, 3 races): core at 1:27 instead of 1:32, Warp Gate research 5 s earlier, army supply at 4:00
 14.7 instead of 12.0, probes 36.7 instead of 37.2.
+
+**Round three, 4 pairs of 10-minute games.** One game lost 14 probes and its army to 40 zerglings at 3:30. There the army was worth
+2,394 instead of 1,747 at 7:00, and 16% more army had been made by 9:00, with the third nexus two minutes later. The other three
+games were quiet enough that little or nothing changed.
 
 **Practice attacks** (`tools/attack_lab.py`: the units that beat us on the ladder, at the same seconds, 1.25 times our usual army).
 "Held" means two bases, 35 probes and 70% of their army at 9:30. One game each, and the last rules were still being added, so read
