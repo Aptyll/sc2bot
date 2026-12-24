@@ -223,10 +223,11 @@ class Army:
                             score.killed_minerals_army + score.killed_vespene_army)
         if bot.time >= self._next_comparison:
             self._next_comparison = bot.time + 1.0
-            known = [u for u, _ in self._seen.values()]
+            known = [u for u, at in self._seen.values() if bot.time - at <= config.WEAKER_MEMORY]
             mine = list(self.units())
+            even = config.WEAKER_RATIO_ZERG if bot.enemy_race is Race.Zerg else config.WEAKER_RATIO
             if (config.WEAKER_FROM < bot.time < config.WEAKER_UNTIL and self.value(known) >= config.WEAKER_MIN_WORTH
-                    and strength_ratio(self._side(mine, known), self._side(known, mine)) < config.WEAKER_RATIO):
+                    and strength_ratio(self._side(mine, known), self._side(known, mine)) < even):
                 self._weaker_at = bot.time
         self.beaten = (self.beating.on(bot.time, ours, bot.scouting.enemy_army_value())
                        or bot.time - self._weaker_at < config.WEAKER_SECONDS)
@@ -1718,6 +1719,10 @@ class Army:
         if (techs and best in (U.STALKER, U.SENTRY) and zealot_ok
                 and bot.minerals - bot.reserve_minerals > 400 and not bot.can_spend(best)):
             best = U.ZEALOT
+        # The same whatever waits for gas, also before zealots are allowed freely: better than an idle gateway.
+        if (config.NO_IDLE_GATES and core and best in (U.STALKER, U.SENTRY)
+                and bot.minerals - bot.reserve_minerals >= config.NO_IDLE_GATES_BANK and not bot.can_spend(best)):
+            best = U.ZEALOT
         # Gas piling up: spend it on stalkers instead of zealots. Not next to immortals: there more stalkers lose fights.
         if best == U.ZEALOT and core and bot.vespene > 400 and not immortal_army:
             best = U.STALKER
@@ -1876,6 +1881,14 @@ class Army:
             wg.warp_in(t, pos)
             self._gate_ready_at[wg.tag] = bot.time + WARP_COOLDOWN[t]
             self._ordered_now[t] = self._ordered_now.get(t, 0) + 1
+
+    def gates_ready_within(self, seconds: float) -> int:
+        """Gateways that are busy now and will want their next unit by then."""
+        bot = self.bot
+        warp = sum(1 for g in bot.structures(U.WARPGATE).ready
+                   if bot.time < self._gate_ready_at.get(g.tag, 0.0) <= bot.time + seconds)
+        return warp + sum(1 for g in bot.structures(U.GATEWAY).ready
+                          if g.orders and (1 - g.orders[0].progress) * WARP_COOLDOWN[U.STALKER] <= seconds)
 
     def production_starved(self) -> bool:
         """Gateways are sitting idle for lack of money: units come before more buildings.

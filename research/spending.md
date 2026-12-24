@@ -43,9 +43,34 @@ The third round is about games that an early attack has set back:
 | Tech, gateways and the third nexus come by the clock, also with 30 probes instead of 48 | In a test game only 22% of the minerals went into the army from 5:00 to 6:00, and six gateways stood idle half of the time | They wait for the probes that pay for them (`Macro.plan_time`), 150 s at most | `BULWARK_PLAN_BY_PROBES` |
 | Bases, forge and stargate are bought with a tiny army | In 11 of our 23 ladder losses: Seraph with a forge at 6:19 and 6 army supply, then a nexus at 7:17 with 10 | Not below about 60% of the usual army for that time (`Macro.small_army`), unless 1,200 minerals are banked | `BULWARK_SMALL_ARMY_FIRST` |
 
+**The fourth base before the fight.** We bought it between 7:16 and 7:45 in nearly every ladder game, just when the big fights
+start. It costs a round of units and pays from about 10:00 on, when the main runs dry. How soon a fight followed, 53 games:
+
+| Armies when we bought it | Games | Fight within 45 s |
+| --- | --- | --- |
+| Theirs is bigger | 12 | 10 |
+| Ours is worth 1 to 1.3 times theirs | 9 | 4 |
+| Ours is worth 1.3 times theirs or more | 32 | 11 |
+
+Now it waits until our army is worth 1.3 times theirs, until 9:00, or until there is money for units too (`Macro.fight_before_fourth`,
+`BULWARK_FOURTH_AFTER_FIGHT`). On paper that holds it back in 21 of 52 games, for 2 to 103 seconds, and the fight comes first in 16.
+
+The fourth round is about the minutes between the scout's warning and the attack. Copies of ladder attacks
+(`tools/attack_lab.py`) showed that a "timing attack" read made our army smaller, not bigger: 4,800 instead of 5,800 at 7:00 in one
+of them. The money went into gateways that it could not feed, or lay in the bank:
+
+| Leak | How big | Now | Switch |
+| --- | --- | --- | --- |
+| More gateways than the income feeds | Seven at 4:40 on an income for four. In 26 normal ladder games every third one stood still from 4:00 to 9:00, with about 80 minerals in the bank | As many as the income keeps busy beside probes, pylons and robotics facilities (`Macro.gates_we_feed`), one more from 500 banked | `BULWARK_GATES_BY_INCOME` |
+| Probes stop with every gateway busy | 45 seconds, up to 375 minerals banked | What the gateways can't use buys probes and geysers (`Macro.gates_fed`) | `BULWARK_SPARE_FOR_PROBES` |
+| Two of three probes leave the gas when an attack is read | Blink, robotics facility, sentry and stargate then waited for gas one after the other | They leave it when the attack is here. The stargate for phoenixes waits until 7:00 | `BULWARK_GAS_UNTIL_THEY_COME` |
+| Warpgates wait for gas on a full bank | All five idle from 5:12 to 5:58 on 300 to 750 minerals | From 250 spare minerals they make zealots, also early on | `BULWARK_NO_IDLE_GATES` |
+
 "The army is being beaten" (`Army.beaten`) means one of two things. We lost a fifth of the army within 20 seconds, at least 300, and
 more than we killed. Or, from 6:00 to 7:30, the enemies seen in the last 40 seconds would beat our whole army, by damage
-and health. On paper the first rule was on for 32 s a game in the 14 recent wins and for 180 s in the 9 recent losses.
+and health. On paper the first rule was on for 32 s a game in the 14 recent wins and for 180 s in the 9 recent losses. Against Zerg the
+rating has to be below 0.6: it counts Blink Stalkers at about half of what they do against zerglings (23 of them rated 0.51 came out
+even with 128 zerglings), and probes had stopped at 42 for 90 s with an army that was already bigger.
 
 Why only from 6:00 to 7:30: a probe pays for itself in about 70 seconds, so stopping probes helps only when the fight comes sooner
 than that. In the 63 ladder games, a fight followed within 60 seconds this often:
