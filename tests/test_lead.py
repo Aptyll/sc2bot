@@ -75,7 +75,7 @@ class _Field:
 
     def __init__(self, structures):
         self.scouting = NS(structures=dict(enumerate(structures)))
-        self.army = NS(bot=self, judge=NS(on=False), rally_point=lambda: Point2((0, 0)))
+        self.army = NS(bot=self, judge=NS(on=False), rally_point=lambda: Point2((0, 0)), second_front=False)
 
     def in_pathing_grid(self, _):
         return True
@@ -135,7 +135,7 @@ def _winning(won: bool) -> Strike:
     strike = Strike.__new__(Strike)
     strike.pressing = strike.early = False
     ground = NS(walks=lambda start, ends: [Point2(start).distance_to(Point2(e)) for e in ends])
-    strike.army = NS(judge=NS(on=False), posts=NS(ground=ground), closing_out=lambda: won)
+    strike.army = NS(judge=NS(on=False), posts=NS(ground=ground), closing_out=lambda: won, second_front=False)
     return strike
 
 
@@ -171,3 +171,18 @@ def test_the_second_group_does_not_go_where_the_strike_is():
     assert army._attack_target() == far.position
     army.strike = NS(attacking=False, target=None)
     assert army._attack_target() == near.position
+
+
+def test_and_the_strike_does_not_go_where_the_second_group_is():
+    middle, bases = Point2((112, 42)), _bases_at((124, 76), (90, 76), (124, 48))
+    strike = _winning(True)
+    strike.army.second_front, strike.army.attacking, strike.army.attack_spot = True, lambda: True, Point2((125, 50))
+    assert strike._next_target(bases, middle).position == Point2((124, 76))
+    # Their last base is taken by the others: what else is there?
+    tower, barracks = Sighting(U.REFINERY, Point2((126, 52)), 0.0, 75), Sighting(U.BARRACKS, Point2((20, 20)), 0.0, 150)
+    strike.bot = NS(scouting=NS(structures={1: tower, 2: barracks}), in_pathing_grid=lambda p: True)
+    assert strike._next_target(bases[2:], middle).position == Point2((20, 20))
+    del strike.bot.scouting.structures[2]
+    assert strike._next_target(bases[2:], middle) is None
+    strike.army.attacking = lambda: False       # the others have gone home
+    assert strike._next_target(bases[2:], middle).position == Point2((124, 48))

@@ -221,6 +221,7 @@ class Strike:
         finishes the game takes the closest one. It used to be the one closest to our own bases: the group went back and
         forth four times to take six bases."""
         judge = self.army.judge
+        bases = [b for b in bases if not self._others_at(b.position)]
         self._any_building = config.LEAD and not bases
         if self._any_building:
             return self._last_building(middle)
@@ -232,6 +233,11 @@ class Strike:
                 return min(bases, key=lambda b: b.from_us)
         return pick_base(bases)
 
+    def _others_at(self, where: Point2) -> bool:
+        """Does the rest of the army take this place at the moment?"""
+        army = self.army
+        return army.second_front and army.attacking() and where.distance_to(army.attack_spot) <= config.SAME_TARGET
+
     def _finishing(self) -> bool:
         return config.FINISH_TOGETHER and (self.pressing or self.army.closing_out())
 
@@ -239,7 +245,7 @@ class Strike:
         """No base of theirs known any more: any building we remember will do, the closest one first."""
         front = middle if middle is not None and config.FINISH_TOGETHER else self.army.rally_point()
         left = [s for s in self.bot.scouting.structures.values()
-                if s.type_id not in LIFTED and s.type_id not in TOWNHALLS
+                if s.type_id not in LIFTED and s.type_id not in TOWNHALLS and not self._others_at(s.position)
                 and self.bot.in_pathing_grid(s.position.towards(front, 4))]
         if not left:
             return None
@@ -482,6 +488,10 @@ class Strike:
             self._bases_hit += 1
             log.info("[%s] strike: base at (%.0f, %.0f) is gone", bot.time_formatted, self.target.x, self.target.y)
             following = self._next_target(self._bases(), middle) if self.level >= 2 else None
+            if following is None and army.second_front and army.attacking():
+                army.packs.add(group.tags)
+                self._finish("nothing left that the others are not at")
+                return
             if following is None:
                 self._go_home("base destroyed")
                 self._retreat(group)
@@ -529,7 +539,7 @@ class Strike:
             return
         there = middle.distance_to(self.target)
         found = [s.position for s in self.bot.scouting.structures.values()
-                 if s.type_id in TOWNHALLS and s.type_id not in LIFTED
+                 if s.type_id in TOWNHALLS and s.type_id not in LIFTED and not self._others_at(s.position)
                  and s.position.distance_to(middle) < min(config.EARLY_BASE_ON_THE_WAY, there - 8)]
         if found:
             self.target = middle.closest(found)

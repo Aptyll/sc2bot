@@ -4,7 +4,7 @@ import pytest
 from sc2.ids.unit_typeid import UnitTypeId as U
 
 from bot import config
-from bot.hunters import choose_prey
+from bot.hunters import choose_prey, rested
 from bot.midgame import Evidence, MidgamePlan, make_plan, tech_on
 from bot.templar import best_storm, storm_gain
 
@@ -119,3 +119,10 @@ def test_extra_tech_depends_on_the_enemy_race(monkeypatch):
     assert tech_on("Protoss")
     monkeypatch.setenv("BULWARK_TECH", "none")
     assert not tech_on("Terran")
+
+
+def test_hunters_go_out_again_once_their_shields_are_back():
+    assert rested(health=0.9, shields=0.7)
+    assert not rested(health=0.6, shields=0.5)
+    assert rested(health=0.7, shields=1.0)          # as good as it gets with half of the hull gone
+    assert not rested(health=0.5, shields=1.0)

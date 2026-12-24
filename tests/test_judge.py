@@ -328,7 +328,7 @@ def test_a_zergling_or_two_are_not_worth_a_decision():
     assert judge.look("army", ours) is None
 
 
-def test_an_error_in_the_army_switches_the_new_parts_off():
+def test_errors_in_the_army_switch_the_new_parts_off():
     class Failing(BulwarkBot):
         time_formatted = "10:00"
 
@@ -342,8 +342,9 @@ def test_an_error_in_the_army_switches_the_new_parts_off():
         raise ValueError
 
     bot = Failing()
-    asyncio.run(bot._run("economy", broken))
-    assert bot.army.judge.enabled
+    for part in ["economy"] * config.ARMY_ERRORS + ["army"] * (config.ARMY_ERRORS - 1):
+        asyncio.run(bot._run(part, broken))
+    assert bot.army.judge.enabled       # one error costs one look, not the fight choices for the rest of the game
     asyncio.run(bot._run("army", broken))
     assert not bot.army.judge.enabled and not bot.army.answer.enabled
     assert not bot.army.regroup.on and not bot.army.recall.on and not bot.army.cliffs.on

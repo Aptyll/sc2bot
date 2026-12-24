@@ -209,7 +209,8 @@ class Answer:
         centers = [Point2.center([e.position for e in g]) for g in groups]
         members = [list(g) for g in groups]
         for tag, (u, at) in self.army._seen.items():
-            if tag in shown or tag in fought or now - at > config.ANSWER_BEHIND:
+            gone = now - at > config.ANSWER_BEHIND and tag not in self.bot.buried.spots     # a buried lurker is still there
+            if tag in shown or tag in fought or gone:
                 continue
             away = [u.distance_to(c) for c in centers]
             if min(away) < config.ANSWER_NEAR:
