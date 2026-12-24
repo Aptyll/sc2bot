@@ -13,7 +13,7 @@ from bot.army import Army, Mode
 from bot.flak import Flak
 from bot.scouting import ComingArmy
 from bot.strike import Strike
-from tests.stand_ins import NO_DROPS
+from tests.stand_ins import NO_DROPS, NO_SHIPS
 
 VALUE = {U.BANSHEE: 250.0, U.STALKER: 175.0, U.ZEALOT: 100.0, U.IMMORTAL: 375.0, U.MARINE: 50.0}
 BASE, THEIRS = Point2((20, 20)), Point2((120, 120))
@@ -136,7 +136,7 @@ def test_nobody_walks_under_what_he_cannot_hit(stalkers):
     bot = NS(time=600.0, time_formatted="10:00", buried=NS(spots={}),
              _distance_units_to_pos=lambda units, p: [u.distance_to(p) for u in units])
     army = NS(bot=bot, value=lambda group: sum(VALUE[u.type_id] for u in group), _seen={}, _micro=lambda *a, **k: None,
-              stay=lambda units, where, **k: stayed.extend(units), posts=NS(behind=lambda group: 0.0), drops=NO_DROPS)
+              stay=lambda units, where, **k: stayed.extend(units), posts=NS(behind=lambda group: 0.0), drops=NO_DROPS, prey=frozenset)
     answered = Answer(army).send(Units(units, bot), raid, BASE, BASE)
     assert len(stayed) == 8 and all(u.type_id is U.ZEALOT for u in stayed)
     assert answered.rest.amount == stalkers and (answered.target is None) == (stalkers == 0)
@@ -176,6 +176,6 @@ def test_a_raid_without_walkers_is_worth_nothing_on_the_ground():
     army = an_army([], [])
     army.bot.buried, army._seen = NS(spots={}), {7: (Fake(7, U.MARINE, THEIRS), army.bot.time)}
     army.answer, army._fought, army.posts = Answer(army), lambda: [], NS(behind=lambda group: 0.0)
-    army.airwatch = NS(prey=frozenset())
+    army.airwatch, army.shipwatch = NS(prey=frozenset()), NO_SHIPS
     assert Army._raid_value(army, []) == 0.0
     assert Army._raid_value(army, crowd(U.BANSHEE, 2, BASE, 900)) == 500.0

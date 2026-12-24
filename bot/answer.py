@@ -261,12 +261,12 @@ class Answer:
         was seen within 30 of them in the last 20 seconds shows it for 85 of these, and takes 18 of the 344 raids for one.
         Before, with 15 and 12 seconds, it was 40 and 2: ten stalkers went to meet a whole army.
         """
-        now, shown = self.bot.time, {e.tag for g in groups for e in g}
+        now, shown, prey = self.bot.time, {e.tag for g in groups for e in g}, self.army.prey()
         centers = [Point2.center([e.position for e in g]) for g in groups]
         members = [list(g) for g in groups]
         for tag, (u, at) in self.army._seen.items():
             gone = now - at > config.ANSWER_BEHIND and tag not in self.bot.buried.spots     # a buried lurker is still there
-            if tag in shown or tag in fought or tag in self.army.airwatch.prey or gone or u.type_id in locusts.LOCUSTS:
+            if tag in shown or tag in fought or tag in prey or gone or u.type_id in locusts.LOCUSTS:
                 continue
             away = [u.distance_to(c) for c in centers]
             if min(away) < config.ANSWER_NEAR:

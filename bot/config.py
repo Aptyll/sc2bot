@@ -1529,6 +1529,24 @@ AIRWATCH_REACH = 13.0             # they step up to a flock this close to the mi
 AIRWATCH_HELD = 0.6               # a base with others around that are worth this share of the flock needs no watch
 AIRWATCH_BLINK = 6.0              # on the way there Stalkers blink if that saves this many cells of walking
 AIRWATCH_AHEAD = 1.5              # where the flock is in this many seconds decides which base is next
+# Battlecruisers that jump into our bases (bot/shipwatch.py): enough Stalkers in time, and all of them at once.
+SHIPWATCH = _flag("BULWARK_SHIPWATCH", True)
+SHIP_STALKERS = 5                 # we want so many for every one we know of, and for one more. In staged fights 7 or 8 kill one...
+SHIP_STALKERS_MOST = 40
+SHIP_VOID_RAYS = 5                # ...and a stargate that stands makes Void Rays: seven beat three of them without a loss
+SHIP_WATCH_SHARE = 0.5            # until they come at most this share of our Stalkers waits in the main
+SHIP_CALL = 80.0                  # once they are here everybody closer than this comes, half a minute's walk at most...
+SHIP_RING = 10.5                  # ...and waits this far from them: they shoot 8 far, from center to center...
+SHIP_GO = 4.0                     # ...until there are this many Stalkers for each of them...
+SHIP_GO_LATE = 3.0                # ...or this many, and no more on the way...
+SHIP_PATIENCE = 6.0               # ...for this many seconds
+SHIP_STAY = 1.5                   # fewer than this: step back and wait for more
+SHIP_REACH = 7.8                  # a Stalker shoots this far at one, from center to center
+SHIP_KEEP = 0.75                  # another target has to be down this much sooner than the one we shoot at
+SHIP_WITH_ARMY = 0.6              # a ground army beside them, worth this share of them: that is their army, and it meets all of ours
+SHIP_BUSY = 3.0                   # once the watch had to help the army it does so for this many seconds at least
+SHIP_GROUND = 0.5                 # one at another base, worth this share of them: only as many as needed go for the ships
+SHIP_PYLON_SPARE = 8              # supply more than usual: pylons are what they shoot after the probes
 # Loaded Medivacs, Warp Prisms and Overlords that come without their army (bot/drops.py).
 DROPS = _flag("BULWARK_DROPS", True)
 DROP_LOAD = 400.0                 # a full one: eight Marines, four Zealots, sixteen Zerglings
