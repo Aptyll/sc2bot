@@ -34,6 +34,7 @@ The second round came from a review of the build order, counted in 23 games:
 | Probes lost at 200 supply never come back | 4 and 6 minutes in two long losses | One place in the supply per nexus stays free for them | `BULWARK_ROOM_FOR_PROBES` |
 | Buildings without power, a dead core or Twilight Council, a gateway without room | Seen in 5 to 8 of 23 games, mostly already lost | New pylon, built again, skipped | `BULWARK_POWER_PYLONS`, `BULWARK_REPLACE_TECH`, `BULWARK_SKIP_FULL` |
 | Shields 1 before weapons 3 | Weapons 3 90 s late in all 13 games that got it | Shields last, from a third forge if money piles up | `BULWARK_SHIELDS_LAST`, `BULWARK_THIRD_FORGE` |
+| Everything waits while Blink waits for its gas | 75 s with six idle warpgates, 1,285 minerals banked and only two geysers, in one of our test games | Only the gas waits. Geysers, bases, gateways and zealots go on | `BULWARK_ONLY_GAS_WAITS` |
 
 "The army is being beaten" (`Army.beaten`) means one of two things. We lost a fifth of the army within 20 seconds, at least 300, and
 more than we killed. Or, from 6:00 to 7:30, the enemies seen in the last 40 seconds would beat our whole army, by damage
@@ -78,6 +79,23 @@ The price is income: 7 probes fewer from 7:00 on, and 4% less collected by 10:00
 **Round two, 6 pairs of openings** (2 maps, 3 races): core at 1:27 instead of 1:32, Warp Gate research 5 s earlier, army supply at 4:00
 14.7 instead of 12.0, probes 36.7 instead of 37.2.
 
-LAB
+**Practice attacks** (`tools/attack_lab.py`: the units that beat us on the ladder, at the same seconds, 1.25 times our usual army).
+"Held" means two bases, 35 probes and 70% of their army at 9:30. One game each, and the last rules were still being added, so read
+the table as a whole.
 
-LONG
+| Attack | Before | Now |
+| --- | --- | --- |
+| Enyo | held, army 3,275 left | held, army 7,600 left |
+| Vesper | lost at 8:03 | held, 51 probes |
+| Vesper, second game | lost at 9:09, 3,100 killed | still there with 53 probes, 10,400 killed |
+| Enyo, second game | lost at 9:12, 5,400 killed | army won, 9,725 killed, but only 9 probes left |
+| LiquidZ | lost at 8:34 | lost at 8:23 in one game, army won in the other |
+| Seraph | lost at 8:27 | lost at 7:42 |
+
+What still beats us there is probes dying while the army stands somewhere else. `bot/probe_safety.py` is about that.
+
+**Long games** (seed 21, Ultralove). Protoss: won both, at 14:34 before and 15:23 now. Terran: a tie at 20:00 before. The new
+version first lost at 11:00, because it had just paid for the third nexus when 16 units came at 4:05. With "army before the third
+base" it held that attack and had five bases and 190 supply at 15:00. Zerg: won at 19:07 before. The new version stood still from
+7:16 to 8:30 waiting for Blink's gas. With that fixed it had 60 probes at 10:00 instead of 48, still behind the 70 of the old one,
+which took its natural a minute earlier after the first fight.
