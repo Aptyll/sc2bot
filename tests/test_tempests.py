@@ -2,6 +2,7 @@
 
 from types import SimpleNamespace as NS
 
+import numpy as np
 import pytest
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
@@ -80,7 +81,13 @@ class Things(list):
         return min(t.distance_to(other) for t in self)
 
 
-def hunt(ours, tempests, others=(), remembered=(), guns=(), roles=None, blink=False):
+def on_foot(cliff):
+    """Walking distances from a point: straight ones, and 30 more for everything right of the cliff."""
+    ys, xs = np.mgrid[:100, :100] + 0.5
+    return lambda p: np.hypot(xs - p.x, ys - p.y) + 30.0 * (xs >= cliff)
+
+
+def hunt(ours, tempests, others=(), remembered=(), guns=(), roles=None, blink=False, cliff=999):
     """Our base at (20, 20). ours, others: (type, x, y); tempests, remembered (seen 10 s ago), guns: (x, y)."""
     ours = Things(Thing(100 + i, *u) for i, u in enumerate(ours))
     ships = [Thing(300 + i, U.TEMPEST, *s) for i, s in enumerate(tempests)]
@@ -91,7 +98,7 @@ def hunt(ours, tempests, others=(), remembered=(), guns=(), roles=None, blink=Fa
              enemy_structures=Things(Thing(600 + i, U.PHOTONCANNON, *g) for i, g in enumerate(guns)), early=NS(guards=set()), templar=NS(busy=lambda u: False),
              scouting=NS(army_book={u.tag: u for u in [*seen, *gone]}), already_pending_upgrade=lambda upgrade: float(blink), in_pathing_grid=lambda p: True, is_visible=lambda p: True)
     army = NS(bot=bot, detached=dict(roles or {}), units=lambda: ours, mode=Mode.DEFEND, value=lambda us: sum(VALUE[u.type_id] for u in us),
-              _seen={**{u.tag: (u, 400.0) for u in seen}, **{u.tag: (u, 390.0) for u in gone}}, _blink_ready={},
+              posts=NS(ground=NS(map=NS(distance=on_foot(cliff)))), _seen={**{u.tag: (u, 400.0) for u in seen}, **{u.tag: (u, 390.0) for u in gone}}, _blink_ready={},
               _side=lambda units, targets: Side(*[sum(STRENGTH[u.type_id] for u in units)] * 2),
               _each=lambda team, control, target: [control(u) for u in team], blink_ready=lambda u: u.tag not in army._blink_ready,
               _stalker_target=lambda u, near: near[0], _blink_escape=lambda u, ships: Point2((1, 1)), _way_out=lambda u, ships, far: Point2((1, 1)))
@@ -268,6 +275,30 @@ def test_blink_closes_the_gap_and_saves_the_hurt_ones():
     assert len(u.blinks) == 1 and u.blinks[0].distance_to(Point2((40, 38))) < config.TEMPEST_SHOT
     u = one((36, 36), hp=0.4, blink=True)
     assert u.blinks == [Point2((1, 1))]
+
+
+def test_nobody_goes_in_while_a_cliff_is_in_between():
+    w, army, threats = hunt(stalkers(15), FOUR, cliff=31)
+    assert w.step(threats) == [] and w.hunting and not w.going                              # but nobody else goes there either
+    assert not any(u.shots for u in army.units())
+    w, army, threats = hunt(stalkers(15), FOUR, cliff=31, blink=True)
+    w.step(threats)
+    assert w.going
+    w, army, threats = hunt(stalkers(15), FOUR)
+    w.step(threats)
+    assert w.going
+    army.posts.ground.map.distance = on_foot(31)
+    later(army, 1)
+    w.step(threats)
+    assert w.hunting and not w.going
+
+
+def test_one_on_this_side_of_the_cliff_first():
+    w, army, threats = hunt(stalkers(15, 36, 24), [(50, 30), (38, 37)], cliff=42)
+    w.step(threats)
+    assert w.going and w._detour[300] > 25 > 5 > w._detour[301]
+    assert {w._closest(u, threats, blink=False).tag for u in army.units()} == {301}
+    assert 300 in {w._closest(u, threats, blink=True).tag for u in army.units()}
 
 
 def test_archons_come_along():

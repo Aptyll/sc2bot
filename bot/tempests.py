@@ -18,8 +18,10 @@ A Stalker walks 4.13 a second and a Tempest flies 3.15. Who has one in range kee
 from __future__ import annotations
 
 import logging
+import math
 from typing import TYPE_CHECKING
 
+import numpy as np
 from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.ids.upgrade_id import UpgradeId
@@ -29,6 +31,7 @@ from sc2.units import Units
 
 from bot import config
 from bot.build_read import WORKERS
+from bot.cliffs import middle
 from bot.combat import battery_hp, strength_ratio
 from bot.shots import loaded
 
@@ -64,6 +67,8 @@ class TempestHunt:
         self._hit_at = -99.0                        # when the Tempests last lost hit points
         self._hp: dict[int, float] = {}
         self._not_before = -99.0
+        self._detour: dict[int, float] = {}         # tag -> how much further it is on foot
+        self._measured = -99.0
 
     def step(self, threats: Units) -> Units:
         """Orders for the hunters. Returns the threats that are left for everybody else."""
@@ -104,7 +109,10 @@ class TempestHunt:
             self._not_before = now + config.TEMPEST_REST
             return self._stop(threats, "we don't catch them")
         waited = there.amount >= config.TEMPEST_MOST * team.amount or self.hunting and now - self._since > config.TEMPEST_WAIT
-        going = go_in(ratio, self.going, waited)
+        blink = bot.already_pending_upgrade(UpgradeId.BLINKTECH) == 1
+        self._measure(ships, there or team)
+        near_enough = blink or min(self._detour.values()) <= config.TEMPEST_DETOUR * (1.5 if self.going else 1.0)
+        going = near_enough and go_in(ratio, self.going, waited)
         if not going and whole < (config.TEMPEST_STAY if self.hunting else config.TEMPEST_WIN):
             return self._stop(threats, f"they are too strong ({whole:.1f})")
         if not self.hunting:
@@ -113,16 +121,15 @@ class TempestHunt:
                      len(fleet), *center, team.amount, whole)
         if going != self.going:
             self.going, self._since, self._hit_at = going, now, now
-            log.info("[%s] tempests: %s, %d of %d against %d, strength %.1f", bot.time_formatted, "go in" if going else "back out of their reach",
-                     there.amount, team.amount, len(fleet), ratio)
+            log.info("[%s] tempests: %s, %d of %d against %d, strength %.1f%s", bot.time_formatted, "go in" if going else "back out of their reach",
+                     there.amount, team.amount, len(fleet), ratio, "" if near_enough else ", a cliff is in between")
         for tag in [t for t, r in army.detached.items() if r == ROLE and t not in team.tags]:
             del army.detached[tag]
         bot.early.guards -= team.tags
         army.detached |= {t: ROLE for t in team.tags}
         self.prey = frozenset(tags)
         if self.going:
-            blink = bot.already_pending_upgrade(UpgradeId.BLINKTECH) == 1
-            army._each(team, lambda u: self._shoot(u, self._closest(u, ships), team, blink), center)
+            army._each(team, lambda u: self._shoot(u, self._closest(u, ships, blink), team, blink), center)
         else:
             army._each(team, lambda u: self._wait(u, ships, gap[u.tag]), bot.structures.closest_to(center).position)
         return threats.tags_not_in(self.prey)
@@ -173,11 +180,27 @@ class TempestHunt:
             self._hp[s.tag] = hp
         return now - max(self._hit_at, self._since) > config.TEMPEST_PATIENCE
 
-    @staticmethod
-    def _closest(u: Unit, ships: list[Unit]) -> Unit:
+    def _measure(self, ships: list[Unit], team: Units) -> None:
+        """How much further than in a straight line it is on foot to where a Stalker reaches each of them. In a staged fight twelve of ours
+        walked along the edge of a cliff, under fire from the other side, and died one by one. One search over the map (3 ms)."""
+        now, tags = self.bot.time, {s.tag for s in ships}
+        if now - self._measured < config.TEMPEST_MEASURE and tags <= self._detour.keys():
+            return
+        self._measured = now
+        here, reach = middle(list(team)), config.TEMPEST_SHOT - 0.5
+        way = np.array(self.army.posts.ground.map.distance(here))
+        ys, xs = np.mgrid[:way.shape[0], :way.shape[1]] + 0.5
+        self._detour = {}
+        for s in ships:
+            there = way[np.hypot(xs - s.position.x, ys - s.position.y) <= reach]
+            on_foot = float(there.min()) if there.size else math.inf
+            self._detour[s.tag] = on_foot - max(0.0, here.distance_to(s.position) - reach)
+
+    def _closest(self, u: Unit, ships: list[Unit], blink: bool) -> Unit:
         """Everybody goes for the one closest to himself, a little further for one that is nearly dead. When all went for the same one, the
         others turned round and shot."""
-        return min(ships, key=lambda s: u.distance_to(s.position) + (s.health + s.shield) / 100)
+        jump = blink and self.army.blink_ready(u)
+        return min(ships, key=lambda s: u.distance_to(s.position) + (s.health + s.shield) / 100 + (0 if jump else min(99.0, self._detour[s.tag])))
 
     def _wait(self, u: Unit, ships: list[Unit], gap: float) -> None:
         """Around them, out of their reach: closer than that they shoot us one by one."""

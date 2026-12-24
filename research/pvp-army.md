@@ -451,32 +451,25 @@ or two Stalkers.
   two Tempests were dead for six Stalkers, now four for three.
 - They stay on their heels wherever the Tempests fly, until those are dead, or we are weaker than 0.7 times what is there, or nobody
   has hit one for 12 seconds. Blink closes the gap, and saves who is hurt.
+- Without Blink nobody goes in while a cliff is in between, that is, while the way to where a Stalker reaches them is 10 cells longer on foot
+  than straight. In one of the games below twelve Stalkers had walked along such an edge and died one by one.
 - Zealots, Immortals and everybody else take no notice: they can't hit a Tempest.
 - With more ground army beside the Tempests than they are worth themselves, or with others attacking somewhere else, nothing changes: all of
   ours meet that army as before.
 
 The moment at 6:32 played on for 160 to 200 seconds (`tools/restage.py --skilled`, whose Tempests now shoot and step back like his),
-army value lost and killed, one line for each game. The versions with the hunt differ in small things:
+army value lost for army and buildings killed, one entry for each game:
 
-| | before | with the hunt |
-|---|---|---|
-| with Blink | 4,000 for 4,350 | 1,225 for 3,625 |
-| | 3,925 for 4,150 | 1,050 for 4,100 |
-| | | 175 for 3,700 |
-| without Blink | 6,375 for 2,225 | 875 for 2,950 |
-| | 7,350 for 850 | 1,250 for 4,050 |
-| | | 1,225 for 2,950 |
-| | | 1,850 for 3,925 |
-| | | 1,925 for 4,175 |
-| without Blink, his cannons and batteries stand | 6,725 for 1,875 | 2,225 for 5,125 |
-| | 4,750 for 3,250 | 1,250 for 6,975 |
-| | | 3,775 for 3,950 |
-| | | 2,075 for 4,725 |
-| | | 2,525 for 4,725 |
-| | | 2,150 for 5,725 |
+| | before | the hunt, first versions | as it is now |
+|---|---|---|---|
+| with Blink | 4,000 for 4,350, 3,925 for 4,150 | 1,225 for 3,625, 1,050 for 4,100, 175 for 3,700 | 350 for 2,725 |
+| without Blink | 6,375 for 2,225, 7,350 for 850 | 875 for 2,950, 1,250 for 4,050, 1,225 for 2,950, 1,850 for 3,925, 1,925 for 4,175, 975 for 3,275, 3,500 for 4,300 | 875 for 3,650, 1,475 for 3,575, 2,400 for 3,775 |
+| without Blink, his cannons and batteries stand | 6,725 for 1,875, 4,750 for 3,250 | 2,225 for 5,125, 1,250 for 6,975, 3,775 for 3,950, 2,075 for 4,725, 2,525 for 4,725, 2,150 for 5,725 | 2,175 for 6,150, 2,675 for 4,800 |
 
-A copy of ArgoBot from the start of the game (`tools/ghost.py`, its Tempests come to our bases from the third on): won at 8:29 to 10:24
-with 1,400 to 1,725 lost, without the hunt at 11:27 with 5,000 lost.
+His Tempests are 2,125 to 2,550 of what we kill, and nearly always all of them die.
+
+A copy of ArgoBot from the start of the game (`tools/ghost.py`, its Tempests come to our bases from the third on): five games won at 8:29 to
+10:24 with 1,400 to 3,550 lost. Without the hunt at 11:27 with 5,000 lost.
 
 ## Tried and dropped
 
