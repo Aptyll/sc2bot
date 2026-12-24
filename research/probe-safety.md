@@ -139,6 +139,66 @@ die. Two Adepts shoot every probe twice at the same moment, so nobody can step o
 The probes that help in the rush defense fight the same way. Practice rushes with it, one game each: an early pool and a
 Zergling flood, both held with 2 probes lost.
 
+## Against a swarm of zerglings: bunch up
+
+From about 5:00 on zerglings run at 6.6 cells a second, and 7 of them beat 16 of our probes in 7 of 8 practice fights, with
+every probe fighting. The probes went for them one after the other, and each was surrounded and dead before the next one
+came. The old forecast said that we win that.
+
+Pros bunch their probes up instead. Probes on their way to a mineral patch walk through each other, so all of them can stand on
+one spot, and a zergling reaches only the few at the edge. So against 5 or more zerglings (`BULWARK_PROBE_BUNCH=0` switches it
+off) every probe
+
+1. goes to the same patch in the middle of the mineral line, until four of them have a zergling next to them,
+2. hits the weakest zergling in reach,
+3. steps back into the bunch while its weapon cools down, and comes out for the next hit.
+
+Practice fights in the 4.10 client, zerglings with the speed upgrade that simply attack, noticed 5 cells away. Each number
+is the average of 4 to 16 fights:
+
+| Probes | Zerglings | Fights won, before | Lost, before | Fights won now | Lost now |
+|---|---|---|---|---|---|
+| 12 | 5 | | | 11 of 11 | 0.6 |
+| 12 | 7 | | | 11 of 11 | 2.5 |
+| 12 | 9 | | | 6 of 11 | 7.5 |
+| 16 | 7 | 1 of 8 | 14.6 | 8 of 8 | 0.6 |
+| 16 | 10 | 0 of 4 | 16 | 16 of 16 | 5 |
+| 16 | 13 | 0 of 8 | 16 | 10 of 16 | 10.5 |
+| 16 | 16 | | | 0 of 8 | 16 |
+| 22 | 7 | 4 of 4 | 2.2 | 8 of 8 | 0.5 |
+| 22 | 13 | 0 of 8 | 22 | 16 of 16 | 4.6 |
+| 22 | 16 | | | 15 of 16 | 8 |
+| 22 | 20 | | | 4 of 16 | 19 |
+
+Zerglings that pick out the weakest probe kill about 3 more. Probes that bunch up before the zerglings arrive, 12 cells away
+instead of 5, lose about 2 fewer. Against 2 to 4 zerglings the old way is just as good and still used.
+
+What the bot now expects follows from these fights (`swarm_fight`): of `p` probes against `z` zerglings the square root of
+`p² - 1.4 z²` are left. Up to 0.6 zerglings for each probe it is cheap, from 0.85 on we lose. So against a swarm the
+bot sends 2.5 probes for each zergling, or everybody it has, or nobody, and those who fight go on to the end: a probe that
+runs from fast zerglings dies anyway. Attack and armor upgrades count. `BULWARK_STAND_SWARM=0` switches this part off.
+
+They also start sooner. Zerglings on their way to a mineral line are seen 14 cells away, about two seconds before the first
+bite, and the probes meet at the patch in that time. If nothing comes within 4 seconds, or the zerglings turn away, they go
+back to mining and don't fall for it again for 30 seconds.
+
+Zerglings let loose on two bases with none of our army at home, the whole bot playing on three maps:
+
+| Zerglings | Raids | Probes lost per raid | Zerglings killed | Raids with it switched off | Probes lost | Zerglings killed |
+|---|---|---|---|---|---|---|
+| 7 | 4 | 1.2 | 7 | 2 | 1.5 | 7 |
+| 10 | 6 | 4.8 | 9.8 | 4 | 11.0 | 8.2 |
+| 13 | 6 | 7.0 | 12.8 | 4 | 10.5 | 12.8 |
+| 16 | 2 | 11.0 | 16 | 2 | 15.5 | 16 |
+
+Few raids, so take the rows as rough. The rush defense before 6:00 decides by itself who fights and doesn't bunch up: there our
+units and probes fight side by side.
+
+**A trap for everyone who tests in the client:** in a game with two clients it carries out only 38 orders to units per game frame
+and player, and the rest wait in line. A command to a group counts once for every unit in it. Nine practice fights at once, 200
+probes, went far over it: only 15 to 28% of the new orders were carried out in time, and bunching up looked useless. With four
+fights at once it is fine. The bot itself sends 64 orders at most every second frame, where 76 are possible.
+
 ## Safe ways: around the raiders, or out of sight
 
 The first ladder game with running probes (NexusPrime, 5228722) showed the next leak: they ran past the enemy army. In 24
@@ -207,3 +267,8 @@ see helps the guards (`EarlyPositions.leave_to_guards`).
 - **Counting a death at the base the probe belongs to.** A probe that is hit belongs to the next base at once, so the
   raided base looked harmless and nobody left it.
 - **Keeping a base empty while any raider is near.** One leftover marine kept 16 probes away for 30 seconds.
+- **Leaving a base before a big wave reaches it.** In four waves of 100 and more zerglings the probes that had left died at the
+  next base: 91 lost, 72 without it.
+- **Other ways to bunch up:** waiting for more of them to be touched, hitting only when 80% stand on the spot, keeping them on a
+  short leash. None was better than the simple rule. (Tested with too many fights at once, see the trap above, so these
+  could be measured again.)
