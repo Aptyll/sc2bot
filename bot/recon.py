@@ -289,14 +289,15 @@ class Recon:
         return [p for p in looks if self.enemy_side(p) and not self._looked_lately(p)]
 
     def third_looks(self) -> list[Point2]:
-        """Where their third base would stand, while we expect an attack from two bases (Macro.holding): one that is begun ends the alarm.
+        """Where their third base would stand, while we expect an attack from two bases (Macro.holding, against Terran push_expected): one
+        that is begun ends the alarm.
 
         In a practice game our scouts flew past it, and we stayed on two bases and 42 probes until 6:45 for nothing. In another one the scout
         turned around at the first shot, 21 cells from it, and we took ours two minutes after them: these looks go through fire (_scout).
         The first scout looks a moment before the size of their army can start the alarm."""
         bot, sc = self.bot, self.bot.scouting
         early = bot.pvp is not None and config.PVP_HOLD and config.PVP_HOLD_THIRD_FROM <= bot.time < config.PVP_HOLD_COUNT_FROM
-        if not early and not bot.macro.holding():
+        if not early and not bot.macro.holding() and not (bot.time >= config.PVT_THIRD_LOOKS_FROM and bot.macro.push_expected()):
             return []
         main = sc.enemy_main_guess
         natural = sc.enemy_natural() or main

@@ -11,6 +11,7 @@ of nine games (research/against-terran.md).
 Workers, bases and buildings come from the replay (any game of ours against a Terran, see ghost.py). The army comes from
 ARMY below (`--even`: EVEN, `--vikings`: VIKINGS), less when it has fewer workers than the replay. `--push`: the second from which on it leaves home, as soon as
 its army is worth `--want` times ours. `--drops 345`: from that second on it also drops Marines into our mineral lines (bio_drops.py).
+In most replays the third base is begun by 4:40, also when the push leaves at 5:00: `--bases 2` leaves it out.
 
 Prints a line every 20 s with both armies, what the opponent does, and one RESULT line. Two clients run side by side, about
 5 minutes for a game until 10:40 with three at once on 4 cores. Such games are not deterministic: watch how the push is met.
@@ -308,6 +309,7 @@ def main() -> int:
     ap.add_argument("--even", action="store_true", help="nearly as many Marauders as Marines, not mostly Marines")
     ap.add_argument("--vikings", action="store_true", help="like --even, but the Starport makes Vikings against our Colossi")
     ap.add_argument("--drops", type=float, help="from this second on it flies two Medivacs at a time into our mineral lines")
+    ap.add_argument("--bases", type=int, help="no more than this many: 2 for an attack that has nothing behind it")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--time-limit", type=int, default=640, help="game seconds")
     ap.add_argument("--debug", action="store_true", help="show the bot's own log")
@@ -317,7 +319,8 @@ def main() -> int:
     title, race, Ghost.start_them, rows = schedule(args.replay)
     if race != "Terran":
         ap.error(f"{args.replay.name} is a game against a {race}")
-    Ghost.rows = [r for r in rows if r[1] not in FIGHTERS and r[1][0] != "-"]
+    halls = [r for r in rows if r[1] == "CommandCenter"]
+    Ghost.rows = [r for r in rows if r[1] not in FIGHTERS and r[1][0] != "-" and r not in halls[args.bases or 99:]]
     map_name = args.map or next(p.stem for p in Paths.MAPS.rglob("*.SC2Map") if p.stem.startswith(title.replace(" ", "")))
     Player.limit, Ghost.strength, Bio.push, Bio.want = args.time_limit, args.strength, args.push, args.want
     Bio.table, Bio.first_drop = VIKINGS if args.vikings else EVEN if args.even else ARMY, args.drops

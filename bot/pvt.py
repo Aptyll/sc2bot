@@ -10,7 +10,8 @@ swapped for other units of the same cost, went best with colossi and immortals (
   at 6:20, and 9 with one that left home at 5:00. In staged fights at the same cost two colossi in place of some stalkers turn it
   round. So Twilight Council, Blink and forge wait for the first two. Against marauders without marines immortals and colossi take
   turns from the start.
-- While he stays on two bases, units come before our third nexus: Macro.push_expected.
+- While he stays on two bases, units come before our third nexus, the longer range of the colossi and the council, until our army is worth
+  1.2 times his or 6:30: Macro.push_expected. A bigger army than ours is met at the opening of our second base: Army._waits_early.
 - The phoenix guards wait for the second colossus: their stargate and gas pay for it.
 - Storm waits for three colossi, or for gas that nothing else uses.
 - Vikings hunt nothing but colossi: when they have many, only immortals. An army that flies gets stalkers.

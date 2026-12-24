@@ -123,7 +123,10 @@ class Drops:
             beside = sum(o.distance_to(e) < BESIDE for o in flying)
             near = [u for u, _ in ground if math.dist(u.position, e.position) < config.DROP_ESCORT]
             rounds = config.DROP_WARPS if e.type_id in PRISMS else config.DROP_ESCORT_WORTH
-            if self.army.value(near) > rounds * config.DROP_LOAD * beside:
+            most = rounds * config.DROP_LOAD * beside
+            if bot.structures.closest_distance_to(e) > config.THREAT_RADIUS:
+                most = config.DROP_ESCORT_ROAD      # out there nobody gets out: who walks beside it is its army
+            if self.army.value(near) > most:
                 self._with_army_at[e.tag] = now
             if now - self._with_army_at.get(e.tag, -99.0) < config.DROP_AFTER_ARMY:
                 continue

@@ -16,12 +16,13 @@ class Units(list):
         return Units(t for t in self if t is not kind)
 
 
-def army(stalkers, now=600.0, fight_at=-99.0, rebuilding=False):
+def army(stalkers, now=600.0, fight_at=-99.0, rebuilding=False, pushed=False):
     a = Army.__new__(Army)
     a.units = lambda: Units([U.STALKER] * stalkers + [U.SENTRY])
     a.regroup = SimpleNamespace(active=False)
     a._home_fight_at = fight_at
-    a.bot = SimpleNamespace(time=now, pvz=None, macro=SimpleNamespace(under_threat=lambda: False, rebuilding=lambda: rebuilding))
+    a.bot = SimpleNamespace(time=now, pvz=None, macro=SimpleNamespace(under_threat=lambda: False, rebuilding=lambda: rebuilding,
+                                                                      push_expected=lambda: pushed))
     return a
 
 
@@ -49,3 +50,8 @@ def test_the_second_sentry_comes_early_from_gas_that_lies_unused():
     assert a.sentries_scheduled() == 1
     a.bot.vespene, a.bot.macro.under_threat = 300, lambda: True
     assert a.sentries_scheduled() == 1           # one for every three others while a rush is likely
+
+
+def test_the_third_sentry_waits_while_a_terran_can_push_from_two_bases():
+    assert army(12, now=350.0).sentries_scheduled() == 3
+    assert army(12, now=350.0, pushed=True).sentries_scheduled() == 2

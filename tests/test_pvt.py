@@ -156,7 +156,7 @@ class _Buildings(list):
 
 def robotics(progress=None, colossi=0, bay=True, gas=300, gas_income=700, supply_left=20, army=60, losing_early=False,
              lance=0.0, small_army=False, powered=True, units=BIO, robos=1, time=300, bay_in=0.0, weaker=False, near_ratio=99.0, bases=3,
-             nexus_due=False):
+             nexus_due=False, pushed=False):
     """A Macro against Terran with one robotics facility: idle, or this far with its unit."""
     robo = SimpleNamespace(is_idle=progress is None, is_powered=powered,
                            orders=[] if progress is None else [SimpleNamespace(progress=progress)])
@@ -165,7 +165,7 @@ def robotics(progress=None, colossi=0, bay=True, gas=300, gas_income=700, supply
     m.losing_early, m.units_first, m.upgrade_state = lambda: losing_early, lambda: False, lambda up: lance
     m.colossi, m.immortals, m.disruptors, m.small_army = lambda: colossi, lambda: colossi, lambda: 0, lambda: small_army
     m.bay_in = lambda: bay_in if bay else None
-    m.want_nexus = lambda: nexus_due
+    m.want_nexus, m.push_expected = lambda: nexus_due, lambda *limits: pushed
     m.count = lambda t: len(buildings[t])
     m.bot = SimpleNamespace(
         pvp=None, pvz=None, pvt=replace(_plan(units=units), robos=robos), supply_left=supply_left, vespene=gas, structures=buildings.get,
@@ -223,16 +223,25 @@ def test_a_third_nexus_that_is_due_comes_before_the_first_colossus():
 
 @pytest.mark.parametrize("change, expected", [
     ({}, True),                                     # no colossus begun yet
-    ({"colossi": 1}, True), ({"colossi": 1, "ours": 2300}, False),      # one is: until our army is as big as what we think he has
-    ({"colossi": 1, "ours": 2300, "fight": True}, True),
-    ({"their_bases": 3}, False), ({"time": config.PVT_PUSH_UNTIL}, False), ({"units": MECH}, False)])
+    ({"colossi": 1}, True), ({"colossi": 1, "ours": 2600}, False),      # one is: until our army is a fifth bigger than what we think he has
+    ({"colossi": 1, "ours": 2600, "fight": True}, True), ({"colossi": 1, "ours": 2600, "limits": (1.5,)}, True),
+    ({"their_bases": 3}, False), ({"time": config.PVT_PUSH_UNTIL}, False), ({"time": 345, "limits": (1.5, 345)}, False), ({"units": MECH}, False)])
 def test_units_before_the_third_base_while_a_terran_stays_on_two(change, expected):
     # The push that left at 5:00 beat us four times out of four. Between 4:20 and 5:30 800 minerals and gas had gone into other things.
-    state = {"colossi": 0, "ours": 1900, "fight": False, "their_bases": 2, "time": 290, "units": BIO} | change
+    state = {"colossi": 0, "ours": 1900, "fight": False, "their_bases": 2, "time": 290, "units": BIO, "limits": ()} | change
     m = robotics(colossi=state["colossi"], time=state["time"], units=state["units"])
     m.bot.scouting.base_count, m.bot.scouting.army_estimate = lambda: state["their_bases"], lambda: 2100
     m.bot.army.in_combat, m.bot.army.units, m.bot.army.value = state["fight"], list, lambda units: state["ours"]
-    assert m.push_expected() is expected
+    assert Macro.push_expected(m, *state["limits"]) is expected
+
+
+@pytest.mark.parametrize("lead, time, fight, enough", [(1.3, 320, False, False), (1.6, 320, False, True), (1.0, 345, False, True), (1.6, 345, True, False)])
+def test_the_lance_waits_for_a_clear_lead_or_the_clock_but_never_starts_in_a_fight(lead, time, fight, enough):
+    m = robotics(colossi=1, time=time)
+    m.push_expected = lambda *limits: Macro.push_expected(m, *limits)
+    m.bot.scouting.base_count, m.bot.scouting.army_estimate = lambda: 2, lambda: 2000
+    m.bot.army.in_combat, m.bot.army.units, m.bot.army.value = fight, list, lambda units: lead * 2000
+    assert m.enough_for_lance() is enough
 
 
 @pytest.mark.parametrize("near_ratio, due", [(99.0, U.COLOSSUS), (0.7, None)])
@@ -297,6 +306,7 @@ def test_the_lance_comes_with_the_first_colossus():
     assert robotics(colossi=1).robo_due() is Up.EXTENDEDTHERMALLANCE
     assert robotics(colossi=1, lance=0.5).robo_due() is U.COLOSSUS
     assert robotics(colossi=1, units=MECH).robo_due() is Up.EXTENDEDTHERMALLANCE
+    assert robotics(colossi=1, pushed=True).robo_due() is U.COLOSSUS        # it takes 100 s: three stalkers help sooner
 
 
 @pytest.mark.parametrize("quiet", [True, False])
@@ -379,3 +389,72 @@ def test_nearly_full_only_units_that_cost_gas():
         setattr(a.bot, name, value)
         assert a._leaves_room(U.ZEALOT), name
         setattr(a.bot, name, before)
+
+
+# ----------------------------------------------- we wait for a push at our place --
+class Soldier(SimpleNamespace):
+    """Stands on a line, remembers its last order."""
+
+    def __init__(self, type_id, x, reach=6.0):
+        super().__init__(type_id=type_id, tag=id(self), position=Point2((x, 0)), reach=reach, is_flying=False, order=None)
+
+    def distance_to(self, other):
+        return self.position.distance_to(getattr(other, "position", other))
+
+    def target_in_range(self, e, bonus=0):
+        return self.distance_to(e) <= self.reach + bonus
+
+    def attack(self, target):
+        self.order = target
+
+
+class Crowd(list):
+    amount = property(len)
+
+    def filter(self, keep):
+        return Crowd(u for u in self if keep(u))
+
+    def closer_than(self, distance, to):
+        return self.filter(lambda u: u.distance_to(to) < distance)
+
+    def closest_to(self, to):
+        return min(self, key=lambda u: u.distance_to(to))
+
+    def closest_distance_to(self, to):
+        return self.closest_to(to).distance_to(to)
+
+
+def waiting(ours, theirs, *, time=360.0, seen=700.0, estimate=3400.0, over_there=False, tank=None):
+    """An Army against Terran before the judge decides, with a nexus at 0 and what we know of his army."""
+    army = Army.__new__(Army)
+    army.bot = SimpleNamespace(
+        pvp=None, pvt=object(), time=time, time_formatted="06:00", structures=Crowd([Soldier(U.NEXUS, 0)]), macro=SimpleNamespace(holding=lambda: False),
+        scouting=SimpleNamespace(could_be_at=lambda where, seconds: seen, army_estimate=lambda: estimate, army_located=lambda: over_there,
+                                 army_over_there=lambda: over_there))
+    army.judge = SimpleNamespace(on=time >= config.JUDGE_FROM)
+    army._seen = {} if tank is None else {1: (Soldier(U.SIEGETANK, tank), time - 5)}
+    army._upon_us_at = -99.0
+    return army, Crowd(ours), Crowd(theirs)
+
+
+@pytest.mark.parametrize("change, waits", [({}, True), ({"time": config.JUDGE_FROM}, False), ({"tank": config.TANKS_NEAR - 1}, False), ({"tank": config.TANKS_NEAR + 9}, True)])
+def test_his_army_is_met_at_our_place_but_nobody_waits_for_siege_tanks(change, waits, monkeypatch):
+    army, _, _ = waiting([], [], **change)
+    assert army._waits_early() is waits
+    monkeypatch.setattr(config, "PVT_WAITS", False)
+    assert not army._waits_early()
+
+
+@pytest.mark.parametrize("ours, change, go", [
+    (4200, {}, False),                                  # three marines in sight: 3,250 stood behind them
+    (4200, {"over_there": True}, True),                 # we have just seen all the others at his place
+    (5200, {}, True),                                   # clearly stronger than everything he has
+    (4200, {"time": config.JUDGE_FROM - 1, "seen": 2900.0, "over_there": True}, False)])
+def test_nobody_walks_out_to_the_first_few_of_many(ours, change, go):
+    army, _, _ = waiting([], [], **change)
+    foes = Crowd([Soldier(U.MARINE, 14)])
+    foes.exclude_type = lambda kinds: foes
+    army.enemy_fighters, army.value = lambda: foes, lambda units: ours if units is army else 50.0
+    army.bot.structures.of_type = lambda kinds: SimpleNamespace(ready=Crowd())
+    army._without_onlookers = lambda enemies: enemies
+    assert army._can_take_fight(army, Point2((14, 0))) is go

@@ -113,6 +113,7 @@ MAKERS = {U.CARRIER, U.BROODLORD}
 MADE = {U.INTERCEPTOR, U.BROODLING}
 # Walk up and shoot at our buildings from up to 12 away (tanks and lurkers: Judge.worth has its own rule for them).
 SHELLS = {U.COLOSSUS, U.TEMPEST, U.BROODLORD, U.RAVAGER}
+TANKS = {U.SIEGETANK, U.SIEGETANKSIEGED}
 # Pickets watch a future base from this far off its centre: a unit standing where the nexus goes blocks it
 # (Ley Lines: every try at the 4th base failed with "location invalid" while a stalker stood 3 cells off).
 PICKET_OFFSET = 7
@@ -1194,8 +1195,22 @@ class Army:
         return any(ours.closest_distance_to(e.position) <= config.SHELL_REACH for e in foes if e.type_id in SHELLS)
 
     def _waits_early(self) -> bool:
-        """Against Protoss, before bot/judge.py decides: an army that is too big for us is met at our place and not followed from there."""
-        return config.PVP_TETHER > 0 and not self.judge.on and self.bot.pvp is not None
+        """Against Protoss and Terran, before bot/judge.py decides: an army that is too big for us is met at our place and not followed from there.
+
+        Terran: 4,200 of ours left the opening of the second base for the first three marines of 3,250. These stepped back, the stalkers turned
+        round, and the immortal, the colossus and five zealots stood there alone. Nobody waits for siege tanks: they reach further than we do."""
+        if config.PVP_TETHER <= 0 or self.judge.on:
+            return False
+        return self.bot.pvp is not None or config.PVT_WAITS and self.bot.pvt is not None and not self._tanks_out()
+
+    def _tanks_out(self) -> bool:
+        ours, now = self.bot.structures, self.bot.time
+        return bool(ours) and any(u.type_id in TANKS and now - at <= config.EARLY_BEHIND and ours.closest_distance_to(u.position) < config.TANKS_NEAR
+                                  for u, at in self._seen.values())
+
+    def _reach(self) -> float:
+        """How far from the place where we wait we go for one of them."""
+        return config.PVP_TETHER if self.bot.pvt is None else config.PVT_TETHER
 
     def _place(self, rally: Point2) -> Point2:
         """Where we stood when they came: falling back means going there, and what is far away is measured from there.
@@ -1242,7 +1257,9 @@ class Army:
         if not config.EARLY_BEHIND:
             return 0.0
         scouting = self.bot.scouting
-        return max(scouting.could_be_at(where, config.EARLY_BEHIND), scouting.army_estimate() if self.bot.macro.holding() else 0.0)
+        everyone = self.bot.macro.holding() or self.bot.pvt is not None and self._waits_early() and not (
+            scouting.army_located() and scouting.army_over_there())
+        return max(scouting.could_be_at(where, config.EARLY_BEHIND), scouting.army_estimate() if everyone else 0.0)
 
     def _can_take_fight(self, army: Units, where: Point2, at_home: bool = False) -> bool:
         if self.judge.on:
@@ -1250,8 +1267,8 @@ class Army:
         if not config.GATHER:
             seen = self._without_onlookers(self.enemy_fighters()).closer_than(14, where)
             static = self.bot.structures.of_type(ARMED_STRUCTURES | {U.SHIELDBATTERY}).ready.closer_than(10, where)
-            return not seen or self.value(army) + 250 * static.amount >= config.ENGAGE_RATIO_AWAY * max(
-                self.value(seen), self._behind(where))
+            lead = config.PVT_GO_OUT if self.bot.pvt is not None and self._waits_early() else config.ENGAGE_RATIO_AWAY
+            return not seen or self.value(army) + 250 * static.amount >= lead * max(self.value(seen), self._behind(where))
         enemy = self._enemies_around(where, memory=40.0)
         if not enemy:
             return True
@@ -1584,7 +1601,7 @@ class Army:
         """away: a strike group out on the map. The stance and leash of the home defence don't apply to it.
         name: which group this is, for bot/judge.py. pull_back: this fight is not worth it, everyone leaves.
         cliff: their army is on the other side of one (bot/cliffs.py). tether: the place where we wait. Enemies further than
-        config.PVP_TETHER from it are only shot at, not followed. wait: tags of those who stand still until the others
+        _reach() from it are only shot at, not followed. wait: tags of those who stand still until the others
         have caught up (bot/march.py), unless somebody is near to fight."""
         bot = self.bot
         enemies = self._without_onlookers(self.enemy_fighters())
@@ -1592,6 +1609,11 @@ class Army:
         idle_home = target == rally and not self.in_combat and not away
         if idle_home:
             self._formation(army, rally)
+            return
+        reach = self._reach()
+        if tether is not None and target == rally and bot.pvt is not None and not any(
+                e.distance_to(tether) < reach or u.target_in_range(e) for u in army for e in enemies.closer_than(12, u)):
+            self._formation(army, rally)       # in rows until they are here: on the way to the same point everybody would stand in a heap
             return
         defending = self.mode is Mode.DEFEND and self.strongpoint is not None and not away
         if defending and self.stance is Stance.FALL_BACK:
@@ -1639,7 +1661,7 @@ class Army:
             if leash is not None:
                 near = near.filter(lambda e: e.distance_to(leash) < config.STRONGPOINT_REACH or u.target_in_range(e))
             if tether is not None:
-                near = near.filter(lambda e: e.distance_to(tether) < config.PVP_TETHER or u.target_in_range(e))
+                near = near.filter(lambda e: e.distance_to(tether) < reach or u.target_in_range(e))
             if cliff is not None and u.type_id != U.HIGHTEMPLAR:
                 near = near.filter(lambda e: e.tag not in behind or u.target_in_range(e))
                 if cliff.hold and not near:
@@ -2355,6 +2377,8 @@ class Army:
                 n = count
         if config.SECOND_SENTRY and n == 1 and bot.time >= config.SECOND_SENTRY_FROM and bot.vespene >= config.SECOND_SENTRY_GAS:
             n = 2
+        if bot.macro.push_expected():
+            n = min(n, 2)
         if bot.time < config.EARLY_ZEALOT_UNTIL and bot.macro.under_threat():
             # A rush is coming: units that shoot first, then one sentry for every three of them.
             return min(n, self.units().exclude_type(U.SENTRY).amount // 3)

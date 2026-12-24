@@ -330,6 +330,8 @@ class Macro:
             wanted = min(config.MAX_WORKERS, wanted + config.PROBES_FROM_BANK_EXTRA)
         if self.holding():
             wanted = min(wanted, config.PVP_HOLD_PROBES)
+        elif self.push_expected() and bot.townhalls.amount == 2:
+            wanted = min(wanted, config.PVT_PUSH_PROBES)
         have = bot.economy.workers_total() + bot.already_pending(U.PROBE) + len(bot.prism_cargo_workers())
         if have >= wanted:
             return
@@ -664,8 +666,10 @@ class Macro:
         return self.immortals() < (2 if research else 1)
 
     def enough_for_lance(self) -> bool:
+        """The longer range takes 100 s and the gas of three stalkers. Against a push that can come any moment these help sooner."""
         plan = self.bot.pvt
-        return plan is None or self.colossi() >= min(config.PVT_LANCE_COLOSSI, plan.first or 1)
+        return plan is None or (self.colossi() >= min(config.PVT_LANCE_COLOSSI, plan.first or 1) and not self.push_expected(0.0)
+                                and not self.push_expected(config.PVT_LANCE_LEAD, config.PVT_LANCE_AT_LATEST))
 
     def _colossi_first(self) -> bool:
         """Against Terran storm waits for a few colossi, or for gas that nothing else uses. The tech for both costs 1,300."""
@@ -1087,15 +1091,17 @@ class Macro:
         cleared = bot.unblock.just_cleared and not cannons.rushed or cannons.only_a_pylon
         return cleared and self.bases < 2 and self.want_nexus()
 
-    def push_expected(self) -> bool:
-        """Against a Terran who stays on two bases: his push can be here at 5:20. A third nexus, Twilight Council and forge, 800 minerals and
-        gas between 4:20 and 5:30, were what we had too little then. So units, an immortal and the first colossus come first, unless our
-        army is as big as what we think he has. That guess is a fifth to a half too high at this time."""
+    def push_expected(self, lead: float = config.PVT_PUSH_LEAD, until: float = config.PVT_PUSH_UNTIL) -> bool:
+        """Against a Terran who stays on two bases: his push can be here at 5:20. A third nexus, Twilight Council, forge and the longer range of
+        the colossi, 1,100 minerals and gas between 4:20 and 5:40, were what we had too little then. So units, an immortal and the first
+        colossus come first, until our army is worth this many times what we think he has. That guess is a tenth to a third too high.
+
+        A third base of his ends it, also with a big army behind it: waiting on, we lost to his push at 6:20 instead."""
         bot, plan = self.bot, self.bot.pvt
-        if plan is None or not plan.first or not config.PVT_FIRST_PUSH or bot.scouting.base_count() >= 3 or bot.time >= config.PVT_PUSH_UNTIL:
+        if plan is None or not plan.first or not config.PVT_FIRST_PUSH or bot.scouting.base_count() >= 3 or bot.time >= until:
             return False
         return (self.colossi() < 1 or bot.army.in_combat or bot.scouting.incoming_army() is not None
-                or bot.army.value(bot.army.units()) < bot.scouting.army_estimate())
+                or bot.army.value(bot.army.units()) < lead * bot.scouting.army_estimate())
 
     def army_before_third(self) -> int:
         """Army supply that has to stand before 400 minerals go into the third nexus."""
@@ -1301,7 +1307,8 @@ class Macro:
                           and self.count(type_id) < (2 if type_id == U.FORGE else max(1, robos) if type_id == U.ROBOTICSFACILITY
                                                      else 1))
             first_tech = first_tech or bot.pvz is not None and type_id in (U.STARGATE, U.FLEETBEACON)
-            early_gate = type_id == U.GATEWAY and self.count(U.GATEWAY) < 2
+            early_gate = type_id == U.GATEWAY and self.count(U.GATEWAY) < (
+                config.PVT_PUSH_GATES if pushed and t >= config.PVT_PUSH_GATES_FROM else 2)
             if bot.army.production_starved() and not early_gate and not (
                     first_tech and (type_id == U.TWILIGHTCOUNCIL or not self.under_threat())):
                 continue
