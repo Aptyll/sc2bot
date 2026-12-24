@@ -103,8 +103,9 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   25 s), and turns back if half the army is lost.
 - **One army, not several small ones** (from 5:00, [research/army-losses.md](research/army-losses.md)):
   - *Meet first* (`bot/regroup.py`): a small fight model compares joining the fight as everyone arrives with meeting at a base
-    out of their reach and going together. It waits only when that promises clearly more, 75 seconds at most, and what they
-    destroy meanwhile counts against it. Units already in the fight stay in it. `BULWARK_REGROUP=0` turns it off.
+    out of their reach and going together. It waits only when that promises clearly more, and what they destroy meanwhile
+    counts against it. It never waits longer than it first said, unless more units do join. Units already in the fight stay
+    in it. `BULWARK_REGROUP=0` turns it off.
   - *Recall* (`bot/recall.py`): for 50 energy a nexus brings up to 18 or so units home in 3.6 seconds. Used for groups of 8 or
     more that are called home or chased, when that saves 5 seconds or more. Of a bigger group only a part comes, if that is enough
     for home to hold. From 7:30 the nexus at the army keeps 50 energy for it, from 9:00 every nexus does. `BULWARK_RECALL=0`.
