@@ -146,7 +146,8 @@ move such a game by 10,000. **The ladder decides.** Compare trades from 6:30 on 
 - An attack that is called off within 20 of one of our bases now stays and defends it. Before, the army could walk to another base and give this one
   away. Leaving a fight at our own base had already lost a test game that the old rules hold (see "Tried and dropped").
 - While the army was away, a guard of 1, 5, 9, 14 units went back one after the other against a "raid" worth 900 to 1,700. It was the front of 12,000.
-  The guard and the recall now count who was seen right behind a raid, like `bot/answer.py` does.
+  The guard and the recall now count who was seen right behind a raid, like `bot/answer.py` does. Not when most of them are in a
+  fight with our attack: one zergling took half of the army out of a fight we were winning (`BULWARK_FOUGHT`, see against-zerg.md).
 - 4 of 19 units were sent round their army to a single Stalker behind it. No squad goes to a group beside or behind the big one any more, or to one
   that is mostly out of sight.
 - In an even fight one to three units at a time still left for single enemies, because 12% of the army was always free to go: 13 times in 46 seconds in a

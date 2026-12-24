@@ -20,7 +20,7 @@ of the army) call `Answer.send`, which gives the squads their orders and returns
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Sequence, Set
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -193,11 +193,12 @@ class Answer:
         us, them, spot = (Point2.center([u.position for u in side]) for side in (ours, main, group))
         return spot.distance_to(them) < config.ANSWER_PAST and us.distance_to(spot) > us.distance_to(them)
 
-    def total(self, foes: list[Unit]) -> float:
-        """What these are worth together, with those we saw near them a moment ago."""
-        return sum(self._worth([[foes[i] for i in g] for g in split_groups([e.position for e in foes], config.ANSWER_LINK)]))
+    def total(self, foes: list[Unit], fought: Set[int] = frozenset()) -> float:
+        """What these are worth together, with those we saw near them a moment ago, except for the ones being fought."""
+        return sum(self._worth([[foes[i] for i in g] for g in split_groups([e.position for e in foes], config.ANSWER_LINK)],
+                               fought))
 
-    def _worth(self, groups: list[list[Unit]]) -> list[float]:
+    def _worth(self, groups: list[list[Unit]], fought: Set[int] = frozenset()) -> list[float]:
         """What each group is worth, with those we saw near it a moment ago: the first unit of an army looks like a raid.
 
         138 of 482 small groups near our bases were the front of an army 10 seconds later (63 ladder games). Counting who
@@ -208,7 +209,7 @@ class Answer:
         centers = [Point2.center([e.position for e in g]) for g in groups]
         members = [list(g) for g in groups]
         for tag, (u, at) in self.army._seen.items():
-            if tag in shown or now - at > config.ANSWER_BEHIND:
+            if tag in shown or tag in fought or now - at > config.ANSWER_BEHIND:
                 continue
             away = [u.distance_to(c) for c in centers]
             if min(away) < config.ANSWER_NEAR:

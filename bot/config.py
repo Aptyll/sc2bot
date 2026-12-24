@@ -822,6 +822,7 @@ IMMINENT_PROBES = 19              # probes wait for the next unit too once we ha
 FLOOD_LINGS = 8                   # zerglings known at once: buy zealots
 FLOOD_HOLD_SECONDS = 75.0
 FLOOD_MIX = {"zealot": 0.70, "stalker": 0.30, "sentry": 0.0}
+FLOOD_ZEALOTS = 8 if _flag("BULWARK_FLOOD_GAS", True) else 99     # from this many on, spare gas makes stalkers instead
 FLOOD_ROACHES = 0.25 if _flag("BULWARK_FLOOD_ROACHES", True) else 9.0   # this share of it is roaches and ravagers...
 FLOOD_MIX_ROACHES = {"zealot": 0.30, "stalker": 0.70, "sentry": 0.0}    # ...then they shoot most zealots on their way in
 
@@ -999,6 +1000,8 @@ GUARD_FROM = 400.0                # while the army is away: attacks on our bases
 GUARD_RATIO = 1.5                 # this much stronger than the attack...
 GUARD_MAX_SHARE = 0.45            # ...unless that takes more than this share of the army: then everyone comes home
 GUARD_STAY = 4.0                  # seconds the guard stays after the last attacker was seen
+FOUGHT_NEAR = 15.0 if _flag("BULWARK_FOUGHT", True) else 0.0     # enemies this close to our attack are in a fight with it...
+FOUGHT_SECONDS = 3.0              # ...if we saw them there this recently
 PRESS_HOME_MIN = 3                # pressing, only this many units stay home (new ones warp in there anyway)...
 PRESS_HOME_SHARE = 0.06           # ...or this share
 PRESS_RECALL_SHARE = 0.4          # pressing, an attack on our bases by less than this share of their army is left to home
