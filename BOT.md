@@ -213,7 +213,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   the two or three closest of ours. Everybody else shoots when it is in range, and walks on.
 - **Takes the base first** (`BULWARK_HALL_FIRST=0`): in front of a town hall nobody follows their army up or down a ramp. Whoever has no enemy
   in reach shoots at the town hall, which is gone in about five seconds.
-- **Early strikes:** from 5:00, when what we can send is worth 1.35 times everything they will have when we get there (what our
+- **Early strikes:** from 5:00, when what we can send is worth 1.35 times (against Protoss 1.15 times) everything they will have when we get there (what our
   scouts know, and they have just looked, plus 45 seconds of building, `BULWARK_EARLY_WALK`), everyone but two units attacks,
   the lookouts too (`BULWARK_EARLY_EVERYONE`).
   `BULWARK_EARLY_LEAD=0` turns it off. A base they come across on

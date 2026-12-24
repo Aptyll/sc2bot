@@ -1803,6 +1803,10 @@ SAME_TARGET = 8.0                 # buildings this close to each other are one t
 EARLY_LEAD = _flag("BULWARK_EARLY_LEAD", True)
 EARLY_LEAD_FROM = _number("BULWARK_EARLY_FROM", 5 * 60)
 EARLY_LEAD_RATIO = _number("BULWARK_EARLY_RATIO", 1.35)  # the group that goes, against their whole army as far as we know it
+# Against Protoss less is enough since PR 177 and 185. A practice Protoss with an army like the strongest human players, one game on
+# each of seven maps: with 1.15 all won, between 7:58 and 9:54. With 1.35 two of six were even at 14:00, because nobody attacked while we had
+# 1.5 times their army from 6:20 to 8:10. Our guess is 1.15 times their real army, so on arrival it is about 1.3 times in truth.
+PVP_EARLY_RATIO = _number("BULWARK_PVP_EARLY_RATIO", 1.15)
 # They go on building while we gather and walk: 1.35 times their army at home was an even fight or worse on arrival in 11
 # of 30 attacks (50 ladder games on paper). So their army counts as it will be this many seconds later (ARMY_GROWTH).
 EARLY_LEAD_WALK = _number("BULWARK_EARLY_WALK", 45)

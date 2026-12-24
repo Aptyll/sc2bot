@@ -1,7 +1,7 @@
 # Attacking early when far ahead
 
 Until 2026-12-24 the bot never left home before 8:30. Between 5:00 and 8:30 it now attacks when what it can send is worth
-at least 1.35 times the enemy's whole army at the time we get there, as far as our scouts know it, and they have just looked
+at least 1.35 times (1.15 against Protoss) the enemy's whole army at the time we get there, as far as our scouts know it, and they have just looked
 (`early_lead` in `bot/strike.py`, `EARLY_LEAD_*` in `bot/config.py`, `BULWARK_EARLY_LEAD=0` turns it off). Everyone goes
 except two units, sentries and slow zealots too. The group turns around when the scouts find more than they thought, when
 the fight goes badly, or when a real attack reaches our bases.
@@ -170,3 +170,25 @@ Prodoc, Blinkstep). The good ones leave at the same time or up to 86 s later (19
 early attack is left: they build fastest, and none of the attacks before 8:30 had 1.35 times their army on arrival, whatever the rule.
 
 This counts armies, it says nothing about the fights. An attack we don't make can't surprise anyone either.
+
+## Against Protoss 1.15 is enough (2026-12-24)
+
+A practice Protoss with an army like the best tenth of strong human players ([human-protoss.md](human-protoss.md)), controlled by our own bot, one game on each map of the friend.
+The attacks fight better since the repairs in [mid-game-strikes.md](mid-game-strikes.md) and [fight-choices.md](fight-choices.md), so we asked again how big the lead has to be:
+
+| Map | 1.35 | 1.15 |
+| --- | --- | --- |
+| Ephemeron | won at 7:20 | won at 7:58 |
+| Acropolis | won at 8:24 | won at 8:28 |
+| Triton | won at 8:53 | won at 9:52 |
+| Thunderbird | won at 9:08 | won at 9:13 |
+| World of Sleepers | **even at 14:00** | won at 8:34 |
+| Disco Bloodbath | **even at 14:00** | won at 8:49 |
+| Winter's Gate | not played | won at 9:54 |
+
+On World of Sleepers we had 1.9 times their real army at 6:22 and still 1.5 times at 8:10, and nobody left until 10:00, because three margins came on top of each other: our guess is 1.15 times
+their real army (middle of 229 fresh looks between 5:00 and 8:00), 675 more for what they build while we walk, and then 1.35. The smaller bar makes the first fight worse and the game
+shorter: on Winter's Gate the attack of 5:50 killed 4,425 for 3,800, the next one two minutes later ended it. On arrival it is about 1.3 times their real army now.
+
+One game per map can't tell 8:24 from 8:28. It does show that waiting for a better moment cost two games their moment. Terran and Zerg keep 1.35: they build faster, and nobody has asked them again.
+`BULWARK_PVP_EARLY_RATIO=1.35` is the old rule.
