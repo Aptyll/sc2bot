@@ -21,13 +21,20 @@ shape; these keep coming until the end.
 | `hellions`, `fourgate` | standard early attacks |
 | `workers` | all 12 workers attack at 0:02 |
 | `cannons` | photon cannons in front of our natural and in our main |
+| `banelings`, `banelings12` | 8 banelings with 26 zerglings at 3:45, or 5 with 14 at 2:45 after a pool at 0:18 |
+| `voidrays`, `oracles`, `immortals` | hidden stargates (with zealots) or a hidden robotics facility next to our natural |
+| `reapers`, `adepts`, `battlecruisers` | 3 barracks of reapers, adepts with glaives, a battlecruiser that jumps into our main at 5:00 |
+| `staged_banelings` | a drill: 4 banelings appear next to a mineral line every 20 s |
 
 **A practice rush can be fake.** `proxygate` had 1,700 minerals unspent at 6:30, `proxyrax` never had more than 6
 marines, and on Torches both found no place to build for minutes. We "held" all of them. `proxygate4`, which spends its
 money, then beat the same version on 2 of 3 maps. Later `proxygate4` broke too: a change for `scvrax` sent its first pylon
-home, so it never placed a gateway, and six games counted as held, the first check of the live version among them. The
-tool now says NO ATTACK when the opponent never came, and how much money it left unspent. The RUSHER lines in the log show
-the rest: did they attack, and with how much?
+home, so it never placed a gateway, and six games counted as held, the first check of the live version among them. A
+baneling rush whose program had crashed was "held" three times. The tool now says NO ATTACK when the opponent never came,
+CRASHED when its program stopped, and how much money it left unspent. The RUSHER lines in the log show the rest: did they
+attack, and with how much?
+
+`--bonus 0.4` gives the attacker 0.4 free units for every one it makes. A person plays these attacks better than our copies.
 
 "Held" means that at 6:30 we have a nexus, 20 or more probes, and at least 0.7 times their army.
 
@@ -86,6 +93,18 @@ the rest: did they attack, and with how much?
 - **Nobody walks off alone.** No lookouts and no guards while a rush goes on (four of eight units stood somewhere on the
   map), and everyone gathers out of reach of finished cannons.
 
+Later the same night, from the rushes we had never faced:
+
+- **Probes run from banelings** (`bot/dodge.py`, `BULWARK_DODGE_BANELINGS=0` switches it off). They kept mining until three
+  banelings were there and 13 of 43 died within a second. A probe is faster than a baneling without its upgrade. Each looks
+  three cells ahead in 16 directions and takes the one furthest from them. With 3 or more banelings around, the probes don't
+  gather to fight either.
+- **Gas for stalkers when flyers come** (`BULWARK_RUSH_AIR_GAS=0`). A hidden stargate was read at 2:40, the probes left the gas
+  as in any rush, and at 4:15 we had five stalkers and six zealots. Zealots don't shoot up.
+- **The second base first once the rush is beaten** (`BULWARK_SECOND_BASE_FIRST=0`). After a lost fight no nexus is bought for
+  up to 90 s. After an early pool with banelings we were twice as strong from 3:30 on, and 21 probes waited on one base until
+  4:42 to 5:07. While we never had two bases and our army beats what is left of theirs with ease, that rule no longer counts.
+
 ## Results
 
 One game per map, until 6:30. "Lost" is probes.
@@ -112,11 +131,51 @@ same income). Against Terran 10 probes fewer and 8 army supply more, because a o
 back 3, 6, 5 times and then 2, 2, 1 times. Gateways left at 6:30: 4, 4, 4 and then 0, 4, 1. Probes, army and income at 6:30
 are the same, so this ends the rush sooner on two maps of three and gains nothing before 6:30.
 
+### Rushes we had never faced
+
+One game each, until 6:30. "Before" is 19f3a7c, "now" has the three changes above.
+
+| Rush | Before | Now |
+|---|---|---|
+| Banelings behind a second base | held 2 of 2, lost 16 and 2 | held 1 of 1, lost 4 |
+| Banelings after a pool at 0:18 | held, lost 2, second base started at 5:07 | held 2 of 2, lost 3 and 2, started at 3:44 |
+| 4 banelings every 20 s, twelve times | lost 34 probes and the game | lost 7 |
+| Hidden oracles | held, lost 8 | held, lost 2 |
+| Hidden void rays | held, lost 1 | held, lost 0; with zealots from 3 gateways added held 2 of 2, lost 1 and 1 |
+| Hidden immortals | not played | held, lost 1 |
+| Adepts with glaives | not played | held, lost 12 while the army was out attacking |
+| Reapers from 3 barracks | not played | held, lost 8 |
+| Battlecruiser that jumps into the main | not played | held 2 of 2, lost 1 and 1 |
+
+These copies are softer than a person: oracles, reapers, immortals and battlecruisers leave 1,000 to 3,000 minerals unspent.
+
+**With 40% free units for the attacker** (596a255): held 11 of 12, lost 0 to 6 probes. Played were roaches, 4 gateways at home
+and the flood on two maps each, `pool8`, marines, hidden gateways, `scvrax` and hellions, and the flood on Pylon as a third. That
+last one was lost: 44 zerglings at 3:45, about twice what beat us on the ladder. 15 to 28 probes went to every wave, income fell
+to 500 to 1,300 a minute, and the army never caught up. Pylon has the widest way in of all maps.
+
+## Force Fields: looked at, not built
+
+The idea: close the way into our natural behind the first few attackers. Measured in the 4.10 client:
+
+- A field costs 50 energy, shows up 2 to 4 frames after the order and stays 11 s. It blocks 1.45 around its middle.
+- The way into our natural is 3.8 to 4.8 wide on all seven maps. **One field never closes it:** 16 zerglings were inside after
+  2.5 to 3.5 s. Two closed it on Incorporeal, but on Persephone zerglings and marines still slipped past the edge of the cliff.
+- In 65 ladder games two fields were possible in 16 of 160 attacks on our bases. Only 4 of those came with at least half
+  short-ranged units, which is where a wall of fields helps.
+- Two fields use up the energy for one Guardian Shield or a hallucinated scout and more.
+
+So the bot would almost never use them. One thing found on the way: on Pylon our own pylon and gateway touch only at a corner, and
+zealots, marines and zerglings walk through between them.
+
 ## Left open
 
-- These are practice bots written by us. No game against a real rushing opponent has been played with this version yet.
+- These are practice bots written by us. The first three ladder games with the rush defence (Slenderina, TYPHON, BigCheese, all
+  won) had no real attack before 6:00.
+- The flood with 40% more zerglings on Pylon, and the gap between pylon and gateway there.
 - One game per map and rush. Same seed does not fix the starting corner in these two-client games.
 - The rows with (*) were not repeated after the last changes.
+- Adepts and reapers still kill 8 to 12 probes. They walk past our army into the mineral lines.
 - Persephone, hidden gateways: held, but the first group of 7 is worn down at the gateways and all four stand at 6:30.
   (Firo's rush there, once held on one base with 28 probes, now ends with two bases and 39 probes.)
 - A zealot before the core (`BULWARK_FIRST_ZEALOT=1`) costs 5 probes at 5:00 and none of the rushes needed it.

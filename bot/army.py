@@ -1806,7 +1806,7 @@ class Army:
         in_need = bot.macro.losing_early() or self.rush.imminent
         # Not enough gas: zealots keep the minerals working (only once the early cap allows them).
         zealot_ok = early_zealot_cap is None or zealots < early_zealot_cap
-        floor = 100 if in_need else 300
+        floor = 100 if in_need and not self.rush.air else 300
         gas = 100 if best == U.SENTRY and config.ONLY_GAS_WAITS else 50
         if best in (U.STALKER, U.SENTRY) and bot.vespene < gas and bot.minerals > floor and zealot_ok:
             best = U.ZEALOT

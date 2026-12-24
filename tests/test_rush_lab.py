@@ -40,3 +40,11 @@ def test_rushes_at_home_build_nothing_near_us(lab):
 def test_only_normal_openings_may_stay_at_home(lab):
     peaceful = {name for name, rush in lab.RUSHES.items() if not rush.attacks}
     assert peaceful == {"zerg_third", "zerg_twobase", "terran_expand", "terran_slow", "protoss_expand"}
+
+
+def test_hidden_stargates_and_robotics_go_up_near_us_with_their_pylon(lab):
+    for name, maker in (("voidrays", "STARGATE"), ("oracles", "STARGATE"), ("immortals", "ROBOTICSFACILITY")):
+        rush = lab.RUSHES[name]
+        away = [building for i, (_, building) in enumerate(rush.build) if rush.away(i)]
+        assert away[:2] == ["PYLON", maker], name
+        assert not rush.away(0) and not rush.away(1), name       # the first pylon and gateway stay at home

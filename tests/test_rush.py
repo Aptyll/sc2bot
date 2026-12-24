@@ -7,6 +7,7 @@ from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 
 from bot import config
+from bot.build_read import Signal
 from bot.combat import Side
 from bot.rush import (ZEALOT, RushDefense, brings_roaches, group_up, mostly_melee, on_its_way_to_build, on_our_half,
                       on_our_side, only_an_opening, out_of_reach, probes_to_win, ratio_at_proxy, worth_cancelling)
@@ -115,3 +116,22 @@ def test_an_army_on_its_way_is_on_our_half():
     ours, theirs = [Point2((30, 30)), Point2((30, 55))], [Point2((150, 130)), Point2((150, 105))]
     assert on_our_half(Point2((70, 60)), ours, theirs)
     assert not on_our_half(Point2((140, 100)), ours, theirs)     # a stalker in front of their natural
+
+
+def test_probes_do_not_gather_for_banelings():
+    def crowd(banelings, zerglings=30):
+        foes = [SimpleNamespace(tag=i, type_id=U.BANELING if i < banelings else U.ZERGLING) for i in range(banelings + zerglings)]
+        rush = SimpleNamespace(bot=SimpleNamespace(start_location=None), army=SimpleNamespace(_enemies_around=lambda *_, **__: foes),
+                               _worth=lambda units: {U.ZERGLING: 25 * zerglings, U.BANELING: 75 * banelings})
+        return RushDefense._melee(rush, foes[:2])
+    assert crowd(0) and crowd(config.RUSH_BANELINGS - 1)
+    assert not crowd(config.RUSH_BANELINGS)
+
+
+def test_flyers_in_a_rush_need_stalkers():
+    def air(signal, early=True):
+        return RushDefense.air.fget(SimpleNamespace(early=early, bot=SimpleNamespace(
+            scouting=SimpleNamespace(read=SimpleNamespace(has=lambda s: s is signal)))))
+    assert air(Signal.AIR)
+    assert not air(Signal.PROXY)
+    assert not air(Signal.AIR, early=False)

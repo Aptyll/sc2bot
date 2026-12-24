@@ -7,6 +7,8 @@ about it. Units leave by the shortest way out that they can walk, and are back u
   game tells us the radius). Our own storms hurt us just as much.
 - Ravager shot: lands 1.3 s after its spot shows up, on a small circle. A loaded unit fires first if there is time.
 - Disruptor shot: a ball that rolls at us and hits everything around it. Stalkers blink, the rest runs.
+- Banelings: probes run from them. They are faster than one without its upgrade, and kept mining until it was there:
+  three Banelings killed 13 of 43 in a second. The army shoots them instead.
 """
 
 from __future__ import annotations
@@ -31,7 +33,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-STORM, BILE, NOVA = "storm", "bile", "nova"
+STORM, BILE, NOVA, BANELING = "storm", "bile", "nova", "baneling"
 # effect -> (name, radius when the game does not say, hurts whoever's it is)
 EFFECTS = {
     EffectId.PSISTORMPERSISTENT: (STORM, 1.5, True),
@@ -83,6 +85,21 @@ def way_out(x: float, y: float, size: float, dangers: Iterable[Danger], walkable
     return None if best is None else (best[1], best[2])
 
 
+def run_from(x: float, y: float, balls: Iterable[Danger], walkable: Callable[[float, float], bool]) -> tuple[float, float] | None:
+    """Three cells further on, where the closest of these is furthest away, and not past one of them on the way there."""
+    balls = list(balls)
+    best = None
+    for dx, dy in DIRECTIONS:
+        way = [(x + k * dx, y + k * dy) for k in (1.0, 2.0, 3.0)]
+        if not all(walkable(*p) for p in way):
+            continue
+        room = [min(math.hypot(px - b.x, py - b.y) for b in balls) for px, py in way]
+        score = room[-1] + min(room)
+        if best is None or score > best[0]:
+            best = (score, *way[-1])
+    return None if best is None else best[1:]
+
+
 class Dodge:
     def __init__(self, bot: BulwarkBot) -> None:
         self.bot = bot
@@ -104,13 +121,15 @@ class Dodge:
                 continue
             x, y = u.position.x, u.position.y
             size = u.radius
-            close = [d for d in dangers if d.depth(x, y, size) > -8 and not (d.kind == NOVA and u.is_flying)]
+            close = [d for d in dangers if self._concerns(d, u) and d.depth(x, y, size) > -8]
             hit = [d for d in close if d.depth(x, y, size) > -config.DODGE_REACH.get(d.kind, config.DODGE_MARGIN)]
             if not hit or self._shoot_first(u, hit):
                 continue
             worst = max(hit, key=lambda d: d.depth(x, y, size))
             if worst.kind == NOVA:
                 spot = self._run_from(u, worst)
+            elif worst.kind == BANELING:
+                spot = run_from(x, y, close, self._walkable)
             else:
                 walkable = (lambda *_: True) if u.is_flying else self._walkable
                 near = [f for f in foes if math.hypot(f[0] - x, f[1] - y) < 12]
@@ -135,8 +154,18 @@ class Dodge:
                 found.append((known[0], p.x, p.y, e.radius or known[1]))
         for ball in bot.enemy_units(U.DISRUPTORPHASED):
             found.append((NOVA, ball.position.x, ball.position.y, config.NOVA_RADIUS))
+        if config.DODGE_BANELINGS and bot.townhalls:
+            for b in bot.enemy_units(U.BANELING):
+                if bot.townhalls.closest_distance_to(b) < config.BANELING_NEAR:
+                    found.append((BANELING, b.position.x, b.position.y, config.BANELING_RADIUS))
         self._first = {k: self._first.get(k, now) for k in ((n, round(x, 1), round(y, 1)) for n, x, y, _ in found)}
         return [Danger(x, y, r, n, now - self._first[n, round(x, 1), round(y, 1)]) for n, x, y, r in found]
+
+    @staticmethod
+    def _concerns(d: Danger, u: Unit) -> bool:
+        if d.kind == BANELING:
+            return u.type_id is U.PROBE
+        return d.kind != NOVA or not u.is_flying
 
     # ---------------------------------------------------------------- what we do --
     def _busy(self, u: Unit) -> bool:
@@ -146,7 +175,7 @@ class Dodge:
 
     def _shoot_first(self, u: Unit, hit: list[Danger]) -> bool:
         """At the edge, or with time left before it lands: a loaded weapon goes off first."""
-        if u.weapon_cooldown > 0 or not u.can_attack:
+        if u.weapon_cooldown > 0 or not u.can_attack or any(d.kind == BANELING for d in hit):
             return False
         for d in hit:
             depth = d.depth(u.position.x, u.position.y, u.radius)
