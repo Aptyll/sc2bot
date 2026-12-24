@@ -564,6 +564,9 @@ class Army:
             self.judge.enabled = self.answer.enabled = self.regroup.on = self.recall.on = self.cliffs.on = False
             self.worms.on = self.spies.on = False
 
+    def lookouts_home(self) -> None:
+        self._alarm_until = self.bot.time + config.ALARM_SECONDS
+
     # ---------------------------------------------------------------- step --
     async def step(self) -> None:
         bot = self.bot
@@ -581,7 +584,7 @@ class Army:
         # A raid that one half of the army handles is no reason to call the lookouts home. Counting heads, 4 zerglings
         # called them all and 3 colossi nobody.
         if self.value(threats) >= config.ALARM_SHARE * ours and threats and not self.posts.local:
-            self._alarm_until = bot.time + config.ALARM_SECONDS
+            self.lookouts_home()
         no_lookouts = bot.time < self._alarm_until or self.rush.all_hands or self.strike.takes_everyone
         self.rovers.run(no_lookouts)
         self._pickets(no_lookouts)
@@ -1423,6 +1426,8 @@ class Army:
                 ground = near.filter(lambda e: not e.is_flying)
                 if away and self.chase.on:
                     self.chase.order(u, ground, target)
+                elif ground and config.ZEALOTS_WAIT and self._zealot_waits(u, army, ground):
+                    pass
                 elif ground:
                     u.attack(ground.closest_to(u))
                 else:
@@ -1617,6 +1622,13 @@ class Army:
         soldiers = near.exclude_type(WORKERS) if config.STAND_BY_WORKERS else near
         if config.MAKERS_FIRST:
             soldiers = soldiers.filter(lambda e: e.type_id not in MADE)     # nobody gets away from Interceptors
+        if config.STAND_GROUND and soldiers and not loaded(u) and self._outrun(soldiers):
+            closest = soldiers.closest_to(u)
+            if in_range and u.distance_to(closest) - u.radius - closest.radius > config.STAND_GAP:
+                u.move(closest.position)    # make room for the ones behind
+            else:
+                u.attack(closest.position)
+            return
         if soldiers and not loaded(u):
             closest = soldiers.closest_to(u)
             # Step back from units that are shorter-ranged than us; otherwise hold ground.
@@ -1633,6 +1645,27 @@ class Army:
             u.attack(soldiers.closest_to(u).position)
             return
         u.attack(target)
+
+    def _zealot_waits(self, u: Unit, army: Units, ground: Units) -> bool:
+        closest = ground.closest_to(u)
+        if closest.ground_range < 3 or u.distance_to(closest) - u.radius - closest.radius < config.ZEALOTS_WAIT:
+            return False
+        shooters = army.of_type({U.STALKER, U.IMMORTAL, U.SENTRY})
+        if not shooters:
+            return False
+        front = shooters.closest_to(closest)
+        if front.distance_to(closest) - front.radius - closest.radius < config.ZEALOTS_WAIT + 1.0:
+            return False
+        beside = shooters.closest_to(u).position.towards(closest.position, 1.5)
+        if u.distance_to(beside) > 0.7:
+            u.move(beside)
+        return True
+
+    @staticmethod
+    def _outrun(soldiers: Units) -> bool:
+        """Most of these are faster than a stalker and shoot: whoever steps back from them is not hit less, but shoots less."""
+        stimmed = sum(1 for e in soldiers if e.has_buff(BuffId.STIMPACK) or e.has_buff(BuffId.STIMPACKMARAUDER))
+        return stimmed >= config.STAND_STIMMED and 2 * stimmed >= soldiers.amount
 
     def _storm(self, u: Unit, near: Units, close_in: bool) -> bool:
         """Orders for a unit that has only a Planetary Fortress, bunkers, cannons or spines (and workers) in front of it.

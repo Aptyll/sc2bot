@@ -515,7 +515,9 @@ LINE_UP_IN_REACH = _number("BULWARK_LINE_UP_IN_REACH", 0.35)     # over when thi
 LINE_UP_HIT = 1.5                 # ...or this long after the first hit...
 LINE_UP_BASE = 9.0                # ...or when they are this close to a nexus...
 LINE_UP_WAIT = 10.0               # ...or after this long, if they don't come closer
+LINE_UP_SIEGE = 0.3               # ...or when siege tanks and the like make up this much of what is in sight
 LINE_UP_AGAIN = 15.0              # the next time after this long without an army near
+LINE_UP_FRONT = 10.0              # a group this close to the first one of them is the front of their army, no raid
 WIDE_FRONT = _flag("BULWARK_WIDE_FRONT", True)  # against Terran a stalker with nobody in range goes for the one closest to itself
 
 # Cliffs (bot/cliffs.py): their army is close, but a cliff is in between and the way round is long.
@@ -614,6 +616,10 @@ HIDDEN_COUNT = _flag("BULWARK_HIDDEN_COUNT", True)
 HIDDEN_NEAR = 13.0                # those this close to the fight. With an observer this close they will be shown in a moment
 WAY_HOME_KEEP = 3.0               # a group on its way home keeps its destination, until nobody asked for this long
 CLOSE_IN_GAP = 3.0                # closing in, stalkers walk up to this gap while they reload
+STAND_GROUND = _flag("BULWARK_STAND_GROUND", True)
+STAND_GAP = _number("BULWARK_STAND_GAP", 4.0)
+STAND_STIMMED = 5
+ZEALOTS_WAIT = _number("BULWARK_ZEALOTS_WAIT", 0.0)
 # Stalkers go for a Carrier or Brood Lord first and leave its Interceptors and Broodlings alone, archons too. They shot what was
 # in range and stepped back from the Interceptors: in staged fights 4 Carriers killed 16 stalkers and none of them died, and one
 # Carrier with 10 stalkers and 3 immortals cost us 3,275 for 2,788. With this it is 300 to 440, and 500 for all 3,475.
@@ -765,6 +771,7 @@ SPLIT_REJOIN_SECONDS = 8.0        # stay together this long after a big attack i
 # Two posts can be 70 cells apart on foot, 17 seconds. Practice pushes of marines met 10 to 16 of our 40 units first, and the rest
 # in small groups. When everybody happened to stand there already, the same push lost 3,650 for 2,300 of ours.
 TOGETHER = _flag("BULWARK_TOGETHER", True)
+TOGETHER_READY_ONLY = _flag("BULWARK_TOGETHER_READY_ONLY", True)     # a nexus still being built does not move everyone (0: it does)
 TOGETHER_SPARE = 6.0              # seconds the other half should be there before them
 TOGETHER_STEP = 6.0               # a new waiting place must be this far from the old one, or be one of the two posts
 TOGETHER_SNAP = 12.0              # closer than this to one of the two posts: we wait at the post itself

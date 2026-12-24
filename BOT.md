@@ -36,6 +36,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/combat.py` | Judges a fight from damage and hit points, and picks one answer for the whole army: fight, hold, or fall back together. Off by default (`BULWARK_GATHER=1`): no gain in tests. |
 | `bot/strike.py` | The mid-game attack: when to go, which base, when to come home, reinforcements. |
 | `bot/march.py` | An attack on its way: walks past what can't hurt it, doesn't stop on ramps. |
+| `bot/lineup.py` | **A wide arc against Terran:** from 5:00 the army waits in rows across the road their army takes to us, and holds that arc until they are in reach. |
 | `bot/regroup.py` | **An army in parts meets first:** when we would join a fight at home one group after the other, it compares that with meeting at another base for some seconds. New units follow a whole-army attack in groups of 8. |
 | `bot/cliffs.py` | **An army behind a cliff:** when they are close but the way round is long, the army waits at the base they will come to, or goes round in one piece. |
 | `bot/recall.py` | **The Nexus brings a group home at once:** a strike or a called-off attack, when they are needed at home or being chased. |
@@ -101,6 +102,12 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   - **Their army is close** and could be at one of the two bases before the other half of ours: everyone waits together, at the
     base it goes to, or in between while it can still go to either. The first few units that walk towards us count for all of
     their army that could have walked there since we last saw it (up to two minutes ago).
+    It stays where it is as long as both bases are reached 3 s before them.
+  - **The road.** The first lookout stands on the way from their army to ours, and the army faces along that way
+    (`BULWARK_FACE_THE_ROAD=0`). Against Terran it waits in an arc (`bot/lineup.py`, `BULWARK_LINE_UP=0`): zealots in front, stalkers
+    and immortals in rows, colossi behind. It holds that arc until a third of our shooters have somebody in reach, or 1.5 s
+    after the first hit. After that every stalker without a target in range goes for the enemy closest to itself
+    (`BULWARK_WIDE_FRONT=0`), and sentries cast Guardian Shield when the first enemy is 3.5 cells away from shooting (before 1.5).
 - **Who a stalker shoots:** the enemy whose death saves us the most damage per shot it still takes, counting the shots of the other stalkers that are on their way. `BULWARK_FOCUS=0` brings back "the weakest first".
 - **Carriers and Brood Lords:** stalkers go straight for the ship, past what stands in front of it, and leave its Interceptors and
   Broodlings alone (archons too), unless they would have to walk around a cliff. Before, 4 Carriers beat 16 stalkers in staged fights

@@ -109,6 +109,8 @@ class LineUp:
         self.middle: Point2 | None = None       # of our front row, None: nobody is coming
         self._arcs: dict[int, Arc] = {}         # -1: everybody, 0 and 1: the halves at two bases
         self._since = -99.0                     # when it began
+        self.front: Point2 | None = None        # the closest one of their army...
+        self.worth = 0.0                        # ...and what all of it is worth, also those behind it that we can't see
         self._near_at = -99.0                   # when an army was this close last...
         self._over = False                      # ...and we are done with lining up against it
         self._hit_at: float | None = None
@@ -136,6 +138,7 @@ class LineUp:
     def run(self, army: Units) -> bool:
         """An army comes: gives everybody an order. False: nothing to line up against, or not any more."""
         if self._wanted(army) and self.bot.townhalls and self._stands(army):
+            self.army.lookouts_home()       # up to six stalkers of twenty: they came back when the fight was half over
             return True
         self.middle = None
         return False
@@ -158,7 +161,7 @@ class LineUp:
         self._near_at = now
         if self._over:
             return False
-        siege = any(e.type_id in SIEGE and d < 16 for e, d in zip(foes, away))
+        siege = self._siege(foes, away)
         why = self._why_over(army, body, there, gap, first, siege)
         if why is not None:
             self._over = True
@@ -176,6 +179,8 @@ class LineUp:
             log.info("[%s] line up at (%.0f, %.0f) against an army at (%.0f, %.0f), %.0f away", bot.time_formatted,
                      *self.middle, *them, gap)
         spread = min(SPREAD_MOST, sum(p.distance_to(them) for p in group) / len(group))
+        if self.army.value(foes) < 0.6 * self.worth:
+            spread = SPREAD_MOST        # only the front is in sight: an arc for that alone is a tight ball
         arc = self._arc(army, self.middle, self.middle.towards(them, config.LINE_UP_RANGE + spread), config.LINE_UP_SPACING)
         if arc is None:
             self._over = True
@@ -195,8 +200,20 @@ class LineUp:
         of an army is in sight: who else may be there by now counts too."""
         value = self.army.value(foes)
         far = self.army.value([e for e in foes if e.ground_range >= 4])
-        whole = max(value, self.bot.scouting.could_be_at(first, config.TOGETHER_REMEMBER))
-        return whole >= max(config.LINE_UP_VALUE, config.LINE_UP_SHARE * self.army.value(army)) and far >= 0.5 * value
+        self.front, self.worth = first, max(value, self.bot.scouting.could_be_at(first, config.TOGETHER_REMEMBER))
+        return self.worth >= max(config.LINE_UP_VALUE, config.LINE_UP_SHARE * self.army.value(army)) and far >= 0.5 * value
+
+    def behind(self, group: list[Unit]) -> float:
+        """What stands behind these: the whole army we are waiting for, if they are the front of it. Half of our army once left the
+        arc for the first 12 of 71, and met the rest alone."""
+        if self.middle is None or self.front is None or min(e.position.distance_to(self.front) for e in group) > config.LINE_UP_FRONT:
+            return 0.0
+        return self.worth
+
+    def _siege(self, foes: list[Unit], away: np.ndarray) -> bool:
+        """They have enough units that outrange us to sit there and shoot. One tank behind fifty Marines is no reason to run about."""
+        close = [e for e, d in zip(foes, away) if e.type_id in SIEGE and d < 16]
+        return bool(close) and self.army.value(close) >= config.LINE_UP_SIEGE * self.army.value(foes)
 
     def _why_over(self, army: Units, body: list[Unit], there: np.ndarray, gap: float, first: Point2, siege: bool) -> str | None:
         bot, now = self.bot, self.bot.time

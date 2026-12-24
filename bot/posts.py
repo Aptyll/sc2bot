@@ -76,9 +76,13 @@ class Posts:
 
     def outer(self) -> list[Unit]:
         """Our two outermost bases, most exposed first. A nexus being built counts (the easiest one to snipe) once the
-        army is big enough to guard it."""
+        army is big enough to guard it. But not while their army could come: in three of three practice games a 4th base was
+        begun just before a big push, and everyone left a good place for the middle of the map 5 s before contact."""
         guard = self.army.army_supply() >= config.NEXUS_GUARD_SUPPLY
         halls = [h for h in self.bot.townhalls if h.is_ready or guard]
+        ready = [h for h in halls if h.is_ready]
+        if config.TOGETHER_READY_ONLY and self.exposed is not None and len(ready) >= config.SPLIT_MIN_BASES:
+            halls = ready
         self.bases = len(halls)
         key = frozenset(h.tag for h in halls)
         if key != self._key:

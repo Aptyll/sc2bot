@@ -82,7 +82,8 @@ def line():
     bot.workers = Units([], bot)
     ground = Ground(np.ones((100, 100), dtype=bool), (50, 5), (50, 95))
     army = NS(bot=bot, foes=[], shots=[], posts=NS(ground=ground), value=lambda units: 150.0 * len(list(units)), _body=lambda units: list(units),
-              cast_shield=lambda *a: False)
+              cast_shield=lambda *a: False, calls=[])
+    army.lookouts_home = lambda: army.calls.append(bot.time)
     army._enemies_around = lambda where, radius, memory: army.foes
     army.enemy_fighters = lambda: Units(army.foes, bot)
     army.shoot = lambda u, in_range, near: army.shots.append(u.tag)
@@ -124,6 +125,7 @@ def test_holds_its_place_and_shoots_what_comes_in_range(line):
     line.army.foes = _marines(30, 70)
     assert line.line.run(line.ours) and line.line.count == 1
     assert all(kind == "move" for u in line.ours for kind, _ in u.orders)
+    assert line.army.calls == [500.0]           # and the lookouts come home
     line.bot.time += 2
     line.army.foes = [*_marines(1, 54), *_marines(29, 66, first=2000)]      # one of them is far ahead
     assert line.line.run(line.ours)
@@ -135,6 +137,17 @@ def test_the_front_of_an_army_is_no_raid(line):
     assert not line.line.run(line.ours)
     line.bot.scouting.could_be_at = lambda where, max_age: 4000.0       # 60 others were seen 20 s ago, 50 cells behind them
     assert line.line.run(line.ours)
+
+
+def test_nobody_leaves_the_arc_for_the_front_of_an_army(line):
+    front, drop = _marines(8, 66), _marines(8, 20, first=2000)
+    line.army.foes = [*front, *drop]
+    line.bot.scouting.could_be_at = lambda where, max_age: 4000.0
+    assert line.line.behind(front) == 0                     # we don't wait for anybody yet
+    assert line.line.run(line.ours)
+    assert line.line.behind(front) == 4000 and line.line.behind(drop) == 0
+    line.army.foes = []
+    assert not line.line.run(line.ours) and line.line.behind(front) == 0
 
 
 def test_not_against_an_army_on_the_other_side_of_a_rock(line):
@@ -167,11 +180,16 @@ def test_over_when_enough_of_us_can_shoot_or_they_hit_us(line):
 @pytest.mark.parametrize("foes", [
     [], _marines(3, 60), _marines(30, 90),                                  # nobody, a raid, too far away
     [Unit(i, U.HELLIONTANK, 50, 60, 2.0) for i in range(30)],               # they have to come to us anyway
-    [*_marines(30, 58), Unit(5, U.SIEGETANKSIEGED, 50, 58, 13.0)],          # waiting is what tanks want
+    [*_marines(30, 58), *(Unit(i, U.SIEGETANKSIEGED, 40 + i, 58, 13.0) for i in range(20))],        # waiting is what tanks want
     _marines(30, 46)])                                                      # the nexus is under fire
 def test_no_reason_to_wait_for_them(line, foes):
     line.army.foes = foes
     assert not line.line.run(line.ours)
+
+
+def test_a_tank_or_two_behind_an_army_are_no_reason_to_run_about(line):
+    line.army.foes = [*_marines(30, 58), *(Unit(i, U.SIEGETANK, 49 + i, 60, 7.0) for i in range(2))]
+    assert line.line.run(line.ours)
 
 
 def test_they_dont_come(line):
@@ -253,3 +271,15 @@ def test_new_ways_once_the_mineral_wall_is_gone():
     bot.third_base.path_open = True
     ground = posts.ground
     assert ground.walks(a, [b])[0] < 21 and posts.ground is ground
+
+
+def test_a_nexus_being_built_does_not_move_the_army_while_theirs_could_come():
+    posts = _posts(None)
+    halls = [NS(tag=i, position=Point2(p), is_ready=i < 3) for i, p in enumerate([(5, 5), (30, 10), (10, 30), (45, 45)])]
+    posts.bot.townhalls, posts.army.army_supply, posts._key = halls, lambda: 80.0, None
+    posts.exposed = None
+    assert 3 in [h.tag for h in posts.outer()] and posts.bases == 4
+    posts.exposed = Point2((30, 14))                        # everyone waits together: their army could come
+    assert {h.tag for h in posts.outer()} == {1, 2} and posts.bases == 3
+    halls[2].is_ready = False                               # our third base itself is not done: it counts
+    assert posts.bases == 3 and len(posts.outer()) == 2 and posts.bases == 4
