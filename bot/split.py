@@ -284,6 +284,7 @@ def waiting_place(first: float, second: float, between: float, spare: float, mar
     return (between + ahead) / 2
 
 
-def gathered(units: list[Pos], where: Pos, radius: float, share: float) -> bool:
-    """Is at least `share` of the army within `radius` of `where`?"""
-    return not units or sum(math.dist(u, where) <= radius for u in units) >= share * len(units)
+def gathered(units: list[Pos], where: Pos, radius: float, share: float, worth: list[float] | None = None) -> bool:
+    """Is at least `share` of the army within `radius` of `where`? By number, or by what each unit is worth."""
+    worth = worth or [1.0] * len(units)
+    return not units or sum(w for u, w in zip(units, worth) if math.dist(u, where) <= radius) >= share * sum(worth)

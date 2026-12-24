@@ -37,7 +37,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/answer.py`, `bot/way_home.py` | **Defence in several places:** the army meets their biggest group, a few units each raid. One fixed way home for a group that leaves a fight. |
 | `bot/combat.py` | Judges a fight from damage and hit points, and picks one answer for the whole army: fight, hold, or fall back together. Off by default (`BULWARK_GATHER=1`): no gain in tests. |
 | `bot/strike.py` | The mid-game attack: when to go, which base, when to come home, reinforcements. |
-| `bot/march.py` | An attack on its way: walks past what can't hurt it, doesn't stop on ramps. |
+| `bot/march.py` | An attack on its way: walks past what can't hurt it, doesn't stop on ramps, arrives together. |
 | `bot/regroup.py` | **An army in parts meets first:** when we would join a fight at home one group after the other, it compares that with meeting at another base for some seconds. New units follow a whole-army attack in groups of 8. |
 | `bot/cliffs.py` | **An army behind a cliff:** when they are close but the way round is long, the army waits at the base they will come to, or goes round in one piece. |
 | `bot/recall.py` | **The Nexus brings a group home at once:** a strike or a called-off attack, when they are needed at home or being chased. |
@@ -191,6 +191,9 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 - **On the way** (`bot/march.py`, `BULWARK_WALK_PAST=0`): until 10 cells from its target every attack walks past buildings that can't shoot,
   because an attack order stops at each of them. Nobody waits for the others on a ramp. Before, four stalkers shot at a gateway above
   the enemy's ramp while 17 units stood below it for 45 seconds.
+- **Arrives together** (`bot/march.py`, `BULWARK_MARCH_TOGETHER=0`): Stalkers are a third faster than Colossi, Immortals and Sentries. Those in
+  front stand still until all but the last tenth of the attack, measured by worth, is within 9 cells of walking (12 units) to 13 cells (40 units). Nobody waits in a
+  fight, under fire, on a ramp or for longer than 10 seconds. Why: [research/mid-game-strikes.md](research/mid-game-strikes.md).
 - **Early strikes:** from 5:00, when what we can send is worth 1.35 times everything they will have when we get there (what our
   scouts know, and they have just looked, plus 45 seconds of building, `BULWARK_EARLY_WALK`), everyone but two units attacks,
   the lookouts too (`BULWARK_EARLY_EVERYONE`).

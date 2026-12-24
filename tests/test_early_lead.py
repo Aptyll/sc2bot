@@ -165,6 +165,7 @@ def test_gathering_is_no_waiting_for_stragglers():
     spot = Point2((50, 50))
     strike.army.rally_point = lambda: spot
     strike.army.judge = NS(on=False)
+    strike.army.gathered = lambda group, where: all(u.position.distance_to(where) < 12 for u in group)
     group = [NS(position=spot) for _ in range(9)]
     strike.phase, strike._since, strike._stepped = Phase.GATHER, strike.bot.time - 10, strike.bot.time - 10
     strike._gather(group)

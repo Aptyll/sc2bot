@@ -35,7 +35,6 @@ from bot.posts import VISION_ROLES
 from bot.pvz import LURKERS
 from bot.regroup import main_group
 from bot.scouting import NOT_ARMY
-from bot.split import gathered
 
 if TYPE_CHECKING:
     from bot.army import Army
@@ -466,11 +465,10 @@ class Strike:
     # ---------------------------------------------------------------- phases --
     def _gather(self, group: Units) -> None:
         spot = self.army.rally_point()
-        together = gathered([u.position for u in group], spot, config.MUSTER_RADIUS, config.MUSTER_SHARE)
+        together = self.army.gathered(group, spot)
         if not together and self.army.judge.on:
             # Already together out on the map (an attack was just called off): don't walk home first.
-            middle = Point2.center([u.position for u in group])
-            together = gathered([u.position for u in group], middle, config.MUSTER_RADIUS, config.MUSTER_SHARE)
+            together = self.army.gathered(group, Point2.center([u.position for u in group]))
         if together and self.needs_eyes:
             together = self._observer_in_time(spot)
         if together or self.bot.time - self._since > config.STRIKE_GATHER_SECONDS:
@@ -564,7 +562,9 @@ class Strike:
         # Stay together on the way: whoever is far ahead stands still until the rest has caught up. (Walking
         # back to the middle instead made two halves chase each other for a minute.)
         ahead: set[int] = set()
-        if not contact and len(body) < 0.8 * core.amount and middle.distance_to(self.target) > 15:
+        if config.MARCH_TOGETHER:
+            ahead = army._part("march", army.march.waiting, "strike", core, self.target) or set()
+        elif not contact and len(body) < 0.8 * core.amount and middle.distance_to(self.target) > 15:
             ahead = too_far_ahead({u.tag: u.distance_to(self.target) for u in core}, config.STRIKE_SPREAD)
         self._waited = self._waited + bot.time - self._stepped if ahead else 0.0
         self._stepped = bot.time
