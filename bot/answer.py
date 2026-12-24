@@ -222,7 +222,7 @@ class Answer:
         members = [list(g) for g in groups]
         for tag, (u, at) in self.army._seen.items():
             gone = now - at > config.ANSWER_BEHIND and tag not in self.bot.buried.spots     # a buried lurker is still there
-            if tag in shown or tag in fought or gone:
+            if tag in shown or tag in fought or tag in self.army.airwatch.prey or gone:
                 continue
             away = [u.distance_to(c) for c in centers]
             if min(away) < config.ANSWER_NEAR:
