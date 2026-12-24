@@ -49,8 +49,8 @@
     let today = "";
     for (const m of ranked) {
       if (day(m.started) !== today) {
+        if (today) box.appendChild(el("span", day(m.started), "day"));
         today = day(m.started);
-        box.appendChild(el("span", today, "day"));
       }
       const kind = m.result === "WIN" ? "win" : m.result === "LOSS" ? "loss" : "tie";
       const a = el("a", null, kind);
@@ -139,6 +139,7 @@
       const tr = el("tr");
       for (const c of [m.started.slice(0, 10), m.opponent, m.race, map(m), m.length,
         m.ranked ? word(m) : `${word(m)} (unranked)`]) tr.appendChild(el("td", c));
+      tr.lastChild.className = m.result.toLowerCase();
       body.appendChild(tr);
     }
   });
