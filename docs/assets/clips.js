@@ -17,7 +17,10 @@
   function mount(host) {
     const name = host.dataset.clip;
     const v = document.createElement("video");
-    Object.assign(v, { src: `media/${name}.mp4`, poster: `images/${name}.jpg`, muted: true, loop: true, playsInline: true, preload: "none" });
+    // Narrow places get the small version, a quarter of the size. A clip without one falls back to the big file.
+    const small = host.clientWidth <= 480;
+    if (small) v.addEventListener("error", () => { v.src = `media/${name}.mp4`; if (!v.dataset.stopped) v.play().catch(() => {}); }, { once: true });
+    Object.assign(v, { src: `media/${small ? "small/" : ""}${name}.mp4`, poster: `images/${name}.jpg`, muted: true, loop: true, playsInline: true, preload: "none" });
     v.setAttribute("aria-label", host.dataset.alt || name);
     host.style.backgroundImage = `url(images/${name}.jpg)`;   // shows while the clip is still loading
     host.prepend(v);
