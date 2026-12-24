@@ -233,11 +233,12 @@ class Judge:
         stay = config.JUDGE_GO if before in (None, Way.LEAVE) else config.JUDGE_STAY
         if self.bot.supply_used >= 180 and self.bot.minerals >= config.STRIKE_RICH_BANK:
             stay -= config.JUDGE_RICH      # we rebuild what we lose
-        close_in = config.JUDGE_CLOSE_IN - (config.JUDGE_CLOSE_IN_KEEP if before is Way.CLOSE_IN else 0.0)
-        # Zerglings, roaches and zealots pay for every step back we take while reloading, and they run down whoever
+        # Zerglings, roaches and ultralisks pay for every step back we take while reloading, and they run down whoever
         # leaves: keeping the distance is worth more against them than the simulation knows.
         short = self._short_ranged(theirs)
         at_distance = f.score + config.JUDGE_DISTANCE * short
+        close_in = (config.JUDGE_CLOSE_IN + config.JUDGE_CLOSE_IN_SHORT * short
+                    - (config.JUDGE_CLOSE_IN_KEEP if before is Way.CLOSE_IN else 0.0))
         way = Way.CLOSE_IN if f.score >= close_in else Way.LEAVE if at_distance < stay else Way.FIGHT
         if before is not None and (way is Way.LEAVE) != (before is Way.LEAVE) and now - g.since < config.JUDGE_MIN_SECONDS:
             way = before
