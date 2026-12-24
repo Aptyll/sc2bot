@@ -116,7 +116,7 @@ class Economy:
     def pick_worker(self, near: Point2) -> Unit | None:
         """A mineral probe that is not carrying anything, closest to `near`.
 
-        Used for builders and scouts. Probes on gas or holding minerals are skipped.
+        Used for builders and scouts. Probes on gas or holding minerals are skipped. None if raiders stand on the way.
         """
         candidates = self.bot.workers.filter(
             lambda w: w.tag in self.patch_of
@@ -126,7 +126,13 @@ class Economy:
         )
         if not candidates:
             candidates = self.bot.workers.filter(lambda w: w.tag not in self.bot.reserved_workers)
-        return candidates.closest_to(near) if candidates else None
+        tried: set[int | None] = set()
+        for w in candidates.sorted_by_distance_to(near):
+            base = self.base_of(self.patch_of[w.tag]) if w.tag in self.patch_of else None
+            if base not in tried and self.bot.safety.can_build(w.position, near):
+                return w
+            tried.add(base)      # the others there have the same way
+        return None
 
     def ideal_worker_count(self) -> int:
         bot = self.bot
@@ -166,7 +172,7 @@ class Economy:
             if p not in self._base_of_patch:
                 del self.patch_of[w]
         gas = {g.tag: g for g in bot.gas_buildings.ready if g.vespene_contents > 0
-               and not (given_up and given_up.closest_distance_to(g) < 10)}
+               and not (given_up and given_up.closest_distance_to(g) < 12)}
         for w, g in list(self.gas_of.items()):
             if g not in gas:
                 del self.gas_of[w]
@@ -179,6 +185,8 @@ class Economy:
                 self.patch_of.pop(w.tag, None)
                 self.gas_of.pop(w.tag, None)
                 continue
+            if w.tag in bot.safety.steered:
+                continue  # walks around raiders, or waits until they are gone
             first = order_id(w)
             if first is None:
                 self._assign(w, gas)
@@ -225,18 +233,24 @@ class Economy:
             return None
         counts = self._patch_counts()
         crowded = (config.WORKERS_PER_PATCH + 3,) if self.unsafe_bases else ()  # crowded beats dead
-        quiet = [t for t, n in self._base_of_patch.items() if n.tag not in self.raided] or self._base_of_patch
-        for limit in (config.WORKERS_PER_PATCH, config.WORKERS_PER_PATCH + 1, *crowded):
-            free = [t for t in quiet if counts.get(t, 0) < limit]
-            if not free:
-                continue
-            # Closest base with room, then the patch closest to that nexus (shorter trips).
-            nexus = min({self._base_of_patch[t] for t in free}, key=lambda n: n.distance_to(pos))
-            at_base = [t for t in free if self._base_of_patch[t].tag == nexus.tag]
-            # Two probes keep a close patch busy. A third one gets something done only where the trips are long.
-            sign = -1 if limit > config.WORKERS_PER_PATCH and config.FAR_THIRD_PROBE else 1
-            return min(at_base, key=lambda t: (counts.get(t, 0), sign * self._minerals[t].distance_to(nexus)))
+        quiet = [t for t, n in self._base_of_patch.items() if n.tag not in self.raided] or list(self._base_of_patch)
+        safe = {n.tag for n in {n.tag: n for n in self._base_of_patch.values()}.values() if self._way_is_safe(pos, n)}
+        # A full base is better than a walk past raiders to one with room.
+        for reachable in ([t for t in quiet if self._base_of_patch[t].tag in safe], quiet):
+            for limit in (config.WORKERS_PER_PATCH, config.WORKERS_PER_PATCH + 1, *crowded):
+                free = [t for t in reachable if counts.get(t, 0) < limit]
+                if not free:
+                    continue
+                # Closest base with room, then the patch closest to that nexus (shorter trips).
+                nexus = min({self._base_of_patch[t] for t in free}, key=lambda n: n.distance_to(pos))
+                at_base = [t for t in free if self._base_of_patch[t].tag == nexus.tag]
+                # Two probes keep a close patch busy. A third one gets something done only where the trips are long.
+                sign = -1 if limit > config.WORKERS_PER_PATCH and config.FAR_THIRD_PROBE else 1
+                return min(at_base, key=lambda t: (counts.get(t, 0), sign * self._minerals[t].distance_to(nexus)))
         return None
+
+    def _way_is_safe(self, pos: Point2, nexus: Unit) -> bool:
+        return nexus.distance_to(pos) < config.ROAD_FAR or self.bot.safety.way_is_safe(pos, nexus.tag)
 
     def _balance_gas(self, gas: dict[int, Unit]) -> None:
         # Too many on gas (e.g. we lowered gas_workers_wanted): send extras to minerals.
@@ -285,16 +299,17 @@ class Economy:
         if not has_room:
             return
         for w, p in list(self.patch_of.items()):
-            if counts.get(p, 0) > config.WORKERS_PER_PATCH:
+            if counts.get(p, 0) > config.WORKERS_PER_PATCH and w not in self.bot.safety.steered:
                 unit = self.bot.workers.find_by_tag(w)
                 if unit is None or unit.is_carrying_resource:
                     continue
                 counts[p] -= 1
                 del self.patch_of[w]
                 new = self._best_patch(unit.position)
-                if new is not None:
-                    self.patch_of[w] = new
-                    counts[new] += 1
+                if new is None or counts.get(new, 0) >= config.WORKERS_PER_PATCH:
+                    new = p      # the only free patches are behind raiders
+                self.patch_of[w] = new
+                counts[new] += 1
 
     # --------------------------------------------------------------- orders --
     def _work_minerals(self, w: Unit, patch_tag: int) -> None:
