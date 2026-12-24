@@ -286,7 +286,6 @@ class Stand:
 @dataclass
 class Steered:
     """A probe that walks around raiders to a base (goal: its nexus), or to a quiet spot to wait (goal: None)."""
-    # through: the mineral field it was sent to, because the way there starts like its own (_field_beyond)
     goal: int | None
     stop: tuple[float, float] | None     # where it is walking right now
     since: float                         # when it left

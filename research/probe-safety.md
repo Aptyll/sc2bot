@@ -93,21 +93,49 @@ The first ladder game with running probes (NexusPrime, 5228722) showed the next 
 recorded ladder games every road out led past the raiders in 28 of 73 raids. In one replayed raid 10 of 12 fleeing
 probes died that way, in another 13 that only changed from a crowded base to one with room.
 
-Now one search over the walkable map (`bot/safe_way.py`, 4 ms, only while raiders are near) answers for every probe at
-once. A step within reach of raiders costs extra, by how fast they kill. The result is the cheapest of three things:
+Now one search over the walkable map (`bot/safe_way.py`, 5 ms, only while raiders are near) answers for every probe at
+once. What a way costs is counted in seconds of one probe's work: walking, less work at a crowded base or none while
+waiting, and its share of the probes that get shot. So the answer is the cheapest of three things:
 
 - the way to the next base, around the raiders if the detour is worth it;
-- a quiet spot at least 16 away from every raider, usually 2 to 6 seconds behind the base, where the probes wait and step
-  further back if the raiders come closer;
+- a spot to wait. It costs more the closer raiders are, and the further it is on their side of our bases, because their
+  next units come from there;
 - a walk past the raiders, if they are weak.
 
-While probes walk like that they get a new order whenever the picture changes. After 25 seconds of waiting they take any
-base they can reach without being shot. Nobody changes bases past raiders any more: the third probe on a patch stays where
-it is. `BULWARK_SAFE_WAYS=0` switches all of this off.
+Probes on such a way get new orders whenever the picture changes. After 25 seconds of waiting they take any base they can
+reach without being shot. `BULWARK_SAFE_WAYS=0` switches all of this off, and the rest of this section with it.
 
-At the 73 moments when probes left, priced where everybody stood: 94 probes shot on the shortest way, 3 on the safe one.
+Watching the first version in eight raids showed that it helped a lot in two and not at all in six. What was wrong:
 
-RESULTS_HERE
+- **A fallen nexus sees nothing.** The moment it fell, its killers were out of sight, and the hidden probes went back to
+  work through them. Raiders that went out of sight now count for 15 more seconds where they were last seen.
+- **"At least 16 away" was too strict.** In a dead end 14 away from five Marauders the probes ran past them to get further
+  away, and seven died. That is why the distance is a price now and not a limit.
+- **A move order gets stuck.** Probes on their way to mine walk through other units, probes with a move order don't: in a
+  third of their last seconds they stood still or crawled between fighting units. Now they are sent to mine at a far
+  mineral field whose way starts like theirs, wherever there is one (about 6 of 10 times).
+- **Others walked in.** Builders went to put a pylon where the raid was, the nexus probe went to its spot, the third probe
+  on a patch changed to a base with room, and the warp prism dropped its probes among the raiders. Builders and base
+  changes now need a road nobody shoots at, and the prism turns back.
+
+The biggest raids from our recorded ladder games again, 80 seconds each, one run per version. The enemy units walk where
+they walked then and go for probes when they did then:
+
+| Raid | Probes lost, before | with safe ways | Mined, before | with safe ways |
+|---|---|---|---|---|
+| Zerg, 11:17 | 23 | 11 | 2,919 | 3,454 |
+| Zerg, 12:47 | 28 | 3 | 1,343 | 1,626 |
+| Terran (yenniku), 5:12 | 10 | FILL312 | 2,910 | MINED312 |
+| Terran (yenniku), 10:05 | 17 | 2 | 4,151 | 4,252 |
+| Terran (yenniku), 12:36 | 31 | 3 | 3,094 | 3,394 |
+| Protoss, 7:52 | 7 | FILL472 | 1,702 | MINED472 |
+| Protoss, 15:56 | 13 | 1 | 2,420 | 2,779 |
+| Protoss, 19:21 | 23 | 8 | 1,790 | 1,862 |
+| Protoss (NexusPrime), 20:06 | 10 | 10 | 4,475 | 3,608 |
+
+The same version can lose 10 or 24 probes in the same raid, so single rows say little. All together they do.
+
+Still open: a dead end that the raiders walk into (NexusPrime, 20:06). The probes would have to leave before they arrive.
 
 ## Stalkers next to an intruder keep shooting it
 
