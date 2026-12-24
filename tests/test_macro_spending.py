@@ -9,6 +9,7 @@ from sc2.position import Point2
 
 from bot import config
 from bot.army import WARP_ABILITY, WARP_COOLDOWN, Army
+from bot.build_read import Signal
 from bot.macro import FORGE_UPGRADES, Macro
 
 
@@ -389,3 +390,21 @@ def test_missing_probes_keep_their_place_in_the_supply():
     assert room(67) == 0                  # the usual coming and going
     assert room(49, beaten=True) == 0     # units first
     assert room(49, minerals=5000) == 0   # no need for more income
+
+
+def test_army_before_the_third_base_when_an_attack_is_being_prepared():
+    def wanted(time, army, signals=()):
+        m = spender(450)
+        m.bot.time = time
+        m.count = lambda t: 2
+        m.rebuilding = m.losing_early = lambda: False
+        m.bot.army.giving_ground, m.bot.army.army_supply = False, lambda: army
+        m.bot.already_pending = m.bot.worker_en_route_to_build = lambda t: 0
+        m.bot.townhalls = SimpleNamespace(amount=2)
+        m.bot.scouting.read.has = lambda s: s in signals
+        m.bot.scouting.read.response.hold_expansion = m.bot.scouting.read.response.expand_earlier = False
+        return m.want_nexus()
+    assert wanted(240, 10)
+    assert not wanted(240, 10, [Signal.TIMING_ATTACK])
+    assert wanted(270, config.THIRD_ARMY_SUPPLY, [Signal.TIMING_ATTACK])
+    assert wanted(config.THIRD_AT_LATEST, 10, [Signal.TIMING_ATTACK])

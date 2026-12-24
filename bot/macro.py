@@ -519,13 +519,21 @@ class Macro:
             return bot.supply_used >= 17 and self.count(U.GATEWAY) >= 1
         if n == 2:
             earliest = 200 if resp.expand_earlier else 225
-            return bot.time > earliest and army >= 8 and not resp.hold_expansion
+            return bot.time > earliest and army >= self.army_before_third() and not resp.hold_expansion
         if n == 3:
             return bot.time > 420 and bot.economy.workers_total() >= 50
         # 5th base and beyond: when we are near the worker cap or bases are running dry.
         if config.REPLACE_DRY_BASES and bot.economy.running_dry():
             return True
         return bot.economy.workers_total() >= 66 and bot.economy.mineral_slots_free() < 6
+
+    def army_before_third(self) -> int:
+        """Army supply that has to stand before 400 minerals go into the third nexus."""
+        from bot.build_read import Signal
+
+        bot = self.bot
+        attack = bot.time < config.THIRD_AT_LATEST and bot.scouting.read.has(Signal.TIMING_ATTACK)
+        return config.THIRD_ARMY_SUPPLY if config.THIRD_AFTER_ARMY and attack else 8
 
     async def build_structures(self) -> bool:
         bot = self.bot

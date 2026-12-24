@@ -320,6 +320,11 @@ GATES_BEFORE_WALL = 2             # these gateways go into the main; the one at 
 THIRD_GAS_TIME = 200              # minerals, not gas, are what the first units are short of
 EARLY_GAS_BANK = 250              # until 5:00 no new gas above this, and in a rush its probes go to minerals
 ONE_BASE_FROM = 130               # no second base by now: a rush is likely
+# In 63 ladder games opponents who prepared an early attack (many gateways or barracks, an early roach warren) won 15 of
+# 27 against us, the others 8 of 36. In five losses the first fight came 22 to 79 s after we had paid for the third nexus.
+THIRD_AFTER_ARMY = _flag("BULWARK_THIRD_AFTER_ARMY", True)
+THIRD_ARMY_SUPPLY = 20            # with a timing attack read, this much army stands before the third nexus...
+THIRD_AT_LATEST = 315             # ...or it is this late
 # An early pool: gateways and zealots first, then back to stalkers.
 EARLY_POOL_UNTIL = 240
 RUSH_ZEALOTS = 5
