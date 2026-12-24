@@ -106,7 +106,9 @@ class Army:
         self.waiting_production = 0
         self._gate_ready_at: dict[int, float] = {}   # warpgate -> when its cooldown is over
         self.beating = Beating()
-        self.beaten = False                  # our army is losing right now: units before everything else
+        self.beaten = False                  # our army is losing, or about to: units before everything else
+        self._weaker_at = -999.0
+        self._next_comparison = 0.0
         self._closeout = False
         self._hunt_target: dict[int, Point2] = {}
         self.outmatched_at = -999.0  # last time an attack on our bases was bigger than our army
@@ -172,6 +174,21 @@ class Army:
         total = sum(weight.values()) or 1.0
         dps = sum(self._dps(u, sample[k]) * w / total for u in units for k, w in weight.items())
         return Side(dps, sum(u.health + u.shield for u in units))
+
+    def _look_for_a_beating(self, ours: float) -> None:
+        """Sets `beaten`: we just lost a good part of the army, or the enemies we know of would beat all of it."""
+        bot, score = self.bot, self.bot.state.score
+        self.beating.update(bot.time, ours, score.lost_minerals_army + score.lost_vespene_army,
+                            score.killed_minerals_army + score.killed_vespene_army)
+        if bot.time >= self._next_comparison:
+            self._next_comparison = bot.time + 1.0
+            known = [u for u, _ in self._seen.values()]
+            mine = list(self.units())
+            if bot.time > config.WEAKER_FROM and self.value(known) >= config.WEAKER_MIN_WORTH and strength_ratio(
+                    self._side(mine, known), self._side(known, mine)) < config.WEAKER_RATIO:
+                self._weaker_at = bot.time
+        self.beaten = (self.beating.on(bot.time, ours, bot.scouting.enemy_army_value())
+                       or bot.time - self._weaker_at < config.WEAKER_SECONDS)
 
     def _remember_enemies(self, fighters: Units) -> None:
         now = self.bot.time
@@ -438,10 +455,8 @@ class Army:
         bot = self.bot
         self.detached = {t: r for t, r in self.detached.items() if bot.units.find_by_tag(t) is not None}
         threats = bot.early.leave_to_guards(self.threats())
-        ours, score = self.value(self.units()), bot.state.score
-        self.beating.update(bot.time, ours, score.lost_minerals_army + score.lost_vespene_army,
-                            score.killed_minerals_army + score.killed_vespene_army)
-        self.beaten = self.beating.on(bot.time, ours, bot.scouting.enemy_army_value())
+        ours = self.value(self.units())
+        self._look_for_a_beating(ours)
         if threats and self.value(threats) > 0.8 * ours:
             self.outmatched_at = bot.time
         # A raid that one half of the army handles is no reason to call the lookouts home.

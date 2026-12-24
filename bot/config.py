@@ -75,6 +75,10 @@ BEATEN_SHARE = 0.2                # ...we lost this share of the army...
 BEATEN_MIN_LOSS = 300             # ...at least this much, and more than we killed
 BEATEN_SECONDS = 20.0             # how long that counts
 BEATEN_SECONDS_WEAKER = 90.0      # and while the enemy army we remember is bigger than ours
+WEAKER_FROM = 6 * 60              # and from here on, also while the enemies seen in the last 40 s...
+WEAKER_MIN_WORTH = 1000           # ...worth at least this much...
+WEAKER_RATIO = 1.0                # ...would beat our whole army (damage and health, 1.0 is an even fight)
+WEAKER_SECONDS = 10.0
 LAST_PROBES = 8                   # with fewer probes than this, the money for one more is never spent on anything else
 # Pylons up to 200 supply and no further. We used to reach 212 to 236 by 9:00: up to 4 pylons, while the army was small.
 SUPPLY_TO_THE_POINT = _flag("BULWARK_SUPPLY_POINT", True)

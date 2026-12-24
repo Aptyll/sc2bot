@@ -64,6 +64,7 @@ class Macro:
         self._unfinished: dict[int, tuple[Point2, list[tuple[float, float]]]] = {}  # building -> where, (time, life)...
         self._shot_down: list[tuple[float, Point2]] = []                # unfinished buildings lost: when, where
         self.cancelled = 0
+        self.units_first_seconds = 0.0       # for the stats
         # Nexus spots that do not work. All keyed by the spot.
         self._base_blocked: dict[Point2, tuple[float, float]] = {}   # refused by the game since, last refused
         self._base_tries: dict[Point2, list[float]] = {}             # when we sent a probe there
@@ -101,6 +102,8 @@ class Macro:
         self.train_stargate()
         self.robo_research()
         self.cancel_dying()
+        if self.units_first():
+            self.units_first_seconds += self.bot.client.game_step / 22.4
         if self.bot.time - self._last_structure_order > 0.5:
             if await self.build_structures():
                 self._last_structure_order = self.bot.time
@@ -493,6 +496,8 @@ class Macro:
             self.saving_for = U.CYBERNETICSCORE
             return True
         if self.units_first():
+            for w in bot.workers.filter(lambda w: w.orders and w.orders[0].ability.id == AbilityId.PROTOSSBUILD_NEXUS):
+                w.stop()  # the nexus was paid for when the probe set out: this gives the 400 back
             # Only what makes units sooner: another gateway, when all of them are busy and there is money for both.
             building = self.count(U.GATEWAY) - bot.structures({U.GATEWAY, U.WARPGATE}).ready.amount
             if (not bot.army.waiting_production and bot.minerals >= 250 + 150 * building

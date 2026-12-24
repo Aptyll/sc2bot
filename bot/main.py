@@ -199,6 +199,7 @@ class BulwarkBot(BotAI):
             "idle_prod": round(sc.idle_production_time),
             "bank": [self.minerals, self.vespene],
             "gates": self.structures({U.GATEWAY, U.WARPGATE}).amount,
+            "units_first": round(self.macro.units_first_seconds),
             "upgrades": sorted(u.name for u in self.state.upgrades),
             "tech": sorted(t.name for t in {s.type_id for s in self.structures} if t in (
                 U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY, U.ROBOTICSBAY, U.STARGATE, U.TEMPLARARCHIVE)),

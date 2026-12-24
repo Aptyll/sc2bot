@@ -78,3 +78,20 @@ def test_probes_inside_a_geyser_are_counted(monkeypatch):
     assert eco.workers_total() == 70
     monkeypatch.setattr("bot.config.COUNT_ALL_PROBES", False)
     assert eco.workers_total() == 62
+
+
+def test_close_patches_fill_first_and_third_probes_go_far():
+    class Spot(Point2):
+        tag = 7
+
+    nexus = Spot((0, 0))
+    eco = economy([])
+    eco.unsafe_bases = set()
+    eco._minerals = {1: Point2((6, 0)), 2: Point2((7, 0))}   # patch 1 is closer
+    eco._base_of_patch = dict.fromkeys(eco._minerals, nexus)
+    order = []
+    for n in range(6):
+        eco.patch_of[n] = eco._best_patch(Point2((1, 0)))
+        order.append(eco.patch_of[n])
+    assert order[0] == 1 and sorted(order[:4]) == [1, 1, 2, 2]
+    assert order[4:] == [2, 1]
