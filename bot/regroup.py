@@ -11,8 +11,9 @@ behind, and did worse than feeding. So this compares the two in a small model of
 - Go now: everyone arrives when they arrive, new units round after round.
 - Wait some seconds at one base out of their reach, then go together. Those already fighting stay in the fight.
 
-It waits as long as that promises clearly more. If the enemy comes to the meeting place, everyone there fights at once,
-unless that is hopeless and another base is out of reach.
+It waits as long as that promises clearly more, and no longer than it first said unless more units do join. If the
+enemy comes to the meeting place, everyone there fights at once, unless that is hopeless and another base is out of
+reach.
 """
 
 from __future__ import annotations
@@ -75,21 +76,41 @@ def fight(arrivals: list[tuple[float, float]], growth: float = 0.0) -> tuple[flo
     return lost, killed
 
 
+def side_by_side(arrivals: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """Units that get there within a few seconds of each other are one group. Counted one by one, those in front of a
+    crowd look like small groups that die alone, and four more seconds "to arrive together" always look like a gain: in
+    one test game 23 units stood at the meeting point for 37 seconds, waiting for nobody, and a base died."""
+    out: list[tuple[float, float]] = []
+    for at, strength in sorted(arrivals):
+        if out and at - out[-1][0] <= config.REGROUP_TOGETHER:
+            out[-1] = (out[-1][0], out[-1][1] + strength)
+        else:
+            out.append((at, strength))
+    return out
+
+
 def best_wait(parts: list[Part], new: list[tuple[float, float]], back: float, their_value: float,
               our_value: float) -> tuple[float, float]:
-    """(seconds to wait, what that gains over going now in resources).
+    """(seconds until the group leaves the meeting place, what that gains over going now in resources).
 
     new: rounds of new units as (seconds, strength). back: seconds from the meeting place to the fight.
     our_value: what one unit of our strength costs."""
     def result(wait: float) -> float:
         arrivals = [(0.0 if p.engaged else p.to_fight if wait == 0 else max(wait, p.to_point) + back, p.strength) for p in parts]
         arrivals += [(max(wait, at) + back if wait else at + min(back, 5.0), strength) for at, strength in new]
-        lost, killed = fight(arrivals, config.REGROUP_THEIR_GROWTH / max(their_value, 1.0))
+        lost, killed = fight(side_by_side(arrivals), config.REGROUP_THEIR_GROWTH / max(their_value, 1.0))
         return killed * their_value - lost * our_value - config.REGROUP_BASE_COST * wait
 
     now = result(0)
     wait = max(WAITS, key=result)
-    return float(wait), result(wait) - now
+    gain = result(wait) - now
+    walking = sorted((p.to_point, p.strength) for p in parts if not p.engaged)
+    there, most = 0.0, config.REGROUP_MOST * sum(strength for _, strength in walking)
+    for at, strength in walking:
+        there += strength
+        if there >= most:
+            return max(float(wait), at), gain       # not before most of them are at the meeting place
+    return float(wait), gain
 
 
 def reinforcements(seconds: float, gates: int, minerals: float, gas: float, income_m: float, income_g: float,
@@ -144,6 +165,8 @@ class Regroup:
         self._plan: tuple[float, float] = (0.0, 0.0)     # (seconds to wait, gain) at the last look
         self._looked = -99.0
         self._worth_at = -99.0               # last time waiting longer promised something
+        self._until = -99.0                  # what we wait for is here by then, or we go
+        self._counted: set[int] = set()      # our units when that was said
         self._pause_until = -99.0            # we just stopped waiting: fight for a while
 
     @property
@@ -185,6 +208,7 @@ class Regroup:
                     self._good_since = now
                 elif now - self._good_since >= 0.8:
                     self._point, self._since, self._at, self._worth_at = point, now, now, now
+                    self._until, self._counted = now + self._plan[0], army.tags
                     self.times, self._stand = self.times + 1, False
                     log.info("[%s] regroup: %d units meet at (%.0f, %.0f), %d stay in the fight, about %.0f s, worth %.0f",
                              bot.time_formatted, army.amount - len(self._fighting), *point, len(self._fighting), *self._plan)
@@ -216,6 +240,9 @@ class Regroup:
         if now - self._looked > 0.4:
             self._looked = now
             self._plan = self._look(army, all_foes, self._point)
+        joined = army.tags_not_in(self._counted)
+        if joined and self.army.value(joined) >= config.REGROUP_JOINED * self.army.value(army):
+            self._until, self._counted = max(self._until, now + self._plan[0]), army.tags    # they do come: more may follow
         if self._plan[1] > 0:
             self._worth_at = now
         if now - self._logged > 5:
@@ -226,6 +253,8 @@ class Regroup:
         over = None
         if now - self._worth_at > 1.0:
             over = "waiting longer gains nothing"
+        elif now > self._until + config.REGROUP_LATE:
+            over = "nobody else came"
         elif now - self._since > config.REGROUP_PATIENCE:
             over = "waited long enough"
         if over is not None:
