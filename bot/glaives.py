@@ -58,6 +58,7 @@ class Glaives(FourGate):
         self._cast: dict[int, float] = {}      # Adept -> when it sent its last shade
         self._jumps: list[dict] = []           # shades on their way: who sent them, where to, when they jump
         self._bold = False                     # few zerglings around: drones first
+        self._waits = -99.0                    # when the group last stood still for those behind it
 
     def on_start(self) -> None:
         super().on_start()
@@ -203,7 +204,25 @@ class Glaives(FourGate):
             self._sent.clear()
             self.gone = False
             return
-        super()._attack(out, all_of_us)
+        if not self._wait_for_the_last(ball, out, middle):
+            super()._attack(out, all_of_us)
+
+    def _wait_for_the_last(self, ball: list[Unit], out: list[Unit], middle: Point2) -> bool:
+        """Before the first shades go: 16 on a long walk become 12 and 4, and the 4 fight alone while the others jump. They catch up first."""
+        now, near = self.bot.time, min((middle.distance_to(p) for p in self._their_bases()), default=0.0)
+        if not config.GLAIVES_SHADE_FAR < near < config.GLAIVES_SHADE_FAR + 14 or self._foes(middle, 15):
+            return False
+        in_it = {u.tag for u in ball}
+        late = [u for u in out if u.tag not in in_it and u.distance_to(middle) < 25]
+        if not late or config.GLAIVES_WAIT < now - self._waits < 30:
+            return False
+        if now - self._waits >= 30:
+            self._waits = now
+            self._say("%d wait for %d behind them", len(ball), len(late))
+        for u in ball + late:
+            if u.distance_to(middle) > 2:
+                u.move(middle)
+        return True
 
     def _may_step_back(self, middle: Point2) -> bool:
         """Not once they are there: they are slower than zerglings, and every second in a mineral line costs drones."""

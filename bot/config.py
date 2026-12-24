@@ -1053,6 +1053,7 @@ GLAIVES_HOLDS = 4.2              # how many zerglings one holds with Glaives (10
 GLAIVES_HOLDS_BEFORE = 2.5       # ...and without
 GLAIVES_QUIET = 1.5              # seconds without a drone in sight: on to the next base...
 GLAIVES_EMPTY_FOR = 40           # ...and not back here for this long
+GLAIVES_WAIT = 6                 # seconds at most that the group waits for those behind it before it goes in
 GLAIVES_PREY = 18.0              # drones this close to the group are hunted...
 GLAIVES_CROWD = 3                # ...if there are so many
 GLAIVES_BOLD = 0.3               # drones before zerglings while these are worth less than this share of the group

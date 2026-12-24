@@ -177,6 +177,23 @@ def test_shades_go_ahead_to_the_drones_and_the_group_jumps():
     assert not it._jumps
 
 
+def test_the_group_waits_once_for_those_behind_it():
+    it = plan()
+    middle = THIRD.offset((-40, 0))
+    ball = [Thing(i, U.ADEPT, middle) for i in range(12)]
+    late = [Thing(20 + i, U.ADEPT, middle.offset((-12, 0))) for i in range(4)]
+    assert it._wait_for_the_last(ball, ball + late, middle)
+    assert late[0].told[-1] == ("move", middle) and not ball[0].told
+    it.bot.time += config.GLAIVES_WAIT + 0.1
+    assert not it._wait_for_the_last(ball, ball + late, middle)       # not longer than that
+    # Nobody waits while there are zerglings, without anybody behind, or far from their bases.
+    assert not plan()._wait_for_the_last(ball, ball, middle)
+    assert not plan()._wait_for_the_last(ball, ball + late, THIRD.offset((-70, 0)))
+    it = plan()
+    it.bot.army.fighters = [Thing(100, U.ZERGLING, middle.offset((5, 0)))]
+    assert not it._wait_for_the_last(ball, ball + late, middle)
+
+
 def test_no_jump_into_a_crowd_of_zerglings():
     it = plan(drones=[THIRD.offset((14, k)) for k in range(6)])
     ball = [Thing(i, U.ADEPT, THIRD.offset((0, i / 4))) for i in range(12)]

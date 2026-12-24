@@ -56,7 +56,8 @@ killed 600 or more of its economy in the next two minutes, and 3 of 100 when it 
 Only against Atlas so far. Two bases, 38 probes, and nothing but Adepts with Resonating Glaives until 6:00. It is Deimos's plan without
 its Stargate and Void Ray, so the upgrade is done at about 4:15 instead of 5:15, and 16 Adepts are out at 4:40, which Deimos had at about 5:20.
 
-- **16 leave together** at about 4:35, or 12 from 4:45 on. New ones follow in groups of eight.
+- **16 leave together** at about 4:35, or 12 from 4:45 on. New ones follow in groups of eight. Before a group goes in, it waits for those who
+  walk a few steps behind.
 - **They go where most drones stand**, and shoot these first as long as there are few zerglings around, otherwise zerglings, drones, queens,
   buildings. When no crowd of drones is near for 1.5 seconds they go to the next base: third base, second base, main.
 - **Shades.** Every Adept can send a shade that runs ahead for 7 seconds, and then the Adept stands where the shade is. The whole group
@@ -69,14 +70,15 @@ its Stargate and Void Ray, so the upgrade is done at about 4:15 instead of 5:15,
 nobody stopped them. At 5:20 we had 23 Adepts and that base had just died, against 39 zerglings and 47 drones. Then the bot took the attack for
 finished, because it had not seen another base yet, and went home. Before that the group had shot at the hatchery for 20 seconds while 9
 drones stood 11 steps away. Both are repaired, and that match is now one of the copies we practise against, with drones and zerglings that
-behave as described above. Twelve quick games: in all of them the copy had at most 5 drones and less than 1,000 worth of army at 5:43 to
-7:00. The first jump landed among 8 to 15 drones.
+behave as described above. The first jump lands among 4 to 16 drones there. Seven quick games against copies with all their queens: in five
+of them the copy had at most 5 drones and less than 1,000 worth of army at 5:53 to 6:31, in two, both on Persephone, we were ahead at 7:00.
 
 The practice before that match, against copies of recorded games of Atlas (its economy, its zerglings, its rule for when to fight), on all seven maps: 21 of 21
 went our way. In 15 of them the copy had at most 5 drones and less than 1,000 worth of army at 5:22 to 6:51, which ended the game. Six
-were played until its last building fell, at 9:04 to 11:16. In the hard ones it had 35 to 40 fast zerglings and four queens at 4:50, or
-turned every larva into zerglings when we came (78 to 85 of them). Then the first 12 Adepts died for about as much as they killed, and the
-second group won. The copy is not the real one, and the attack below had looked good against it too.
+were played until its last building fell, at 9:04 to 11:16. In the hard ones it had 35 to 40 fast zerglings at 4:50, or turned every larva
+into zerglings when we came (78 to 85 of them). Then the first 12 Adepts died for about as much as they killed, and the second group won.
+**These copies were too easy:** `tools/zerg_lab.py` gave them drones and zerglings but no overlords, so none of their queens ever hatched, and
+the real Atlas has six of them at 5:00. Repaired on 2026-12-24, after match 7. The attack below had looked good against them too.
 
 ## The Stalker attack that failed (`bot/four_gate.py`)
 
