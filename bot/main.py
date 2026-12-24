@@ -18,6 +18,7 @@ from collections import Counter
 from sc2.bot_ai import BotAI
 from sc2.data import Result
 from sc2.ids.unit_typeid import UnitTypeId as U
+from sc2.ids.upgrade_id import UpgradeId
 from sc2.unit import Unit
 
 from bot import config
@@ -33,6 +34,7 @@ from bot.hunters import Hunters
 from bot.macro import Macro
 from bot.midgame import Evidence, MidgamePlan, make_plan, tech_on
 from bot.prism import PrismLogistics
+from bot.probe_safety import ProbeSafety
 from bot.recon import GUARD_TARGETS, Recon
 from bot.scouting import Scouting
 from bot.templar import TemplarControl
@@ -57,6 +59,7 @@ class BulwarkBot(BotAI):
         self.evidence = Evidence()      # most of each enemy unit seen at once
         self.midgame = MidgamePlan()    # extra tech wanted on top of the stalker core
         self.economy = Economy(self)
+        self.safety = ProbeSafety(self)
         self.prism = PrismLogistics(self)
         self.enemy_workers_killed = 0
         self.probes_lost = 0
@@ -141,6 +144,10 @@ class BulwarkBot(BotAI):
             self.reserve_minerals, self.reserve_vespene = cost.minerals, cost.vespene
         else:
             self.reserve_minerals = self.reserve_vespene = 0
+        if self.macro.gas_for_blink:
+            self.reserve_vespene = max(self.reserve_vespene, self.calculate_cost(UpgradeId.BLINKTECH).vespene)
+        if self.macro.last_probes():
+            self.reserve_minerals += 50
 
         # Order matters. Each module is isolated: a bug in one logs an error instead of losing the game.
         await self._run("templar", self.templar.merge)     # spent templar become archons; before army, which moves the rest
@@ -150,6 +157,7 @@ class BulwarkBot(BotAI):
         await self._run("recon", self.recon.step)          # hallucinated phoenix rotation, phoenix guards
         await self._run("hunters", self.hunters.step)      # phoenix hunting group
         await self._run("third_base", self.third_base.step)  # probes that open a mineral wall
+        await self._run("safety", self.safety.step)        # which mineral lines are too dangerous right now
         await self._run("economy", self.economy.step)      # every remaining probe mines (speed mining)
         await self._run("macro", self.macro.step)          # probes, pylons, buildings, upgrades, chrono
         await self._run("defense", self.defense.step)      # cannons and batteries
@@ -218,6 +226,7 @@ class BulwarkBot(BotAI):
             "idle_prod": round(sc.idle_production_time),
             "bank": [self.minerals, self.vespene],
             "gates": self.structures({U.GATEWAY, U.WARPGATE}).amount,
+            "units_first": round(self.macro.units_first_seconds),
             "upgrades": sorted(u.name for u in self.state.upgrades),
             "tech": sorted(t.name for t in {s.type_id for s in self.structures} if t in (
                 U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY, U.ROBOTICSBAY, U.STARGATE, U.TEMPLARARCHIVE)),
@@ -225,6 +234,7 @@ class BulwarkBot(BotAI):
             "army_value": round(self.army.value(self.army.units())),
             "enemy_workers_killed": self.enemy_workers_killed,
             "probes_lost": self.probes_lost,
+            "probe_flights": [self.safety.left, self.safety.ducked, round(self.safety.closed_seconds)],
             "enemy_bases": self.scouting.snapshot().bases,
             "enemy_types_seen": len(self.scouting.first_seen),
             "enemy_nat_at": self.scouting.enemy_natural_at,
@@ -286,10 +296,12 @@ class BulwarkBot(BotAI):
             self.hunters.on_enemy_destroyed(seen.type_id, seen.position)
         if unit_tag in self._my_worker_tags:
             self.probes_lost += 1
+            self.safety.on_probe_lost(unit_tag)
         self.reserved_workers.discard(unit_tag)
         self.army.on_unit_destroyed(unit_tag)
         self.economy.on_unit_destroyed(unit_tag)
         self.scouting.on_unit_destroyed(unit_tag)
+        self.safety.on_unit_destroyed(unit_tag)
         self.recon.on_unit_destroyed(unit_tag)
         self.prism.on_unit_destroyed(unit_tag)
 
@@ -313,6 +325,7 @@ class BulwarkBot(BotAI):
                 "timeline": self.timeline,
                 "prism": self.prism.history,
                 "strikes": self.army.strike.history,
+                "probe_flights": self.safety.history,
                 "speed_mine_commands": self.economy.speed_mine_commands,
                 "errors": self.errors,
                 "hallucination_lifetimes": [round(x, 1) for x in self.recon.lifetimes],

@@ -1,0 +1,404 @@
+"""Probes leave a mineral line under attack: when they go, where to, and what the economy then orders."""
+
+import math
+from types import SimpleNamespace
+
+from sc2.data import Attribute, TargetType
+from sc2.ids.ability_id import AbilityId
+from sc2.ids.unit_typeid import UnitTypeId
+from sc2.position import Point2
+
+from bot import config
+from bot.economy import Economy
+from bot.probe_safety import (
+    GAME_SPEED,
+    PROBE_HP,
+    Line,
+    ProbeSafety,
+    bases_to_close,
+    crowding,
+    falls_in,
+    kill_rate,
+    leave_cost,
+    seconds_to_win,
+    shelter_seconds,
+    stay_away_cost,
+    stay_cost,
+    weapon_dps,
+)
+
+MAIN, NATURAL, THIRD = 1, 2, 3
+WALK = 10.0
+FULL = 0.6                       # share of their mining that probes lose at a base that is nearly full
+
+
+def weapon(damage, speed, bonus=0.0, attacks=1, target=TargetType.Ground, attribute=Attribute.Light):
+    """speed: seconds between attacks as Liquipedia gives them; the game data counts in slower seconds."""
+    bonuses = [SimpleNamespace(attribute=attribute.value, bonus=bonus)] if bonus else []
+    return SimpleNamespace(type=target.value, damage=damage, speed=speed * GAME_SPEED, attacks=attacks, damage_bonus=bonuses)
+
+
+def theory(dps):
+    """Minerals per second if a raider's weapon did nothing but kill probes."""
+    return dps * config.PROBE_WORTH / PROBE_HP
+
+
+BANSHEE = theory(weapon_dps([weapon(12, 0.89, attacks=2)]))
+REAPER = theory(weapon_dps([weapon(4, 0.79, attacks=2)]))
+MARINE = theory(weapon_dps([weapon(6, 0.61)]))
+HELLION = theory(20)
+
+
+def test_weapon_dps_counts_the_bonus_against_light_units():
+    assert math.isclose(weapon_dps([weapon(10, 1.61, bonus=12)]), 22 / 1.61)                       # adept
+    assert math.isclose(weapon_dps([weapon(10, 1.07, bonus=10, attribute=Attribute.Armored)]), 10 / 1.07)   # marauder
+    assert weapon_dps([weapon(10, 1.0, target=TargetType.Air)]) == 0
+    assert weapon_dps([]) == 0
+
+
+def leaves(raiders, killed=0, watched=1.0, crew=20, seconds=config.RAID_SECONDS, fast=0.0, follow=config.FOLLOW_OTHERS):
+    rate = kill_rate(raiders, killed, watched)
+    return stay_cost(crew, rate, seconds) > leave_cost(crew, rate, fast, seconds, WALK, FULL, follow) + config.LEAVE_MARGIN
+
+
+STALKER = (13 / 1.34, 160.0)      # dps against light units, hp
+
+
+def stalkers(n, arrives):
+    return [(arrives, *STALKER)] * n
+
+
+def test_raiders_kill_less_than_their_weapons_could_and_more_when_we_saw_it():
+    assert 40 < kill_rate(8 * MARINE, 0, 0) < 0.5 * 8 * MARINE
+    assert kill_rate(8 * MARINE, 0, 6) < kill_rate(8 * MARINE, 0, 0) < kill_rate(8 * MARINE, 6, 6)
+    assert kill_rate(5.0, 0, 0) == 5.0             # never more than the weapons can do
+
+
+def test_a_banshee_nobody_can_see_empties_the_line_when_it_starts_killing():
+    # The game this was built for: 28 probes in 52 s, with eight stalkers standing next to it.
+    hidden = dict(crew=22, seconds=config.HIDDEN_SECONDS, fast=1.0)
+    assert not leaves(BANSHEE, follow=config.FOLLOW_HUNTERS, **hidden)
+    assert leaves(BANSHEE, killed=2, watched=4.0, follow=config.FOLLOW_HUNTERS, **hidden)
+
+
+def test_from_raiders_that_follow_and_are_as_fast_they_do_not_run():
+    # Two cloaked banshees flew after the probes from base to base: as many died as if they had stayed, and none mined.
+    assert not leaves(2 * BANSHEE, killed=4, watched=6.0, seconds=config.HIDDEN_SECONDS, fast=1.0, follow=1.0)
+
+
+def test_a_banshee_our_stalkers_can_shoot_does_not():
+    seconds = config.FIGHT_DRAGS_ON * seconds_to_win(stalkers(8, 1.0), 27, 140)
+    assert not leaves(BANSHEE, killed=1, crew=16, seconds=seconds)
+
+
+def test_a_drop_nobody_stops_empties_the_line_at_once():
+    assert leaves(8 * MARINE)
+
+
+def test_marines_that_only_shoot_at_something_else_do_not():
+    assert not leaves(4 * MARINE, killed=0, watched=6.0)
+    assert leaves(4 * MARINE, killed=3, watched=6.0)
+
+
+def test_from_hellions_next_to_our_army_they_do_not_run():
+    # Four hellions killed 16 probes that ran away from our stalkers in a staged raid, and 3 that stayed.
+    seconds = config.FIGHT_DRAGS_ON * seconds_to_win(stalkers(8, 2.0), 4 * 5.0, 4 * 90)
+    assert seconds < 10
+    assert not leaves(4 * HELLION, killed=1, crew=18, seconds=seconds, fast=1.0)
+
+
+def test_one_reaper_is_below_the_bar_for_stopping_a_base():
+    assert REAPER < config.RAID_MIN_RATE < 2 * REAPER
+
+
+def test_the_raid_lasts_until_enough_of_our_units_have_arrived():
+    enemy = (8 * 9.8, 8 * 45)
+    assert seconds_to_win(stalkers(2, 1.0), *enemy) == math.inf              # two stalkers lose to eight marines
+    late = seconds_to_win(stalkers(2, 1.0) + stalkers(6, 8.0), *enemy)
+    assert 8 < late < 12
+    assert seconds_to_win(stalkers(8, 1.0), *enemy) < late
+    assert seconds_to_win([], *enemy) == math.inf
+
+
+def test_a_raid_cannot_cost_more_than_the_probes_that_are_there():
+    assert stay_cost(10, 5000, 20) == 10 * config.PROBE_WORTH
+
+
+def test_a_dangerous_base_closes_and_the_quiet_one_stays_open():
+    leave = {MAIN: 500.0, NATURAL: 400.0}
+    assert bases_to_close({MAIN: 1000.0, NATURAL: 0.0}, leave, set()) == {MAIN}
+    assert bases_to_close({MAIN: 400.0, NATURAL: 0.0}, leave, set()) == set()
+
+
+def test_with_one_base_there_is_nowhere_to_go():
+    assert bases_to_close({MAIN: 5000.0}, {MAIN: 500.0}, set()) == set()
+
+
+def test_when_every_base_is_hit_the_cheapest_one_takes_the_probes():
+    stay = {MAIN: 3000.0, NATURAL: 800.0, THIRD: 2000.0}
+    assert bases_to_close(stay, dict.fromkeys(stay, 500.0), set()) == {MAIN, THIRD}
+
+
+def test_raiders_that_follow_send_the_probes_back_to_the_first_base():
+    # The main closed, the raiders went after the probes to the natural. The main is still marked closed.
+    assert bases_to_close({MAIN: 0.0, NATURAL: 1000.0}, {MAIN: 500.0, NATURAL: 700.0}, {MAIN}) == {NATURAL}
+
+
+def test_a_base_closes_and_opens_only_for_a_clear_gain():
+    price = {MAIN: 300.0, NATURAL: 300.0}
+    assert bases_to_close({MAIN: 350.0, NATURAL: 0.0}, price, set()) == set()
+    assert bases_to_close({MAIN: 450.0, NATURAL: 0.0}, price, set()) == {MAIN}
+    assert bases_to_close({MAIN: 250.0, NATURAL: 0.0}, price, {MAIN}) == {MAIN}
+    assert bases_to_close({MAIN: 150.0, NATURAL: 0.0}, price, {MAIN}) == set()
+
+
+def test_they_turn_back_when_the_raid_will_be_over_by_the_time_they_arrive():
+    rate, crew = kill_rate(8 * MARINE, 2, 6.0), 20
+
+    def back(seconds, on_the_way):
+        now = stay_cost(crew, rate, seconds - on_the_way)
+        return bases_to_close({MAIN: now, NATURAL: 0.0}, {MAIN: stay_away_cost(crew, seconds, FULL), NATURAL: 0.0}, {MAIN}) == set()
+
+    assert not back(config.RAID_SECONDS, on_the_way=8.0)
+    assert not back(6.0, on_the_way=1.0)
+    assert back(6.0, on_the_way=6.0)
+
+
+def test_a_falling_nexus():
+    assert falls_in([(100.0, 2000.0), (101.0, 1600.0)]) == 4.0
+    assert falls_in([(100.0, 2000.0), (101.0, 2000.0)]) == math.inf
+    assert falls_in([(100.0, 1500.0), (101.0, 1510.0)]) == math.inf    # shields coming back
+    assert falls_in([(100.0, 2000.0)]) == falls_in([]) == math.inf
+
+
+def test_a_killed_probe_counts_where_it_died():
+    # A probe that is shot ducks to the next base. Its death used to be counted there, so the others never left.
+    safety = ProbeSafety(SimpleNamespace(time=100.0))
+    safety.lines = {MAIN: Line(nexus=(0.0, 0.0)), NATURAL: Line(nexus=(40.0, 0.0))}
+    safety._home = {7: NATURAL}
+    safety._probes = {7: (5.0, Point2((-4, 2)))}
+    safety.on_probe_lost(7)
+    assert safety.lines[MAIN].deaths == [100.0]
+    assert safety.lines[NATURAL].deaths == []
+
+
+def test_quiet_seconds_only_count_while_there_are_probes_to_kill():
+    empty = Line(since=100.0, manned_since=109.9)
+    busy = Line(since=100.0)
+    assert ProbeSafety._evidence(empty, 110.0) == (0, 1.0)
+    assert ProbeSafety._evidence(busy, 110.0) == (0, config.RAID_EVIDENCE_SECONDS)
+
+
+class Scripted(ProbeSafety):
+    """The real step() with made-up raids: raid[nexus] = (worth of the probes killed per second, how long it goes on)."""
+
+    def __init__(self, crews):
+        halls = Units([Thing(t, 40 * i, health=1000, shield=1000) for i, t in enumerate(crews)])
+        eco = SimpleNamespace(closed=set(), raided=set(), refill_gas_until=0.0, patches_at=lambda tag: 8, patch_of={})
+        eco.patches_open = lambda: {t * 10 + i: t for t in crews if t not in eco.closed for i in range(8)}
+        army = SimpleNamespace(rush=SimpleNamespace(grouped=False, _base=None))
+        super().__init__(SimpleNamespace(townhalls=halls, economy=eco, army=army, time=0.0, time_formatted="", workers=[],
+                                         state=SimpleNamespace(game_loop=0), client=SimpleNamespace(game_step=2)))
+        self.crews, self.raid = crews, {}
+
+    def go_on(self, seconds):
+        for _ in range(round(seconds * 10)):
+            self.bot.time += 0.1
+            self.step()
+        return self.bot.economy
+
+    def _new_line(self, nexus):
+        return Line(nexus=tuple(nexus.position))
+
+    def _find_homes(self, halls):
+        self._home = {tag * 100 + i: tag for tag, n in self.crews.items() for i in range(n)}
+
+    def _raiders_near(self, halls):
+        return []
+
+    def _in_reach(self, line, near, margin):
+        tag = next(t for t, x in self.lines.items() if x is line)
+        return [SimpleNamespace(tag=9, type_id=UnitTypeId.MARINE)] if tag in self.raid else []
+
+    def _judge(self, line, close, is_closed):
+        rate, seconds = next((self.raid[t] for t, x in self.lines.items() if x is line and t in self.raid), (0.0, 0.0))
+        return rate, 0.0, 0.0, seconds
+
+    def _way_out(self, tag, halls):
+        return 7.0, False
+
+
+def test_probes_leave_wait_until_it_has_been_safe_for_a_moment_and_come_back():
+    safety = Scripted({MAIN: 16, NATURAL: 16})
+    assert safety.go_on(1.0).closed == set()
+    safety.raid[NATURAL] = (60.0, 20.0)
+    assert safety.go_on(0.1).closed == {NATURAL}
+    safety.raid.clear()
+    assert safety.go_on(1.0).closed == {NATURAL}
+    assert safety.go_on(config.QUIET_SECONDS + config.REOPEN_SECONDS).closed == set()
+
+
+def test_a_leftover_marine_does_not_keep_a_base_empty():
+    # In a staged raid one marine that had survived kept 16 probes away for 30 seconds.
+    safety = Scripted({MAIN: 16, NATURAL: 0})
+    safety.raid[NATURAL] = (0.0, 0.0)          # too weak to stop a base
+    eco = safety.go_on(1.0)
+    assert eco.closed == eco.raided == set()
+    safety.raid[NATURAL] = (15.0, 5.0)         # enough to stay away from, not enough to run
+    eco = safety.go_on(1.0)
+    assert eco.closed == set() and eco.raided == {NATURAL}
+
+
+def test_nobody_goes_to_an_empty_base_full_of_raiders():
+    safety = Scripted({MAIN: 16, NATURAL: 0, THIRD: 16})
+    safety.raid = {NATURAL: (60.0, 20.0), THIRD: (60.0, 20.0)}
+    assert safety.go_on(1.0).closed == {NATURAL, THIRD}
+    assert safety.left == 1                     # only one of them had probes to run
+
+
+def test_probes_lose_less_where_there_is_room():
+    assert crowding(16, others=0, patches=16) == 0                             # two new bases without probes
+    assert crowding(16, others=16, patches=16) == 0                            # room for all of them
+    assert math.isclose(crowding(16, others=16, patches=8), 1 - 8 * config.THIRD_PROBE_MINES / 16)     # a full base
+    assert crowding(16, others=24, patches=8) == crowding(16, others=0, patches=0) == 1.0
+    assert crowding(2, others=16, patches=8) < 0.7                             # a base with 2 probes counts as one with 8
+
+
+def test_probes_stay_where_the_army_fights_a_rush_together_with_them():
+    safety = Scripted({MAIN: 16, NATURAL: 16})
+    safety.bot.army.rush = SimpleNamespace(grouped=True, _base=NATURAL)
+    safety.raid[NATURAL] = (60.0, 20.0)
+    assert safety.go_on(1.0).closed == set()
+    safety.bot.army.rush.grouped = False
+    assert safety.go_on(0.2).closed == {NATURAL}
+
+
+def test_shelter_is_the_near_base_unless_it_is_packed_or_raiders_are_on_the_road():
+    near, far = shelter_seconds(40, 2.0, False), shelter_seconds(90, 1.0, False)
+    assert near < far
+    assert shelter_seconds(40, 6.0, False) > far
+    assert shelter_seconds(40, 2.0, True) > far
+    assert shelter_seconds(60, 2.0, False, guarded=True) < shelter_seconds(50, 2.0, False)
+
+
+# ------------------------------------------------------------------ the economy carries it out --
+class Units(list):
+    def tags_not_in(self, tags):
+        return Units(u for u in self if u.tag not in tags)
+
+    def tags_in(self, tags):
+        return Units(u for u in self if u.tag in tags)
+
+    def closest_to(self, other):
+        return min(self, key=lambda u: u.distance_to(other))
+
+    def closest_distance_to(self, other):
+        return min(u.distance_to(other) for u in self)
+
+    def closer_than(self, d, other):
+        return Units(u for u in self if u.distance_to(other) < d)
+
+    def find_by_tag(self, tag):
+        return next((u for u in self if u.tag == tag), None)
+
+    def filter(self, f):
+        return Units(u for u in self if f(u))
+
+    @property
+    def ready(self):
+        return self
+
+
+class Thing:
+    def __init__(self, tag, x, y=0.0, **more):
+        self.tag, self.position = tag, Point2((x, y))
+        self.__dict__.update(more)
+
+    def distance_to(self, other):
+        return self.position.distance_to(getattr(other, "position", other))
+
+
+class Worker(Thing):
+    def __init__(self, tag, x, carrying=False, order=AbilityId.HARVEST_GATHER, target=0):
+        super().__init__(tag, x, is_carrying_minerals=carrying, is_carrying_resource=carrying, is_carrying_vespene=False)
+        self.orders = [SimpleNamespace(ability=SimpleNamespace(id=order), target=target)]
+        self.order_target = target
+        self.sent = []
+
+    def gather(self, mineral):
+        self.sent.append(("gather", mineral.tag))
+
+    def return_resource(self):
+        self.sent.append(("return",))
+
+    def __call__(self, ability, target=None, queue=False):
+        self.sent.append((ability, target.tag))
+
+    def move(self, spot):
+        self.sent.append(("move",))
+
+
+def two_bases(workers, closed=()):
+    """A main at x=0 with patches 11-14 and a natural at x=40 with patches 21-24."""
+    halls = Units([Thing(MAIN, 0), Thing(NATURAL, 40)])
+    minerals = Units([Thing(10 + i, -6, i) for i in range(1, 5)] + [Thing(20 + i, 46, i) for i in range(1, 5)])
+    bot = SimpleNamespace(townhalls=halls, mineral_field=minerals, gas_buildings=Units(), workers=Units(workers),
+                          reserved_workers=set(), midgame_tech=False, time=300, minerals=0, vespene=0)
+    eco = Economy(bot)
+    eco.closed = set(closed)
+    eco.speed_mining = False
+
+    def shelter(pos, leave=None):
+        opened = [p for p, n in eco.patches_open().items() if n != leave]
+        return min(opened, key=lambda p: (eco._patch_counts().get(p, 0), p)) if opened else None
+
+    bot.safety = SimpleNamespace(shelter=shelter)
+    return eco
+
+
+def test_probes_of_a_closed_base_go_to_the_open_one():
+    w = Worker(100, -4, target=11)
+    eco = two_bases([w], closed={MAIN})
+    eco.patch_of = {100: 11}
+    eco.step()
+    assert eco.patch_of[100] in (21, 22, 23, 24)
+    assert w.sent == [("gather", eco.patch_of[100])]
+
+
+def test_a_probe_with_minerals_brings_them_to_the_safe_nexus():
+    w = Worker(100, -4, carrying=True, order=AbilityId.HARVEST_RETURN, target=MAIN)
+    eco = two_bases([w], closed={MAIN})
+    eco.patch_of = {100: 11}
+    eco.step()
+    assert w.sent == [(AbilityId.SMART, NATURAL)]
+
+
+def test_a_probe_already_on_its_way_to_the_safe_nexus_is_left_alone():
+    w = Worker(100, 20, carrying=True, order=AbilityId.HARVEST_RETURN, target=NATURAL)
+    eco = two_bases([w], closed={MAIN})
+    eco.patch_of = {100: 21}
+    eco.step()
+    assert w.sent == []
+
+
+def test_nobody_new_is_sent_to_a_base_with_a_weak_raider():
+    w = Worker(100, -4, order=None)
+    w.orders = []
+    eco = two_bases([w])
+    eco.raided = {MAIN}
+    eco.step()
+    assert eco.patch_of[100] in (21, 22, 23, 24)
+
+
+def test_reserved_probes_are_never_moved():
+    w = Worker(100, -4, target=11)
+    eco = two_bases([w], closed={MAIN})
+    eco.bot.reserved_workers.add(100)
+    eco.step()
+    assert w.sent == [] and 100 not in eco.patch_of
+
+
+def test_closed_bases_still_count_as_room_for_probes():
+    eco = two_bases([], closed={MAIN})
+    eco.step()
+    assert eco.mineral_slots_free() == 4 * config.WORKERS_PER_PATCH + 8 * config.WORKERS_PER_PATCH
