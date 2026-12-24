@@ -675,7 +675,7 @@ class Army:
         recon = bot.recon
         # A drop or air harass the phoenix guards spotted at one of our bases.
         if recon.alert is not None and bot.time < recon.alert_until and (
-                not self.judge.on or self._can_take_fight(army, recon.alert)):
+                not self.judge.on or self._can_take_fight(army, recon.alert, at_home=True)):
             return recon.alert
         # Tanks, lurkers, liberator zones... setting up on our bases: break the contain while it is small.
         siege = bot.scouting.siege_threats()
@@ -931,9 +931,9 @@ class Army:
         base = bases.closest_to(fight.where).position
         return base.towards(fight.where, 3) if base.distance_to(fight.where) < config.JUDGE_HOME else None
 
-    def _can_take_fight(self, army: Units, where: Point2) -> bool:
+    def _can_take_fight(self, army: Units, where: Point2, at_home: bool = False) -> bool:
         if self.judge.on:
-            return self.judge.worth("army", army, where)
+            return self.judge.worth("army", army, where, at_home)
         if not config.GATHER:
             seen = self.enemy_fighters().closer_than(14, where)
             static = self.bot.structures.of_type(ARMED_STRUCTURES | {U.SHIELDBATTERY}).ready.closer_than(10, where)

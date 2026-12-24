@@ -178,6 +178,8 @@ def test_an_even_fight_is_not_worth_leaving_our_bases_for():
     where = Point2((54, 40))
     judge, _ = judge_with(crowd(12, 30, 40, True), crowd(12, 52, 40, False, 100))
     assert not judge.worth("army", crowd(12, 30, 40, True), where)          # they come to us
+    judge, _ = judge_with(crowd(12, 30, 40, True), crowd(12, 52, 40, False, 100))
+    assert judge.worth("army", crowd(12, 30, 40, True), where, at_home=True)     # they are at one of our bases
     judge, _ = judge_with(crowd(24, 30, 40, True), crowd(12, 52, 40, False, 100))
     assert judge.worth("army", crowd(24, 30, 40, True), where)
     tanks = crowd(12, 52, 40, False, 100)
