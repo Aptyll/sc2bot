@@ -807,7 +807,8 @@ class Army:
             self._formation(waiting, self.regroup.point)
         if self.mode is Mode.DEFEND and bot.time < self._leaving_until:
             army = army.tags_not_in(self._recall_army(army, threats, target if pull_back else rally))
-        self._micro(army, target, rally, pull_back=pull_back, cliff=cliff)
+        front = run("march", self.march.waiting, "army", army, target) if self.mode is Mode.ATTACK and not pull_back else None
+        self._micro(army, target, rally, pull_back=pull_back, cliff=cliff, wait=front)
         self._observers(waiting or army, target)
 
     def _recall_army(self, army: Units, threats: Units, rally: Point2) -> set[int]:
@@ -1116,11 +1117,16 @@ class Army:
         straight from there it arrived in pieces (1,025 killed for 3,900 lost, against 6,225 for 2,725 together)."""
         if self.bot.time >= self._muster_until:
             return False
-        if gathered([u.position for u in army], where, config.MUSTER_RADIUS, config.MUSTER_SHARE):
+        if self.gathered(army, where):
             log.info("[%s] army gathered, attack leaves", self.bot.time_formatted)
             self._muster_until = -99.0
             return False
         return True
+
+    def gathered(self, group: Units, where: Point2) -> bool:
+        """By what they are worth: three Colossi are 3 of 24 units and a third of the army."""
+        worth = [self.value([u]) for u in group] if config.MARCH_TOGETHER else None
+        return gathered([u.position for u in group], where, config.MUSTER_RADIUS, config.MUSTER_SHARE, worth)
 
     def _should_retreat(self, army: Units) -> bool:
         if self.judge.on and army and self.judge.leaving("army", army):
@@ -1503,10 +1509,11 @@ class Army:
         return self.mode is Mode.ATTACK
 
     def _micro(self, army: Units, target: Point2, rally: Point2, away: bool = False, name: str = "army",
-               pull_back: bool = False, cliff: Plan | None = None) -> None:
+               pull_back: bool = False, cliff: Plan | None = None, wait: set[int] | None = None) -> None:
         """away: a strike group out on the map. The stance and leash of the home defence don't apply to it.
         name: which group this is, for bot/judge.py. pull_back: this fight is not worth it, everyone leaves.
-        cliff: their army is on the other side of one (bot/cliffs.py)."""
+        cliff: their army is on the other side of one (bot/cliffs.py). wait: tags of those who stand still until the others
+        have caught up (bot/march.py), unless somebody is near to fight."""
         bot = self.bot
         enemies = self.enemy_fighters()
         blink = bot.already_pending_upgrade(Up.BLINKTECH) == 1
@@ -1552,6 +1559,9 @@ class Army:
                 u.move(gather)
                 return
             near = enemies.closer_than(12, u)
+            if wait and u.tag in wait and not near:
+                u.hold_position()
+                return
             if (away or self.mode is Mode.ATTACK) and self._storm(u, near, close_in=False):
                 return
             if leash is not None:

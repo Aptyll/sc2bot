@@ -1461,6 +1461,22 @@ EARLY_PACK_NEAR = 45.0            # a pack this close is worth waiting for befor
 WALK_PAST = _flag("BULWARK_WALK_PAST", True)
 RAMP_CLEAR = 3                    # cells around a ramp where nobody waits for the others
 
+# Everyone arrives together (March.waiting). Stalkers walk 4.1 cells a second; Colossi, Immortals, Sentries and Zealots without
+# Charge 3.15. In 12 of 30 attacks of 12 ladder games a quarter of the army or more was still on its way when the first
+# Stalkers met them (three Colossi 8 s behind, four lookouts 10 cells in front of 27 others), and those attacks lost 990
+# in the first 15 s, the others 490. So the front stands still while the column is longer than this many cells, plus some for a
+# big army. The last tenth of the army (in resources) doesn't count, nor does who is far behind: that is the next pack.
+MARCH_TOGETHER = _flag("BULWARK_MARCH_TOGETHER", True)
+COLUMN_LENGTH = 4.0
+COLUMN_LENGTH_ROOT = 1.5          # times the square root of the number of units: 9 cells for 12 units, 13 for 40
+COLUMN_TAIL = 0.1
+COLUMN_REACH = 30.0               # this far behind the middle of the army is far behind
+COLUMN_WAIT = 10.0                # seconds the front stands at most. Then somebody is stuck: go on for...
+COLUMN_GO_ON = 20.0               # ...this long without waiting
+COLUMN_UNDER_FIRE = 6.0           # the same when somebody who stands there is hit
+COLUMN_MET = 14.0                 # an enemy this close to the front, worth a tenth of the army: the fight begins, nobody waits
+COLUMN_THERE = 15.0               # nor this close to the target
+
 # Zealots without Charge that catch nobody hit buildings instead (bot/chase.py). BULWARK_CHASE=0 turns it off.
 CHASE = _flag("BULWARK_CHASE", True)
 CHASE_REACH = 0.6                 # cells to the edge of an enemy: closer than this it can be hit
