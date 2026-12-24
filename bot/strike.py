@@ -184,6 +184,19 @@ class Strike:
         return self.phase is Phase.RETREAT
 
     @property
+    def raid_value(self) -> float:
+        """What the enemies at our bases are worth while a strike is out."""
+        return self._raid if self.phase is not Phase.IDLE else 0.0
+
+    def join(self, new: list[Unit]) -> None:
+        """These arrived right behind the attack, in the field of the warp prism (bot/front_prism.py)."""
+        for u in new:
+            self.army.detached[u.tag] = ROLE
+            self._joining.add(u.tag)
+        self._joining_since = self.bot.time
+        self._start_value += self.army.value(new)
+
+    @property
     def attacking(self) -> bool:
         return self.phase in (Phase.GATHER, Phase.ATTACK)
 

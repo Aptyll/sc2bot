@@ -629,6 +629,25 @@ class Macro:
             robo(AbilityId.CANCEL_LAST)
             log.info("[%s] no observer against hidden enemies: %s cancelled", bot.time_formatted, robo.orders[0].ability.id.name)
 
+    def prism_for_probes(self) -> bool:
+        """It carries probes to new bases. That is worth 250 minerals only when they are to spare."""
+        bot = self.bot
+        return (bot.time > (300 if bot.pvz is None else config.PVZ_PRISM_TIME)
+                and (not config.PRISM_FROM_BANK or bot.minerals - bot.reserve_minerals >= config.PRISM_BANK))
+
+    def prism_for_attack(self) -> bool:
+        """The first big attack leaves soon, and new units should arrive with it (bot/front_prism.py). The big robots it fights with
+        come first."""
+        bot = self.bot
+        if (not config.FRONT_PRISM or bot.time < config.FRONT_PRISM_FROM or bot.supply_used < config.FRONT_PRISM_SUPPLY
+                or self.units_first() or bot.army.in_combat):
+            return False
+        unit = self.robo_unit_wanted()
+        if unit is None or bot.pvp is None and 200 - bot.supply_used < bot.calculate_supply_cost(unit):
+            return True     # nothing else to do for the robotics facility: against Zerg it stood idle at 198 supply after two colossi
+        robots = self.colossi() + self.immortals() + self.disruptors()
+        return robots >= (config.FRONT_PRISM_AFTER if bot.pvp is None else config.FRONT_PRISM_AFTER_PVP)
+
     def second_observer_due(self) -> bool:
         """One goes with the army, one stays at home. Against Terran, when an early Starport is all we have seen, two colossi come
         before it: in two practice games it stood in their way, and the second colossus was out at 6:52 and 7:15 instead of 6:30."""
@@ -666,10 +685,9 @@ class Macro:
                 robo.train(U.OBSERVER)
             elif self.eyes_first() is U.OBSERVER:
                 return  # its gas is a few seconds away: no warp prism before it
-            elif (prisms < 1 and bot.time > (300 if bot.pvz is None else config.PVZ_PRISM_TIME) and prism_first
-                    and bot.can_afford(U.WARPPRISM)
-                    and (not config.PRISM_FROM_BANK or bot.minerals - bot.reserve_minerals >= config.PRISM_BANK)):
+            elif prisms < 1 and bot.can_afford(U.WARPPRISM) and (self.prism_for_attack() or prism_first and self.prism_for_probes()):
                 robo.train(U.WARPPRISM)
+                log.info("[%s] robotics facility starts a warp prism", bot.time_formatted)
             else:
                 unit = self.robo_unit_wanted()
                 if unit is U.COLOSSUS and self.bay_in() != 0:

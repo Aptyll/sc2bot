@@ -133,7 +133,7 @@ def robotics(progress=None, colossi=0, bay=True, gas=300, gas_income=700, supply
     buildings = {U.ROBOTICSFACILITY: _Buildings([robo]), U.ROBOTICSBAY: _Buildings([SimpleNamespace(is_idle=True, is_powered=True)] * bay)}
     m = Macro.__new__(Macro)
     m.losing_early, m.units_first, m.upgrade_state = lambda: losing_early, lambda: False, lambda up: lance
-    m.colossi, m.immortals, m.small_army = lambda: colossi, lambda: colossi, lambda: small_army
+    m.colossi, m.immortals, m.disruptors, m.small_army = lambda: colossi, lambda: colossi, lambda: 0, lambda: small_army
     m.bay_in = lambda: bay_in if bay else None
     m.want_nexus = lambda: nexus_due
     m.count = lambda t: len(buildings[t])
@@ -272,8 +272,12 @@ def test_nothing_is_held_back_when_it_would_do_harm(why):
     assert robotics(**why).robo_due() is None
 
 
-@pytest.mark.parametrize("colossi, first", [(1, U.COLOSSUS), (config.PVT_PRISM_FROM // 2, U.WARPPRISM)])
-def test_the_warp_prism_waits_for_the_units_that_fight(colossi, first, monkeypatch):
+@pytest.mark.parametrize("colossi, supply, first", [
+    (1, 120, U.COLOSSUS), (config.PVT_PRISM_FROM // 2, 120, U.WARPPRISM),
+    (config.FRONT_PRISM_AFTER // 2, config.FRONT_PRISM_SUPPLY, U.COLOSSUS),
+    (config.FRONT_PRISM_AFTER // 2 + 1, config.FRONT_PRISM_SUPPLY, U.WARPPRISM),        # our first big attack leaves soon
+    (1, 194, U.COLOSSUS), (1, 196, U.WARPPRISM)])                                       # a colossus doesn't fit any more
+def test_the_warp_prism_waits_for_the_units_that_fight(colossi, supply, first, monkeypatch):
     monkeypatch.setattr(config, "SECOND_OBSERVER_FROM", 10**6)
     m = robotics(colossi=colossi, lance=1)
     robo = m.bot.structures(U.ROBOTICSFACILITY)[0]
@@ -282,6 +286,7 @@ def test_the_warp_prism_waits_for_the_units_that_fight(colossi, first, monkeypat
     m.eyes_first = lambda: None
     m.bot.time, m.bot.time_formatted, m.bot.minerals, m.bot.reserve_minerals = 600, "10:00", 2000, 0
     m.bot.scouting = SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(need_detection=False)))
+    m.bot.supply_used, m.units_first, m.bot.army.in_combat = supply, lambda: False, False
     m.bot.units = lambda types: SimpleNamespace(amount=1 if U.OBSERVER in types else 0,
                                                 filter=lambda keep: SimpleNamespace(amount=0))
     m.bot.already_pending = lambda t: 0
