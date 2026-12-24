@@ -15,6 +15,7 @@ Working notes for the bot. Everything here is a draft: add, cross out, argue in 
 | [pro-study/hero-builds.yml](pro-study/hero-builds.yml) | Draft Ares openings (Random opener, PvT, PvZ, PvP) from herO's builds |
 | [pro-study/hero-replays.md](pro-study/hero-replays.md) | Per-game data from 13 herO replays |
 | [early-army.md](early-army.md) | More units by 3:45, holding an early pool, what it costs the economy |
+| [early-scouting.md](early-scouting.md) | What we saw of 63 ladder openings, the probe scout that lives, how each early rush is recognised and how often that is wrong |
 | [early-attacks.md](early-attacks.md) | Common attacks of the first 5 minutes, where they come from, where our units stand |
 | [mid-game-units.md](mid-game-units.md) | High Templar, Archons, Immortals, phoenix hunters: what was measured, and why they are on against Terran only |
 | [against-zerg.md](against-zerg.md) | What to build against Zerg and when: why stalkers first, then Void Rays or Carriers, with test results |
