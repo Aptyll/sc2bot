@@ -180,9 +180,22 @@ At home it is right. Out there it promises too much. Taken apart over 205 fights
 | **score 0 after these corrections** | 194 | **1.50** | 82 | 0.81 |
 
 - With the Immortal's Barrier in the simulation (100 more hit points while its shields are full) the numbers stay the same: 0.4 and 0.6 decline 80 of the 276, 0.79 killed per lost.
-- **The steadier charge** was played in 35 staged ladder fights: 2.70 killed per lost against 2.37 before, 203 resources better per fight (standard error 112). The army
-  turned round a third as often.
+- **The steadier charge** was played in 43 staged ladder fights: 2.33 killed per lost against 2.16 before, 150 resources better per fight (standard error 95). All of the
+  gain is against Zerg (2.90 to 3.76, 21 fights), against Protoss and Terran there is none. The army turned round 10 times instead of 29.
 - **Tried and dropped:** letting units walk 3.5 cells a second when `answer.py` looks for the army behind a raid. It finds 18 more of the 138 fronts, and takes 45 more of the 344 real raids for one.
 - **Tried and dropped:** learning from the earlier fights of the same game. How much worse than its score one fight went says next to nothing about the next one (correlation 0.08 to 0.14).
 
-These numbers come from fights of the old bot, which stepped back in every fight. The new one may do better out there. If it does, `JUDGE_AWAY` and `JUDGE_HARD` in `bot/config.py` are the numbers to lower.
+Three games with all of this in, stopped after 1,000 seconds at the latest, one each and without errors:
+
+| Against | Killed | Lost | |
+| --- | ---: | ---: | --- |
+| a copy of NexusPrime (`tools/ghost.py`, its whole army from the replay) | 25,975 | 5,900 | won at 13:28; it had also been beaten twice just before this change |
+| built-in AI with double income, Zerg | 29,600 | 8,515 | undecided |
+| the same, Terran | 11,850 | 8,925 | undecided |
+
+The Terran game shows the risk. Three strikes met a whole army between 10:47 and 12:52. Two turned back at first contact, one was called home to defend, and together they killed 2,650 and lost nothing.
+By 14:00 the bot guessed the Terran army at 1.3 times ours, and the next strike left at 15:04. The version before this change killed 36,750 for 14,225 there, in a game that went differently
+from the start.
+
+These numbers come from fights of the old bot, which stepped back in every fight. The new one may do better out there. If it does, or if ladder logs show strikes that keep turning back at first contact and
+none that lands, `JUDGE_AWAY` and `JUDGE_HARD` in `bot/config.py` are the numbers to lower.
