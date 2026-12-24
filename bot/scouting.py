@@ -186,7 +186,7 @@ class Scouting:
                 self.enemy_natural_at = round(now)
 
         self.peak_enemy_army_value = max(self.peak_enemy_army_value, self.enemy_army_value())
-        if bot.state.game_loop % 22 == 0:  # about once a second is plenty
+        if bot.new_second:  # often enough
             for p in bot.expansion_locations_list:
                 if bot.is_visible(p):
                     self.location_seen[p] = now

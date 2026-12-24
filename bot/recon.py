@@ -134,7 +134,7 @@ class Recon:
         """From 9:00, once a second: is every known enemy base seen within 60 s and their army within 30 s?
         (What bot/strike.py needs before it launches.)"""
         bot = self.bot
-        if bot.time < 540 or bot.state.game_loop % 22:
+        if bot.time < 540 or not bot.new_second:
             return
         now = bot.time
         halls = [s for s in bot.scouting.structures.values() if s.type_id in TOWNHALLS_SET]
