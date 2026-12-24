@@ -36,6 +36,7 @@ from sc2.position import Point2
 from sc2.unit import Unit
 
 from bot import config
+from bot.front_prism import FrontPrism
 from bot.geometry import leapfrog_hop_point
 
 if TYPE_CHECKING:
@@ -72,6 +73,7 @@ class PrismLogistics:
         self.job: Transfer | None = None
         self.history: list[dict] = []          # measurements for tuning
         self._pending_targets: list[int] = []  # nexus tags that just finished
+        self.front = FrontPrism(bot)           # between transfers it flies with our attacks
 
     # ---------------------------------------------------------------- events --
     def on_nexus_complete(self, nexus: Unit) -> None:
@@ -104,6 +106,10 @@ class PrismLogistics:
         prism = self.prism
         if prism is None:
             self._pending_targets.clear()
+            self.front.gone()
+            return
+        if self.job is None and self.front.step(prism):
+            self._pending_targets.clear()      # it is far away
             return
         if prism.type_id == U.WARPPRISMPHASING:
             prism(AbilityId.MORPH_WARPPRISMTRANSPORTMODE)

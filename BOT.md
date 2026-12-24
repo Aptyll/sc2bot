@@ -10,6 +10,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/probe_fight.py` | **How probes fight:** they walk through each other to the enemy, as they do when they mine, and a hurt one steps out before the shot that would kill it (`BULWARK_PROBE_FIGHT=0`). Against 5 or more zerglings they bunch up on one mineral patch, hit the weakest one in reach and step back while the weapon cools down: 16 probes beat 10 fast zerglings (`BULWARK_PROBE_BUNCH=0`). |
 | `bot/safe_way.py` | **Ways around raiders:** probes that have to go walk around the enemy, or wait at a quiet spot until they can go back (`BULWARK_SAFE_WAYS=0`). |
 | `bot/prism.py` | **Warp prism worker transfers** to each new base. |
+| `bot/front_prism.py` | **New units arrive at the front:** the warp prism flies behind our attack and opens when a fight or a base is reached. Off with `BULWARK_FRONT_PRISM=0`. |
 | `bot/scouting.py` | Remembers every enemy unit/structure seen, finds their army (biggest recent group) and siege units near our bases. Says when an army is **coming**: a group that has walked towards us for some seconds, or stands right in front of a base, with its base, place and value (`incoming_army`). |
 | `bot/early_scout.py` | **The probe scout until 4:40:** leaves with the first pylon, tours their main without crossing the mining lanes, backs off before anything can hit it, and goes back in when a rush would show. A second probe searches our half of the map when their main looks too empty. See `research/early-scouting.md`. |
 | `bot/split.py`, `bot/posts.py` | **Army position between fights:** two halves at our two outermost bases when we are ahead, together between them when not, and together where both are in reach when their army could be at one before our other half (`BULWARK_TOGETHER=0`). |
@@ -168,6 +169,14 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   value without killing as much, or when home can't hold an attack. Pause: 25 s after a good trade, 75 s after a bad one.
   `BULWARK_STRIKE=0` turns it off, `1` allows one base per trip. With strikes on, the whole army no longer attacks an army
   bigger than ours just because we are maxed and rich. Results: [research/mid-game-strikes.md](research/mid-game-strikes.md).
+- **New units arrive at the front** (2026-12-24, `BULWARK_FRONT_PRISM=0` turns it off): our big attacks fight about 64 cells from
+  home, a walk of 20 seconds or more for every new unit. Now a warp prism follows 8 cells behind the attack, out of reach of
+  everything that shoots up. When a fight or the enemy base is reached it opens, and the gateways send their units there: ready
+  3.6 seconds after the order. We attack with full supply, so each unit that dies makes room for the next one. The gateways
+  wait up to 5 seconds for the prism, because they used to fill that room at home within a second. It folds when the attack
+  moves on or when it is hit. Nothing arrives there during a raid on our bases, or while fewer units are at home than an attack
+  leaves there. It is built from 8:15 with 150 supply, after three Colossi and Immortals (seven Immortals and Disruptors
+  against Protoss).
 - **Using a lead** (2026-12-24, `BULWARK_LEAD=0` turns it off): near full supply and with 1.4 times our guess of their army,
   nearly everyone attacks (a big bank lowers that). The guess is every army unit we saw and did not see die. Before 10:00 a
   strike needs a recent look at their army. A raid at home gets just enough units back instead of the whole attack; they go
@@ -269,7 +278,7 @@ Results up to 2026-12-22. Samples are small.
 ## Known gaps / next ideas
 
 - No forcefields. The natural wall is partial (at least 3.5 cells left open) on purpose: the army has to get out.
-- The prism is only used for logistics; warp-ins happen at the pylon from which the army is reached first.
+- One warp prism at most. While it carries probes to a new base, an attack gets its new units from the pylon closest to it.
 - The build read shifts the gateway mix and static defense. Against Protoss immortals follow a fixed plan (`bot/pvp.py`),
   against Terran so do immortals and colossi (`bot/pvt.py`), both with phoenix guards at ~5:00. Against Zerg the tech
   follows what scouting sees (`bot/pvz.py`).

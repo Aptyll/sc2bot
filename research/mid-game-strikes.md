@@ -107,3 +107,37 @@ and 19 units left all the same. Now the guess alone decides.
 What this can't show: nearly all attacks with everyone left at full supply, because the old rule asked for that, and the opponents were not the same. Six more attacks of that size are not worth waiting for,
 so the ladder decides.
 
+
+## New units arrive at the front (2026-12-24)
+
+Our big attacks fight about 64 cells from home. In 27 of them on the ladder 10 to 12 gateways stood ready while units died at the front, and up to 57 new units were warped in at
+home meanwhile. Each of them walked 20 seconds or more, after waiting for seven others. Now a warp prism flies with the attack (`bot/front_prism.py`, `BULWARK_FRONT_PRISM`).
+
+Measured in the 4.10 client:
+
+- The power field has a radius of 3.75. A unit is ready 3.6 seconds after the order, as fast as beside a nexus.
+- The prism opens and folds in 1.1 seconds. A move order in between stops it.
+- Folding while units are still being warped in costs nothing: they vanish, their price comes back, and the gateways are ready again.
+
+The first version hardly did anything. In three practice games of 15 minutes 7 of 193 gateway units arrived at the front, and only two of the three games had a prism before 13:52:
+
+| What went wrong | What we do now |
+| --- | --- |
+| We attack with full supply, so a new unit needs one that died. The gateways used that room at home within a second, long before the prism was open. | They wait for the prism, 5 seconds at most. |
+| The next move order stopped the opening, 25 times in a game. | No order for 1.4 seconds after opening or folding. |
+| It flew over a missile turret and died two and a half minutes after it was built. | It keeps 2 cells outside the reach of everything that shoots up, turrets, spores and cannons included, and goes home while its shield is low. |
+| It waited for eight Colossi and Immortals, and came after the attack. | From 8:15 with 150 supply it comes after three (seven with the Disruptors against Protoss, where those decide the first fights), or, except against Protoss, when no bigger robot fits below 200 supply. |
+
+One game each with the rules on the right, to 14:00, against the strongest computer:
+
+| Game | Units from gateways after 9:00 that arrived at the front, first version (to 15:00) | Now | Killed / lost, first version | Now |
+| --- | ---: | ---: | --- | --- |
+| Ley Lines, Protoss, 14:00 | 5 of 69 | 20 of 77 | 35,950 / 10,925 | 35,550 / 10,150 |
+| Pylon, Terran, 14:00 | 2 of 59 | 6 of 41 | 35,125 / 14,650 | 35,225 / 10,025 |
+| Persephone, Zerg, 13:00 | 0 of 65 | 0 of 21 | 12,050 / 7,950 | 13,150 / 5,775 |
+
+So it does its job in a long attack in which units die, as against the Protoss: from 10:20 on 20 units arrived at the front and 38 at home, 8 of those Templar for Archons. Against the Terran
+hardly anything died, and against the Zerg the attacks turned round before new units were needed. Nothing got worse, and one game each doesn't show that it wins more. The ladder decides.
+
+It opens only with ground around it from which units reach the fight, so it never drops them below a cliff. It doesn't open while a raid is at our bases, or while fewer units
+are at home than an attack leaves there. What arrives belongs to the attack at once.

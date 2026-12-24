@@ -70,6 +70,8 @@ class Report:
             self._once("cliff")
         if bot.army.runby.times:
             self._once("runby")
+        if bot.prism.front.brought >= 5:
+            self._once("prism")
         if bot.army.spies.buildings:
             self._once("intruder")
         if bot.army.airwatch.formed:

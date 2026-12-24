@@ -2321,6 +2321,7 @@ class Army:
         if pylon is None:
             return
         abilities = await bot.get_available_abilities(warpgates)
+        at_front: list[Point2] | None = None        # free places in the field of a prism that is with our attack
         for wg, ab in zip(warpgates, abilities):
             if bot.time < self._gate_ready_at.get(wg.tag, 0.0) and WARP_ABILITIES.isdisjoint(ab):
                 continue    # still cooling down: no need to work out what it would make
@@ -2336,7 +2337,14 @@ class Army:
             if not self._affordable(t):
                 self.waiting_production += 1
                 continue
-            pos = await bot.find_placement(WARP_ABILITY[t], pylon.position.random_on_distance(4), placement_step=1)
+            if at_front is None:
+                at_front = await bot.prism.front.landing_spots()
+            if at_front:
+                pos = at_front.pop(0)
+            elif bot.prism.front.holding():
+                continue
+            else:
+                pos = await bot.find_placement(WARP_ABILITY[t], pylon.position.random_on_distance(4), placement_step=1)
             if pos is None or bot.macro.is_reserved(pos):
                 continue
             wg.warp_in(t, pos)

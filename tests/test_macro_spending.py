@@ -333,15 +333,16 @@ class Finished(list):
     amount = property(len)
 
 
-def gates(minerals, ready_at):
-    """Army.produce() with one warpgate for each entry of ready_at, when nothing more than `minerals` is there."""
+def gates(minerals, ready_at, field=(), holding=False):
+    """Army.produce() with one warpgate for each entry of ready_at, when nothing more than `minerals` is there. field: free places
+    under a warp prism at the front."""
     a = Army.__new__(Army)
     a._gate_ready_at = dict(enumerate(ready_at))
     a.desired_type, a.flak = lambda: U.STALKER, NO_FLYERS
     a._leaves_room = lambda t: True
     a._warp_pylon = lambda: SimpleNamespace(position=SimpleNamespace(random_on_distance=lambda d: Point2((5, 5))))
     warped = []
-    warpgates = [SimpleNamespace(tag=i, warp_in=lambda t, p, i=i: warped.append(i)) for i in range(len(ready_at))]
+    warpgates = [SimpleNamespace(tag=i, warp_in=lambda t, p, i=i: warped.append((i, p) if field else i)) for i in range(len(ready_at))]
 
     class Nothing(list):
         idle = property(lambda self: self)
@@ -353,8 +354,11 @@ def gates(minerals, ready_at):
     async def placement(*args, **kwargs):
         return Point2((5, 5))
 
+    async def landing_spots():
+        return list(field)
+
     a.bot = SimpleNamespace(
-        time=100.0, minerals=minerals, supply_left=20, get_available_abilities=abilities, find_placement=placement,
+        prism=SimpleNamespace(front=SimpleNamespace(landing_spots=landing_spots, holding=lambda: holding)), time=100.0, minerals=minerals, supply_left=20, get_available_abilities=abilities, find_placement=placement,
         can_spend=lambda t: minerals >= 125, macro=SimpleNamespace(is_reserved=lambda p: False),
         structures=lambda t: SimpleNamespace(ready=warpgates if t == U.WARPGATE else Nothing()))
     asyncio.run(a.produce())
@@ -367,6 +371,14 @@ def test_a_gate_without_money_is_idle_and_one_cooling_down_is_not():
     army, warped = gates(200, ready_at=[90, 110])
     assert warped == [0] and army.waiting_production == 0
     assert army._gate_ready_at[0] == 100 + WARP_COOLDOWN[U.STALKER]
+
+
+def test_new_units_arrive_at_the_front_and_the_gates_wait_for_that():
+    places = [Point2((80, 50)), Point2((81, 50))]
+    _, warped = gates(500, ready_at=[90, 90, 90], field=places)
+    assert warped == [(0, places[0]), (1, places[1]), (2, Point2((5, 5)))]         # no room for the third one there: at home
+    assert gates(500, ready_at=[90, 90, 90], field=places, holding=True)[1] == [(0, places[0]), (1, places[1])]
+    assert gates(500, ready_at=[90], holding=True)[1] == []
 
 
 def test_a_gateway_without_power_gets_no_order():
