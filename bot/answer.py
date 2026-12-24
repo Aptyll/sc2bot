@@ -177,7 +177,7 @@ class Answer:
 
     def _same_army(self, ours: Sequence[Unit], main: list[Unit], group: list[Unit], worth: float) -> bool:
         """Not a raid but a part of their army: the way there leads past the big group, or most of it is out of sight.
-        Four of 19 stalkers once walked round the army that was beating us, to its last zealot."""
+        4 of 19 units were once sent round the army that was beating us, to one Stalker behind it."""
         if self.army.value(group) < config.ANSWER_IN_SIGHT * worth:
             return True
         if not ours:

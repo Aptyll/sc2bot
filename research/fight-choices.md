@@ -113,5 +113,23 @@ Both are fixed. Three of these games were played again to look for errors, by th
 | Zerg, Ley Lines | 37,850 for 12,125, undecided | 19,075 for 28,000, undecided | 49,525 for 9,025, undecided |
 | Protoss, Incorporeal | 14,475 for 13,800, undecided | 29,525 for 36,250, undecided | 43,075 for 22,925, undecided |
 
-Three games are a good sign and no proof: one fight can move such a game by 10,000. **The ladder decides.** Compare trades from 6:30 on with the games before,
-and switch it off if they got worse.
+Three more with the merged version (PR 48) were less good:
+
+| Same map, opponent and seed | Main before | First version | As merged |
+| --- | --- | --- | --- |
+| Terran, Torches | 21,425 for 24,125, undecided | 33,000 for 6,625, won | 27,000 for 3,300, **won at 14:00** |
+| Zerg, Magannatha | 38,400 for 7,250, won at 15:31 | 37,125 for 10,600, won | 37,275 for 26,025, undecided |
+| Protoss, Incorporeal | 14,475 for 13,800, undecided | 29,525 for 36,250, undecided | 12,775 for 33,900, **lost at 15:33** |
+
+All six together: 1.89 killed per lost against 1.81 for main. So in full games the fight choices are **neither better nor worse so far**. One fight can
+move such a game by 10,000. **The ladder decides.** Compare trades from 6:30 on with the games before, and switch it off if they got worse.
+
+**What went wrong in the lost Protoss game**, and in replays of its 10:00 attack (12,000 of theirs against 11,000 of ours):
+
+- The army left our bases to meet an attack that looked even. 24 units met 44 of theirs 14 away from the closest base and were
+  pushed back to it: 3,000 lost for 1,100 in 20 seconds. The old rules wait at home unless we have 1.15 times their army. Now the forecast has to be clearly good (`JUDGE_GO_OUT`), except against
+  tanks and lurkers, which shell us from where they stand.
+- When an attack of ours was met at our front base and called off, the army walked to a base 36 away and gave the front one up. Now it stays.
+- While the army was away, a guard of 1, 5, 9, 14 units went back one after the other against a "raid" worth 900 to 1,700. It was the front of 12,000.
+  The guard and the recall now count who was seen right behind a raid, like `bot/answer.py` does.
+- 4 of 19 units were sent round their army to a single Stalker behind it. No squad goes there any more, or to a group that is mostly out of sight.
