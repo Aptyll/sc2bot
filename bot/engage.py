@@ -135,6 +135,12 @@ class Engage:
                 self.dives[s.tag] = prey.tag
                 ready.remove(s)
 
+    def dive(self, units: Units, enemies: Units, blink: bool) -> None:
+        """Charging (bot/judge.py): blink onto siege units without asking again whether we are strong enough."""
+        stalkers = units.of_type(U.STALKER)
+        if blink and config.DIVES and enemies and stalkers and not self.dives:
+            self._plan_dives(stalkers, enemies)
+
     def dive_spot(self, u: Unit, prey: Unit) -> Point2 | None:
         """Where to blink: right next to the target, where a sieged tank cannot shoot (minimum range 2).
 

@@ -202,6 +202,8 @@ class BulwarkBot(BotAI):
             self.errors[name] = self.errors.get(name, 0) + 1
             if self.errors[name] <= 3 or self.errors[name] % 500 == 0:
                 log.exception("[%s] error in %s (count %d)", self.time_formatted, name, self.errors[name])
+            if name == "army":
+                self.army.play_safe()
             if os.environ.get("BULWARK_STRICT"):
                 raise
 

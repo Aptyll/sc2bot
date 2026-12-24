@@ -36,9 +36,11 @@ from sc2.unit import Unit
 from sc2.units import Units
 
 from bot import config
+from bot.answer import Answer
 from bot.build_read import WORKERS
 from bot.combat import Beating, Side, Stance, battery_hp, choose_point, decide, probes_needed, sentry_cap, strength_ratio
 from bot.engage import DIVE_TARGETS, Engage
+from bot.judge import Judge
 from bot.posts import VISION_ROLES, Posts, RoverDuty
 from bot.recall import Recall
 from bot.regroup import Packs, Regroup, main_group
@@ -46,6 +48,7 @@ from bot.rush import RushDefense
 from bot.split import gathered
 from bot.strike import Strike
 from bot.warpin import WarpIn
+from bot.way_home import WayHome
 
 if TYPE_CHECKING:
     from bot.main import BulwarkBot
@@ -68,7 +71,7 @@ HARMLESS = {
 }
 DANGEROUS_NO_WEAPON = {
     U.BANELING, U.WIDOWMINE, U.WIDOWMINEBURROWED, U.DISRUPTOR, U.INFESTOR, U.HIGHTEMPLAR,
-    U.RAVEN, U.VIPER, U.SWARMHOSTMP, U.CARRIER, U.BATTLECRUISER, U.LURKERMPBURROWED,
+    U.RAVEN, U.VIPER, U.SWARMHOSTMP, U.CARRIER, U.BATTLECRUISER, U.LURKERMPBURROWED, U.LURKERMP, U.VOIDRAY, U.SENTRY,
 }
 # Rough corrections to plain weapon dps for judging fights: splash, stim, and melee units that queue up.
 DPS_FACTOR = {
@@ -78,7 +81,7 @@ DPS_FACTOR = {
 # Units whose damage is a spell or that have no weapon in the game data: a flat dps guess.
 FLAT_DPS = {
     U.BANELING: 40.0, U.DISRUPTOR: 60.0, U.WIDOWMINE: 25.0, U.WIDOWMINEBURROWED: 25.0, U.HIGHTEMPLAR: 40.0,
-    U.CARRIER: 60.0, U.LURKERMP: 20.0, U.INFESTOR: 15.0, U.SWARMHOSTMP: 20.0,
+    U.VOIDRAY: 16.0, U.SENTRY: 6.0, U.CARRIER: 60.0, U.LURKERMP: 20.0, U.INFESTOR: 15.0, U.SWARMHOSTMP: 20.0,
 }
 OUTRANGES_US = {U.SIEGETANK, U.SIEGETANKSIEGED, U.LURKERMPBURROWED, U.COLOSSUS, U.DISRUPTOR, U.TEMPEST, U.BROODLORD}
 ARMED_STRUCTURES = {U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.PLANETARYFORTRESS}
@@ -140,6 +143,9 @@ class Army:
         self._dps_cache: dict[tuple, float] = {}
         self._shot_cache: dict[tuple, float] = {}
         self.fallbacks = 0
+        self.judge = Judge(self)
+        self.answer = Answer(self)        # who goes where when our bases are attacked
+        self.way_home = WayHome(self)
         self.strike = Strike(self)
         self._alarm_until = -99.0         # lookouts stay with the army until then
         self._muster_until = -99.0        # an attack waits for everyone until then, at the latest
@@ -217,7 +223,7 @@ class Army:
         for u in fighters:
             if u.type_id not in WORKERS:
                 self._seen[u.tag] = (u, now)
-        for tag in [t for t, (_, at) in self._seen.items() if now - at > 40]:
+        for tag in [t for t, (_, at) in self._seen.items() if now - at > max(40.0, config.JUDGE_REMEMBER)]:
             del self._seen[tag]
 
     def _enemies_around(self, where: Point2, radius: float = 20.0, memory: float | None = None) -> list[Unit]:
@@ -484,6 +490,21 @@ class Army:
             threats = threats + near_workers
         return threats
 
+    def _with_recent(self, threats: Units) -> Units:
+        """The threats, and those that went out of sight a moment ago. One step into the fog used to end the alarm: in
+        the loss to Prodoc the army turned round 24 times in two minutes, back and forth between them and the rally point."""
+        now, seen, ours = self.bot.time, threats.tags, self.bot.structures
+        hidden = [u for tag, (u, at) in self._seen.items() if 0 < now - at <= config.ANSWER_FADE and tag not in seen
+                  and ours and ours.closest_distance_to(u.position) < config.THREAT_RADIUS]
+        return Units(list(threats) + hidden, self.bot) if hidden else threats
+
+    def play_safe(self) -> None:
+        """Something in here failed. It would fail again at every step and the army would stand still, so the newest parts
+        are off for the rest of this game."""
+        if self.judge.enabled or self.answer.enabled or self.regroup.on or self.recall.on:
+            log.error("[%s] fight choices, regroup and recall off, the old rules from here on", self.bot.time_formatted)
+            self.judge.enabled = self.answer.enabled = self.regroup.on = self.recall.on = False
+
     # ---------------------------------------------------------------- step --
     async def step(self) -> None:
         bot = self.bot
@@ -539,11 +560,13 @@ class Army:
             self.mode = Mode.DEFEND
             self._attack_cooldown_until = bot.time + 60
             self._leaving_until, self._called_home = bot.time + 25, True
-        if self.posts.run(army, threats):
+        known = self._with_recent(threats) if self.answer.on else threats
+        if self.posts.run(army, known):
             self._observers(army, rally)
             return
         if self.mode is not Mode.ATTACK:
             self.packs.end()
+        pull_back = False
         if self.mode is Mode.ATTACK:
             target = self._attack_target()
             if self._mustering(army, rally):
@@ -561,44 +584,63 @@ class Army:
                 self.mode = Mode.DEFEND
                 self._attack_cooldown_until = bot.time + 90
                 self._leaving_until, self._called_home = bot.time + 25, False
-                target = rally
+                pull_back = self.judge.on
+                target = self.way_home.point("army", army) if pull_back else rally
             if late and threats:
-                self._micro(late, threats.closest_to(rally).position, rally)
+                self._micro(late, threats.closest_to(rally).position, rally, name="followers")
             elif late:
                 self._formation(late, rally)
-        elif threats:
+        elif known:
             early = bot.time < config.GATHER_FROM and self.army_supply() < config.GATHER_MIN_SUPPLY
             if early or not config.GATHER:
                 # The first few units have nowhere to fall back to: the natural is not even finished, and walking
                 # them up to the main hands it over. Defend what we have, as long as it is close.
                 home = bot.townhalls.center if bot.townhalls else bot.start_location
-                spot = threats.closest_to(home).position
+                spot = target = known.closest_to(home).position
+                if self.answer.on:
+                    answered = self.answer.send(army, known, home, rally)
+                    army, spot, target = answered.rest, answered.spot, answered.target
+                    if spot is None or not army:    # only raids, and squads deal with them: everybody else stays put
+                        if army:
+                            self.stay(army, self.defense_point())
+                        self._observers(army, rally)
+                        return
                 close = bot.structures.closest_distance_to(spot) <= 8
-                target = spot
                 if not close and not self._can_take_fight(army, spot):
                     # Fall back into battery range, if there is any, and make them come to us; else to the rally point.
                     fallback = self.battery_point(spot)
                     target = fallback.towards(spot, 2) if fallback is not None else rally
+                    if self.judge.on and fallback is None and bot.townhalls:
+                        # Wait at the base they are coming for, not at the newest one on the other side of the map.
+                        # Nobody runs here: behind us are only probes.
+                        target = bot.townhalls.closest_to(spot).position.towards(spot, 3)
             else:
-                target, rally = self._defend(army, threats, rally)
+                target, rally = self._defend(army, known, rally)
         else:
             target = self._intel_target(army)
             if target is None:
                 rally = self.defense_point()
                 target = rally
+                if army and self.judge.on:
+                    if self.judge.closing_in("army", army, near_home=True):
+                        # A step outside our bases, or out of sight for a moment, and we win this: go on.
+                        target = self.judge.groups["army"].where or rally
+                    elif self.in_combat and army.center.distance_to(rally) > 15:
+                        # Coming home from an attack we called off: keep walking, all of us.
+                        pull_back, target = True, self.way_home.point("army", army)
         if not threats and bot.time - self._stance_at > 5:
             self.stance, self.strongpoint = Stance.HOLD, None
 
-        if self.mode is Mode.DEFEND and threats:
+        if self.mode is Mode.DEFEND and known:
             self._going_to = target
         waiting = None
         if self.mode is Mode.DEFEND and not config.GATHER:
-            army, waiting = self.regroup.split(army, threats)
+            army, waiting = self.regroup.split(army, known)
         if waiting:
             self._formation(waiting, self.regroup.point)
         if self.mode is Mode.DEFEND and bot.time < self._leaving_until:
-            army = army.tags_not_in(self._recall_army(army, threats, rally))
-        self._micro(army, target, rally)
+            army = army.tags_not_in(self._recall_army(army, threats, target if pull_back else rally))
+        self._micro(army, target, rally, pull_back=pull_back)
         self._observers(waiting or army, target)
 
     def _recall_army(self, army: Units, threats: Units, rally: Point2) -> set[int]:
@@ -615,7 +657,8 @@ class Army:
         bot = self.bot
         recon = bot.recon
         # A drop or air harass the phoenix guards spotted at one of our bases.
-        if recon.alert is not None and bot.time < recon.alert_until:
+        if recon.alert is not None and bot.time < recon.alert_until and (
+                not self.judge.on or self._can_take_fight(army, recon.alert)):
             return recon.alert
         # Tanks, lurkers, liberator zones... setting up on our bases: break the contain while it is small.
         siege = bot.scouting.siege_threats()
@@ -740,6 +783,8 @@ class Army:
         return True
 
     def _should_retreat(self, army: Units) -> bool:
+        if self.judge.on and army and self.judge.leaving("army", army):
+            return True
         if self.closing_out():
             return False  # closing_out() itself ends once the army is too small
         if self.army_supply() < 0.5 * self._attack_start_supply:
@@ -751,6 +796,8 @@ class Army:
         local_enemy = self.enemy_fighters().closer_than(14, center)
         if not local_enemy:
             return False
+        if self.judge.on:
+            return False
         near = army.closer_than(14, center)
         if self.value(near) < config.RETREAT_RATIO * self.value(local_enemy):
             return True
@@ -760,6 +807,8 @@ class Army:
         return strength_ratio(self._side(list(near), enemy), self._side(enemy, list(near))) < config.ATTACK_RETREAT_RATIO
 
     def _can_take_fight(self, army: Units, where: Point2) -> bool:
+        if self.judge.on:
+            return self.judge.worth("army", army, where)
         if not config.GATHER:
             seen = self.enemy_fighters().closer_than(14, where)
             static = self.bot.structures.of_type(ARMED_STRUCTURES | {U.SHIELDBATTERY}).ready.closer_than(10, where)
@@ -777,6 +826,8 @@ class Army:
         army = self.units()
         origin = army.center if army else bot.start_location
         if structures:
+            if self.judge.on:
+                structures = [s for s in structures if not self.judge.avoid(s.position)] or structures
             return min(structures, key=lambda s: s.position.distance_to(origin)).position
         # Nothing known left: hunt. Go to the base location we have not looked at for the longest.
         return bot.scouting.stalest_location(origin)
@@ -964,6 +1015,14 @@ class Army:
         """
         return formation_slots(center, facing, counts, config.FORMATION_SPACING)
 
+    def stay(self, army: Units, where: Point2, facing: Point2 | None = None, group: int = -1) -> None:
+        """Hold the position while squads deal with raids elsewhere. Whoever has an enemy near fights it."""
+        fighters = self.enemy_fighters()
+        if any(fighters.closer_than(12, u) for u in army):
+            self._micro(army, where, where, name=f"half {group + 1}" if group >= 0 else "army")
+        else:
+            self._formation(army, where, facing, group)
+
     def _formation(self, army: Units, center: Point2, facing: Point2 | None = None, group: int = -1) -> None:
         """group: which half this is, so both halves get their orders."""
         bot = self.bot
@@ -1006,8 +1065,10 @@ class Army:
     def attacking(self) -> bool:
         return self.mode is Mode.ATTACK
 
-    def _micro(self, army: Units, target: Point2, rally: Point2, away: bool = False) -> None:
-        """away: a strike group out on the map. The stance and leash of the home defence don't apply to it."""
+    def _micro(self, army: Units, target: Point2, rally: Point2, away: bool = False, name: str = "army",
+               pull_back: bool = False) -> None:
+        """away: a strike group out on the map. The stance and leash of the home defence don't apply to it.
+        name: which group this is, for bot/judge.py. pull_back: this fight is not worth it, everyone leaves."""
         bot = self.bot
         enemies = self.enemy_fighters()
         blink = bot.already_pending_upgrade(Up.BLINKTECH) == 1
@@ -1032,6 +1093,15 @@ class Army:
             army = army.filter(lambda u: not self._keep_away(u, hidden, enemies))
         self.engage.plan(army, enemies, target, blink and leash is None)
         gather = self.engage.gather
+        if self.judge.on and gather is not None and self.judge.engaged(name):
+            gather = None     # pulled out of a running fight to wait for the rest: 6 of 57 died in 5 s (Vesper 9:56)
+        if self.judge.on and gather is None and self.judge.closing_in(name, army, near_home=self.mode is Mode.DEFEND and not away):
+            self._close_in(army, enemies, target, rally, blink)
+            return
+        meet = self.judge.meeting_point(name, army) if self.judge.on and (away or self.mode is Mode.ATTACK) else None
+        if pull_back or meet is not None:
+            self._pull_back(army, enemies, target if pull_back else meet, blink)
+            return
         for u in army:
             if gather is not None:
                 u.move(gather)
@@ -1056,6 +1126,52 @@ class Army:
                 u.attack(near.closest_to(u) if near else target)
             else:
                 self._robo_unit(u, near, target)
+
+    def _pull_back(self, army: Units, enemies: Units, point: Point2, blink: bool) -> None:
+        """Everyone leaves together. Before, only stalkers and sentries did: zealots, immortals and archons attacked
+        whatever was near and died alone. A shot that is ready is still fired, it costs almost no time."""
+        for u in army:
+            in_range = enemies.filter(lambda e, u=u: u.target_in_range(e)) if u.weapon_cooldown == 0 else None
+            if u.distance_to(point) < 5 or in_range and u.ground_range > 2:
+                if in_range:
+                    u.attack(self._stalker_target(u, in_range) if u.type_id == U.STALKER
+                             else min(in_range, key=lambda e: e.health + e.shield))
+                elif u.distance_to(point) >= 5:
+                    u.move(point)
+                continue
+            if blink and u.type_id == U.STALKER and self.blink_ready(u) and (
+                    u.shield <= 0.3 * u.shield_max and enemies.closer_than(7, u)):
+                # Only the hurt ones: everybody blinking away at once came out no better in 25 staged retreats.
+                spot = u.position.towards(point, min(config.BLINK_RANGE, u.distance_to(point)))
+                if self.bot.in_pathing_grid(spot):
+                    u(AbilityId.EFFECT_BLINK_STALKER, spot)
+                    self._blink_ready[u.tag] = self.bot.time + config.BLINK_COOLDOWN
+                    continue
+            u.move(point)
+
+    def _close_in(self, army: Units, enemies: Units, target: Point2, rally: Point2, blink: bool) -> None:
+        """We are clearly stronger (bot/judge.py): everyone gets in range and stays there.
+
+        Stepping back while reloading keeps most of a big army out of range of the few that outrange it.
+        """
+        known = self.judge.targets(army)
+        self.engage.dive(army, enemies, blink)
+        for u in army:
+            near = enemies.closer_than(12, u)
+            goal = min(known, key=lambda p: p.distance_to(u.position)) if known and not near else target
+            if u.type_id == U.STALKER:
+                self._stalker(u, near, goal, rally, blink, close_in=True)
+            elif u.type_id == U.SENTRY:
+                self._sentry(u, army, near, goal)
+            elif u.type_id == U.HIGHTEMPLAR:
+                self.bot.templar.templar(u, army, near, goal)
+            elif u.type_id == U.ZEALOT:
+                ground = near.filter(lambda e: not e.is_flying)
+                u.attack(ground.closest_to(u) if ground else goal)
+            elif u.type_id == U.ARCHON:
+                u.attack(near.closest_to(u) if near else goal)
+            else:
+                self._robo_unit(u, near, goal)
 
     def _keep_away(self, u: Unit, hidden: list[Unit], seen: Units) -> bool:
         """Walk out of reach of enemies we can't shoot, unless the ones we can shoot do most of the damage here.
@@ -1128,7 +1244,8 @@ class Army:
         u.move(spot.towards(u.position, 2))
         return True
 
-    def _stalker(self, u: Unit, near: Units, target: Point2, rally: Point2, blink: bool) -> None:
+    def _stalker(self, u: Unit, near: Units, target: Point2, rally: Point2, blink: bool,
+                 close_in: bool = False) -> None:
         bot = self.bot
         blink_ready = blink and self.blink_ready(u)
         hurt = (u.shield <= u.shield_max * config.STALKER_BLINK_SHIELD_FRACTION
@@ -1153,6 +1270,15 @@ class Army:
         in_range = near.filter(lambda e: u.target_in_range(e))
         if u.weapon_cooldown == 0 and in_range:
             u.attack(self._stalker_target(u, in_range))
+            return
+        if close_in and near:
+            closest = near.closest_to(u)
+            if in_range and u.weapon_cooldown > 0 and u.distance_to(closest) - u.radius - closest.radius > config.CLOSE_IN_GAP:
+                u.move(closest.position)    # make room for the ones behind
+            elif not in_range:
+                u.attack(closest.position)
+            else:
+                u.attack(self._stalker_target(u, in_range))
             return
         # Walking away from a probe only gives it time to run or mine.
         soldiers = near.exclude_type(WORKERS) if config.STAND_BY_WORKERS else near
