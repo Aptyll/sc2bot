@@ -89,9 +89,14 @@ Old against new on eight copied opponents with 30% more army, same seed, stopped
 | Voltron | not finished | 37,225 / 16,875 | not finished | 10,475 / 2,950 |
 
 **New: 7 of 8 won, 3.2 killed per 1 lost. Old: 5 of 8 won, 2.6.** One game each, so this shows the direction, not the size. In
-the Voltron copy the new bot stood at full supply with up to 13,000 banked against an army of the same size. Since then a
+the Voltron copy the new bot stood at full supply with up to 23,000 banked against an army of the same size. Since then a
 big bank lowers the lead it asks for. `tools/finish_lab.py` (an enemy that lifts its last buildings to where nobody can
 walk) was won at 10:07.
+
+**Still open: about even armies and a big bank.** The Voltron copy again, now with the lower bar: everyone left at 12:57 and
+killed 9,150 for 17,025 lost by 17:51, again no winner at 18:00. The old bot had gone with everyone at 10:31, when their army was
+smaller (6,900 instead of 9,100), and killed 29,000 for 16,000 from there on. So the good moment is early, and with even
+armies later on a bank alone does not win the fight.
 
 What went wrong on the way, so nobody tries it again:
 
