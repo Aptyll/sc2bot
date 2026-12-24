@@ -11,7 +11,7 @@ There were real leaks all the same. They hurt most when something had already go
 
 | Leak | How big | Now | Switch |
 | --- | --- | --- | --- |
-| Bases, tech and probes are bought while the army is being beaten | 1,400 minerals in each of the last 9 losses, 3 minutes a game | `Macro.units_first()`: units and pylons only, until we recover | `BULWARK_UNITS_FIRST` |
+| Bases, tech and probes are bought while the army is being beaten | 1,400 minerals in each of the last 9 losses, 3 minutes a game | `Macro.units_first()`: units and pylons only, until we recover, for 90 s at most | `BULWARK_UNITS_FIRST` |
 | A warpgate we can't pay for looked busy | The game leaves unaffordable units out of the list of abilities, so new buildings took the units' money | The bot remembers when each warpgate is ready again | `BULWARK_POOR_GATES` |
 | Only the army waited while we saved for a nexus | Upgrades, phoenixes and late probes kept spending, the nexus came late anyway | Everyone waits | `BULWARK_ALL_WAIT` |
 | Probes inside a geyser are invisible to the bot | 76 to 78 probes instead of the 70 we want, 6 to 8 supply less army | Counted | `BULWARK_COUNT_ALL_PROBES` |
@@ -98,4 +98,6 @@ What still beats us there is probes dying while the army stands somewhere else. 
 version first lost at 11:00, because it had just paid for the third nexus when 16 units came at 4:05. With "army before the third
 base" it held that attack and had five bases and 190 supply at 15:00. Zerg: won at 19:07 before. The new version stood still from
 7:16 to 8:30 waiting for Blink's gas. With that fixed it had 60 probes at 10:00 instead of 48, still behind the 70 of the old one,
-which took its natural a minute earlier after the first fight.
+which took its natural a minute earlier after the first fight. It then lost its army in an attack from 12:28 on, and "units first"
+stayed on for six minutes. Dead probes were not replaced, 64 became 29, and at 20:00 it was losing. Since then the rule ends after
+90 seconds, because a probe pays for itself in 70.

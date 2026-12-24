@@ -17,6 +17,7 @@ from bot.macro import FORGE_UPGRADES, Macro
 def macro(minerals=0, time=900, workers=72):
     m = Macro.__new__(Macro)
     m._unfinished, m._shot_down, m.cancelled = {}, [], 0
+    m.losing_for = 0.0
     m.count = lambda t: 12
     m.under_threat = lambda: False
     m.bot = SimpleNamespace(
@@ -144,6 +145,7 @@ def test_pylons_stop_at_200_supply():
 def spender(minerals, saving=None, reserve=0, beaten=False, outmatched_at=-999.0, probes=60):
     m = macro(minerals, time=430, workers=probes)
     m.saving_for, m.gas_for_blink = saving, False
+    m.losing_for, m._losing_since, m._losing_last = 0.0, -999.0, -999.0
     costs = {U.PROBE: 50, U.PHOENIX: 150, U.NEXUS: 400}
     m.bot.can_afford = lambda t: m.bot.minerals >= costs[t]
     m.bot.can_spend = lambda t: m.bot.minerals - costs[t] >= reserve
@@ -165,6 +167,23 @@ def test_units_first_while_we_are_being_beaten():
     assert spender(200, outmatched_at=425).units_first()
     assert not spender(200, outmatched_at=400).units_first()
     assert not spender(config.UNITS_FIRST_BANK + 1, beaten=True).units_first()  # every gateway is busy anyway
+
+
+def test_units_first_ends_when_the_war_goes_on():
+    m = spender(200, beaten=True)
+
+    def go_on(seconds, beaten):
+        m.bot.army.beaten = beaten
+        for _ in range(seconds):
+            m.bot.time += 1
+            m._time_the_losing()
+        return m.units_first()
+    assert go_on(80, True)
+    assert not go_on(5, False)
+    assert not go_on(15, True)          # a break of 5 s is no new war: 100 s by now, the economy goes on too
+    assert not go_on(200, True)
+    go_on(int(config.LOSING_PAUSE) + 1, False)
+    assert go_on(1, True)               # the next one counts from the start
 
 
 def test_no_nexus_from_the_money_for_the_next_units():
@@ -388,7 +407,7 @@ def test_a_geyser_for_the_units_when_gas_is_what_they_wait_for():
         m.saving_for, m.pylons, m.assimilators = None, nothing, assimilators
         m.units_first, m._core_due = lambda: True, lambda: False
         r = m.bot.scouting.read.response
-        r.rushed = False
+        r.rushed, r.need_detection = False, False
         m.bot.vespene, m.bot.supply_used, m.bot.supply_left, m.bot.can_afford = vespene, 60, 20, lambda t: True
         m.bot.structures = lambda t: SimpleNamespace(ready=SimpleNamespace(amount=12))
         m.bot.workers = SimpleNamespace(amount=32, filter=lambda f: [])

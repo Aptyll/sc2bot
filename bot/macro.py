@@ -66,6 +66,8 @@ class Macro:
         self._shot_down: list[tuple[float, Point2]] = []                # unfinished buildings lost: when, where
         self.cancelled = 0
         self.units_first_seconds = 0.0       # for the stats
+        self.losing_for = 0.0                # seconds, short breaks included
+        self._losing_since = self._losing_last = -999.0
         self._base_pylon_at: dict[int, float] = {}                   # nexus -> when we last ordered its first pylon
         self._power_pylon_at = -99.0
         self._saved_for: U | Up | None = None                        # what `saving_for` was half a second ago
@@ -99,6 +101,7 @@ class Macro:
 
     # ---------------------------------------------------------------- step --
     async def step(self) -> None:
+        self._time_the_losing()
         self.balance_gas()
         self.train_probes()
         self.chrono()
@@ -165,8 +168,20 @@ class Macro:
 
     def units_first(self) -> bool:
         """The money goes into units before bases, tech, upgrades and more probes. With a little more than that banked
-        every gateway is busy, and small things may be bought again."""
-        return self.losing() and self.bot.minerals < config.UNITS_FIRST_BANK
+        every gateway is busy, and small things may be bought again. Not for a whole war: in one test game this was on for
+        six minutes, 64 probes went down to 29 and none was replaced."""
+        return (self.losing() and self.bot.minerals < config.UNITS_FIRST_BANK
+                and self.losing_for < config.UNITS_FIRST_AT_MOST)
+
+    def _time_the_losing(self) -> None:
+        now = self.bot.time
+        if self.losing():
+            if now - self._losing_last > config.LOSING_PAUSE:
+                self._losing_since = now
+            self._losing_last = now
+            self.losing_for = now - self._losing_since
+        elif now - self._losing_last > config.LOSING_PAUSE:
+            self.losing_for = 0.0
 
     def last_probes(self) -> bool:
         """So few probes left that the next one must not wait. In one ladder game the last one died with 30 minerals
@@ -199,7 +214,8 @@ class Macro:
         bot = self.bot
         wanted = bot.economy.ideal_worker_count()
         rich = config.REBUILD_ALL_BANK and bot.minerals >= config.REBUILD_PROBES_FROM and bot.time > 6 * 60
-        if self.rebuilding() and not rich and not self.last_probes():
+        long_war = self.losing_for >= config.UNITS_FIRST_AT_MOST      # dead probes are replaced, up to the limit below
+        if self.rebuilding() and not rich and not long_war and not self.last_probes():
             return
         if self.under_threat() and not rich:
             # Stop around 2-base saturation and build units; tighter while the army is tiny.
