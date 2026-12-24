@@ -78,6 +78,8 @@ PROBES_BEFORE_NEXUS = 50
 # While our army is being beaten (bot/combat.py Beating): units first, no nexus, tech, upgrades, gas or phoenixes.
 # In three ladder losses only 15 to 37% of our minerals went into units while the army died.
 UNITS_FIRST = _flag("BULWARK_UNITS_FIRST", True)
+# But not on one base, once our army beats what is left of an early rush with ease: then the second base comes first.
+SECOND_BASE_FIRST = _flag("BULWARK_SECOND_BASE_FIRST", True)
 UNITS_FIRST_BANK = 500            # with more than this banked every gateway is busy anyway
 UNITS_FIRST_AT_MOST = 90.0        # seconds: a probe pays for itself in 70, so a longer war needs the economy too...
 LOSING_PAUSE = 30.0               # ...and it is a new one after this long without a lost fight
@@ -734,6 +736,7 @@ RUSH_ZEALOTS = 5
 RUSH_LOW_GAS_UNTIL = 165          # zealots cost no gas
 RUSH_GAS_UNTIL = 300              # with any rush read, one probe per geyser is enough above this much gas
 RUSH_GAS_BANK = 150
+RUSH_AIR_GAS = _flag("BULWARK_RUSH_AIR_GAS", True)   # ...but not when flyers come: only stalkers shoot up, for 50 gas each
 
 # Rush defense (bot/rush.py): before RUSH_UNTIL, while the enemy army we know of is a match for ours. Ratios are army
 # sizes by damage and hp, 1.0 is an even fight.
@@ -746,7 +749,8 @@ RUSH_NEAR_RATIO = 1.5             # ...and those count as a match for us up to h
 RUSH_WEAKER_RATIO = 1.2           # below this: units before probes, tech and the next nexus...
 RUSH_HOLD_SECONDS = 40.0          # ...for this long
 RUSH_FIGHT_SECONDS = 15.0         # enemies at our bases this recently: no saving for a nexus or tech
-RUSH_MELEE_SHARE = 0.7            # zerglings and zealots are this share of the attack: probes can fight it
+RUSH_MELEE_SHARE = 0.7            # zerglings and zealots are this share of the attack: probes can fight it...
+RUSH_BANELINGS = 3                # ...unless this many banelings are among them
 RUSH_GROUP_BELOW = 1.3            # weaker than this without probes: everyone fights in the mineral line, probes too...
 RUSH_GROUP_UNTIL = 1.7            # ...until the army alone is this much stronger
 RUSH_KITE = _flag("BULWARK_RUSH_KITE", True)    # stalkers step back from zealots while they reload...
@@ -1062,10 +1066,13 @@ STAND_BY_WORKERS = _flag("BULWARK_STAND_BY_WORKERS", True)    # stalkers don't s
 DODGE = _flag("BULWARK_DODGE", True)
 DODGE_MARGIN = 0.4                # this far clear of the edge
 DODGE_MAX_WALK = 10.0             # look this far for a way out (a nuke hits everything within 8)
-DODGE_REACH = {"bile": 0.1, "nova": 2.5}     # leave when this close to it. A disruptor shot rolls faster than we walk
+DODGE_REACH = {"bile": 0.1, "nova": 2.5, "baneling": 3.5}   # leave when this close to it. A disruptor shot rolls faster than we walk
 BILE_SECONDS = 1.34               # from the spot showing up until the ravager shot lands (measured, 4.10 client)
 DODGE_SHOT_SECONDS = 0.35         # what one shot costs before walking out
 NOVA_RADIUS = 1.5                 # what a disruptor shot hits around itself
+DODGE_BANELINGS = _flag("BULWARK_DODGE_BANELINGS", True)   # probes run from them...
+BANELING_RADIUS = 2.2             # ...each hits everything this close to it
+BANELING_NEAR = 16.0              # only those this close to one of our nexuses
 
 # Burrowed lurkers that no observer sees (bot/buried.py). BULWARK_BURIED=0 turns it off.
 BURIED = _flag("BULWARK_BURIED", True)

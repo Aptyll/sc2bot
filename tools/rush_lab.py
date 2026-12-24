@@ -6,14 +6,15 @@
 
 The built-in AI's "rush" is one attack with one shape, and most real rushes look different. Four of these copy the build
 times, worker counts and wave sizes of ladder games we lost (pool, flood, roach, marines); the rest are standard rushes
-from research/early-attacks.md. They keep attacking until --time-limit.
+from research/early-attacks.md and some that no ladder bot has tried on us yet. They keep attacking until --time-limit.
 
 --bot-dir runs the Bulwark code of another folder, to compare two versions on the same maps and seeds. Copy a version
 to its own folder before a long batch, so that edits don't leak into running games.
 --hide-race plays as against someone who picked Random: Bulwark learns the race from the first unit it sees (~1:00).
+--bonus 0.4 gives the attacker 0.4 free units for every one it makes, for a rush played better than ours are.
 A game counts as held when we end it with a nexus, at least 20 probes, and no bigger enemy army than ours at home.
 NO ATTACK means that the opponent never came, so the game proves nothing: read its RUSHER lines in the log. The same
-goes for one that leaves most of its money unspent.
+goes for CRASHED, and for one that leaves most of its money unspent.
 Each game runs two clients: 3 at once is the most for 4 cores and 16 GB.
 """
 
@@ -34,7 +35,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PROXY_DISTANCE = 40                             # cells from our natural, on the way to the enemy
 LADDER_MAPS = ["MagannathaAIE_v2", "UltraloveAIE_v2", "LeyLinesAIE_v3", "TorchesAIE_v4", "PersephoneAIE_v4",
                "IncorporealAIE_v4", "PylonAIE_v4"]
-PRODUCTION = {"BARRACKS", "FACTORY", "GATEWAY", "STARPORT"}
+PRODUCTION = {"BARRACKS", "FACTORY", "GATEWAY", "STARPORT", "STARGATE", "ROBOTICSFACILITY"}
 
 
 @dataclass
@@ -58,13 +59,18 @@ class Rush:
     at_home: int = 0                            # with proxy: this many production buildings still go up at home
     mule: bool = False                          # orbital command and MULEs
     cannons: bool = False                       # pylons and photon cannons at our natural, then closer and closer to our nexus
+    banelings: int = 0                          # zerglings turned into banelings for the first wave, and kept up after it
+    staged: int = 0                             # this many banelings appear next to one of our mineral lines every 20 s
 
     def away(self, i: int) -> bool:
-        """Does this entry of the build list go up near our natural? A pylon does too, or the gateways there have no power."""
-        names = [name for _, name in self.build[:i + 1]]
-        if not self.proxy or names[-1] not in PRODUCTION | {"PYLON"}:
+        """Does this entry of the build list go up near our natural? A pylon goes where the next building that makes units
+        does, or that one has no power."""
+        names = [name for _, name in self.build]
+        if names[i] == "PYLON":
+            i = next((k for k in range(i, len(names)) if names[k] in PRODUCTION), i)
+        if not self.proxy or names[i] not in PRODUCTION | {"PYLON"}:
             return False
-        return not self.at_home or sum(name in PRODUCTION for name in names) > self.at_home
+        return sum(name in PRODUCTION for name in names[:i + 1]) > self.at_home
 
     @property
     def attacks(self) -> bool:
@@ -116,18 +122,45 @@ RUSHES = {
     "fourgate": Rush("Protoss", 22, [(18, "PYLON"), (38, "GATEWAY"), (46, "ASSIMILATOR"), (85, "CYBERNETICSCORE"),
                                      (95, "ASSIMILATOR"), (125, "GATEWAY"), (135, "GATEWAY"), (150, "GATEWAY")],
                      [("STALKER", None), ("ZEALOT", None)], 7, 4, gas=3),
+    # Common among humans, never met on the ladder so far.
+    "banelings": Rush("Zerg", 22, [(57, "HATCHERY"), (64, "SPAWNINGPOOL"), (66, "EXTRACTOR"), (135, "BANELINGNEST")],
+                      [("ZERGLING", None), ("BANELING", 0)], 26, 10, gas=3, upgrade="ZERGLINGMOVEMENTSPEED", queens=1, banelings=8),
+    "banelings12": Rush("Zerg", 15, [(18, "SPAWNINGPOOL"), (22, "EXTRACTOR"), (68, "BANELINGNEST")],
+                        [("ZERGLING", None), ("BANELING", 0)], 14, 8, gas=3, banelings=5),
+    "voidrays": Rush("Protoss", 22, [(18, "PYLON"), (36, "GATEWAY"), (44, "ASSIMILATOR"), (52, "ASSIMILATOR"), (84, "CYBERNETICSCORE"),
+                                     (92, "PYLON"), (121, "STARGATE"), (125, "STARGATE"), (150, "PYLON"), (155, "GATEWAY"),
+                                     (165, "GATEWAY")],
+                     [("VOIDRAY", None), ("ZEALOT", None)], 4, 3, proxy=True, at_home=1, gas=3),
+    "oracles": Rush("Protoss", 34, [(18, "PYLON"), (36, "GATEWAY"), (44, "ASSIMILATOR"), (52, "ASSIMILATOR"), (84, "CYBERNETICSCORE"),
+                                    (92, "PYLON"), (121, "STARGATE"), (150, "NEXUS")],
+                    [("ORACLE", None), ("STALKER", 2)], 1, 1, proxy=True, at_home=1, gas=3, hidden="ORACLE"),
+    "immortals": Rush("Protoss", 22, [(18, "PYLON"), (36, "GATEWAY"), (44, "ASSIMILATOR"), (52, "ASSIMILATOR"), (84, "CYBERNETICSCORE"),
+                                      (92, "PYLON"), (121, "ROBOTICSFACILITY"), (128, "GATEWAY"), (150, "GATEWAY")],
+                      [("IMMORTAL", None), ("STALKER", None), ("ZEALOT", None)], 5, 3, proxy=True, at_home=1, gas=3),
+    "adepts": Rush("Protoss", 23, [(18, "PYLON"), (36, "GATEWAY"), (44, "ASSIMILATOR"), (84, "CYBERNETICSCORE"), (90, "ASSIMILATOR"),
+                                   (122, "TWILIGHTCOUNCIL"), (128, "GATEWAY"), (136, "GATEWAY"), (150, "GATEWAY")],
+                   [("ADEPT", None)], 8, 4, gas=3, upgrade="ADEPTPIERCINGATTACK", hunt_workers=True),
+    "reapers": Rush("Terran", 20, [(14, "SUPPLYDEPOT"), (36, "BARRACKS"), (40, "REFINERY"), (52, "BARRACKS"), (62, "REFINERY"),
+                                   (76, "BARRACKS")], [("REAPER", None)], 3, 2, gas=3, hunt_workers=True),
+    "battlecruisers": Rush("Terran", 26, [(14, "SUPPLYDEPOT"), (40, "BARRACKS"), (44, "REFINERY"), (60, "REFINERY"), (86, "FACTORY"),
+                                          (129, "STARPORT"), (166, "FUSIONCORE"), (167, "STARPORTTECHLAB")],
+                           [("BATTLECRUISER", None), ("MARINE", 6)], 1, 1, gas=3, hidden="BATTLECRUISER"),
+    # No rush, a drill: what do a few Banelings in a mineral line cost, twelve times in a row?
+    "staged_banelings": Rush("Zerg", 14, [(40, "SPAWNINGPOOL")], [("BANELING", 0)], 1, 1, staged=4),
     "workers": Rush("Protoss", 12, [], [], 99, 99, hunt_workers=True, drones=12, drones_at=2),           # every worker attacks at once
     "cannons": Rush("Protoss", 17, [(18, "PYLON")], [], 99, 99, cannons=True),
 }
 
 
 # ------------------------------------------------------------------ one game --
-def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, replay: str | None, hide_race: bool = False) -> dict:
+def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, replay: str | None, hide_race: bool = False,
+         bonus: float = 0.0) -> dict:
     sys.path.insert(0, bot_dir)
     from sc2 import maps
     from sc2.bot_ai import BotAI
     from sc2.data import Race
     from sc2.ids.ability_id import AbilityId
+    from sc2.ids.buff_id import BuffId
     from sc2.ids.unit_typeid import UnitTypeId as U
     from sc2.ids.upgrade_id import UpgradeId
     from sc2.main import run_game
@@ -143,8 +176,10 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
     army_types = {U[n] for n, _ in spec.units}
     gas_types = {"EXTRACTOR", "REFINERY", "ASSIMILATOR"}
     production = {U[name] for name in PRODUCTION}
-    made_at = {U.MARINE: U.BARRACKS, U.HELLION: U.FACTORY, U.BANSHEE: U.STARPORT}
-    shared = {"army": 0.0, "first_wave_at": None, "unspent": 0}
+    made_at = {U.MARINE: U.BARRACKS, U.REAPER: U.BARRACKS, U.HELLION: U.FACTORY, U.BANSHEE: U.STARPORT, U.BATTLECRUISER: U.STARPORT,
+               U.ZEALOT: U.GATEWAY, U.STALKER: U.GATEWAY, U.ADEPT: U.GATEWAY, U.DARKTEMPLAR: U.GATEWAY,
+               U.IMMORTAL: U.ROBOTICSFACILITY, U.VOIDRAY: U.STARGATE, U.ORACLE: U.STARGATE}
+    shared = {"army": 0.0, "first_wave_at": None, "unspent": 0, "crashed": False, "halls": []}
 
     class Rusher(BotAI):
         async def on_start(self) -> None:
@@ -159,6 +194,12 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             self.hatch_worker = None
             self.hatch_done = self.spine_done = False
             self.cannon_ordered_at = -99.0
+            self.next_staged, self.staged = 150.0, 0
+            self.resting: set[int] = set()     # Oracles without energy or shield
+            self.jumped: dict[int, float] = {}                # Battlecruiser -> when it last jumped
+            self.met: set[int] = set()         # units already counted for the bonus...
+            self.gifts: dict = {}              # ...free ones that are about to appear...
+            self.owed = 0.0                    # ...and the part of the next one
 
         def send_builders(self) -> None:
             """An SCV stays with its barracks for 46 s, so each proxied one has its own, and it leaves in time."""
@@ -253,6 +294,13 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                     self.spine_done = True
 
         async def on_step(self, iteration: int) -> None:
+            try:
+                await self.play(iteration)
+            except (AttributeError, KeyError, IndexError, TypeError, ValueError, AssertionError):
+                shared["crashed"] = True       # we would "hold" that game
+                raise
+
+        async def play(self, iteration: int) -> None:
             if not self.townhalls:
                 return
             if spec.proxy and self.proxy_spot is None:
@@ -263,6 +311,8 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                                  for u in self.units.of_type(army_types) if u.type_id != U.ZERGLING) + 25 * self.units(U.ZERGLING).amount
             shared["army"] += 150 * self.structures(U.PHOTONCANNON).ready.amount
             shared["unspent"] = max(shared["unspent"], self.minerals)
+            await self.free_units()
+            await self.stage()
             self.make_workers()
             self.send_builders()
             self.orbital()
@@ -270,6 +320,7 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             await self.forward_hatchery()
             await self.cannon_rush()
             await self.make_supply()
+            self.morph()
             self.make_units()
             self.upgrade()
             if iteration % 6 == 0:
@@ -347,22 +398,31 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                     await self.expand_now()
                     self.done, self.ordered_at = self.done + 1, self.time
                 return
-            if t in {U.GATEWAY, U.CYBERNETICSCORE}:
+            if spec.race == "Protoss" and t != U.PYLON:
                 powered = self.structures(U.PYLON).ready
                 if not powered or (away and powered.closest_distance_to(self.proxy_spot) > 15):
                     return
             if t == U.PYLON:
                 near = self.proxy_spot if away else home.towards(self.game_info.map_center, 7)
             elif spec.race == "Protoss":
-                near = self.structures(U.PYLON).ready.closest_to(self.proxy_spot or home).position
+                near = self.structures(U.PYLON).ready.closest_to(self.proxy_spot if away else home).position
             else:
                 near = self.proxy_spot if away else home.towards(self.game_info.map_center, 9)
-            spot = await self.find_placement(t, near, max_distance=16, placement_step=2 if spec.race != "Terran" else 3,
-                                             addon_place=t == U.STARPORT)
+            spot = await self.room_for(t, near, max_distance=16, placement_step=2 if spec.race != "Terran" else 3,
+                                       addon_place=t == U.STARPORT)
             w = builder if away and builder is not None else self.select_build_worker(spot or home)
             if spot is not None and w is not None and (not away or w.distance_to(spot) < 25):
                 w.build(t, spot)
                 self.done, self.ordered_at = self.done + 1, self.time
+
+        async def room_for(self, t, near, **how):
+            """A place for this building, but not where a starport needs its tech lab: once blocked, no banshee ever came."""
+            labs = [p.position.offset((2.5, -0.5)) for p in self.structures(U.STARPORT)]
+            for _ in range(8):
+                spot = await self.find_placement(t, near, **how)
+                if spot is None or all(spot.distance_to(p) > 3 for p in labs):
+                    return spot
+            return None
 
         async def make_supply(self) -> None:
             if self.supply_cap >= 200 or self.time < 25:
@@ -376,7 +436,10 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                 if self.larva:
                     self.larva.random.train(U.OVERLORD)
             else:
-                await self.build(supply, near=self.start_location.towards(self.game_info.map_center, 6), max_distance=20)
+                spot = await self.room_for(supply, self.start_location.towards(self.game_info.map_center, 6), max_distance=20)
+                w = self.select_build_worker(spot) if spot is not None else None
+                if w is not None:
+                    w.build(supply, spot)
 
         def make_units(self) -> None:
             if spec.race == "Zerg" and self.structures(U.SPAWNINGPOOL).ready:
@@ -397,15 +460,52 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                     t = U[name]
                     if cap is not None and self.units(t).amount + self.already_pending(t) >= cap:
                         continue
-                    if spec.race == "Terran" and made_at.get(t) != m.type_id:
+                    if spec.race != "Zerg" and made_at.get(t) != m.type_id:
                         continue
                     if self.tech_requirement_progress(t) < 1 or not self.can_afford(t) or self.supply_left < 2:
                         continue
                     m.train(t)
                     break
 
+        def morph(self) -> None:
+            """Zerglings at home turn into banelings."""
+            if not spec.banelings or not self.structures(U.BANELINGNEST).ready:
+                return
+            missing = spec.banelings - self.units(U.BANELING).amount - self.units(U.BANELINGCOCOON).amount
+            for z in self.units(U.ZERGLING).tags_not_in(self.sent)[:max(0, missing)]:
+                if self.minerals < 25 or self.vespene < 25:
+                    break
+                z(AbilityId.MORPHTOBANELING_BANELING)      # z.train(U.BANELING) does nothing in the 4.10 client
+                self.minerals -= 25
+                self.vespene -= 25
+
+        async def stage(self) -> None:
+            if not spec.staged or self.time < self.next_staged or not shared["halls"]:
+                return
+            self.next_staged += 20
+            base = shared["halls"][self.staged % len(shared["halls"])]
+            self.staged += 1
+            line = self.mineral_field.closer_than(10, base).center
+            spots = [base.towards_with_random_angle(line, -k) for k in (9, 10, 11, 8, 7) for _ in range(6)]
+            spots = [p for p in spots if self.in_pathing_grid(p)]
+            if spots:
+                await self.client.debug_create_unit([[U.BANELING, spec.staged, spots[0], self.player_id]])
+
+        async def free_units(self) -> None:
+            """--bonus: every new unit brings a share of another one of its kind."""
+            for u in self.units.of_type(army_types).tags_not_in(self.met) if bonus else ():
+                self.met.add(u.tag)
+                if self.gifts.get(u.type_id, 0):
+                    self.gifts[u.type_id] -= 1
+                    continue
+                self.owed += bonus
+                if self.owed >= 1:
+                    self.owed -= 1
+                    self.gifts[u.type_id] = self.gifts.get(u.type_id, 0) + 1
+                    await self.client.debug_create_unit([[u.type_id, 1, u.position, self.player_id]])
+
         def upgrade(self) -> None:
-            if spec.upgrade and self.structures(U.SPAWNINGPOOL).ready and not self.already_pending_upgrade(UpgradeId[spec.upgrade]):
+            if spec.upgrade and not self.already_pending_upgrade(UpgradeId[spec.upgrade]):
                 self.research(UpgradeId[spec.upgrade])
 
         def mine(self) -> None:
@@ -424,12 +524,73 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                     continue
                 w.gather(self.mineral_field.closest_to(self.townhalls.ready.closest_to(w) if self.townhalls.ready else w))
 
+        def roll(self, u) -> bool:
+            """A baneling goes where it hits the most probes and zealots."""
+            near = self.enemy_units.filter(lambda e: not e.is_flying and e.distance_to(u) < 11)
+            if not near:
+                return False
+            best = max(near, key=lambda e: sum(2 if x.is_light else 1 for x in near.closer_than(2.2, e)) - 0.35 * e.distance_to(u))
+            if best.distance_to(u) < 1.4:
+                u(AbilityId.EXPLODE_EXPLODE)
+            elif best.distance_to(u) < 3:
+                u.attack(best)
+            else:
+                u.move(best.position)
+            return True
+
+        def fly_oracle(self, u) -> None:
+            """Kills probes in our main while there is energy, leaves when its shield is gone and comes back with 50 energy."""
+            home, main = self.proxy_spot or self.start_location, self.enemy_start_locations[0]
+            beam = u.has_buff(BuffId.ORACLEWEAPON)
+            if u.shield < 5 and u.health < 0.7 * u.health_max or u.energy < (3 if beam else 25):
+                self.resting.add(u.tag)
+            elif u.energy >= 50 and u.shield > 0.8 * u.shield_max:
+                self.resting.discard(u.tag)
+            if u.tag in self.resting:
+                if u.distance_to(home) > 5:
+                    u.move(home)
+                return
+            probes = self.enemy_units.of_type({U.PROBE}).closer_than(10, u)
+            line = main.towards(self.mineral_field.closer_than(10, main).center, 5)
+            if not probes:
+                if u.distance_to(line) > 2:
+                    u.move(line)
+            elif beam:
+                if u.weapon_cooldown <= 0 or u.is_idle or u.is_moving:
+                    u.attack(probes.closest_to(u))
+            elif probes.closest_distance_to(u) < 5 and u.energy >= 28:
+                u(AbilityId.BEHAVIOR_PULSARBEAMON)
+            else:
+                u.move(probes.closest_to(u).position)
+
+        def jump(self, u) -> bool:
+            """A battlecruiser jumps into the mineral line of our main, and home again when it is nearly dead."""
+            home, main = self.start_location, self.enemy_start_locations[0]
+            line = main.towards(self.mineral_field.closer_than(10, main).center, 5)
+            ready = self.time - self.jumped.get(u.tag, -99.0) > 71
+            to = None
+            if u.health < 0.3 * u.health_max:
+                if u.distance_to(home) > 30:
+                    to = home
+                else:
+                    for w in self.workers.closest_n_units(u, 4):
+                        w.repair(u)
+            elif u.distance_to(line) < 25:
+                return False
+            elif u.health > 0.9 * u.health_max:
+                to = line
+            if to is not None and ready:
+                u(AbilityId.EFFECT_TACTICALJUMP, to)
+                self.jumped[u.tag] = self.time
+            return True
+
         def attack_waves(self, iteration: int) -> None:
             army = self.units.of_type(army_types)
             if spec.hidden:
                 army = army.of_type(U[spec.hidden])
                 lab = self.structures(U.STARPORTTECHLAB).ready.idle
-                if lab and not self.already_pending_upgrade(UpgradeId.BANSHEECLOAK) and self.can_afford(UpgradeId.BANSHEECLOAK):
+                if (spec.hidden == "BANSHEE" and lab and not self.already_pending_upgrade(UpgradeId.BANSHEECLOAK)
+                        and self.can_afford(UpgradeId.BANSHEECLOAK)):
                     lab.first.research(UpgradeId.BANSHEECLOAK)
                 for b in army.of_type(U.BANSHEE):
                     if self.enemy_units.closer_than(12, b) and b.energy >= 25 and not b.is_cloaked and self.already_pending_upgrade(UpgradeId.BANSHEECLOAK) == 1:
@@ -439,7 +600,8 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                 self.fighters = self.workers.take(spec.drones).tags
                 shared["first_wave_at"] = round(self.time)
             need = spec.wave if self.sent else spec.first_wave
-            if waiting.amount >= need:
+            armed = not spec.banelings or bool(self.sent) or army(U.BANELING).amount >= 0.7 * spec.banelings
+            if waiting.amount >= need and armed:
                 if shared["first_wave_at"] is None:
                     shared["first_wave_at"] = round(self.time)
                     if spec.drones:
@@ -450,6 +612,13 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             bases = self.enemy_structures.of_type({U.NEXUS})
             main = self.enemy_start_locations[0]
             for u in army.tags_in(self.sent) + self.workers.tags_in(self.fighters):
+                if u.type_id == U.ORACLE:
+                    self.fly_oracle(u)
+                    continue
+                if u.type_id == U.BATTLECRUISER and self.jump(u) or u.type_id == U.BANELING and self.roll(u):
+                    continue
+                if u.type_id == U.VOIDRAY and self.enemy_units.of_type({U.STALKER}).closer_than(6.5, u):
+                    u(AbilityId.EFFECT_VOIDRAYPRISMATICALIGNMENT)
                 if spec.hunt_workers:
                     probes = self.enemy_units.of_type({U.PROBE}).closer_than(14, u)
                     fighters = self.enemy_units.exclude_type({U.PROBE}).closer_than(2, u)
@@ -499,6 +668,7 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
         async def on_step(self, iteration: int) -> None:
             await super().on_step(iteration)
             army = self.army.units()
+            shared["halls"] = [h.position for h in self.townhalls.ready]
             now = {"t": round(self.time), "probes": self.workers.amount, "probes_lost": self.probes_lost,
                    "army": round(self.army.value(army)), "units": army.amount, "theirs": round(shared["army"]),
                    "nexus": self.townhalls.ready.amount, "gates": round(self.macro.count(U.GATEWAY)), "bank": [self.minerals, self.vespene],
@@ -544,13 +714,14 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
     f = Reporter.final
     held = f["nexus"] >= 1 and f["probes"] >= 20 and f["army"] >= 0.7 * f["theirs"]
     return {"rush": rush_name, "map": map_name, "seed": seed, "held": held, "attack_at": shared["first_wave_at"],
-            "no_attack": spec.attacks and shared["first_wave_at"] is None, "unspent": shared["unspent"], **f,
+            "no_attack": spec.attacks and shared["first_wave_at"] is None, "crashed": shared["crashed"],
+            "unspent": shared["unspent"], **f,
             "errors": 0, "lines": Reporter.lines}
 
 
 # -------------------------------------------------------------------- batches --
 def batch(args) -> None:
-    rushes = list(RUSHES) if args.rushes == ["all"] else args.rushes
+    rushes = [name for name, r in RUSHES.items() if not r.staged] if args.rushes == ["all"] else args.rushes
     maps = LADDER_MAPS if args.maps == ["ladder"] else args.maps
     out = Path(args.out).resolve()
     logs = out.with_suffix("")
@@ -561,7 +732,7 @@ def batch(args) -> None:
         name = f"{rush}-{map_name}-{seed}"
         cmd = [sys.executable, str(Path(__file__).resolve()), "--one", rush, map_name, str(seed), "--bot-dir", args.bot_dir,
                "--time-limit", str(args.time_limit), "--replay", str(logs / f"{name}.SC2Replay"),
-               *(["--hide-race"] if args.hide_race else [])]
+               "--bonus", str(args.bonus), *(["--hide-race"] if args.hide_race else [])]
         with open(logs / f"{name}.log", "w") as log:
             try:
                 subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, env=dict(os.environ, PYTHONHASHSEED="0"), cwd=args.bot_dir, timeout=900)
@@ -574,7 +745,8 @@ def batch(args) -> None:
         with open(out, "a") as f:
             f.write(rows[-1] + "\n")
         r = json.loads(rows[-1])
-        print(f"{'LOST' if not r['held'] else 'NO ATTACK' if r['no_attack'] else 'held'}  {name}  {r['t']}s probes {r['probes']}"
+        how = "CRASHED" if r["crashed"] else "LOST" if not r["held"] else "NO ATTACK" if r["no_attack"] else "held"
+        print(f"{how}  {name}  {r['t']}s probes {r['probes']}"
               f" (lost {r['probes_lost']}) army {r['army']} vs {r['theirs']}, they left up to {r['unspent']} unspent,"
               f" read {r['read']}", flush=True)
 
@@ -585,10 +757,10 @@ def batch(args) -> None:
 def summary(paths: list[str]) -> None:
     tables = [{(r["rush"], r["map"], r["seed"]): r for r in map(json.loads, Path(p).read_text().splitlines())} for p in paths]
     common = set(tables[0]).intersection(*tables[1:])
-    fake = {k for k in common if any(t[k].get("no_attack") for t in tables)}
+    fake = {k for k in common if any(t[k].get("no_attack") or t[k].get("crashed") for t in tables)}
     common -= fake
     print(f"{len(common)} games in all files. Held / probes lost / our army minus theirs at the end"
-          + (f". Left out, because the opponent never attacked: {', '.join('-'.join(map(str, k)) for k in sorted(fake))}" if fake else ""))
+          + (f". Left out, because the opponent never attacked or crashed: {', '.join('-'.join(map(str, k)) for k in sorted(fake))}" if fake else ""))
     for rush in [r for r in RUSHES if any(k[0] == r for k in common)] + ["all"]:
         keys = [k for k in common if rush in (k[0], "all")]
         cells = []
@@ -609,6 +781,7 @@ def main() -> int:
     ap.add_argument("--time-limit", type=int, default=390)
     ap.add_argument("--bot-dir", default=str(ROOT), help="folder with the Bulwark version to test")
     ap.add_argument("--hide-race", action="store_true", help="their race is unknown at the start, as against a Random player")
+    ap.add_argument("--bonus", type=float, default=0.0, help="free units for every one the attacker makes")
     ap.add_argument("--out", default="replays/rush.jsonl")
     ap.add_argument("--summary", nargs="+", metavar="FILE")
     ap.add_argument("--one", nargs=3, metavar=("RUSH", "MAP", "SEED"), help="play a single game in this process")
@@ -619,7 +792,8 @@ def main() -> int:
     elif args.one:
         import logging
         logging.basicConfig(level=logging.INFO, format="%(message)s")
-        print("RESULT " + json.dumps(play(args.one[0], args.one[1], int(args.one[2]), args.time_limit, args.bot_dir, args.replay, args.hide_race)))
+        print("RESULT " + json.dumps(play(args.one[0], args.one[1], int(args.one[2]), args.time_limit, args.bot_dir, args.replay,
+                                          args.hide_race, args.bonus)))
     else:
         batch(args)
     return 0

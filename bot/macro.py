@@ -84,6 +84,7 @@ class Macro:
         self.units_first_seconds = 0.0       # for the stats
         self.losing_for = 0.0                # seconds, short breaks included
         self._losing_since = self._losing_last = -999.0
+        self.most_bases = 0                  # finished ones we had at the same time
         self._base_pylon_at: dict[int, float] = {}                   # nexus -> when we last ordered its first pylon
         self._power_pylon_at = -99.0
         self._saved_for: U | Up | None = None                        # what `saving_for` was half a second ago
@@ -117,6 +118,7 @@ class Macro:
 
     # ---------------------------------------------------------------- step --
     async def step(self) -> None:
+        self.most_bases = max(self.most_bases, self.bot.townhalls.ready.amount)
         self._time_the_losing()
         self.balance_gas()
         self.train_probes()
@@ -145,7 +147,8 @@ class Macro:
         rushed = early_pool and (bot.army.rush.imminent or bot.time < config.RUSH_LOW_GAS_UNTIL)
         # Against Firo's marines and SCVs 280 to 420 gas lay unused while every stalker waited for minerals.
         here = bot.army.rush.pressed if config.GAS_UNTIL_THEY_COME else self.under_threat()
-        short = bot.time < config.RUSH_GAS_UNTIL and (here or early_pool or bot.army.rush.imminent)
+        short = (bot.time < config.RUSH_GAS_UNTIL and (here or early_pool or bot.army.rush.imminent)
+                 and not bot.army.rush.air)
         geysers = sum(1 for g in bot.gas_buildings if g.is_ready and g.vespene_contents > 0)
         low = config.FEW_PROBES_MINERALS * (1 if eco.gas_workers_wanted > 1 else 2)  # no back and forth
         if (config.FEW_PROBES_MINE and bot.time > config.REFILL_GAS_FROM and bot.minerals < low
@@ -192,8 +195,15 @@ class Macro:
     def losing(self) -> bool:
         """Our army is being beaten right now, or what comes at our bases is bigger than it."""
         bot = self.bot
-        return config.UNITS_FIRST and (bot.army.beaten or bot.army.rush.weaker
-                                       or bot.time - bot.army.outmatched_at < config.BEATEN_SECONDS)
+        return config.UNITS_FIRST and not self.second_base_due() and (
+            bot.army.beaten or bot.army.rush.weaker or bot.time - bot.army.outmatched_at < config.BEATEN_SECONDS)
+
+    def second_base_due(self) -> bool:
+        """An early rush kept us on one base, and our army beats what is left of it with ease.
+
+        In a practice game against an early pool with Banelings that was so from 3:30 on. But we had just lost a fifth of the
+        army, which blocks a nexus for 90 s: the second base started at 4:42 to 5:07, with 21 probes waiting for it."""
+        return config.SECOND_BASE_FIRST and self.most_bases < 2 and self.bot.army.rush.ahead
 
     def units_first(self) -> bool:
         """The money goes into units before bases, tech, upgrades and more probes. With a little more than that banked
@@ -708,7 +718,8 @@ class Macro:
     # ----------------------------------------------------------- structures --
     def gas_target(self) -> int:
         bot = self.bot
-        if bot.army.rush.imminent or bot.scouting.read.response.rushed and bot.time < config.RUSH_LOW_GAS_UNTIL:
+        rush = bot.army.rush
+        if rush.imminent and not rush.air or bot.scouting.read.response.rushed and bot.time < config.RUSH_LOW_GAS_UNTIL:
             return 1
         if self.bases < 2 or bot.time < config.THIRD_GAS_TIME:
             # The second one after the core: it used to be bought 12 s before, and 200 gas then lay unused at 2:30.
