@@ -465,7 +465,7 @@ class Macro:
                 bot.research(wanted)
         ordered: set[Up] = set()
         for _ in can_start(bot.structures(U.FORGE)):
-            for up in FORGE_UPGRADES:
+            for up in self.forge_order():
                 if up in ordered or self.upgrade_state(up) > 0:
                     continue
                 prev = PREVIOUS_LEVEL.get(up)
@@ -477,6 +477,14 @@ class Macro:
                 if bot.research(up):
                     ordered.add(up)
                     break
+
+    def forge_order(self) -> list[Up]:
+        """Against Zerg weapons 2 before armor 1: with it a Colossus kills a zergling in one shot instead of two."""
+        if self.bot.pvz is None or not config.PVZ_WEAPONS_FIRST:
+            return FORGE_UPGRADES
+        weapons = Up.PROTOSSGROUNDWEAPONSLEVEL2
+        rest = [up for up in FORGE_UPGRADES if up is not weapons]
+        return [*rest[:1], weapons, *rest[1:]]
 
     def charge_time(self) -> float:
         plan = self.bot.pvp

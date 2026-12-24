@@ -98,6 +98,19 @@ facility comes at 4:50 now instead of 5:50, the bay as soon as it stands, and mo
 games the first one was out at 7:35 instead of 8:40, the second at 8:20, with as many units as before at 6:30 and 7:00. A bay also puts off the
 Void Rays against roaches until two colossi are out: one tech after the other. `BULWARK_PVZ_EARLY=0` brings the old times back.
 
+**Weapons 2 before armor 1.** Weapons 1 is done at about 7:00. The forge took armor 1 next, so weapons 2 was only there at 11:10. A colossus does 34
+damage to a zergling with weapons 1 and 38 with weapons 2, and a zergling has 35 health, so with weapons 2 one shot is enough (also against their first
+armor upgrade: 36). 27 stalkers and 3 colossi, worth 6,225, against two floods with speed, melee 1 and armor 1, nine fights each, all won:
+
+| Flood | Lost with armor 1, left | Lost with weapons 2, left |
+| --- | ---: | ---: |
+| 170 zerglings, 15 roaches, 5 hydralisks (6,500) | 2,175, 2,149 | 1,869, 2,730 |
+| 97 zerglings, 21 roaches, 19 hydralisks (7,375) | 1,808, 2,765 | 1,233, 3,058 |
+
+So weapons 2 comes first now, at about 9:05 to 9:30, and armor 1 after it. The gain of the fights alone is 1.7 times its error, no proof; the arithmetic
+of the one shot speaks for it. Both together were no better than weapons 2 alone (8 fights), so the second forge stays at 9:00.
+`BULWARK_PVZ_WEAPONS_FIRST=0` is the old order.
+
 ## What a human Zerg might try
 
 **Roaches and ravagers at our door at 4:20** (`ravager_allin` in `tools/zerg_lab.py`, 40% free units). All three quick games were won,

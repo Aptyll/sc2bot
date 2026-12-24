@@ -99,7 +99,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   of zerglings and hydralisks beat stalkers alone (`BULWARK_PVZ_EARLY=0`: a minute later). If more than half of their army is
   roaches, 4 Void Rays come instead (Stargate from 5:00, or after 2 colossi once the bay is paid for), and when
   mutalisks or a spire are seen the 2 phoenix guards. Carriers, up to 8, come from spare gas after the first 2 colossi and 28
-  stalkers.
+  stalkers. Weapons 2 comes before armor 1, because with it a colossus kills a zergling in one shot (`BULWARK_PVZ_WEAPONS_FIRST=0`:
+  armor 1 first).
 - **Stalkers with Blink are the core of the army** (Noah, 2026-12-22): 80% of gateway units, 10% zealots, 10% sentries.
   Zealots fill in when gas runs out, and lead only against an early pool until 5:00. Sentries walk and fight behind the
   middle of the stalkers and cast Guardian Shield when three or more ranged enemies are about to hit them.
