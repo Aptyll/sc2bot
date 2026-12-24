@@ -81,6 +81,34 @@ In the first mutalisk game the bot paid for phoenix guards and colossi at once, 
 first. In the second one the spire was seen only at 7:14, after the bay was bought, and the bay stood idle while more than a third of
 their army flew. **Mutalisks are the case where the colossus tech costs more than it gives.**
 
+## What a human Zerg might try
+
+**Roaches and ravagers at our door at 4:20** (`ravager_allin` in `tools/zerg_lab.py`, 40% free units). All three quick games were won,
+but the bot answered with ten zealots while up to 400 gas lay unused. 20 zerglings had been seen first, so it built for a pure
+zergling flood. The same minerals, before Blink, fights won:
+
+| Attack | 7 stalkers, 10 zealots | 11 stalkers, 5 zealots | 15 stalkers |
+| --- | ---: | ---: | ---: |
+| 26 zerglings, 12 roaches, 3 ravagers | 1 of 4 | 3 of 4 | 3 of 4 |
+| 44 zerglings, 6 roaches | 4 of 5 | 4 of 4 | 4 of 4 |
+| 60 zerglings | 4 of 6 | 5 of 6 | 4 of 6 |
+
+Now it builds 70% stalkers as soon as roaches and ravagers are a quarter of what we know of their army
+(`BULWARK_FLOOD_ROACHES`). The same three maps again, one game each:
+
+| | Before | Now |
+| --- | ---: | ---: |
+| Our army at 6:00 | 2,080, 2,280, 1,850 | 2,810, 2,690, 2,480 |
+| Killed and lost by 9:00 | 20,375 and 10,000 | 22,475 and 7,825 |
+
+**Mutalisks in an open fight** are no reason for other units. For the same money 30 stalkers beat 90 zerglings with 12 mutalisks 4 times
+out of 4, killing 3.4 per 1 lost. With 2 or 5 phoenixes or 3 archons instead of some of them it was 1.9 to 2.3. 37 stalkers beat 60
+zerglings with 20 mutalisks 4 times out of 4. What mutalisks cost us in full games is probes.
+
+**Lurkers** that walk at us lose: 37 stalkers beat 6 of them with 18 hydralisks, 8 roaches and 40 zerglings 4 times out of 4, and so do 27
+stalkers with 3 colossi. Dug in they are about even at the same cost (0.9 to 1.1 killed per 1 lost), with an observer there. The fight
+forecast sees that and stays out. 14 of 139 Zergs in our replays built a lurker den.
+
 ## Full practice games
 
 `tools/zerg_lab.py` plays a Zerg that follows the build orders, drone counts and attack times of opponents we met. It is simple (no

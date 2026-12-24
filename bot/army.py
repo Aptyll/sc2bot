@@ -1729,7 +1729,7 @@ class Army:
     def desired_type(self) -> U | None:
         bot = self.bot
         if self.rush.lings and (bot.pvz is None or self.rush.weaker or self.rush.flood_read()):
-            mix = config.FLOOD_MIX      # from 4:00 only for a real flood: most Zergs show nothing but zerglings until 6:00
+            mix = self.rush.flood_mix   # from 4:00 only for a real flood: most Zergs show nothing but zerglings until 6:00
         elif bot.pvz is not None and not bot.scouting.read.response.rushed:
             mix = config.PVZ_MIX
         elif bot.pvt is not None:
