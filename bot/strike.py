@@ -41,7 +41,7 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 ROLE = "strike"
-SUPPORT = {U.SENTRY, U.HIGHTEMPLAR}
+SUPPORT = {U.SENTRY, U.HIGHTEMPLAR, U.DISRUPTOR}
 FLAT_LURKER_DPS = 40.0      # one burrowed Lurker, its spines hit about two of us
 # Shoots at ground units: counted as part of the defence of a base.
 STATIC_GROUND = {U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.PLANETARYFORTRESS}
@@ -187,7 +187,7 @@ class Strike:
         if Up.CHARGE in self.bot.state.upgrades:
             types.add(U.ZEALOT)     # without Charge they never reach anything
         if self.bot.pvp is not None:
-            types.add(U.ARCHON)     # against Protoss they are the front line
+            types |= {U.ARCHON, U.DISRUPTOR}     # against Protoss archons are the front line
         return types
 
     def _killed(self) -> float:
