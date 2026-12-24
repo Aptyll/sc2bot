@@ -801,7 +801,7 @@ class Army:
             candidates = everyone.filter(lambda u: u.tag not in guard and self.detached.get(u.tag) in (None, "strike")
                                          and u.type_id in {U.STALKER, U.ZEALOT, U.IMMORTAL, U.ARCHON})
             added = 0
-            for u in sorted(candidates, key=lambda u: u.distance_to(spot)):
+            for u in sorted(candidates, key=lambda u: u.distance_to(spot) - config.GUARD_HEALTHY * _health_share(u)):
                 if need <= 0:
                     break
                 if u in near:
@@ -813,13 +813,30 @@ class Army:
             if added:
                 log.info("[%s] home guard: %d units against a raid worth %.0f at (%.0f, %.0f), the rest goes on",
                          bot.time_formatted, len(guard), self.value(raid), spot.x, spot.y)
+            enough = config.GUARD_RATIO * self._raid_value(raid) - self.value([u for u in near if u.tag not in guard])
         else:
-            spot = self.rally_point()
+            spot, enough = self.rally_point(), 0.0
         group = everyone.tags_in({t for t in guard if t in ours})
+        if group and config.GUARD_GOES_HOME:
+            group = self._send_home(group, spot, bool(raid), enough)
         if group:
             self._micro(group, spot, self.rally_point(), away=True, name="homeguard")
         tags = {e.tag for e in raid}
         return threats.filter(lambda e: e.tag not in tags)
+
+    def _send_home(self, guard: Units, spot: Point2, raided: bool, enough: float) -> Units:
+        """Those of the guard who are still far away: a nexus recalls them, or they walk. Returns the others, who fight.
+
+        They used to get an attack order from the middle of our attack, and joined every fight around them. 12 units called
+        back from the enemy's base against 40 zerglings were still there 75 seconds later, and 32 probes were dead."""
+        bot = self.bot
+        base = bot.townhalls.closest_to(spot).position if bot.townhalls else spot
+        there = guard.closer_than(config.GUARD_WALK, spot)
+        taken = self.recall.bring("homeguard", guard.tags_not_in(there.tags), base, raided and enough > 0, enough,
+                                  config.GUARD_RECALL_UNITS, stay=self.units().tags_not_in(guard.tags))
+        self._pull_back(guard.tags_not_in(there.tags | taken), self.enemy_fighters(), spot,
+                        bot.already_pending_upgrade(Up.BLINKTECH) == 1)
+        return there
 
     # ------------------------------------------------------------- closeout --
     @per_step
@@ -2096,6 +2113,10 @@ class Army:
             goal = self.bot.townhalls.closest_to(self._going_to).position    # the base the army is defending
         # Avoid warping into an ongoing fight unless that is all we have.
         return self.warpin.pylon(goal, 14 if self.regroup.active else 10 if config.GATHER else 8)
+
+
+def _health_share(u: Unit) -> float:
+    return (u.health + u.shield) / max(1.0, u.health_max + u.shield_max)
 
 
 def guard_need(raid: float, there: float, army: float) -> float | None:
