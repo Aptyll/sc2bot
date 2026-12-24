@@ -34,7 +34,7 @@ Every 0.18 s, for every base, in minerals:
 - The line empties if leaving is at least 100 cheaper, and fills again when waiting costs more than going back.
 - A nexus about to fall is left 8 seconds before.
 - One weak unit doesn't stop a base: only the probe it hits runs. Unless it kills two probes in 6 seconds.
-- **Stand:** where a raider is alone in a mineral line and no army is near, 7 to 10 probes attack it together, if that
+- **Stand:** where a few raiders are in a mineral line and no army is near, the probes attack them together, if that
   costs less than mining on or leaving. Details below.
 - Where the rush defense (`bot/rush.py`) fights together with the probes, nobody leaves.
 
@@ -70,10 +70,12 @@ In a replayed ladder raid one Adept killed 14 of 33 probes in 33 seconds. The ot
 nowhere to run, and after 6:00 probes were never sent to fight. In 22 recorded ladder games only 65 of 1,317 lost probes
 died like that, 30 of them to a single Reaper, which probes can't catch. A person who sees it will do it on purpose.
 
-The rule adds up the fight: six probes have room around one raider, they do 65% of what their weapon could (a ladder
-bot's Adept that kept moving took 37%), and the raider shoots until it is dead. Not against flyers, splash, anything
-that shoots and is faster than a probe, or marines with a medivac. If they have not won in twice the time it should
-take, they stop for 30 seconds. `BULWARK_PROBES_STAND=0` switches it off.
+The rule adds up the fight for every number of probes and takes the cheapest one that wins. Not against flyers, splash, or
+marines with a medivac. They go on as long as the raiders will be dead within 18 seconds at the speed they really go down.
+If not, or if nobody has reached them after 6 seconds, they stop for 30 seconds, or 60 if the raiders are faster than they
+are (Reapers, Stalkers). `BULWARK_PROBES_STAND=0` switches it off.
+
+The first version:
 
 | Raid, with none of our army at home | Raids | Probes lost per raid, before | with | Mined, before | with |
 |---|---|---|---|---|---|
@@ -86,6 +88,56 @@ take, they stop for 30 seconds. `BULWARK_PROBES_STAND=0` switches it off.
 One game per race (`tools/raid_lab.py --drill 3`), so single rows are rough. Against Zerglings, Zealots and Adepts the
 old rule already sent probes, but only before 6:00, and these raids came before that. The Adept raid from the ladder,
 played again, cost 7 and 10 probes instead of 14.
+
+## How probes fight
+
+Watched five times a second, nine probes attacked one Adept in our mineral line. Four reached it. The other five stood
+behind them until it was over, 9 seconds later. A probe with an attack order walks around other units, and between
+nexus and patches there is no room for that. A probe on its way to mine walks through all units, ours and theirs.
+
+So `bot/probe_fight.py` (`BULWARK_PROBE_FIGHT=0` switches it off):
+
+- sends a probe that can't reach its enemy to mine at a patch, or home with its minerals, if that straight walk leads past
+  the enemy. Once it is there it attacks.
+- takes a probe out of the fight when the next shots would kill it. It keeps away until the raiders are gone, and a fresh one
+  takes its place. Zerglings and Zealots hardly kill anyone that way.
+
+Practice fights in the 4.10 client, in the mineral line, raiders that go for the weakest probe in reach:
+
+| Raiders | Probes | Fights each | Lost, attack orders only | Lost now | Seconds, attack orders only | Seconds now |
+|---|---|---|---|---|---|---|
+| 1 Adept | 9 | 13 | 3.1 | 1.8 | 10.7 | 7.5 |
+| 2 Adepts | 9 | 3 | 7.3 | 4.7 | 13.6 | 11.2 |
+| 3 Marines | 14 | 9 | 3.2 | 1.6 | 7.5 | 4.3 |
+| 1 Zealot | 9 | 13 | 2.4 | 0.1 | 8.6 | 6.1 |
+| 2 Zealots | 14 | 3 | 9.3 | 1.0 | 17.7 | 13.8 |
+| 5 Zerglings | 14 | 3 | 4.7 | 1.0 | 9.7 | 8.0 |
+| 8 Zerglings | 14 | 6 | 6.5 | 2.3 | 11.4 | 8.9 |
+
+With 141 more of them, 18 kinds of raids against groups of 6, 10 and 16 probes, the bot now knows what a fight costs
+(`stand_fight`): each probe does 90% of what its weapon could, 14 have room around one raider, and a probe is out after
+36 damage, or 65 if the raiders have no gun and must walk to the next one. Of the damage by raiders with a gun 85% ends in
+dead probes, of that by Zerglings and Zealots 19%. It says the right winner for 53 of the 54 groups, and is off by 0.8
+probes and 1.3 seconds on average.
+
+The staged raids of the section above, live bot against this one, one game per race:
+
+| Raid, with none of our army at home | Raids | Probes lost per raid, before | with | Killed, before | with |
+|---|---|---|---|---|---|
+| 1 Marine, Marauder, Roach, Hydralisk or Stalker | 5 | 2.8 | 1.2 | 425 | 600 |
+| 2 Marauders, 2 Roaches or 3 Marines | 3 | 6.7 | 5.0 | 600 | 600 |
+| 1 to 8 Zerglings, Zealots or Adepts | 8 | 4.8 | 2.5 | 1,150 | 1,350 |
+| 6 Marines, 2 Reapers | 2 | 11.0 | 9.0 | 0 | 500 |
+| All | 18 | 5.2 | 3.3 | 2,175 | 3,050 |
+
+Two versions before this one showed what goes wrong when probes stop too early. A Stalker with 20 of 160 hit points left
+was let go and killed 5 more. A Marauder and a Roach were let go before the probes had reached them, and killed 8 and 5.
+
+Still bad: 6 Marines with nobody at home kill about as many probes as before (16 and 11, one raid each), but now all six
+die. Two Adepts shoot every probe twice at the same moment, so nobody can step out: 7 lost.
+
+The probes that help in the rush defense fight the same way. Practice rushes with it, one game each: an early pool and a
+Zergling flood, both held with 2 probes lost.
 
 ## Safe ways: around the raiders, or out of sight
 
