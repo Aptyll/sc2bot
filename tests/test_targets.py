@@ -14,7 +14,7 @@ ENEMIES = {U.MARINE: (13, 5, 0.61), U.ZEALOT: (12, 14, 0.86), U.IMMORTAL: (17, 4
 
 def enemy(tag, type_id, hp):
     return SimpleNamespace(tag=tag, type_id=type_id, health=hp, shield=0, position=Point2((5, 0)),
-                           attack_upgrade_level=0, armor_upgrade_level=0,
+                           attack_upgrade_level=0, armor_upgrade_level=0, has_buff=lambda buff: False,
                            calculate_damage_vs_target=lambda ours: (*ENEMIES[type_id][1:], 5))
 
 

@@ -1139,7 +1139,7 @@ class Army:
         return max(self._dps(e, u), 1.0) / shots
 
     def _shot(self, u: Unit, e: Unit) -> float:
-        key = (u.type_id, e.type_id, u.attack_upgrade_level, e.armor_upgrade_level)
+        key = (u.type_id, e.type_id, u.attack_upgrade_level, e.armor_upgrade_level, e.has_buff(BuffId.GUARDIANSHIELD))
         if key not in self._shot_cache:
             self._shot_cache[key] = u.calculate_damage_vs_target(e)[0]
         return self._shot_cache[key]
