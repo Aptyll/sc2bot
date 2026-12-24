@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import logging
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -283,8 +284,7 @@ class Regroup:
         army = self.army
         fighters = [e for e in threats if e.type_id not in WORKERS]
         if fighters:
-            groups = [[e for e in fighters if e.position.distance_to(a.position) < 13] for a in fighters[::max(1, len(fighters) // 8)]]
-            self._focus = _middle(max(groups, key=army.value))
+            self._focus = _middle(main_group(fighters, army.value))
         if self._focus is None:
             return []
         foes = [e for e in army._enemies_around(self._focus) if e.type_id not in WORKERS]
@@ -341,6 +341,12 @@ class Packs:
                      units.amount - late.amount)
             late = late.tags_not_in(pack.tags)
         return units.tags_in(self._out), late
+
+
+def main_group(units: list[Unit], value: Callable[[list[Unit]], float]) -> list[Unit]:
+    """The most valuable of the groups these units stand in. They may be from an earlier step: only positions count."""
+    anchors = units[::max(1, len(units) // 8)]
+    return max(([e for e in units if e.position.distance_to(a.position) < 13] for a in anchors), key=value, default=[])
 
 
 def army_foes(army: Army, focus: Point2) -> list[Unit]:

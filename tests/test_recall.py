@@ -1,5 +1,6 @@
 """The recall of the Nexus: where to cast it and when it is worth it (bot/recall.py)."""
 
+import math
 from types import SimpleNamespace
 
 from bot import config
@@ -77,7 +78,34 @@ def test_a_chased_group_that_is_nearly_home_just_walks_on():
     r._away, r._bunch = set(), {}
     r._nexus = lambda base: SimpleNamespace(distance_to=lambda p: 0.0)
     r.army = SimpleNamespace(enemy_fighters=lambda: [SimpleNamespace(position=(12.0, 0.0), type_id=None)], value=len)
-    assert r.bring("strike", Group(unit(10.0) for _ in range(12)), base=0.0, called=True) == set()
+    assert r.bring("strike", Group(unit(10.0) for _ in range(12)), where=0.0, called=True) == set()
+
+
+def big_strike(now):
+    """40 units 80 away from home in two clumps, nobody near them. Each is worth 1. Returns (recall, group, casts)."""
+    def unit(i):
+        x, y = 80.0 + 12 * (i % 2), 0.2 * i
+        return SimpleNamespace(tag=i, position=(x, y), radius=0.6, distance_to=lambda where: math.hypot(x, y), move=lambda p: None)
+    group = Group(unit(i) for i in range(40))
+    r, casts = recall(now, [60, 60, 60]), []
+    r._away, r._bunch = set(), {}
+    r._nexus = lambda where: SimpleNamespace(distance_to=lambda p: 0.0)
+    r.army = SimpleNamespace(enemy_fighters=lambda: Group(), value=len)
+    r._weights = lambda units: [1.0] * len(units)
+    r._do = lambda name, nexus, spot, units, of: casts.append(len(units))
+    return r, group, casts
+
+
+def test_a_big_strike_sends_as_many_home_as_are_needed_there():
+    r, group, casts = big_strike(config.RECALL_KEEP_FROM + 1)
+    r.bring("strike", group, where=None, called=True, need=10)
+    assert len(casts) == 1 and 10 <= casts[0] <= 20
+    # What fits into one cast is not enough for home to hold: they walk, all together.
+    r, group, casts = big_strike(config.RECALL_KEEP_FROM + 1)
+    r._bunch = {"strike": (r.bot.time - 10, r.bot.time)}
+    assert r.bring("strike", group, where=None, called=True, need=30) == set() and not casts
+    # Nobody needs them and nobody follows them.
+    assert r.bring("strike", group, where=None, called=False, need=0) == set() and not casts
 
 
 def test_ready_needs_energy_and_the_cooldown():

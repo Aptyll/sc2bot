@@ -171,7 +171,8 @@ RECALL_CHASED = 0.25              # enemies near them worth this share of the gr
 RECALL_FULL = 18                  # stalkers that fit into one cast
 RECALL_FULL_SHARE = 0.75          # cast at once when it takes this share of what could fit...
 RECALL_BUNCH_SECONDS = 1.0        # ...else bunch up first, at most this long (twice as long when nobody chases them)
-RECALL_TOGETHER = 0.6             # nobody chases them: only if it takes this share of the group
+RECALL_TOGETHER = 0.6             # nobody chases them: only if it takes this share of the group...
+RECALL_ENOUGH = 1.2               # ...or if those at home are worth this many times the attack with the ones it takes
 # Strike (bot/strike.py): from the mid game on we attack their outer bases instead of waiting.
 STRIKE_LEVEL = 2                  # 0 off, 1 one base per trip, 2 keep going with reinforcements
 STRIKE_HOLD_MAXED = _flag("BULWARK_STRIKE_HOLD", True)   # with strikes on, no whole-army attack into a bigger army

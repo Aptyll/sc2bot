@@ -29,6 +29,7 @@ from sc2.units import Units
 from bot import config
 from bot.build_read import TOWNHALLS, WORKERS
 from bot.combat import strength_ratio
+from bot.regroup import main_group
 from bot.scouting import NOT_ARMY
 from bot.split import gathered
 
@@ -120,7 +121,9 @@ class Strike:
         self._joining: set[int] = set()        # reinforcements still on the way
         self._joining_since = 0.0
         self._raid = 0.0                       # value of the enemies at our bases
+        self._raid_at: Point2 | None = None    # where most of them are
         self._called_home = False              # going home because they are needed there
+        self._trouble: tuple[Point2, float] | None = None    # what called us home: where and how much
         self._next_reinforce = 0.0
         self._bases_hit = 0
         self._logged = -99.0
@@ -188,7 +191,9 @@ class Strike:
             cost = self.bot.calculate_unit_value(u.type_id)
             self._unit_value[u.tag] = cost.minerals + cost.vespene
         self._joining &= group.tags
-        self._raid = self.army.value([e for e in threats if e.type_id not in WORKERS])
+        raid = [e for e in threats if e.type_id not in WORKERS]
+        self._raid = self.army.value(raid)
+        self._raid_at = _middle(main_group(raid, self.army.value)) if raid else None
         if self.phase is not Phase.RETREAT:
             reason = self._home_in_trouble(threats)
             if reason:
@@ -360,8 +365,11 @@ class Strike:
             for u in group.tags_not_in(fighting.tags):
                 u.move(rally)
             return
-        called = self._called_home or self._raid >= config.STRIKE_RECALL_VALUE
-        group = group.tags_not_in(army.recall.bring("strike", group, rally, called))
+        serious = self._raid >= config.STRIKE_RECALL_VALUE
+        called = serious or self._called_home and bot.time - self._since < 8    # not when it is over already
+        where, theirs = (self._raid_at, self._raid) if serious else self._trouble or (rally, 0.0)
+        need = config.RECALL_ENOUGH * theirs - army.value(army.units().tags_not_in(army.detached))
+        group = group.tags_not_in(army.recall.bring("strike", group, where, called, need))
         army._fall_back(group, army.enemy_fighters(), rally, bot.already_pending_upgrade(Up.BLINKTECH) == 1)
 
     def _reinforce(self, group: Units) -> bool:
@@ -408,12 +416,14 @@ class Strike:
 
     def _home_in_trouble(self, threats: Units) -> str | None:
         army = self.army
+        self._trouble = None
         attackers = [e for e in threats if e.type_id not in WORKERS]
         cluster = self.bot.scouting.enemy_army_cluster(max_age=8.0)
         if not attackers and cluster and self.bot.scouting.incoming() is not None:
             # Their army walks to our bases and slipped past the strike: go back before it arrives, not after.
             home_value = army.value(army.units().tags_not_in(army.detached))
             if self._too_big_for_home(cluster[1], home_value):
+                self._trouble = cluster[:2]
                 return f"their army is heading for us ({cluster[1]:.0f} against {home_value:.0f} at home)"
         if not attackers or army.value(attackers) < config.STRIKE_RECALL_VALUE:
             return None

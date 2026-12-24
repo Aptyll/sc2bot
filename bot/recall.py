@@ -13,6 +13,7 @@ Whom it takes is settled at the cast: until then they may walk and shoot, they a
 from __future__ import annotations
 
 import logging
+import math
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -87,20 +88,21 @@ class Recall:
         return bases.closest_to(self.army.rally_point()).tag
 
     # ------------------------------------------------------------------ cast --
-    def bring(self, name: str, group: Units, base: Point2, called: bool = False) -> set[int]:
-        """Call this every step while a group is on its way home to `base`. Returns the units it gives orders to itself:
+    def bring(self, name: str, group: Units, where: Point2, called: bool = False, need: float = math.inf) -> set[int]:
+        """Call this every step while a group is on its way home to `where`. Returns the units it gives orders to itself:
         those that bunch up for a moment before the cast, and those already on their way.
 
-        called: they are needed at home. Otherwise only a group with enemies at its heels is worth the energy."""
+        called: they are needed at home. Otherwise only a group with enemies at its heels is worth the energy.
+        need: the value that must arrive for home to hold. If one cast brings that much, the others may walk."""
         now = self.bot.time
         if self._away:
             flying = group.tags_in(self._away)
-            self._shoot_and_step_back(flying, base)
+            self._shoot_and_step_back(flying, where)
             return flying.tags
         if not self.ready() or group.amount < config.RECALL_MIN_UNITS:
             return set()
-        nexus = self._nexus(base)
-        far = group.filter(lambda u: saves_time(u.distance_to(base), nexus.distance_to(base)))
+        nexus = self._nexus(where)
+        far = group.filter(lambda u: saves_time(u.distance_to(where), nexus.distance_to(where)))
         if far.amount < config.RECALL_MIN_UNITS:
             return set()
         chased = self._chased(far)
@@ -115,7 +117,8 @@ class Recall:
         patience = config.RECALL_BUNCH_SECONDS * (1.0 if chased else 2.0)
         full = len(inside) >= config.RECALL_FULL_SHARE * min(len(units), config.RECALL_FULL)
         # A group nobody follows is not torn apart: the first half would meet the enemy at home without the second.
-        together = chased or sum(weights[i] for i in inside) >= config.RECALL_TOGETHER * sum(weights)
+        together = (chased or sum(weights[i] for i in inside) >= config.RECALL_TOGETHER * sum(weights)
+                    or self.army.value([units[i] for i in inside]) >= need)
         if len(inside) >= config.RECALL_MIN_UNITS and together and (full or now - since >= patience):
             self._do(name, nexus, Point2(spot), [units[i] for i in inside], len(units))
             return set()
@@ -157,11 +160,11 @@ class Recall:
             self._away = set()
 
     # --------------------------------------------------------------- choices --
-    def _nexus(self, base: Point2) -> Unit:
+    def _nexus(self, where: Point2) -> Unit:
         """The one with enough energy closest to where they are needed, not in the middle of the enemy if we can help it."""
         able = self.bot.townhalls.ready.filter(lambda n: n.energy >= ENERGY)
         fighters = self.army.enemy_fighters()
-        return (able.filter(lambda n: not fighters.closer_than(9, n)) or able).closest_to(base)
+        return (able.filter(lambda n: not fighters.closer_than(9, n)) or able).closest_to(where)
 
     def _chased(self, group: Units) -> bool:
         """A real part of the enemy army is at them."""
