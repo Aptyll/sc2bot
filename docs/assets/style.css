@@ -47,12 +47,15 @@ pre code { padding: 0; }
 .brand img { width: 26px; height: 26px; }
 .brand span { font-weight: 400; font-stretch: 96%; font-size: .92rem; color: var(--muted); }
 .navbar nav { display: flex; gap: 24px; align-items: center; flex: 1; }
-.navbar nav a:not(.go) { color: var(--muted); text-decoration: none; font-weight: 550; line-height: 54px; border-bottom: 2px solid transparent; white-space: nowrap; }
-.navbar nav a:not(.go):hover { color: var(--text); }
-.navbar nav a:not(.go)[aria-current="page"] { color: var(--text); border-color: var(--us); }
+.navbar nav a { color: var(--muted); text-decoration: none; font-weight: 550; line-height: 54px; border-bottom: 2px solid transparent; white-space: nowrap; }
+.navbar nav a:hover { color: var(--text); }
+.navbar nav a[aria-current="page"] { color: var(--text); border-color: var(--us); }
 .navbar nav .ext { margin-left: auto; }
 .navbar .go { padding: 5px 16px; border: 1px solid var(--us); border-radius: var(--r); color: var(--us); font-weight: 700; text-decoration: none; white-space: nowrap; }
 .navbar .go:hover, .navbar .go[aria-current="page"] { background: var(--us); color: var(--on-us); }
+.parts { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 10px; }
+.parts a { flex: none; padding: 5px 13px; border: 1px solid var(--line-2); border-radius: 99px; color: var(--text); font-size: .92rem; font-weight: 600; text-decoration: none; }
+.parts a:hover { background: var(--raise-2); }
 .skip { position: absolute; left: 16px; top: -60px; z-index: 20; padding: 9px 16px; border-radius: var(--r); background: var(--us); color: var(--on-us); font-weight: 700; }
 .skip:focus { top: 8px; }
 main:focus { outline: none; }
@@ -196,12 +199,12 @@ footer nav a[aria-current="page"] { color: var(--muted); }
 .races { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .races > div { display: flex; gap: 16px; align-items: center; background: var(--raise); border-radius: var(--r); overflow: hidden; padding-right: 14px; }
 .races img { width: 104px; height: 104px; object-fit: cover; flex: none; }
-.races p, .words dd { color: var(--muted); line-height: 1.4; }
+.races p, .words p { color: var(--muted); line-height: 1.4; }
 .jump { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 14px; }
-.words { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 0 32px; margin: 0; }
-.words > div { display: flex; gap: 14px; align-items: flex-start; padding: 14px 0; border-top: 1px solid var(--line); }
+.words { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 0 32px; margin: 0; }
+.words > li { display: flex; gap: 14px; align-items: flex-start; padding: 14px 0; border-top: 1px solid var(--line); }
 .words img { width: 56px; height: 56px; object-fit: cover; border-radius: 4px; flex: none; }
-.words dt { font-weight: 700; } .words dd { margin: 0; }
+.words b { display: block; } .words p { margin: 0; }
 
 /* Results */
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; }
@@ -262,17 +265,17 @@ kbd { font: inherit; font-size: .92em; font-weight: 650; color: var(--text); bor
   h2 { margin-top: 52px; }
 }
 /* Phones: name above, pages below. Only the row with the pages stays while scrolling. */
-@media (max-width: 720px) {
-  #site-nav { min-height: 89px; }
-  .site-nav { top: -40px; }
+@media (max-width: 880px) {
+  #site-nav { min-height: 95px; }
+  .site-nav { top: -48px; }
   .navbar { flex-wrap: wrap; gap: 0; height: auto; }
-  .brand { width: 100%; height: 40px; }
-  .navbar nav { gap: 4px; justify-content: space-between; }
-  .navbar nav a:not(.go) { line-height: 46px; }
+  .brand { flex: 1; height: 48px; }
+  .navbar nav { order: 1; flex: 0 0 100%; gap: 4px; justify-content: space-between; }
+  .navbar nav a { line-height: 44px; }
   .navbar nav .ext { display: none; }
-  .navbar .go { padding: 4px 12px; }
+  .parts { flex-wrap: nowrap; overflow-x: auto; margin-inline: -16px; padding-inline: 16px; scrollbar-width: none; }
 }
 @media (max-width: 480px) {
   .versus { grid-template-columns: 1fr; }
 }
-@media (max-width: 350px) { .navbar nav { font-size: .88rem; } }
+@media (max-width: 350px) { .navbar nav { font-size: .88rem; } .brand span { display: none; } }

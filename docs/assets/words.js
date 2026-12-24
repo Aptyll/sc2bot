@@ -15,9 +15,9 @@
     jump.append(link);
     const h = el("h2", "", g.group);
     h.id = id;
-    const list = el("dl", "words");
+    const list = el("ul", "words");
     for (const w of g.words) {
-      const row = el("div");
+      const row = el("li");
       if (w.img) {
         const img = el("img");
         img.alt = "";
@@ -27,7 +27,7 @@
         row.append(img);
       }
       const text = el("div");
-      text.append(el("dt", "", w.word), el("dd", "", w.text));
+      text.append(el("b", "", w.word), el("p", "", w.text));
       row.append(text);
       list.append(row);
     }
