@@ -29,6 +29,7 @@ Every page's `<head>` has the tags for link previews. Change `og:title` together
 
 ## Colors
 
+The site is graphite: everything you read or press is grey or white, and gold and coral appear only in charts, maps and results.
 All colors are variables at the top of `assets/style.css`. Use those, not new hex values.
 
 | Variable | Use |
@@ -36,10 +37,9 @@ All colors are variables at the top of `assets/style.css`. Use those, not new he
 | `--bg`, `--raise`, `--raise-2` | Page ground, a card on it, a hover or a panel inside a card |
 | `--text`, `--muted` | Main text, secondary text. Both are easy to read on all three grounds |
 | `--line`, `--line-2` | Dividers, the border of a button or other control |
-| `--us` | Bulwark, wins, links and buttons. Text on gold is `--on-us` |
-| `--them` | The enemy, losses |
-| `--info` | Scouting, and marks that explain a picture |
-| `--good` | An idea that works |
+| `--us` | Gold, only in data: Bulwark and its wins. Text on gold is `--on-us` |
+| `--them` | Coral, only in data: the enemy and our losses |
+| `--info` | White marks that explain a picture |
 | `--neutral` | The "before" bar beside a gold one |
 | `--screen`, `--shade` | Behind footage, labels on top of footage |
 
