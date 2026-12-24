@@ -60,6 +60,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/drops.py` | **Drops:** a Medivac, Warp Prism or Overlord that comes near our bases without its army counts as an enemy worth what it probably carries, from the moment we see it. A squad of the right size leaves for the mineral line it flies to, Stalkers shoot it before those who are out already, the gateways make Stalkers next to that base, and the probes leave 2.5 seconds before it is there unless enough of ours wait for it. Off with `BULWARK_DROPS=0`. Results: `research/against-terran.md`. |
 | `bot/runby.py` | **Raids at full supply:** full, 1,500 minerals in the bank, and for 10 seconds they had too much army for an attack of ours: 6 to 12 Zealots with Charge walk around their army to the base furthest from it, kill workers, then the townhall, then the next base, and don't come back. The bank replaces them. They leave when a scout has just seen most of his army (or after 30 seconds more), and look at the next 45 cells of their way every 2 seconds: his army there means another way, another base, or home. Off with `BULWARK_RUNBY=0`. |
 | `bot/early_positions.py` | Where the first units stand until 6:30: an arc behind the natural's opening, plus a stalker by the main minerals against reapers, oracles and drops, helped by every stalker that is next to the intruder. Predicts where a reaper enters. See research/early-attacks.md. |
+| `bot/skirmish.py` | **Small fights against Protoss until 6:30:** the whole group fights, or the whole group goes back to its place, and up our ramp when they are more than twice as strong. Those who are near count against everybody of theirs seen near the fight in the last 10 seconds. Nobody runs after them, nobody walks up alone, a unit steps back while it reloads when more of theirs reach it than of ours can shoot back, and hurt ones leave until their shields are back if the others are strong enough without them. Off with `BULWARK_SKIRMISH=0`. Why and results: [research/early-attacks.md](research/early-attacks.md). |
 
 ## Game plan
 
@@ -283,6 +284,8 @@ Results up to 2026-12-22. Samples are small.
 - **An army in two places** (2026-12-24): `python tools/called_home.py` plays 90 real ladder attacks again while 60% of our army is out.
   With the recall we killed 1.46 per 1 lost instead of 1.04 (12 fights), see [research/army-losses.md](research/army-losses.md). `tools/restage.py`
   plays any moment of a ladder replay on with today's bot, but one run says little: two runs of the same moment differ by up to 3,600.
+  With `--skilled` their ground army steps back between two shots, shoots the same target and pulls hurt units out (`tools/duelist.py`),
+  as the best ladder bots do and a good human will.
 
 ## Known gaps / next ideas
 

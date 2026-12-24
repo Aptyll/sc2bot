@@ -2,6 +2,7 @@
 
     python tools/restage.py moments/07.pkl --length 180 --seed 1
     BULWARK_REGROUP=0 python tools/restage.py ...
+    python tools/restage.py moments/07.pkl --skilled       # the enemy fights with good unit control (tools/duelist.py)
 
 A moment file (tools/restage_moments.py makes them from ladder replays) holds every unit of both sides at one moment of a
 real game, plus where the enemy's army units were in the three minutes after it. This tool starts a game on the same
@@ -10,6 +11,7 @@ map, puts all of that in place with debug commands and lets Bulwark play on from
 The enemy army is a ghost of the real one: each unit attack-moves along the path it took in the real game, units they
 built later appear when and where they did, tanks siege where they sieged. It does not react to us, cast spells or
 micro, so it is weaker than the real opponent: compare two versions of the bot on it, don't read the numbers as such.
+With --skilled its ground units leave the recorded paths once they meet us, and fight like the best ladder bots do.
 Prints one JSON line with what we lost, killed and still have at the end.
 """
 
@@ -27,7 +29,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tools"))
 
+from duelist import NO_FIGHTERS, Duelist  # noqa: E402
 from loguru import logger  # noqa: E402
 from sc2 import maps  # noqa: E402
 from sc2.bot_ai import BotAI  # noqa: E402
@@ -49,12 +53,15 @@ MORPHS = {(U.SIEGETANK, U.SIEGETANKSIEGED): A.SIEGEMODE_SIEGEMODE, (U.SIEGETANKS
           (U.WIDOWMINE, U.WIDOWMINEBURROWED): A.BURROWDOWN_WIDOWMINE, (U.WIDOWMINEBURROWED, U.WIDOWMINE): A.BURROWUP_WIDOWMINE,
           (U.VIKINGFIGHTER, U.VIKINGASSAULT): A.MORPH_VIKINGASSAULTMODE,
           (U.VIKINGASSAULT, U.VIKINGFIGHTER): A.MORPH_VIKINGFIGHTERMODE}
+SIEGERS = {t for pair in MORPHS for t in pair}
 TOWNHALLS = {U.NEXUS, U.HATCHERY, U.LAIR, U.HIVE, U.COMMANDCENTER, U.ORBITALCOMMAND, U.PLANETARYFORTRESS}
 
 
 class Shared:
     moment: dict = {}
     wrong_side = False
+    skilled = False
+    bases: list = []        # where our townhalls stand right now: a skilled opponent knows where to go
 
 
 _join = Client.join_game
@@ -79,7 +86,9 @@ class Ghost(BotAI):
     """The enemy: puts both sides in place, then walks its army along the recorded paths."""
 
     async def on_start(self):
-        self.client.game_step = 8
+        self.client.game_step = 4 if Shared.skilled else 8
+        self.duelist = Duelist(self)
+        self.met = False                        # our army and theirs have seen each other
         self.m = Shared.moment
         self.placed = False
         self.ghost_of: dict[int, int] = {}      # our unit tag -> tag in the replay
@@ -139,7 +148,10 @@ class Ghost(BotAI):
         alive = [self.recorded(tag, t + 2) for tag in self.path if self.path[tag][0][0] <= t]
         alive = [a[1] for a in alive if a]
         army = (Point2((statistics.median(p.x for p in alive), statistics.median(p.y for p in alive))) if alive else None)
-        for u in self.units.tags_in(self.ghost_of):
+        ghosts = self.units.tags_in(self.ghost_of)
+        if Shared.skilled:
+            ghosts = self.fight(ghosts, army)
+        for u in ghosts:
             now = self.recorded(self.ghost_of[u.tag], t + 2)
             if now is not None and (u.type_id, now[0]) in MORPHS and u.distance_to(now[1]) < 6:
                 u(MORPHS[u.type_id, now[0]])
@@ -155,6 +167,19 @@ class Ghost(BotAI):
                 continue
             self.ordered[u.tag] = (goal, t)
             u.attack(goal)
+
+
+    def fight(self, ghosts, army):
+        """Good unit control for the ground units, from the moment they meet us. Returns those who go on along their paths."""
+        fighters = ghosts.filter(lambda u: not u.is_flying and u.type_id not in NO_FIGHTERS and u.type_id not in SIEGERS)
+        if not self.met:
+            foes = self.enemy_units.filter(lambda e: e.type_id not in NO_FIGHTERS)
+            self.met = any(foes.closer_than(13, u) for u in fighters) if foes else False
+        if not self.met or not fighters:
+            return ghosts
+        goal = fighters.center.closest(Shared.bases) if Shared.bases else army or self.enemy_start_locations[0]
+        self.duelist.order(fighters, goal, self.start_location)
+        return ghosts.tags_not_in(fighters.tags)
 
 
 class Restaged(BulwarkBot):
@@ -194,6 +219,7 @@ class Restaged(BulwarkBot):
         if Shared.wrong_side:
             return
         m = self.m
+        Shared.bases = [h.position for h in self.townhalls]
         if iteration == 1:
             for _ in range(m["upgrades"][0]):
                 await self.client.debug_upgrade()
@@ -256,7 +282,9 @@ def main() -> int:
     ap.add_argument("--length", type=int, default=180, help="seconds to play on, at most what the file holds (about 210)")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--save-replay", type=str)
+    ap.add_argument("--skilled", action="store_true", help="the enemy steps back while reloading, focuses, pulls hurt units out")
     args = ap.parse_args()
+    Shared.skilled = args.skilled
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     logger.remove()     # python-sc2 logs every step
     logger.add(sys.stderr, level="ERROR")
