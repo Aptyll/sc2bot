@@ -106,6 +106,14 @@ Later the same night, from the rushes we had never faced:
 - **The second base first once the rush is beaten** (`BULWARK_SECOND_BASE_FIRST=0`). After a lost fight no nexus is bought for
   up to 90 s. After an early pool with banelings we were twice as strong from 3:30 on, and 21 probes waited on one base until
   4:42 to 5:07. While we never had two bases and our army beats what is left of theirs with ease, that rule no longer counts.
+- **Full gas on one base from 20 probes on** (`BULWARK_RUSH_FULL_GAS=0`). A rush read left one probe on one geyser for three minutes.
+  Zealots cost no gas, but after the first five everything else does: up to four gateways waited for a stalker's 50 gas with 200 to
+  350 minerals in the bank. 16 probes on one base's minerals earn as much as 21 (1,090 and 1,120 a minute in the same rush), and the other
+  six bring 270 more gas. It starts once the Cybernetics Core is 60% done, with two geysers.
+- **A beaten rush is over** (`RushDefense.beaten`, `BULWARK_RUSH_BEATEN=0`). An early pool or a proxy stays in the scouting's read for
+  minutes, and as long as it does every chrono boost goes to the gateways and one nexus makes a probe every 12 seconds. It now ends when an
+  attack was here, nobody has been at our bases for 10 seconds, nothing of theirs stands on our side of the map, and our army is
+  2.5 times as strong as everybody we ever saw and didn't kill. Not after a zergling flood, which comes again and again.
 - **Enemies we only remember are measured by their place.** Before a probe joins a fight it checks whether the next shots would
   kill it, also against zerglings that just stepped out of sight. For those python-sc2 gave the distance of some other unit
   (30 instead of 13), or an error that ended the army's step and switched its fight choices off for the rest of the game
@@ -136,6 +144,22 @@ same income). Against Terran 10 probes fewer and 8 army supply more, because a o
 **Finishing hidden gateways off** (`proxygate4`; Magannatha, Persephone, Torches; before and after the new clean-up): sent
 back 3, 6, 5 times and then 2, 2, 1 times. Gateways left at 6:30: 4, 4, 4 and then 0, 4, 1. Probes, army and income at 6:30
 are the same, so this ends the rush sooner on two maps of three and gains nothing before 6:30.
+
+**The economy after a rush** (12-24, 12:20 UTC). One game each at 6:30, probes and our army against theirs, before and with the two rules
+"full gas on one base" and "a beaten rush is over":
+
+| Rush | Torches before | Torches now | Ultralove before | Ultralove now |
+|---|---|---|---|---|
+| `banelings12` | 35, 2,244 : 600 | 39, 3,074 : 0 | 40, 2,570 : 525 | 42, 2,940 : 0 |
+| `pool` | 40, 2,192 : 175 | 42, 2,754 : 0 | 39, 2,410 : 225 | 39, 2,565 : 0 |
+| `pool8` | 36, 2,033 : 50 | 30 at 6:18 (won), 2,527 : 0 | 33, 2,241 : 0 | 32, 2,361 : 0 |
+| `proxygate4` | 38, 2,340 : 0 | 40, 2,500 : 0 | 38, 2,280 : 0 | 40, 2,500 : 0 |
+| `scvrax` | 38, 2,213 : 50 | 40 at 6:21 (won), 3,197 : 0 | 37, 2,115 : 0 | 40 at 6:14 (won), 3,093 : 0 |
+| `flood` | 50, 2,999 : 350 | 50, 2,936 : 150 | | |
+
+All held with 0 to 6 probes lost, and nothing is worse but the probes after `pool8`, where the second base was ordered twice. The army is
+the bigger part of the gain. A normal game has about 60 probes at 6:30: the rest is the second base, which starts at 3:40 to 4:50 while the
+fight goes on.
 
 ### Rushes we had never faced
 
@@ -197,6 +221,9 @@ One game per map, 40% more zerglings than on the ladder (26 at our natural at 3:
 | Read at 7 zerglings instead of 9, entrance open | 6 of 11 | up to all |
 | Two or three cells open, two zealots in the gap | 6 of 16 | up to all |
 | **One cell or none open, and Force Fields** | **7 of 7** | **1 or 2** |
+
+The second and third row are a little too low: a logging line of the test, not of the bot, raised an error once a second in those games
+and switched the bot's fight choices off.
 
 In the last row we had 47 to 54 probes at 6:30 and an army worth 2,450 to 3,050 against 525 to 800. Ultralove is among them, where all
 seven games with the versions in the second and third row were lost, and there the flood was only read at 3:29.
