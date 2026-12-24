@@ -583,9 +583,12 @@ class Army:
         workers = fighters.of_type(WORKERS)
         non_workers = fighters.exclude_type(WORKERS)
         threats = non_workers.filter(lambda e: e.type_id in TRANSPORTS or ours.closest_distance_to(e) < config.THREAT_RADIUS)
-        # Enemy workers only count when several come together (worker rush) or attack us.
+        # Enemy workers only count when several come together (worker rush) or attack us. In a cannon rush one builds in our main and two
+        # run around our natural to keep our probes busy: all of ours went for those, and the cannons were finished.
         near_workers = workers.filter(lambda e: ours.closest_distance_to(e) < 12)
-        if near_workers.amount >= 3 or bot.scouting.read.response.pull_workers:
+        many = config.CANNON_WORKERS if self.rush.cannons.rushed else 3
+        together = max((near_workers.closer_than(config.WORKERS_TOGETHER, e).amount for e in near_workers), default=0)
+        if together >= many or near_workers and bot.scouting.read.response.pull_workers:
             threats = threats + near_workers
         return threats
 
