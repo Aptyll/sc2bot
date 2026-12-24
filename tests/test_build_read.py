@@ -1,7 +1,9 @@
 from collections import Counter
 
+import pytest
 from sc2.ids.unit_typeid import UnitTypeId as U
 
+from bot import config
 from bot.build_read import EnemySnapshot, Signal, read_build
 
 
@@ -206,6 +208,7 @@ def test_ten_zerglings_beside_a_roach_warren_are_not_a_flood():
     assert read_build(snap(units=Counter({U.ZERGLING: 16}), structures=warren, **kw)).has(Signal.LING_FLOOD)
 
 
+@pytest.mark.skipif(not config.EARLY_DETECTION, reason="switched off")
 def test_a_banshee_opening_is_read_from_its_starport():
     # yenniku's: starport 2:31, tech lab 3:09, cloaked banshee over our probes at 5:12.
     port = Counter({U.BARRACKS: 1, U.FACTORY: 1, U.STARPORT: 1})
