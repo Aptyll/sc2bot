@@ -76,3 +76,33 @@ def test_the_dangerous_unit_goes_before_the_weak_one():
 
 def test_a_nearly_dead_unit_goes_first():
     assert Fight(enemy(0, U.ZEALOT, 12), enemy(1, U.IMMORTAL, 300)).shoot(100) == 0
+
+
+def order_near(*enemies, cooldown=0.0, ground=lambda p: True):
+    """What a stalker at (0, 0) is told to do about (type, distance) enemies. None: this rule has nothing to say."""
+    fight, given = Fight(), []
+    near = Units([SimpleNamespace(tag=n, type_id=t, position=Point2((d, 0)), radius=1.0) for n, (t, d) in enumerate(enemies)], fight.bot)
+    fight.bot.in_map_bounds, fight.bot.in_pathing_grid, fight.bot.get_terrain_z_height = lambda p: True, ground, lambda p: 10.0
+    u = SimpleNamespace(tag=100, radius=0.6, air_range=6.0, position=Point2((0, 0)), weapon_cooldown=cooldown,
+                        distance_to=lambda e: e.position.x, attack=lambda e: given.append(("attack", e.type_id)),
+                        move=lambda p: given.append(("move", p.x)))
+    fight.army._stalker_target = lambda u, in_range: in_range[0]
+    fight.army._at_the_maker(u, near, near.filter(lambda e: e.position.x < 7.6))
+    return given[0] if given else None
+
+
+def test_stalkers_go_for_the_carrier_not_for_its_interceptors():
+    assert order_near((U.INTERCEPTOR, 2), (U.CARRIER, 11)) == ("attack", U.CARRIER)            # walks until it can shoot it
+    assert order_near((U.INTERCEPTOR, 2), (U.CARRIER, 7)) == ("attack", U.CARRIER)
+    assert order_near((U.INTERCEPTOR, 2), (U.CARRIER, 7), cooldown=20) == ("move", 7)          # room for those behind
+    assert order_near((U.BROODLING, 1), (U.BROODLORD, 3), cooldown=20) == ("attack", U.BROODLORD)
+
+
+def test_nobody_runs_around_a_cliff_for_a_ship():
+    assert order_near((U.INTERCEPTOR, 2), (U.CARRIER, 11), ground=lambda p: p.x < 3) is None
+    assert order_near((U.INTERCEPTOR, 2), (U.CARRIER, 11), ground=lambda p: p.x > 5) == ("attack", U.CARRIER)
+
+
+def test_they_walk_past_the_zealots_in_front_of_it():
+    assert order_near((U.INTERCEPTOR, 2), (U.ZEALOT, 4), (U.CARRIER, 11)) == ("attack", U.CARRIER)
+    assert order_near((U.INTERCEPTOR, 2)) is None                                              # no carrier in sight

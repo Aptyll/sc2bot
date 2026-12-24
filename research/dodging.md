@@ -25,6 +25,9 @@ Same fights with and without dodging. Values are minerals plus gas per fight.
 
 Measured in the 4.10 client: a ravager's spot shows up 1.34 s before the shot lands, a storm stays 2.4 s.
 
+**Banelings** (added later on 2026-12-24): only probes run from them, and only near our bases. The army shoots them. Twelve
+attacks by four banelings each killed 7 probes instead of 34. See [early-rushes.md](early-rushes.md).
+
 ## What it does not do
 
 - Leave a liberator's circle: standing in one is sometimes right, because stalkers can shoot the liberator.

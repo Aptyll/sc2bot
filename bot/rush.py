@@ -351,6 +351,16 @@ class RushDefense:
         return (config.RUSH_DEFENSE and self.bot.time < config.IMMINENT_UNTIL and not self.ahead
                 and (read.response.rushed or read.has(Signal.PROXY) or read.has(Signal.WORKER_RUSH)))
 
+    @property
+    def air(self) -> bool:
+        """Flyers are part of it, from hidden Stargates for example: only stalkers shoot up, and each takes 50 gas.
+
+        In a practice game against a hidden Stargate, read at 2:40, our probes left the gas like in any rush. At 4:15 we had
+        five stalkers and six zealots."""
+        from bot.build_read import Signal
+
+        return config.RUSH_AIR_GAS and self.early and self.bot.scouting.read.has(Signal.AIR)
+
     def units_first(self) -> U | None:
         """What an idle gateway makes next while a rush is on its way. It comes before any building, warpgate or probe.
 
@@ -490,7 +500,10 @@ class RushDefense:
     def _melee(self, threats: Units) -> bool:
         """Those we don't see right now count too: the marines come right behind the SCVs."""
         near = self.army._enemies_around(self.bot.start_location, config.RUSH_NEAR, memory=config.RUSH_MEMORY)
-        return mostly_melee(self._worth(list({u.tag: u for u in [*near, *threats]}.values())))
+        everyone = {u.tag: u for u in [*near, *threats]}.values()
+        if config.DODGE_BANELINGS and sum(u.type_id is U.BANELING for u in everyone) >= config.RUSH_BANELINGS:
+            return False      # they want a crowd of probes in the mineral line, and the probes run from them (bot/dodge.py)
+        return mostly_melee(self._worth(list(everyone)))
 
     def _base_to_hold(self, ground: Units) -> Unit:
         """Where most of them are. Finished bases first, and no running back and forth between two of them."""

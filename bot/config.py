@@ -78,6 +78,8 @@ PROBES_BEFORE_NEXUS = 50
 # While our army is being beaten (bot/combat.py Beating): units first, no nexus, tech, upgrades, gas or phoenixes.
 # In three ladder losses only 15 to 37% of our minerals went into units while the army died.
 UNITS_FIRST = _flag("BULWARK_UNITS_FIRST", True)
+# But not on one base, once our army beats what is left of an early rush with ease: then the second base comes first.
+SECOND_BASE_FIRST = _flag("BULWARK_SECOND_BASE_FIRST", True)
 UNITS_FIRST_BANK = 500            # with more than this banked every gateway is busy anyway
 UNITS_FIRST_AT_MOST = 90.0        # seconds: a probe pays for itself in 70, so a longer war needs the economy too...
 LOSING_PAUSE = 30.0               # ...and it is a new one after this long without a lost fight
@@ -570,6 +572,10 @@ JUDGE_CHASE = 35.0                # defending, we go this far from our bases aft
 JUDGE_FORGET = 6.0                # no enemy near for this long: the fight is over
 WAY_HOME_KEEP = 3.0               # a group on its way home keeps its destination, until nobody asked for this long
 CLOSE_IN_GAP = 3.0                # closing in, stalkers walk up to this gap while they reload
+# Stalkers go for a Carrier or Brood Lord first and leave its Interceptors and Broodlings alone, archons too. They shot what was
+# in range and stepped back from the Interceptors: in staged fights 4 Carriers killed 16 stalkers and none of them died, and one
+# Carrier with 10 stalkers and 3 immortals cost us 3,275 for 2,788. With this it is 300 to 440, and 500 for all 3,475.
+MAKERS_FIRST = _flag("BULWARK_MAKERS_FIRST", True)
 # Our bases are attacked (bot/answer.py): the army meets their biggest group, a few units each raid.
 ANSWER = _flag("BULWARK_ANSWER", True)
 ANSWER_FROM = 6.5 * 60          # before that a handful of units stays together (bot/early_positions.py)
@@ -734,6 +740,7 @@ RUSH_ZEALOTS = 5
 RUSH_LOW_GAS_UNTIL = 165          # zealots cost no gas
 RUSH_GAS_UNTIL = 300              # with any rush read, one probe per geyser is enough above this much gas
 RUSH_GAS_BANK = 150
+RUSH_AIR_GAS = _flag("BULWARK_RUSH_AIR_GAS", True)   # ...but not when flyers come: only stalkers shoot up, for 50 gas each
 
 # Rush defense (bot/rush.py): before RUSH_UNTIL, while the enemy army we know of is a match for ours. Ratios are army
 # sizes by damage and hp, 1.0 is an even fight.
@@ -746,7 +753,8 @@ RUSH_NEAR_RATIO = 1.5             # ...and those count as a match for us up to h
 RUSH_WEAKER_RATIO = 1.2           # below this: units before probes, tech and the next nexus...
 RUSH_HOLD_SECONDS = 40.0          # ...for this long
 RUSH_FIGHT_SECONDS = 15.0         # enemies at our bases this recently: no saving for a nexus or tech
-RUSH_MELEE_SHARE = 0.7            # zerglings and zealots are this share of the attack: probes can fight it
+RUSH_MELEE_SHARE = 0.7            # zerglings and zealots are this share of the attack: probes can fight it...
+RUSH_BANELINGS = 3                # ...unless this many banelings are among them
 RUSH_GROUP_BELOW = 1.3            # weaker than this without probes: everyone fights in the mineral line, probes too...
 RUSH_GROUP_UNTIL = 1.7            # ...until the army alone is this much stronger
 RUSH_KITE = _flag("BULWARK_RUSH_KITE", True)    # stalkers step back from zealots while they reload...
@@ -1013,6 +1021,11 @@ CLOSEOUT_LEAD = 1.5               # the older closeout rule (kills against losse
 COLLAPSED_LEAD = 3.0              # this many times their army: finish it off, whatever the fights before cost...
 COLLAPSED_OVER = 1.5              # ...until they turn out to have more than ours divided by this
 COLLAPSED_FROM = 9 * 60
+# The game is won while a strike is out: the strike takes the closest base next, and the units at home take another one, as a
+# second group. In a check game half of the army supply (four carriers, a colossus, 14 others) stood at home from 13:00 to
+# 16:00 against an army of 1,200, while 25 stalkers walked from base to base and the Zerg built new ones.
+FINISH_TOGETHER = _flag("BULWARK_FINISH_TOGETHER", True)
+SECOND_FRONT = 1.5                # those at home go when they alone are this many times the army of theirs we know of
 
 # Attacking early when clearly ahead (research/early-lead.md). BULWARK_EARLY_LEAD=0 turns it off.
 # In 63 ladder games our army was at least 1.5 times theirs in 43% of them at 5:00 and in 52% at 8:00, and stayed home
@@ -1064,10 +1077,13 @@ STAND_BY_WORKERS = _flag("BULWARK_STAND_BY_WORKERS", True)    # stalkers don't s
 DODGE = _flag("BULWARK_DODGE", True)
 DODGE_MARGIN = 0.4                # this far clear of the edge
 DODGE_MAX_WALK = 10.0             # look this far for a way out (a nuke hits everything within 8)
-DODGE_REACH = {"bile": 0.1, "nova": 2.5}     # leave when this close to it. A disruptor shot rolls faster than we walk
+DODGE_REACH = {"bile": 0.1, "nova": 2.5, "baneling": 3.5}   # leave when this close to it. A disruptor shot rolls faster than we walk
 BILE_SECONDS = 1.34               # from the spot showing up until the ravager shot lands (measured, 4.10 client)
 DODGE_SHOT_SECONDS = 0.35         # what one shot costs before walking out
 NOVA_RADIUS = 1.5                 # what a disruptor shot hits around itself
+DODGE_BANELINGS = _flag("BULWARK_DODGE_BANELINGS", True)   # probes run from them...
+BANELING_RADIUS = 2.2             # ...each hits everything this close to it
+BANELING_NEAR = 16.0              # only those this close to one of our nexuses
 
 # Burrowed lurkers that no observer sees (bot/buried.py). BULWARK_BURIED=0 turns it off.
 BURIED = _flag("BULWARK_BURIED", True)

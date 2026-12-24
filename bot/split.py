@@ -102,6 +102,11 @@ class Ground:
     def to_enemy(self, p: Pos) -> float:
         return self._at(self.from_enemy, p)
 
+    def walks(self, start: Pos, ends: list[Pos]) -> list[float]:
+        """Walking distance from one place to each of the others, inf where there is no way. One search, 3 ms."""
+        field = self.map.distance(start)
+        return [self._at(field, p) for p in ends]
+
     def path_to_enemy(self, start: Pos) -> list[Pos]:
         """The walk from `start` to the enemy main, one point per cell or so. A search takes 1 ms, so it is done once per start."""
         known = self._paths.get(_cell(start))

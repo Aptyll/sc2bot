@@ -23,7 +23,7 @@ NO_RUSH = SimpleNamespace(imminent=False, weaker=False, proxied=False, lings=Fal
 def macro(minerals=0, time=900, workers=72):
     m = Macro.__new__(Macro)
     m._unfinished, m._shot_down, m.cancelled = {}, [], 0
-    m.losing_for = 0.0
+    m.losing_for, m.most_bases = 0.0, 3
     m.count = lambda t: 12
     m.under_threat = lambda: False
     m.bot = SimpleNamespace(
@@ -239,6 +239,17 @@ def test_units_first_while_we_are_being_beaten():
     assert spender(200, outmatched_at=425).units_first()
     assert not spender(200, outmatched_at=400).units_first()
     assert not spender(config.UNITS_FIRST_BANK + 1, beaten=True).units_first()  # every gateway is busy anyway
+
+
+def test_the_second_base_comes_first_once_the_rush_is_beaten():
+    def units_first(ahead, most_bases):
+        m = spender(200, beaten=True)
+        m.most_bases = most_bases
+        m.bot.army.rush = SimpleNamespace(**{**vars(NO_RUSH), "ahead": ahead})
+        return m.units_first()
+    assert not units_first(ahead=True, most_bases=1)       # we lost units, but what is left of them is no match for us
+    assert units_first(ahead=False, most_bases=1)
+    assert units_first(ahead=True, most_bases=2)           # a base that was shot down is not bought again in the middle of a war
 
 
 def test_units_first_ends_when_the_war_goes_on():
@@ -574,17 +585,18 @@ def test_probes_for_the_next_base_from_money_that_lies_there():
 
 
 def test_probes_stay_on_gas_until_the_attack_is_here():
-    def wanted(pressed):
+    def wanted(pressed, air=False):
         m = macro(200, time=250)
         m.under_threat = lambda: True
         m.bot.vespene, m.bot.scouting.read.response.rushed = 200, False
         m.bot.gas_buildings = [SimpleNamespace(is_ready=True, vespene_contents=900)] * 3
-        m.bot.army.rush = SimpleNamespace(imminent=False, pressed=pressed)
+        m.bot.army.rush = SimpleNamespace(imminent=False, pressed=pressed, air=air)
         m.bot.economy = SimpleNamespace(gas_workers_wanted=3, workers_total=lambda: 40)
         m.balance_gas()
         return m.bot.economy.gas_workers_wanted
     assert wanted(pressed=False) == 3
     assert wanted(pressed=True) == 1
+    assert wanted(pressed=True, air=True) == 3      # only stalkers shoot at Void Rays, and they cost gas
 
 
 def test_a_geyser_for_the_units_when_gas_is_what_they_wait_for():
