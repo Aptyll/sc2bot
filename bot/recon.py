@@ -312,6 +312,15 @@ class Recon:
     def _mark_seen(self, p: Point2) -> None:
         self.poi_seen[self._poi_key(p)] = self.bot.time
 
+    def _looked(self, job: ScoutJob) -> None:
+        """A scout is done with a place."""
+        self._mark_seen(job.target)
+        if job.kind == "find":
+            book = self.bot.scouting.army_book.values()
+            log.info("[%s] scout looked for their army at (%.0f, %.0f): saw %.0f of the %.0f we know of",
+                     self.bot.time_formatted, job.target.x, job.target.y,
+                     sum(s.value for s in book if self.bot.time - s.last_seen < 5), sum(s.value for s in book))
+
     # ------------------------------------------------------------ scouting --
     def air_threats(self) -> list[tuple[Point2, float]]:
         """(position, reach) of every enemy that can shoot air: what is visible now plus remembered static AA."""
@@ -339,7 +348,7 @@ class Recon:
             # Taking fire: what we came for is in view. Back out, then move on to the next place.
             self.hurt_until[ph.tag] = now + config.SCOUT_RETREAT_SECONDS
             if job is not None:
-                self._mark_seen(job.target)
+                self._looked(job)
                 self.jobs.pop(ph.tag, None)
                 job = None
         if job is not None and job.kind == "find":
@@ -348,7 +357,7 @@ class Recon:
                 job.target = met[0]         # they are here, not where we thought: count them
         if job is None or self._done(ph, job):
             if job is not None:
-                self._mark_seen(job.target)
+                self._looked(job)
             job = self._pick_target(ph)
             self.jobs[ph.tag] = job
             self.target_kinds[job.kind] = self.target_kinds.get(job.kind, 0) + 1

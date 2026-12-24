@@ -43,7 +43,16 @@ not been seen for 30 s: where it was last seen, in front of their natural, at th
 (our own units see it there), and mostly around the natural otherwise. It flies closer than before (7 instead of 10 away),
 because from the edge of its sight it counted half of them. The first phoenix (3:35) still goes for their main.
 
-LOOKS_TABLE
+How much of the time the bot knew enough, in test games against copies of ladder opponents (one game each, a check every
+15 s; Zerg copies were not played before the change):
+
+| Opponent | 5:00 to 6:45 before | after | 6:45 to 8:30 before | after |
+| --- | --- | --- | --- | --- |
+| Terran (v1) | 0% (5 games) | 86% | 86% | 100% |
+| Protoss (NexusPrime) | 43% | 57% | 100% | 100% |
+| Zerg (Enyo) | | 71% | | 67% |
+| Zerg (Murmur) | | 43% | | 33% |
+| Zerg (WITHOUTNUMBER) | | 57% | | 75% |
 
 ## What it did in real games played on
 
