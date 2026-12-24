@@ -335,7 +335,7 @@ def ordered(time, room_for, have, shields=1.0, minerals=2000, blink_gas=None):
     return build(time, room_for, have, shields, minerals, blink_gas)[1]
 
 
-def build(time, room_for, have, shields=1.0, minerals=2000, blink_gas=None):
+def build(time, room_for, have, shields=1.0, minerals=2000, blink_gas=None, army=100):
     m = macro(minerals, time=time)
     m.saving_for = None
     m.count = lambda t: have.get(t, 0)
@@ -361,7 +361,7 @@ def build(time, room_for, have, shields=1.0, minerals=2000, blink_gas=None):
     m.bot.supply_used, m.bot.supply_left, m.bot.townhalls = 150, 30, SimpleNamespace(amount=4)
     m.bot.can_afford = lambda t: t is not Up.BLINKTECH or blink_gas >= 150
     m.bot.calculate_cost = lambda t: SimpleNamespace(vespene=0 if t in (U.GATEWAY, U.FORGE) else 100)
-    m.bot.army = SimpleNamespace(production_starved=lambda: False, rush=NO_RUSH)
+    m.bot.army = SimpleNamespace(production_starved=lambda: False, rush=NO_RUSH, army_supply=lambda: army)
     m.bot.midgame = SimpleNamespace(templar=False)
     m.bot.units = lambda t: []
     r = m.bot.scouting.read.response
@@ -592,3 +592,15 @@ def test_no_third_or_fourth_base_with_half_the_usual_army():
     assert not next_base(451, 26, bases=3)
     assert next_base(451, 26, bases=3, minerals=config.REBUILD_BASES_FROM)
     assert not next_base(240, 12, probes=25)           # and two bases have room for more probes than this
+
+
+def test_no_forge_and_no_stargate_with_half_the_usual_army():
+    have = {U.GATEWAY: 12, U.CYBERNETICSCORE: 1, U.TWILIGHTCOUNCIL: 1}
+
+    def next_one(army, minerals=500):
+        _, built = build(400, {U.FORGE, U.ROBOTICSFACILITY}, have, minerals=minerals, army=army)
+        return built[:1]
+
+    assert next_one(45) == [U.FORGE]
+    assert next_one(20) == [U.ROBOTICSFACILITY]        # its units are army
+    assert next_one(20, minerals=config.REBUILD_BASES_FROM) == [U.FORGE]

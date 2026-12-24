@@ -48,6 +48,9 @@ PREVIOUS_LEVEL = {
 }
 
 
+LUXURIES = {U.FORGE, U.STARGATE, U.ROBOTICSBAY, U.TEMPLARARCHIVE}    # not with a small army (Macro.small_army)
+
+
 def time_of_probes(probes: int) -> float:
     """When a quiet game has this many probes, in seconds. Infinite from the last number in config.PLAN_PROBES on."""
     times, counts = zip(*config.PLAN_PROBES)
@@ -579,29 +582,33 @@ class Macro:
             return bot.supply_used >= 17 and self.count(U.GATEWAY) >= 1
         if n == 2:
             earliest = 200 if resp.expand_earlier else 225
-            return self.plan_time() > earliest and army >= self.army_before_base() and not resp.hold_expansion
+            return (self.plan_time() > earliest and army >= self.army_before_third() and not self.small_army()
+                    and not resp.hold_expansion)
         if n == 3:
-            return bot.time > 420 and bot.economy.workers_total() >= 50 and army >= self.army_before_base()
+            return bot.time > 420 and bot.economy.workers_total() >= 50 and not self.small_army()
         # 5th base and beyond: when we are near the worker cap or bases are running dry.
         if config.REPLACE_DRY_BASES and bot.economy.running_dry():
             return True
         return bot.economy.workers_total() >= 66 and bot.economy.mineral_slots_free() < 6
 
-    def army_before_base(self) -> float:
-        """Army supply that has to stand before 400 minerals go into the third or fourth nexus.
-
-        8 used to be enough. In a test game that an early zergling attack had set back, the third came at 6:09 with 18
-        army supply and the fourth at 7:31 with 26. At 8:00 we had four bases, and half the usual army to hold them.
-        """
+    def army_before_third(self) -> int:
+        """Army supply that has to stand before 400 minerals go into the third nexus."""
         from bot.build_read import Signal
 
         bot = self.bot
-        if config.THIRD_AFTER_ARMY and bot.time < config.THIRD_AT_LATEST and bot.scouting.read.has(Signal.TIMING_ATTACK):
-            return config.THIRD_ARMY_SUPPLY
-        if not config.ARMY_BEFORE_BASES or bot.minerals >= config.REBUILD_BASES_FROM:
-            return 8
-        times, supply = zip(*config.ARMY_FOR_BASE)
-        return float(np.interp(bot.time, times, supply))
+        attack = bot.time < config.THIRD_AT_LATEST and bot.scouting.read.has(Signal.TIMING_ATTACK)
+        return config.THIRD_ARMY_SUPPLY if config.THIRD_AFTER_ARMY and attack else 8
+
+    def small_army(self) -> bool:
+        """Our army is much smaller than usual for this time: it comes before more bases and before LUXURIES.
+
+        In a test game that an early zergling attack had set back, the third nexus came at 6:09 with 18 army supply, forge
+        and stargate at 6:30, the fourth nexus at 7:31 with 26. Their army was worth twice as much as ours at 6:30.
+        """
+        bot = self.bot
+        times, supply = zip(*config.SMALL_ARMY)
+        return (config.SMALL_ARMY_FIRST and bot.time >= times[0] and bot.minerals < config.REBUILD_BASES_FROM
+                and bot.army.army_supply() < np.interp(bot.time, times, supply))
 
     async def build_structures(self) -> bool:
         bot = self.bot
@@ -728,8 +735,9 @@ class Macro:
             if (bot.minerals > config.THIRD_FORGE_BANK and t > config.LATE_TECH_TIME
                     and self.upgrade_state(Up.PROTOSSSHIELDSLEVEL2) == 0):
                 wants.append((U.FORGE, 3))
+        small = self.small_army()
         for type_id, n in wants:
-            if self.count(type_id) >= n:
+            if self.count(type_id) >= n or small and type_id in LUXURIES:
                 continue
             if self.gas_for_blink and bot.calculate_cost(type_id).vespene:
                 continue

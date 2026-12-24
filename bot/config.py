@@ -76,9 +76,9 @@ NEXUS_WHILE_LOSING = 1500         # a nexus is a whole round of warp-ins: only w
 PLAN_BY_PROBES = _flag("BULWARK_PLAN_BY_PROBES", True)
 PLAN_PROBES = ((0, 0), (120, 18), (180, 25), (240, 34), (300, 43), (360, 52), (420, 58))
 PLAN_LAG = 150.0
-# And no third or fourth nexus while the army is much smaller than usual: about 60% of what a quiet game has by then.
-ARMY_BEFORE_BASES = _flag("BULWARK_ARMY_BEFORE_BASES", True)
-ARMY_FOR_BASE = ((240, 8), (300, 15), (360, 23), (420, 38))     # (seconds, army supply)
+# No third or fourth nexus, forge or stargate with less than this: about 60% of the army a quiet game has by then.
+SMALL_ARMY_FIRST = _flag("BULWARK_SMALL_ARMY_FIRST", True)
+SMALL_ARMY = ((240, 8), (300, 15), (360, 23), (420, 38))        # (seconds, army supply)
 BEATEN_WINDOW = 20.0              # seconds: over this time...
 BEATEN_SHARE = 0.2                # ...we lost this share of the army...
 BEATEN_MIN_LOSS = 300             # ...at least this much, and more than we killed
