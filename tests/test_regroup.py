@@ -1,8 +1,11 @@
 import math
 from types import SimpleNamespace
 
+from sc2.ids.unit_typeid import UnitTypeId
+from sc2.position import Point2
+
 from bot import config
-from bot.regroup import Packs, Part, best_wait, fight, meeting_base, passes, reinforcements
+from bot.regroup import Packs, Part, Regroup, best_wait, fight, meeting_base, passes, reinforcements
 
 
 def test_new_units_are_limited_by_gateways_money_and_supply():
@@ -117,3 +120,24 @@ def test_new_units_follow_an_attack_in_packs():
     packs.end()
     out, late = packs.split(Group(front + new + walking), (10, 10))
     assert not late                                         # the next attack starts with everyone again
+
+
+class Remembered:
+    """An enemy seen in an earlier step: python-sc2 can no longer measure from it to another unit."""
+    type_id = UnitTypeId.MARINE
+
+    def __init__(self, x, y):
+        self.position = Point2((x, y))
+
+    def distance_to(self, other):
+        assert not hasattr(other, "position"), "index out of bounds"
+        return self.position.distance_to(other)
+
+
+def test_enemies_from_an_earlier_step_are_fine():
+    r = Regroup.__new__(Regroup)
+    foes = [Remembered(50 + i, 50) for i in range(6)] + [Remembered(90, 90)]
+    r._focus = None
+    r.army = SimpleNamespace(value=len, _enemies_around=lambda p: [e for e in foes if e.distance_to(p) < 16])
+    assert len(r._foes(foes)) == 6
+    assert r._focus.distance_to(Point2((52.5, 50))) < 0.1

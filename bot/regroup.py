@@ -278,11 +278,12 @@ class Regroup:
     def _foes(self, threats: Units) -> list[Unit]:
         """Their main group at our bases, with those that stepped out of sight lately.
 
-        The latter are units from an earlier step: measure distances to their position, never to the unit itself."""
+        The latter are units from an earlier step (`threats` may hold some too): measure distances between positions,
+        never to the unit itself."""
         army = self.army
         fighters = [e for e in threats if e.type_id not in WORKERS]
         if fighters:
-            groups = [[e for e in fighters if e.distance_to(a) < 13] for a in fighters[::max(1, len(fighters) // 8)]]
+            groups = [[e for e in fighters if e.position.distance_to(a.position) < 13] for a in fighters[::max(1, len(fighters) // 8)]]
             self._focus = _middle(max(groups, key=army.value))
         if self._focus is None:
             return []
