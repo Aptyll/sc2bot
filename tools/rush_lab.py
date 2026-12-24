@@ -50,6 +50,8 @@ class Rush:
     drones: int = 0                             # workers that join the first wave
     hatch_at: float = 0.0                       # when a hatchery goes up in our natural (0 = never), then a spine crawler
     drones_at: float = 0.0                      # those workers leave at this time, without waiting for a wave
+    at_home: int = 0                            # with proxy: this many production buildings still go up at home
+    mule: bool = False                          # orbital command and MULEs
     cannons: bool = False                       # pylons and photon cannons at our natural, then closer and closer to our nexus
 
 
@@ -70,6 +72,8 @@ RUSHES = {
                        [("ZEALOT", None)], 3, 2, proxy=True),                      # "proxygate" banks 1,700 by 6:30, this one spends
     "proxyrax": Rush("Terran", 18, [(14, "SUPPLYDEPOT"), (42, "BARRACKS"), (50, "BARRACKS"), (74, "BARRACKS"), (88, "BARRACKS"), (100, "BARRACKS")], [("MARINE", None)], 5, 3,
                      proxy=True),
+    "scvrax": Rush("Terran", 19, [(14, "SUPPLYDEPOT"), (36, "BARRACKS"), (54, "BARRACKS"), (74, "SUPPLYDEPOT"), (75, "BARRACKS"), (101, "BARRACKS")],
+                   [("MARINE", None)], 4, 2, proxy=True, at_home=1, mule=True, drones=11, drones_at=137),      # Firo 5:44, twice on the ladder
     "hellions": Rush("Terran", 24, [(14, "SUPPLYDEPOT"), (40, "BARRACKS"), (46, "REFINERY"), (86, "FACTORY"), (90, "REFINERY"),
                                     (130, "FACTORY")], [("HELLION", None), ("MARINE", 4)], 4, 4, gas=3),
     "fourgate": Rush("Protoss", 22, [(18, "PYLON"), (38, "GATEWAY"), (46, "ASSIMILATOR"), (85, "CYBERNETICSCORE"),
@@ -111,10 +115,38 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             self.sent: set[int] = set()
             self.proxy_spot = None
             self.proxy_worker = None
+            self.team: dict[int, int] = {}     # Terran: which SCV builds which entry of the build list
             self.fighters: set[int] = set()
             self.hatch_worker = None
             self.hatch_done = self.spine_done = False
             self.cannon_ordered_at = -99.0
+
+        def away(self, i: int) -> bool:
+            """Does this entry of the build list go up near our natural?"""
+            made = [U[n] for _, n in spec.build[:i + 1]]
+            return spec.proxy and made[-1] in production | {U.PYLON} and sum(t in production for t in made) > spec.at_home
+
+        def send_builders(self) -> None:
+            """An SCV stays with its barracks for 46 s, so each proxied one has its own, and it leaves in time."""
+            if spec.race != "Terran" or not spec.proxy:
+                return
+            for i in range(self.done, len(spec.build)):
+                if i not in self.team and self.away(i) and self.time >= spec.build[i][0] - 28 and self.workers:
+                    w = self.workers.tags_not_in(set(self.team.values()) | self.fighters).random
+                    self.team[i] = w.tag
+                    w.move(self.proxy_spot)
+
+        def orbital(self) -> None:
+            from sc2.ids.ability_id import AbilityId
+
+            th = self.townhalls.first
+            if not spec.mule:
+                return
+            if th.type_id == U.COMMANDCENTER and th.is_ready and self.structures(U.BARRACKS).ready and self.supply_workers >= spec.workers - 1:
+                if self.can_afford(U.ORBITALCOMMAND):
+                    th(AbilityId.UPGRADETOORBITAL_ORBITALCOMMAND)
+            elif th.type_id == U.ORBITALCOMMAND and th.energy >= 50:
+                th(AbilityId.CALLDOWNMULE_CALLDOWNMULE, self.mineral_field.closest_to(th))
 
         async def cannon_rush(self) -> None:
             nat, main = shared.get("natural"), self.enemy_start_locations[0]
@@ -195,6 +227,8 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                                  for u in self.units.of_type(army_types) if u.type_id != U.ZERGLING) + 25 * self.units(U.ZERGLING).amount
             shared["army"] += 150 * self.structures(U.PHOTONCANNON).ready.amount
             self.make_workers()
+            self.send_builders()
+            self.orbital()
             await self.follow_build()
             await self.forward_hatchery()
             await self.cannon_rush()
@@ -245,10 +279,12 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             if self.done >= len(spec.build) or self.time < spec.build[self.done][0] - (12 if spec.proxy else 0):
                 return
             t = U[spec.build[self.done][1]]
-            if spec.proxy and self.proxy_worker is None:
+            away = self.away(self.done)
+            if away and spec.race == "Terran":
+                self.proxy_worker = self.team.get(self.done)
+            elif spec.proxy and self.proxy_worker is None:
                 self.proxy_worker = self.workers.random.tag
             builder = self.units.find_by_tag(self.proxy_worker) if self.proxy_worker else None
-            away = spec.proxy and t in production | {U.PYLON}
             if away and builder is not None and builder.distance_to(self.proxy_spot) > 8 \
                     and self.time - self.ordered_at > 14:
                 builder.move(self.proxy_spot)
@@ -338,7 +374,8 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                 elif here.amount > on_gas:
                     here.random.gather(self.mineral_field.closest_to(self.townhalls.first))
             for w in self.workers.idle:
-                if w.tag == self.proxy_worker and self.done < len(spec.build) or w.tag in self.fighters or w.tag == self.hatch_worker:
+                if w.tag == self.proxy_worker and self.done < len(spec.build) or w.tag in self.fighters or w.tag == self.hatch_worker \
+                        or w.tag in [tag for i, tag in self.team.items() if i >= self.done]:
                     continue
                 w.gather(self.mineral_field.closest_to(self.townhalls.ready.closest_to(w) if self.townhalls.ready else w))
 
