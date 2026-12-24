@@ -15,6 +15,7 @@ Where the bars come from: research/fight-choices.md.
 from __future__ import annotations
 
 import logging
+import math
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import TYPE_CHECKING
@@ -239,8 +240,10 @@ class Judge:
         self._worth[name] = (said, now, where)
         return said
 
-    def look(self, name: str, group: list[Unit]) -> Verdict | None:
+    def look(self, name: str, group: list[Unit], followers: list[Unit] | None = None) -> Verdict | None:
         """What the units in `group` do. None: no enemy fighters near, or nothing worth a decision.
+
+        followers: more of ours, not in the group yet and only seconds away.
 
         One answer per step, the one for whoever asks first: that is the whole group. Army._micro asks again with only the
         units that have an enemy near, and one reinforcement that met 14 of theirs on its way used to call off a strike of
@@ -251,10 +254,10 @@ class Judge:
             return None
         g = self.groups.setdefault(name, _Group())
         if g.asked != self.bot.time:
-            g.asked, g.answer = self.bot.time, self._look(name, g, group)
+            g.asked, g.answer = self.bot.time, self._look(name, g, group, followers or [])
         return g.answer
 
-    def _look(self, name: str, g: _Group, group: list[Unit]) -> Verdict | None:
+    def _look(self, name: str, g: _Group, group: list[Unit], followers: list[Unit]) -> Verdict | None:
         now = self.bot.time
         if g.verdict is not None and self._fresh(g.verdict.at):
             return g.verdict
@@ -289,6 +292,10 @@ class Judge:
         stay = config.JUDGE_GO if before in (None, Way.LEAVE) else config.JUDGE_STAY
         if self.bot.supply_used >= 180 and self.bot.minerals >= config.STRIKE_RICH_BANK:
             stay -= config.JUDGE_RICH      # we rebuild what we lose
+        if config.JUDGE_LEAD and self._away(where):
+            # With twice their army a fight that costs both the same leaves us alone in their base. At this score everybody dies:
+            everybody = math.log2(max(f.theirs, 1.0) / max(f.ours, 1.0))
+            stay = min(stay, everybody + config.JUDGE_LEAD_MARGIN + (stay - config.JUDGE_GO))
         # Zerglings, roaches and ultralisks pay for every step back we take while reloading, and they run down whoever
         # leaves: keeping the distance is worth more against them than the simulation knows.
         short = self._short_ranged(theirs + unseen)
@@ -298,11 +305,15 @@ class Judge:
         way = Way.LEAVE if score + extra < stay else Way.CLOSE_IN if score >= close_in else Way.FIGHT
         if before is not None and (way is Way.LEAVE) != (before is Way.LEAVE) and now - g.since < config.JUDGE_MIN_SECONDS:
             way = before
+        if before is Way.JOIN and not followers and now - g.wrong_at < config.JUDGE_LEAVE_SECONDS:
+            g.wrong_at, g.trail = -99.0, g.trail[-1:]       # they are here: what the small group lost is no longer the measure
         if way is not Way.LEAVE and short < 1.0 and self._going_wrong(g, f):
             g.wrong_at = now
-        if now - g.wrong_at < config.JUDGE_LEAVE_SECONDS:
+        wrong = now - g.wrong_at < config.JUDGE_LEAVE_SECONDS
+        if wrong:
             way = Way.LEAVE
-        elif way is Way.LEAVE and config.JUDGE_JOIN and self._can_join(g, group, ours, theirs, unseen, extra):
+        if (way is Way.LEAVE and config.JUDGE_JOIN and (followers or not wrong)
+                and self._can_join(g, group, ours, theirs, unseen, extra, followers)):
             way = Way.JOIN
         self._say(g, name, Verdict(way, f, now), where,
                   f"{len(ours)} of ours ({f.ours:.0f}) against {len(theirs)} and {len(unseen)} out of sight "
@@ -310,13 +321,15 @@ class Judge:
         return g.verdict
 
     def _can_join(self, g: _Group, group: list[Unit], ours: list[Unit], theirs: list[Unit], unseen: list[Unit],
-                  extra: float) -> bool:
+                  extra: float, followers: list[Unit]) -> bool:
         """Is it only the head of our column that is too weak? Then it waits for the rest, but not for long."""
         now = self.bot.time
         if now - g.join_at >= config.JUDGE_JOIN_SECONDS + config.JUDGE_JOIN_PAUSE:
             here = {u.tag for u in ours}
-            late = [u for u in group if u.tag not in here]
-            if sum(g.values[u.tag] for u in late) < config.JUDGE_JOIN_SHARE * sum(g.values.values()):
+            late = [u for u in group if u.tag not in here] + followers
+            coming = sum(self._value(u) for u in followers)
+            if (sum(g.values[u.tag] for u in late if u.tag in g.values) + coming
+                    < config.JUDGE_JOIN_SHARE * (sum(g.values.values()) + coming)):
                 return False
             f = self.forecast(ours, theirs, late=late, unseen=unseen)
             if f.score + extra < config.JUDGE_GO:
@@ -339,10 +352,11 @@ class Judge:
     def _handicap(self, theirs: list[Unit], where: Point2) -> float:
         """How much worse than its score a fight out there will go, from 205 fights in 52 ladder games. At our own bases the
         score was right. Further away we lost more than it said, and more still against Immortals, tanks and the like."""
+        return config.JUDGE_AWAY + config.JUDGE_HARD * self._hard(theirs) if self._away(where) else 0.0
+
+    def _away(self, where: Point2) -> bool:
         bases = self.bot.townhalls
-        if bases and bases.closest_distance_to(where) < config.JUDGE_HOME:
-            return 0.0
-        return config.JUDGE_AWAY + config.JUDGE_HARD * self._hard(theirs)
+        return not bases or bases.closest_distance_to(where) >= config.JUDGE_HOME
 
     def _say(self, g: _Group, name: str, verdict: Verdict, where: Point2, why: str) -> None:
         """Keep a verdict, and log it if it is a new one."""

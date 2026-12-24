@@ -6,7 +6,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | Module | What it does |
 | --- | --- |
 | `bot/economy.py` | Assigns every probe its own patch (2 per patch, 3 per gas), perfect opening split, rebalances oversaturation, and **speed mining**. |
-| `bot/probe_safety.py` | **Probes run from raids:** when a mineral line is being shot up, its probes mine at a quiet base until it is over. Works out in minerals whether leaving is cheaper than staying (`BULWARK_PROBE_SAFETY=0` switches it off). Against a raider that is alone, 7 to 10 probes fight it together (`BULWARK_PROBES_STAND=0`). See [research/probe-safety.md](research/probe-safety.md). |
+| `bot/probe_safety.py` | **Probes run from raids:** when a mineral line is being shot up, its probes mine at a quiet base until it is over. Works out in minerals whether leaving is cheaper than staying (`BULWARK_PROBE_SAFETY=0` switches it off). Against a few raiders with none of our army near, the probes fight them together if they win that (`BULWARK_PROBES_STAND=0`). See [research/probe-safety.md](research/probe-safety.md). |
+| `bot/probe_fight.py` | **How probes fight:** they walk through each other to the enemy, as they do when they mine, and a hurt one steps out before the shot that would kill it (`BULWARK_PROBE_FIGHT=0`). |
 | `bot/safe_way.py` | **Ways around raiders:** probes that have to go walk around the enemy, or wait at a quiet spot until they can go back (`BULWARK_SAFE_WAYS=0`). |
 | `bot/prism.py` | **Warp prism worker transfers** to each new base. |
 | `bot/scouting.py` | Remembers every enemy unit/structure seen, finds their army (biggest recent group) and siege units near our bases. Says when an army is **coming**: a group that has walked towards us for some seconds, or stands right in front of a base, with its base, place and value (`incoming_army`). |
@@ -104,6 +105,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 - **Fights** (`bot/judge.py`, from 6:30; `BULWARK_JUDGE=0` for the old rules): once a second the bot plays the fight in front of it out over the
   real terrain. Clearly stronger, everyone goes in and nobody steps back. About even, stalkers keep their distance while they reload. Weaker,
   everyone leaves together, shooting on the way, to one base; at our own bases nobody runs. After leaving, attacks go somewhere else for 90 s.
+  Away from home with more than about 1.4 times what they have there, an even trade is good enough to stay (`BULWARK_JUDGE_LEAD`).
   Their units out of sight count too, if we saw them in the last two minutes and they had the time to walk there.
 - **Defence** (`bot/answer.py`, from 6:30; `BULWARK_ANSWER=0`): the army goes for the most valuable group of attackers, and small groups get a few
   units each. Before, it went for whatever enemy was closest to the middle of our bases.
@@ -140,8 +142,9 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 - **On the way** (`bot/march.py`, `BULWARK_WALK_PAST=0`): until 10 cells from its target every attack walks past buildings that can't shoot,
   because an attack order stops at each of them. Nobody waits for the others on a ramp. Before, four stalkers shot at a gateway above
   the enemy's ramp while 17 units stood below it for 45 seconds.
-- **Early strikes:** from 5:00, when what we can send is worth 1.35 times everything they have (as far as our scouts know,
-  and they have just looked), everyone but two units attacks, the lookouts too (`BULWARK_EARLY_EVERYONE`).
+- **Early strikes:** from 5:00, when what we can send is worth 1.35 times everything they will have when we get there (what our
+  scouts know, and they have just looked, plus 45 seconds of building, `BULWARK_EARLY_WALK`), everyone but two units attacks,
+  the lookouts too (`BULWARK_EARLY_EVERYONE`).
   `BULWARK_EARLY_LEAD=0` turns it off. A base they come across on
   the way is hit first, they walk past buildings that can't shoot, new units follow in fours, and only what somebody has seen
   turns them back (`BULWARK_EARLY_HITS`). Zealots without Charge that catch nobody tear down buildings (`bot/chase.py`,

@@ -274,22 +274,36 @@ HIDE_LONGEST = 25.0               # after this long it goes to work anywhere it 
 HIDE_RISK = 60.0                  # ...unless a group would lose this much on the way
 BUILDER_MIN_RATE = 100.0          # no probe goes to build something past raiders that kill this much per second
 
+# How probes fight (bot/probe_fight.py): through each other to the enemy, and out before the shot that kills them.
+PROBE_FIGHT = _flag("BULWARK_PROBE_FIGHT", True)
+PROBE_FIGHT_REACH = 0.2           # with less room than this between them a probe can hit
+PROBE_FIGHT_LOOK = 16.0           # patches this close can lead a probe to an enemy
+PROBE_FIGHT_HURT = 11.0           # a probe with less than this steps out, whoever they are...
+PROBE_FIGHT_FRESH = 0.6           # ...and nobody does with more than this share of its hit points
+PROBE_FIGHT_REST = 12.0           # seconds until it works again if the raiders stay
+
 # The probes of a base attack one or two raiders together where that is cheaper than mining on or leaving.
 PROBES_STAND = _flag("BULWARK_PROBES_STAND", True)
 STAND_MARGIN = 20.0               # only when it saves this much
 STAND_KEEP = 1.3                  # once they fight, turning around gives free hits: go on until it costs this much more
 STAND_MOST = 20                   # never more probes than this
 STAND_GAP = 1.5                   # seconds until they reach the raiders
-STAND_NEXT = 1.0                  # and from one to the next
+STAND_NEXT = 0.3 if PROBE_FIGHT else 1.0    # and from one to the next
 STAND_THEORY = 0.7                # they kill this share of what their weapons could: one Adept killed 14 probes in 33 s
 STAND_NOBODY_COMES = 30.0         # with no army near, raiders go on for this long
-STAND_HITS = 0.65                 # they do this share of what their weapon could: they get in each other's way
-STAND_ROOM = 6                    # this many have room around one raider
-STAND_LONGEST = 18.0              # a fight that takes longer than this is not worth starting
-STAND_PATIENCE = 2.0              # twice as long as expected and still not won: give up...
-STAND_PAUSE = 30.0                # ...and don't try again at that base for this long
+STAND_HITS = 0.9 if PROBE_FIGHT else 0.65   # they do this share of what their weapon could
+STAND_ROOM = 14 if PROBE_FIGHT else 6       # this many have room around one raider
+STAND_TAKES = 36.0 if PROBE_FIGHT else 40.0        # a probe is out of the fight after this much damage, on average...
+STAND_TAKES_MELEE = 65.0 if PROBE_FIGHT else 40.0  # ...by raiders without a gun, which have to walk to the next one
+STAND_KILLS = 0.85 if PROBE_FIGHT else 1.0         # this share of the damage by raiders with a gun ends in dead probes...
+STAND_KILLS_MELEE = 0.19 if PROBE_FIGHT else 1.0   # ...and of that by Zerglings and Zealots, which hurt probes walk away from
+STAND_LONGEST = 18.0              # a fight that takes longer than this is not worth starting, nor going on with...
+STAND_LOOK = 4.0                  # ...as measured from the damage they did in this many seconds, once they have hit something...
+STAND_REACH = 6.0                 # ...which must happen this soon. Else they give up...
+STAND_PAUSE = 30.0                # ...and don't try again at that base for this long...
+STAND_PAUSE_FAST = 60.0           # ...or this long if the raiders can outrun them...
+STAND_CATCH = 0.95                # ...which is: they have a gun and are faster than this share of a probe's speed
 STAND_WALK_BACK = 3.0             # seconds until they mine again
-STAND_CATCH = 0.95                # raiders with a gun that are faster than this share of a probe's speed are not chased
 STAND_BUSY = 10.0                 # an army unit with other enemies this close won't come to help the probes
 STAND_ALL_WITHIN = 12.0           # enemies this close to the raiders join the fight
 
@@ -518,6 +532,10 @@ JUDGE_CLOSE_IN_SHORT = 0.6        # ...and the bar to go in this much higher: th
 JUDGE_AWAY = 0.4                  # further than JUDGE_HOME from our bases a fight goes this much worse than its score...
 JUDGE_HARD = 0.6                  # ...and against Immortals, tanks and the like (at least 30% of them) this much more
 JUDGE_RICH = 0.5                  # both bars are this much lower at (nearly) full supply with money in the bank
+# Away from home, with far more than they have there: an even trade is good enough. The bar is this much above the score at
+# which everybody dies on both sides, so it moves only from about 1.4 times their army on (at twice their army by 0.5).
+JUDGE_LEAD = _flag("BULWARK_JUDGE_LEAD", True)
+JUDGE_LEAD_MARGIN = 0.5
 JUDGE_MIN_SECONDS = 3.0           # keep a choice at least this long
 JUDGE_LEAVE_SECONDS = 10.0
 JUDGE_JOIN = _flag("BULWARK_JOIN", True)
@@ -972,6 +990,9 @@ COLLAPSED_FROM = 9 * 60
 EARLY_LEAD = _flag("BULWARK_EARLY_LEAD", True)
 EARLY_LEAD_FROM = _number("BULWARK_EARLY_FROM", 5 * 60)
 EARLY_LEAD_RATIO = _number("BULWARK_EARLY_RATIO", 1.35)  # the group that goes, against their whole army as far as we know it
+# They go on building while we gather and walk: 1.35 times their army at home was an even fight or worse on arrival in 11
+# of 30 attacks (50 ladder games on paper). So their army counts as it will be this many seconds later (ARMY_GROWTH).
+EARLY_LEAD_WALK = _number("BULWARK_EARLY_WALK", 45)
 EARLY_LEAD_ALL = _flag("BULWARK_EARLY_ALL", True)        # sentries and zealots without Charge go along
 EARLY_LEAD_UNITS = 7              # no fewer than this many fighters go
 EARLY_LEAD_KEEP = 2               # units that stay home at least; new ones warp in there anyway
@@ -990,6 +1011,7 @@ EARLY_ARMED = 11.0                # a cannon, bunker or spine this close is a re
 EARLY_BASE_ON_THE_WAY = 16.0      # a base this close to the group becomes the target
 EARLY_BLIND_SHARE = 0.35          # losing this share in 6 s to something unseen sends them home (later in the game: 0.15)
 EARLY_PACK = 4                    # new units follow in packs of this many, and all but EARLY_LEAD_KEEP go
+EARLY_PACK_NEAR = 45.0            # a pack this close is worth waiting for before we go home (with BULWARK_JUDGE_LEAD)
 
 # The same for every later attack (bot/march.py), and nobody stops on a ramp. An attack order stops at each building in
 # reach: the first four on the enemy's ramp shot at a gateway while 17 units waited below for 45 s.

@@ -17,6 +17,7 @@ from bot.probe_safety import (
     PROBE_HP,
     Line,
     ProbeSafety,
+    Raider,
     bases_to_close,
     crowding,
     falls_in,
@@ -189,16 +190,30 @@ def test_a_killed_probe_counts_where_it_died():
 
 
 def test_enough_probes_beat_a_lone_raider_and_lose_few():
-    adept = (140.0, 22 / 1.61)
-    lost, seconds = stand_fight(10, 4.0, [adept], config.STAND_GAP)
-    assert lost < 4 and seconds < 12
-    assert stand_fight(2, 4.0, [adept], config.STAND_GAP)[0] == math.inf
+    adept = Raider(140.0, 22 / 1.61, config.STAND_KILLS, config.STAND_TAKES)
+    lost, seconds = stand_fight(10, 16, 4.0, [adept], config.STAND_GAP)
+    assert lost < 3 and seconds < 8
+    assert stand_fight(2, 2, 4.0, [adept], config.STAND_GAP)[0] == math.inf
     # One adept that nobody stopped killed 14 probes in 33 seconds.
     assert stand_cost(10, lost, seconds) + config.STAND_MARGIN < stay_cost(16, 14 / 33 * config.PROBE_WORTH, config.RAID_SECONDS)
 
 
 def test_probes_do_not_win_against_a_drop():
-    assert stand_fight(16, 4.67, [(55.0, 9.8)] * 8, config.STAND_GAP)[0] == math.inf
+    marine = Raider(55.0, 9.8, config.STAND_KILLS, config.STAND_TAKES)
+    assert stand_fight(16, 16, 4.67, [marine] * 8, config.STAND_GAP)[0] == math.inf
+
+
+def test_the_fight_model_knows_what_we_measured():
+    # Practice fights in the 4.10 client, 16 probes at the base and 10 of them fighting: seconds and probes lost.
+    def fight(hp, armor, dps, kills, count):
+        return stand_fight(10, 16, (5 - armor) / 1.07, [Raider(hp, dps, *kills)] * count, config.STAND_GAP)
+
+    gun, melee = (config.STAND_KILLS, config.STAND_TAKES), (config.STAND_KILLS_MELEE, config.STAND_TAKES_MELEE)
+    for raid, lost, seconds in ((fight(140, 1, 13.7, gun, 2), 5.0, 12.1), (fight(145, 1, 11.2, gun, 2), 3.0, 10.5),
+                                (fight(45, 0, 9.8, gun, 3), 2.7, 5.9), (fight(35, 0, 10.1, melee, 5), 1.3, 8.4),
+                                (fight(150, 1, 18.7, melee, 2), 0.0, 12.1), (fight(35, 0, 10.1, melee, 8), 2.0, 11.4)):
+        assert abs(raid[0] - lost) < 1.6 and abs(raid[1] - seconds) < 2.5
+    assert fight(150, 1, 18.7, melee, 4)[0] == math.inf       # 4 Zealots won all six of those fights
 
 
 def test_quiet_seconds_only_count_while_there_are_probes_to_kill():
@@ -255,7 +270,7 @@ class Scripted(ProbeSafety):
 
 
 def adept(hp=140.0):
-    unit = SimpleNamespace(tag=9, type_id=UnitTypeId.ADEPT, health=hp / 2, shield=hp / 2, armor=1.0)
+    unit = SimpleNamespace(tag=9, type_id=UnitTypeId.ADEPT, health=hp / 2, shield=hp / 2, armor=1.0, ground_range=4.0, movement_speed=2.5)
     unit._weapons = [weapon(10, 1.61, bonus=12)]
     return unit
 
@@ -270,7 +285,7 @@ def test_probes_fight_a_lone_adept_together_until_it_is_dead():
     assert safety.stand is None and safety.stood == 1
 
 
-def test_probes_that_fight_do_not_run_and_give_up_when_it_takes_too_long():
+def test_probes_that_fight_do_not_run_and_give_up_when_they_do_not_hit_it():
     safety = Scripted({MAIN: 16, NATURAL: 16})
     safety.raid, safety.alone = {MAIN: (0.0, 0.0)}, [adept()]
     safety.go_on(1.0)
@@ -279,6 +294,35 @@ def test_probes_that_fight_do_not_run_and_give_up_when_it_takes_too_long():
     safety.raid = {MAIN: (0.0, 0.0)}
     safety.go_on(25.0)                          # it dances away: they stop, and do not start again right away
     assert safety.stand is None and safety.stood == 1
+
+
+def test_probes_go_on_as_long_as_they_are_winning():
+    safety = Scripted({MAIN: 16, NATURAL: 16})
+    foe = adept()
+    safety.raid, safety.alone = {MAIN: (0.0, 0.0)}, [foe]
+    safety.go_on(4.0)                           # it takes a while to reach it: that time does not count
+    for _ in range(15):                         # longer than it should take, but it is going down
+        foe.health -= 8.0
+        safety.go_on(1.0)
+        assert safety.stand is not None
+    safety.go_on(6.0)                           # now it is out of reach, with 20 hit points left
+    assert safety.stand is None and safety.stood == 1
+
+
+def test_only_a_dead_raider_counts_as_beaten():
+    for died in (False, True):
+        safety = Scripted({MAIN: 16, NATURAL: 16})
+        gone, stays = adept(), adept()
+        gone.tag, stays.tag = 901, 902
+        safety.raid, safety.alone = {MAIN: (0.0, 0.0)}, [gone, stays]
+        safety.go_on(2.0)
+        stays.health -= 1
+        safety.go_on(3.0)
+        safety.alone = [stays]
+        if died:
+            safety.on_unit_destroyed(901)
+        safety.go_on(1.5)
+        assert (safety.stand is not None) == died
 
 
 def test_three_probes_do_not_attack_an_adept():
