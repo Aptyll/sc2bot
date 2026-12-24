@@ -136,10 +136,13 @@ class Engage:
                 ready.remove(s)
 
     def dive_spot(self, u: Unit, prey: Unit) -> Point2 | None:
-        """Where to blink: right next to the target, where a sieged tank cannot shoot (minimum range 2)."""
+        """Where to blink: right next to the target, where a sieged tank cannot shoot (minimum range 2).
+
+        Only to ground we see: the game shows a tank that shoots from the dark, but refuses a blink to it.
+        """
         for close in (1.8, 3.0, 4.5):
             p = prey.position.towards(u.position, close)
-            if self.bot.in_pathing_grid(p):
+            if self.bot.in_pathing_grid(p) and self.bot.is_visible(p):
                 return p
         return None
 

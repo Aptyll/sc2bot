@@ -49,7 +49,6 @@ class Macro:
     def __init__(self, bot: BulwarkBot) -> None:
         self.bot = bot
         self.warpgate_done = False
-        self._warpgate_started = False
         self._last_structure_order = -99.0
         self._observers_wanted = 1
         self.saving_for: U | Up | None = None
@@ -202,13 +201,10 @@ class Macro:
         So we ask the game which building offers it instead of assuming.
         """
         bot = self.bot
-        if self._warpgate_started:
-            state = self.upgrade_state(Up.WARPGATERESEARCH)
-            self.warpgate_done = state >= 1
-            if state > 0:
-                return
-            self._warpgate_started = False  # the order was lost (building died, not enough money)
-        if not bot.can_afford(Up.WARPGATERESEARCH):
+        # Read it every step, whatever we remember ordering: at normal game speed the order can show up a step late.
+        state = self.upgrade_state(Up.WARPGATERESEARCH)
+        self.warpgate_done = state >= 1
+        if state > 0 or not bot.can_afford(Up.WARPGATERESEARCH):
             return
         candidates = list(bot.structures(U.CYBERNETICSCORE).ready.idle) + list(bot.structures(U.GATEWAY).ready.idle)
         if not candidates:
@@ -217,7 +213,6 @@ class Macro:
         for building, ab in zip(candidates, abilities):
             if AbilityId.RESEARCH_WARPGATE in ab:
                 building(AbilityId.RESEARCH_WARPGATE)
-                self._warpgate_started = True
                 log.info("[%s] warpgate research from %s", bot.time_formatted, building.type_id.name)
                 return
 
@@ -698,7 +693,8 @@ class Macro:
             return False  # minerals are what the first units are short of
         for nexus in bot.townhalls.ready:
             for geyser in bot.vespene_geyser.closer_than(10, nexus):
-                if bot.gas_buildings.closer_than(1, geyser):
+                # An enemy gas building on our geyser: the order fails every time, and nothing after it gets built.
+                if bot.gas_buildings.closer_than(1, geyser) or bot.enemy_structures.closer_than(1, geyser):
                     continue
                 worker = bot.economy.pick_worker(geyser.position)
                 if worker is None:

@@ -73,6 +73,8 @@ class BulwarkBot(BotAI):
         self.timeline: list[dict] = []
         self.errors: dict[str, int] = {}
         self._next_stats = 60.0
+        self.new_second = False   # see _tick()
+        self._second = -1
         self.wall = None          # bot/wall.py WallPlan for our natural, computed at game start
         self.natural = None
         self.layout = None        # bot/layout.py Layout of our main, computed at game start
@@ -116,7 +118,17 @@ class BulwarkBot(BotAI):
             log.exception("early positions failed; the army uses its plain rally point")
         log.info("Bulwark starting on %s vs %s", self.game_info.map_name, self.enemy_race)
 
+    def _tick(self) -> None:
+        """new_second is True about once a second, for things that are too slow for every step.
+
+        Don't check `game_loop % n == 0` for that: at normal game speed steps skip loops, and once the loop number is odd
+        it can stay odd for minutes.
+        """
+        second = self.state.game_loop // 22
+        self.new_second, self._second = second != self._second, second
+
     async def on_step(self, iteration: int) -> None:
+        self._tick()
         self._my_worker_tags = set(self.workers.tags)
         self.scouting.update_memory()
         await self._run("midgame", self._plan_midgame)
@@ -151,7 +163,7 @@ class BulwarkBot(BotAI):
 
     def _plan_midgame(self) -> None:
         """Decide the extra tech about once a second."""
-        if self.state.game_loop % 22 >= self.client.game_step:
+        if not self.new_second:
             return
         if config.PVP_ARMY and self.enemy_race is Race.Protoss:
             self._plan_pvp()
