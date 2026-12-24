@@ -36,6 +36,7 @@ from sc2.unit import Unit
 from sc2.units import Units
 
 from bot import config
+from bot.airsupport import AIR_TYPES
 from bot.answer import Answer
 from bot.build_read import LIFTED, TOWNHALLS, WORKERS
 from bot.combat import Beating, Side, Stance, battery_hp, choose_point, decide, probes_needed, sentry_cap, strength_ratio
@@ -55,7 +56,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-ARMY_TYPES = {U.ZEALOT, U.STALKER, U.SENTRY, U.IMMORTAL, U.COLOSSUS, U.HIGHTEMPLAR, U.ARCHON}
+ARMY_TYPES = {U.ZEALOT, U.STALKER, U.SENTRY, U.IMMORTAL, U.COLOSSUS, U.HIGHTEMPLAR, U.ARCHON} | AIR_TYPES
 WARP_ABILITY = {
     U.ZEALOT: AbilityId.WARPGATETRAIN_ZEALOT,
     U.STALKER: AbilityId.WARPGATETRAIN_STALKER,
@@ -166,6 +167,7 @@ class Army:
     def on_unit_destroyed(self, tag: int) -> None:
         self.worker_defenders.discard(tag)
         self._seen.pop(tag, None)
+        self.rush.on_unit_destroyed(tag)
         self.strike.on_unit_destroyed(tag)
         self.rovers.on_unit_destroyed(tag)
 
@@ -393,6 +395,9 @@ class Army:
         self.peak_army_supply = max(self.peak_army_supply, supply)
         return supply
 
+    def ground_supply(self) -> float:
+        return sum(self.bot.calculate_supply_cost(u.type_id) for u in self.units() if u.type_id not in AIR_TYPES)
+
     def value(self, units: Units | list[Unit]) -> float:
         total = 0.0
         for u in units:
@@ -510,6 +515,7 @@ class Army:
     # ---------------------------------------------------------------- step --
     async def step(self) -> None:
         bot = self.bot
+        bot.air.update()
         self.detached = {t: r for t, r in self.detached.items() if bot.units.find_by_tag(t) is not None}
         self._remember_enemies(self.enemy_fighters())
         self.rush.look(self.threats())
@@ -1128,7 +1134,7 @@ class Army:
         enemy = facing or bot.scouting.enemy_main_guess
         front = army.of_type({U.ZEALOT, U.IMMORTAL, U.ARCHON})
         mid = army.of_type(U.STALKER)
-        back = army.of_type({U.SENTRY, U.COLOSSUS, U.HIGHTEMPLAR})
+        back = army.of_type({U.SENTRY, U.COLOSSUS, U.HIGHTEMPLAR} | AIR_TYPES)
         if bot.early.holding(center):
             spots = bot.early.hold_slots({"front": front.amount, "mid": mid.amount, "back": back.amount})
             for name, group in (("front", front), ("mid", mid), ("back", back)):
@@ -1220,6 +1226,8 @@ class Army:
             elif u.type_id == U.ARCHON:
                 # Splash, tanky, short range: walks at whatever is closest, air included.
                 u.attack(near.closest_to(u) if near else target)
+            elif u.type_id in AIR_TYPES:
+                bot.air.fight(u, army, near, target)
             else:
                 self._robo_unit(u, near, target)
 
@@ -1266,6 +1274,8 @@ class Army:
                 u.attack(ground.closest_to(u) if ground else goal)
             elif u.type_id == U.ARCHON:
                 u.attack(near.closest_to(u) if near else goal)
+            elif u.type_id in AIR_TYPES:
+                self.bot.air.fight(u, army, near, goal)
             else:
                 self._robo_unit(u, near, goal)
 
@@ -1604,7 +1614,15 @@ class Army:
 
     def desired_type(self) -> U | None:
         bot = self.bot
-        mix = config.FLOOD_MIX if self.rush.lings else bot.scouting.read.response.mix
+        if self.rush.lings and (bot.pvz is None or self.rush.weaker or self.rush.flood_read()):
+            mix = config.FLOOD_MIX      # from 4:00 only for a real flood: most Zergs show nothing but zerglings until 6:00
+        elif bot.pvz is not None and not bot.scouting.read.response.rushed:
+            mix = config.PVZ_MIX
+        elif bot.pvp is not None and bot.pvp.mix:
+            mix = bot.pvp.mix
+        else:
+            mix = bot.scouting.read.response.mix
+        immortal_army = bot.pvp is not None and bool(bot.pvp.mix) and not bot.pvp.air
         army = self.units()
         total = army.amount + 1
         core = bool(bot.structures(U.CYBERNETICSCORE).ready)
@@ -1615,6 +1633,8 @@ class Army:
             early_rush = bot.time < config.EARLY_ZEALOT_UNTIL and bot.macro.under_threat()
             spare = int(self.army_supply() // 30)
             cap = min(config.MAX_SENTRIES, max(self.sentries_scheduled(), spare if early_rush else 1 + spare))
+        if bot.pvp is not None:
+            cap = min(cap, config.PVP_SENTRIES)
         if self.rush.lings or self.rush.imminent or self.rush.weaker:
             cap = 0  # against proxied gateways 650 minerals lay unused at 3:00, waiting for a sentry's 100 gas
         zealots = army.of_type(U.ZEALOT).amount + self.pending(U.ZEALOT)
@@ -1644,18 +1664,25 @@ class Army:
         gas = 100 if best == U.SENTRY and config.ONLY_GAS_WAITS else 50
         if best in (U.STALKER, U.SENTRY) and bot.vespene < gas and bot.minerals > floor and zealot_ok:
             best = U.ZEALOT
-        # Gas is short or held back for Blink, templar tech, an immortal or a phoenix: don't let minerals pile up.
-        if ((bot.midgame_tech or bot.macro.gas_for_blink) and best in (U.STALKER, U.SENTRY) and zealot_ok
+        # Gas is short or held back for Blink, templar tech, an immortal or a flyer: don't let minerals pile up.
+        techs = bot.midgame_tech or bot.pvp is not None or bot.pvz is not None or bot.macro.gas_for_blink
+        if (techs and best in (U.STALKER, U.SENTRY) and zealot_ok
                 and bot.minerals - bot.reserve_minerals > 400 and not bot.can_spend(best)):
             best = U.ZEALOT
-        # Gas piling up: spend it on stalkers instead of zealots.
-        if best == U.ZEALOT and core and bot.vespene > 400:
+        # Gas piling up: spend it on stalkers instead of zealots. Not next to immortals: there more stalkers lose fights.
+        if best == U.ZEALOT and core and bot.vespene > 400 and not immortal_army:
             best = U.STALKER
         return best
 
     def wants_templar(self) -> bool:
         """High Templar once the archives stand and storm is far enough along that they arrive with energy."""
         bot = self.bot
+        if bot.pvp is not None:
+            # Always in pairs: half an archon is no use to anyone.
+            missing = self.templar_missing()
+            gas, supply = (150, 2) if missing % 2 else (300, 4)
+            return (missing > 0 and bool(bot.structures(U.TEMPLARARCHIVE).ready)
+                    and bot.vespene - bot.reserve_vespene >= gas and bot.supply_left >= supply)
         if not bot.midgame.templar or not bot.structures(U.TEMPLARARCHIVE).ready:
             return False
         if bot.already_pending_upgrade(Up.PSISTORMTECH) < 0.5 or bot.vespene < config.SPARE_GAS:
@@ -1666,6 +1693,8 @@ class Army:
         army = self.units()
         have = (army.of_type(U.HIGHTEMPLAR).amount + self.bot.already_pending(U.HIGHTEMPLAR)
                 + 2 * army.of_type(U.ARCHON).amount)
+        if self.bot.pvp is not None:
+            return max(0, int(2 * self.bot.pvp.archons - have))
         fighters = army.of_type({U.STALKER, U.ZEALOT, U.IMMORTAL}).amount
         # The core comes first.
         return max(0, int(min(config.TEMPLAR_AND_ARCHONS, fighters // config.FIGHTERS_PER_TEMPLAR) - have))
@@ -1677,13 +1706,28 @@ class Army:
         in the bank with no room for a single templar.
         """
         bot = self.bot
-        room = bot.macro.robo_supply() + bot.macro.probe_supply()
+        macro = bot.macro
+        if bot.pvp is not None:     # the robotics facilities have their own share: immortal_supply()
+            missing = self.templar_missing() if bot.structures(U.TEMPLARARCHIVE).ready else 0
+            # The second half of an archon always fits.
+            return macro.probe_supply() + (2 if missing % 2 else 4 if missing and bot.vespene >= 200 else 0)
+        room = macro.robo_supply() + macro.probe_supply()
+        if bot.pvz is not None:
+            return room + macro.flyer_room()
         if bot.midgame.templar and self.army_supply() >= config.EXTRA_TECH_ARMY:
             room += 2 * self.templar_missing()
         return room
 
+    def immortal_supply(self) -> int:
+        """The same for the immortals against Protoss: gateways fill the last supply long before two robos do."""
+        plan = self.bot.pvp
+        if plan is None:
+            return 0
+        robos = self.bot.structures(U.ROBOTICSFACILITY).ready.amount
+        return int(4 * min(robos, max(0, plan.immortals - self.bot.macro.immortals())))
+
     def _leaves_room(self, t: U) -> bool:
-        return t == U.HIGHTEMPLAR or 200 - self.bot.supply_used - 2 >= self.held_supply()
+        return t == U.HIGHTEMPLAR or 200 - self.bot.supply_used - 2 >= self.held_supply() + self.immortal_supply()
 
     def sentries_scheduled(self) -> int:
         """Sentries wanted by now: config.SENTRY_SCHEDULE is [(time, count), ...].
@@ -1709,7 +1753,7 @@ class Army:
             others = self.units().exclude_type(U.SENTRY).amount
             if bot.macro.under_threat() or others < 6 * n:
                 n = config.SCOUT_SENTRIES
-        return n
+        return n if bot.pvz is None else min(n, config.PVZ_SENTRIES)
 
     def early_zealot_cap(self) -> int | None:
         """Max zealots early on, or None once zealots are allowed freely.
@@ -1718,7 +1762,7 @@ class Army:
         only unit we can make). Until config.EARLY_ZEALOT_UNTIL: at most config.EARLY_ZEALOTS.
         """
         bot = self.bot
-        if bot.time >= config.EARLY_ZEALOT_UNTIL or self.rush.lings:
+        if bot.time >= config.EARLY_ZEALOT_UNTIL or self.rush.lings or (bot.pvp is not None and bot.pvp.mix):
             return None
         if bot.scouting.read.response.rushed:
             # Enough to hold 12 zerglings together with the probes. 10 of them died in seconds to the banelings and

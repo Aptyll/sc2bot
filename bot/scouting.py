@@ -110,6 +110,7 @@ class Scouting:
         self.enemy_main: Point2 | None = None
         self.seen_main = False
         self.natural_seen_at = -1.0
+        self.pool_over = False            # their early pool was only an opening (set by bot/rush.py)
         self.enemy_natural_at: float | None = None  # when we first saw a townhall on their natural
         self.peak_enemy_army_value = 0.0
         self.army_book: dict[int, Sighting] = {}     # enemy army units not seen to die; see army_estimate()
@@ -293,6 +294,7 @@ class Scouting:
             lings_away=lings_away,
             main_share_since=self.scout.main_share,
             searched_our_half=self.scout.search.came_up_empty,
+            pool_over=self.pool_over,
         )
 
     def _hidden(self, s: Sighting) -> bool:

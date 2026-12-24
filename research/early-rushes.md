@@ -67,6 +67,11 @@ they attack, and is their bank empty?
 - **A few probes for small jobs**, at most 10 and never so many that fewer than 12 mine: 2 on an enemy builder, 4 on each
   unfinished cannon or bunker and on a pylon that no finished cannon covers. An enemy worker that hits our probes gets 3.
 - **Less gas.** While a rush is read before 5:00, one probe per geyser is enough above 150 gas.
+- **An early pool can be over early.** Some send a few zerglings and build a second base behind them. We sat on one base with
+  nine zealots until 4:07 and never caught up. From 2:30 on, once our first units are twice as strong as every zergling seen
+  and not killed, the read ends. In the practice copy (`zerg_lab.py`, `pool_macro`) the second base starts at 2:53 to 3:27 and
+  we have 45 probes instead of 40 at 6:40, with the same army. `pool`, `pool8` and `flood` on two maps each: 6 of 6 held with 2
+  or 3 probes lost. `BULWARK_POOL_OVER=0` switches it off.
 - **Clean up.** When we are 1.6 times as strong as everything seen lately, the whole army kills their buildings on our
   side of the map: what shoots first, then pylons, production, a hatchery on our natural. The group stays there while
   units at home and up to 8 probes can handle a raid. Before that it turned around for every single zealot, 14 times in

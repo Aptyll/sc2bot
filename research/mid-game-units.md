@@ -48,8 +48,9 @@ The same test again after the army split, gathering and early-unit changes (#29,
 | With the new units | 1.35 | 1.49 |
 | Wins, stalkers only / new units | 1 / 0 | 1 / 2 |
 
-Zerg turned around, behind in 5 of 6 pairs, so it is off there. Terran held up in both rounds. With the mid-game strikes (#31) added, three more Terran seeds came out level:
-2.75 with the units (2 wins) against 3.02 without (1 win). The other games were still going at 15:00. **This is a lean, not proof.** One big fight decides most of a game's score: with the same seed and
+Zerg turned around, behind in 5 of 6 pairs, so it is off there. Terran held up in both rounds. With the mid-game strikes (#31) added, three Terran seeds came out level:
+2.75 with the units (2 wins) against 3.02 without (1 win). Only one of the three was a new game: without a strike, the other two repeated the round before
+exactly. The other games were still going at 15:00. **This is a lean, not proof.** One big fight decides most of a game's score: with the same seed and
 nearly the same army, one version killed 3.1 times what it lost and another 0.7 times. The Protoss loss came from a push at 10:00, while supply and
 money were being saved for templar.
 
