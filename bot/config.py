@@ -291,6 +291,8 @@ LIFT_REACH = 18.0                 # look this far for something to lift while ou
 GRAVITON_SECONDS = 7.0            # how long a phoenix that lifts is left alone
 HUNT_MAX_COVER = 0.8              # hunt where enemy anti-air is worth at most this share of the group
 
+STAND_BY_WORKERS = _flag("BULWARK_STAND_BY_WORKERS", True)    # stalkers don't step back from workers while they reload
+
 # Stepping out of storms, ravager and disruptor shots, nukes (bot/dodge.py)
 DODGE = _flag("BULWARK_DODGE", True)
 DODGE_MARGIN = 0.4                # this far clear of the edge
