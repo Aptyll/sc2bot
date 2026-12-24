@@ -14,8 +14,8 @@ window.GLOSSARY = [
     { word: "Unit", auto: false, img: "u-stalker", text: "Anything that moves and takes orders: a worker, a soldier, a tank, an aircraft." },
     { word: "Race", auto: false, text: "The side you play. There are three, each with its own units and buildings: Protoss, Terran and Zerg." },
     { word: "Protoss", img: "u-zealot", text: "One of the three sides, and the one our bot plays. Aliens with few, strong, expensive units." },
-    { word: "Terran", img: "w-marine", text: "One of the three sides. Humans with guns, tanks and transports." },
-    { word: "Zerg", img: "w-zergling", text: "One of the three sides. Creatures that come cheap, fast and in swarms." },
+    { word: "Terran", img: "u-marine", text: "One of the three sides. Humans with guns, tanks and transports." },
+    { word: "Zerg", img: "u-zergling", text: "One of the three sides. Creatures that come cheap, fast and in swarms." },
     { word: "Fog of war", also: ["fog"], text: "You only see what is near your own units. The rest of the map is dark, for the bot too." },
     { word: "Supply", text: "How much army and how many workers you have. The limit is 200, so a full army can only get better, not bigger." },
     { word: "Upgrade", also: ["upgrades"], text: "Research that makes a kind of unit permanently better, such as sharper weapons." }
@@ -29,7 +29,7 @@ window.GLOSSARY = [
     { word: "Base", auto: false, img: "w-nexus", text: "A main building beside a field of minerals. More bases mean more money, and more places to defend." },
     { word: "Mineral line", also: ["mineral lines"], img: "w-minerals", text: "Where a base's workers go back and forth. Raids aim here, because dead workers earn nothing." },
     { word: "Nexus", also: ["nexuses"], img: "u-nexus", text: "The main building of a Protoss base. Workers are made here and bring their minerals here." },
-    { word: "Hatchery", also: ["hatcheries"], img: "w-hatchery", text: "The main building of a Zerg base. It hatches all their units." },
+    { word: "Hatchery", also: ["hatcheries"], img: "u-hatchery", text: "The main building of a Zerg base. It hatches all their units." },
     { word: "Pylon", also: ["pylons"], img: "w-pylon", text: "A crystal that powers the Protoss buildings around it and makes room for more units." },
     { word: "Gateway", also: ["gateways"], img: "u-gateway", text: "Makes the Protoss foot soldiers. Later it can send them straight to any pylon." },
     { word: "Cybernetics Core", also: ["cyber core"], img: "u-cybercore", text: "A Protoss building that unlocks stalkers and most of what comes later." },
@@ -57,7 +57,7 @@ window.GLOSSARY = [
   { group: "What it fights", words: [
     { word: "Zergling", also: ["zerglings"], img: "u-zergling", text: "A small, fast Zerg creature. Two for the price of one, and they come by the dozen." },
     { word: "Roach", also: ["roaches"], img: "u-roach", text: "A tough Zerg creature that spits acid." },
-    { word: "Ravager", also: ["ravagers"], text: "A Zerg creature that lobs acid from far away. An early sign of an attack." },
+    { word: "Ravager", also: ["ravagers"], img: "u-ravager", text: "A Zerg creature that lobs acid from far away. An early sign of an attack." },
     { word: "Hydralisk", also: ["hydralisks"], img: "u-hydralisk", text: "A Zerg shooter that hits ground and air." },
     { word: "Queen", also: ["queens"], img: "u-queen", text: "A big Zerg creature that guards its base and helps it grow." },
     { word: "Marine", also: ["marines"], img: "u-marine", text: "The Terran foot soldier. Cheap, and deadly in a crowd." },
