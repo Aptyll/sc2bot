@@ -195,6 +195,31 @@ The idea: close the way into our natural behind the first few attackers. Measure
 So the bot would almost never use them. One thing found on the way: on Pylon our own pylon and gateway touch only at a corner, and
 zealots, marines and zerglings walk through between them.
 
+## Something on the spot of our second nexus
+
+A good player who scouts with a worker puts a pylon there for 100 minerals, or an engineering bay, or starts a hatchery and takes most of the
+money back later, or just leaves the worker standing there. No nexus can be placed then. The bot had no answer: units tear such a
+building down only once they are 14 supply, a pylon there was read as a proxy, which forbids the second base, and against the worker it
+sent one probe after the other to build. No ladder opponent has done it so far.
+
+`bot/unblock.py` sends probes at once. Practice games on Pylon (12-24), one each, at 6:00:
+
+| On the spot from 0:50 | Our nexus, before and now | Probes | Army | Minerals and gas mined |
+|---|---|---|---|---|
+| nothing | 1:14 | 61 | 2,925 | 11,024 |
+| pylon | 3:41, now 1:37 | 42, now 57 | 1,675, now 2,300 | 7,957, now 9,716 |
+| hatchery | 3:52, now 2:03 | 36, now 53 | 2,502, now 2,665 | 7,731, now 9,285 |
+| SCV that stands there | after 3:00, now 1:24 | 43, now 60 | 1,950, now 2,707 | 8,583, now 10,830 |
+| engineering bay (Persephone) | not measured before, now 1:44 | now 51 | now 2,125 | now 9,522 |
+
+- How many probes: each of them doesn't mine for 16 seconds on the way there and back plus the fight, and every second without the nexus costs
+  about as much as ten probes mine. That gives 8 for a finished pylon (12 seconds) and 10 to 12 for an engineering bay (20 to 25 seconds).
+- The nexus comes before the Cybernetics Core then. With the core first the 400 minerals took another 30 seconds.
+- The creep of a dead hatchery keeps the spot closed for 12 to 25 seconds more.
+- The game finds no way to a spot with a building on it that we haven't seen, so the probe with the nexus set out for the base after that. The
+  second nexus goes to our natural by name now.
+- Two more tricks were no problem: both geysers in our main taken (58 probes at 6:00) and a probe that attacks ours from 0:45 on (60).
+
 ## Enemy buildings beside ours after 8:00
 
 `rush.clear_out` tears down what they build on our side, but only until 8:00. Enemy buildings put on the map in a test game (Pylon,

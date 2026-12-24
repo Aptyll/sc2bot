@@ -31,6 +31,7 @@ def macro(minerals=0, time=900, workers=72):
         time=time, time_formatted="15:00", minerals=minerals, workers=SimpleNamespace(amount=workers), pvp=None, pvz=None, pvt=None,
         army=SimpleNamespace(rush=NO_RUSH, waiting_production=0), economy=SimpleNamespace(workers_total=lambda: workers),
         state=SimpleNamespace(score=SimpleNamespace(collection_rate_minerals=46 * workers)),
+        unblock=SimpleNamespace(soon=False, team=set(), just_cleared=False),
         scouting=SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(extra_gateways=0)), structures={}),
         structures=lambda t: SimpleNamespace(ready=SimpleNamespace(amount=12)))
     return m
@@ -662,6 +663,17 @@ def test_a_dead_core_or_twilight_is_replaced():
     assert ordered(700, set(U), have) == [U.CYBERNETICSCORE]
     have = {U.GATEWAY: 12, U.CYBERNETICSCORE: 1, U.FORGE: 2, U.ROBOTICSFACILITY: 2}
     assert ordered(700, set(U), have) == [U.TWILIGHTCOUNCIL]
+
+
+def test_after_clearing_its_spot_the_nexus_comes_before_the_core():
+    gate_only = {U.GATEWAY: 1}
+    m, built = build(85, set(U), gate_only)
+    assert built == [U.CYBERNETICSCORE]
+    m.bot.unblock.just_cleared, m.want_nexus = True, lambda: True
+    m.bot.townhalls = SimpleNamespace(amount=1)
+    assert m._nexus_before_core()
+    m.bot.townhalls = SimpleNamespace(amount=2)
+    assert not m._nexus_before_core()
 
 
 def test_saving_for_the_archives_does_not_stop_itself():

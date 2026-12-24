@@ -72,6 +72,8 @@ class Report:
             self._once("runby")
         if bot.army.spies.buildings:
             self._once("intruder")
+        if bot.unblock.times:
+            self._once("unblock")
         if self._checkpoints and bot.time >= self._checkpoints[0]:
             self._add(f"t{self._checkpoints.pop(0) // 60:02d}_{self._standing()}")
         if self._counters and bot.time >= self._counters[0]:

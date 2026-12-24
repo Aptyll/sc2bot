@@ -13,7 +13,7 @@ def fake_bot(**changes):
     army = NS(regroup=NS(times=1), recall=NS(times=0), strike=NS(history=[1]), answer=NS(squads_sent=3),
               cliffs=NS(times=0), runby=NS(times=0), spies=NS(buildings=0))
     bot = NS(time=0.0, errors={}, scouting=NS(read=NS(signals=set())), stats=lambda: stats, army=army,
-             safety=NS(left=2), macro=NS(units_first_seconds=60.4))
+             safety=NS(left=2), macro=NS(units_first_seconds=60.4), unblock=NS(times=0))
     bot.__dict__.update(changes)
     return bot
 
