@@ -36,8 +36,23 @@ The second round came from a review of the build order, counted in 23 games:
 | Shields 1 before weapons 3 | Weapons 3 90 s late in all 13 games that got it | Shields last, from a third forge if money piles up | `BULWARK_SHIELDS_LAST`, `BULWARK_THIRD_FORGE` |
 
 "The army is being beaten" (`Army.beaten`) means one of two things. We lost a fifth of the army within 20 seconds, at least 300, and
-more than we killed. Or, from 6:00, the enemies seen in the last 40 seconds would beat our whole army, by damage and
-health. On paper the first rule was on for 32 s a game in the 14 recent wins and for 180 s in the 9 recent losses.
+more than we killed. Or, from 6:00 to 7:30, the enemies seen in the last 40 seconds would beat our whole army, by damage
+and health. On paper the first rule was on for 32 s a game in the 14 recent wins and for 180 s in the 9 recent losses.
+
+Why only from 6:00 to 7:30: a probe pays for itself in about 70 seconds, so stopping probes helps only when the fight comes sooner
+than that. In the 63 ladder games, a fight followed within 60 seconds this often:
+
+| | 2:45-4:30 | 4:30-6:00 | 6:00-7:30 | 7:30-9:30 |
+| --- | --- | --- | --- | --- |
+| Their army is worth more than ours | 17% | 19% | 49% | 27% |
+| Ours is worth 1.2 times theirs or more | 11% | 13% | 31% | 63% |
+
+So before 6:00 a bigger army at their base is no alarm. One that walks towards us is.
+
+**The third base into an attack.** Opponents who prepared an early attack (four gateways, three barracks or an early roach warren
+on two bases) won 15 of 27 ladder games against us, the others 8 of 36. In five of our losses the first fight came 22 to 79
+seconds after we had paid for the third nexus. With such a read, 20 army supply stands first now, or it is 5:15
+(`BULWARK_THIRD_AFTER_ARMY`).
 
 ## Facts worth knowing
 
