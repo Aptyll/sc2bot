@@ -782,7 +782,8 @@ TEMPLAR_BEHIND = 4.0              # distance behind the front unit in a fight
 TEMPLAR_FIGHT_ENERGY = 45         # in a fight: next storm is 40 s or more away (fresh ones arrive with 50)
 TEMPLAR_KEEP_ENERGY = 20          # out of combat, a templar below this becomes half an archon
 
-# Against Zerg (bot/pvz.py): Void Rays, then Carriers above the stalkers, instead of phoenix guards, a second forge and colossi.
+# Against Zerg (bot/pvz.py): two or three colossi, or Void Rays, then Carriers beside the stalkers, instead of phoenix guards
+# and an early second forge.
 PVZ = _flag("BULWARK_PVZ", True)
 PVZ_FROM = 4 * 60                 # nothing changes before this: early rushes are handled the same against every race
 # Stalkers first: with Stargates at 4:30 and 5:40 we met the first flood with 14 stalkers instead of 28.
@@ -791,7 +792,14 @@ PVZ_STARGATES = [(450, 58, 52, 200), (510, 62, 60, 250), (600, 64, 76, 400)]
 PVZ_BEACON = (450, 58, 56)        # Fleet Beacon: second, probes, ground army supply
 PVZ_VOID_FROM = (300, 30)         # against roaches or mutalisks the 1st Stargate comes already now: second, ground army supply
 PVZ_ROACH_SHARE = 0.5             # that much of their army has to be roaches and ravagers
-PVZ_ROBO_TIME = 8 * 60            # only observers come out of it now; earlier when we need them
+PVZ_ROBO_TIME = 8 * 60            # for the observer, when no colossi are wanted; earlier when we need one
+# Colossi against zerglings and hydralisks. Measured in staged fights: research/against-zerg.md.
+PVZ_COLOSSI = 3 if _flag("BULWARK_PVZ_COLOSSI", True) else 0
+PVZ_ROBO = (6 * 60, 44)           # Robotics Facility for them: second, ground army supply that must stand
+PVZ_BAY = (6 * 60 + 40, 50)       # Robotics Bay, the same
+PVZ_COLOSSI_FIRST = 2             # this many before the first Stargate for Carriers...
+PVZ_CARRIERS_WAIT = 10 * 60       # ...which waits until this second at most
+PVZ_AIR_SHARE = 0.35              # this much of their army flies: no more colossi
 PVZ_GATEWAYS_PER_STARGATE = 2     # a Stargate at work eats the gas of two to three gateways: build that many fewer
 PVZ_GATEWAYS = 5                  # but never fewer than this; an idle Stargate gets the money before more than this
 PVZ_VOID_RAYS = 4                 # built until the Fleet Beacon is ready, or until...

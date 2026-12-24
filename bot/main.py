@@ -38,7 +38,7 @@ from bot.midgame import Evidence, MidgamePlan, make_plan, tech_on
 from bot.prism import PrismLogistics
 from bot import pvp, pvt
 from bot.probe_safety import ProbeSafety
-from bot.pvz import THEIR_FLYERS, Situation, ZergPlan, ZergWatch, make_zerg_plan, roach_share
+from bot.pvz import THEIR_FLYERS, Situation, ZergPlan, ZergWatch, air_share, make_zerg_plan, roach_share
 from bot.recon import GUARD_TARGETS, Recon
 from bot.scouting import Scouting
 from bot.templar import TemplarControl
@@ -199,7 +199,7 @@ class BulwarkBot(BotAI):
         return tech_on(self.enemy_race.name if self.enemy_race else None)
 
     def _plan_against_zerg(self) -> None:
-        """Which flyers we want by now (bot/pvz.py)."""
+        """Which colossi and flyers we want by now (bot/pvz.py)."""
         seen = self.scouting.snapshot()
         self._zerg_watch.update(seen.units)
         have = {t: self.units(t).filter(lambda u: not u.is_hallucination).amount for t in (U.VOIDRAY, U.CARRIER)}
@@ -211,7 +211,8 @@ class BulwarkBot(BotAI):
             anti_air=self._zerg_watch.anti_air(seen.structures),
             their_flyers=any(t in self.scouting.first_seen for t in THEIR_FLYERS),
             stargates=self.structures(U.STARGATE).ready.amount, beacon=bool(self.structures(U.FLEETBEACON).ready),
-            void_rays=have[U.VOIDRAY], carriers=have[U.CARRIER]))
+            void_rays=have[U.VOIDRAY], carriers=have[U.CARRIER], air_share=air_share(seen.units),
+            bay=self.macro.count(U.ROBOTICSBAY) > 0, colossi=round(self.macro.colossi())))
         if plan not in self._zerg_plans:       # it goes back and forth with the gas in the bank: log each one once
             self._zerg_plans.add(plan)
             log.info("[%s] against Zerg: %s (roaches %.2f, anti-air %.0f)", self.time_formatted, plan,
