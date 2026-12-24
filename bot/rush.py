@@ -740,7 +740,11 @@ class RushDefense:
         most, keep = ((config.CANNON_PROBES, config.CANNON_KEEP_MINING) if cannons
                       else (config.PROBES_ON_BUILDINGS, config.PROBES_KEEP_MINING))
         room = max(min(most, bot.workers.amount - keep), min(config.PROBES_ON_BITER * len(biters), bot.workers.amount - 2))
-        jobs = biters + (self.cannons.jobs(room - config.PROBES_ON_BITER * len(biters)) if cannons else self.building_jobs())
+        if cannons:                                 # the cannons first: those who bite are there to keep us away from them
+            jobs = self.cannons.jobs(room)
+            jobs += [(e, 1 if jobs else config.PROBES_ON_DECOY) for e, _ in biters]
+        else:
+            jobs = biters + self.building_jobs()
         if not jobs or room <= 0:
             return False
         pool = [w for w in self.free_probes() if w.health + w.shield >= 12]

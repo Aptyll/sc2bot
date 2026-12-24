@@ -9,8 +9,10 @@ from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 
 from bot import config
+from bot.army import Army
 from bot.build_read import EnemySnapshot, Signal, read_build
 from bot.cannon_watch import HP, PROBE_DPS, SECONDS, CannonWatch, Piece, dead_at, plan, under_fire
+from bot.rush import RushDefense
 
 EIGHT = 8 * PROBE_DPS
 
@@ -192,3 +194,81 @@ def test_probes_do_not_mine_under_a_finished_cannon(watch):
     assert watch.bases_under_fire() == set()
     watch.set(cannon(30, 20))
     assert watch.bases_under_fire() == set()                # too far on the other side
+
+
+# ------------------------------------------------------- the decoys --
+def theirs(tag, x, y):
+    w = unit(tag, x, y, type_id=U.PROBE, is_flying=False)
+    w.distance_to = lambda o: w.position.distance_to(getattr(o, "position", o))
+    return w
+
+
+@pytest.mark.parametrize("cannons, places, attack", [
+    (True, [(20, 40), (60, 20), (61, 20)], False),          # one builds in our main, two bite our probes at the natural
+    (True, [(60, 20), (61, 20), (62, 21)], False),
+    (True, [(60 + i, 20) for i in range(5)], True),         # they all come
+    (False, [(20, 40), (60, 20), (61, 20)], False),
+    (False, [(60, 20), (61, 20), (62, 21)], True),
+])
+def test_a_builder_and_two_decoys_are_no_attack(cannons, places, attack):
+    # sharkbot, 1:33: everybody left the first cannon for two probes that ran away over the minerals.
+    army = Army.__new__(Army)
+    army.bot = SimpleNamespace(structures=Some([unit(1, 20, 35), unit(2, 60, 25)]),
+                               scouting=SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(pull_workers=False))))
+    army.rush = SimpleNamespace(cannons=SimpleNamespace(rushed=cannons))
+    army.answer = SimpleNamespace(on=True)
+
+    class Crowd(Some):
+        def filter(self, keep):
+            return Crowd(u for u in self if keep(u))
+
+        def of_type(self, kinds):
+            return self
+
+        def exclude_type(self, kinds):
+            return Crowd()
+
+        def __add__(self, more):
+            return Crowd([*self, *more])
+
+    army.enemy_fighters = lambda: Crowd(theirs(i, x, y) for i, (x, y) in enumerate(places))
+    army._without_onlookers = lambda units: units
+    assert bool(army.threats()) == attack
+
+
+def test_the_cannon_comes_before_those_who_bite(watch):
+    cannon_there, biter = theirs(900, 60, 25), theirs(901, 20, 24)
+    sent = {}
+    probes = Some()
+    for i in range(18):
+        w = theirs(100 + i, 20, 20)
+        w.health, w.shield, w.order_target = 20, 20, None
+        w.attack = lambda t, tag=w.tag: sent.setdefault(tag, t.tag)
+        probes.append(w)
+    rush = RushDefense.__new__(RushDefense)
+    rush.bot, rush.army, rush.cannons = watch.bot, watch.rush.army, watch
+    rush.bot.workers, rush.bot.reserved_workers = probes, set()
+    rush._biters_here, rush.free_probes = lambda: [biter], lambda: probes
+    watch.jobs = lambda room: [(cannon_there, min(8, room))]
+    assert rush.small_jobs()
+    assert sorted(sent.values()) == [900] * 8 + [901]
+    sent.clear()
+    watch.jobs = lambda room: []
+    rush.army.worker_defenders.clear()
+    assert rush.small_jobs()
+    assert sorted(sent.values()) == [901] * config.PROBES_ON_DECOY
+
+
+def test_who_shoots_takes_the_worker_that_places_the_cannons(watch):
+    watch.goal, orders = theirs(900, 60, 25), {}
+    builder, far = theirs(901, 62, 27), theirs(902, 60, 60)
+    builder.radius = far.radius = 0.375
+    watch.bot.enemy_units = SimpleNamespace(of_type=lambda kinds: Some([builder, far]))
+    army = Some()
+    for tag, x, reach in ((1, 55, 6.0), (2, 45, 6.0), (3, 59, 0.1)):        # a stalker close by, one on its way, a zealot
+        u = theirs(tag, x, 25)
+        u.ground_range, u.radius = reach, 0.6
+        u.attack = lambda t, tag=tag: orders.__setitem__(tag, t.tag)
+        army.append(u)
+    assert watch.units_go(army)
+    assert orders == {1: 901, 2: 900, 3: 900}

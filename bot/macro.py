@@ -2154,7 +2154,7 @@ class Macro:
             steps = range(-max_distance, max_distance + 1, 2)
             around = sorted((near.offset((dx, dy)) for dx in steps for dy in steps), key=near.distance_to)
             pos = next((p for p in await self._placeable(type_id, around) if not self.shut_in(p, size)), None)
-        if pos is None or self.hot(pos):
+        if pos is None or self.hot(pos) or bot.army.rush.contested(pos):        # three pylons in a row were shot by the same cannon
             return False
         # Keep the mineral lines clear.
         for nexus in bot.townhalls:

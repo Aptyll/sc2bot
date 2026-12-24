@@ -345,8 +345,7 @@ class CannonWatch:
         """Units help the probes, or kill alone what those leave standing, as long as that costs little. True if they do."""
         if self.goal is not None:
             self._now["units"] = self._at_it["units"]
-            for u in army:
-                u.attack(self.goal)
+            self._send(army)
             return bool(army)
         before = self._at_it["units"]
         there = self.pieces() if self.rushed else []
@@ -364,6 +363,13 @@ class CannonWatch:
                      len(there), order[0].kind.name, fire)
         self._now["units"] = True
         self.goal = next(s for s, p in there if p is order[0])
-        for u in army:
-            u.attack(self.goal)
+        self._send(army)
         return True
+
+    def _send(self, army: Units) -> None:
+        """Everybody for that building. But who shoots takes the worker that places them once he is near: he sat between his own pylons
+        where no probe reached him and placed 14 cannons in two minutes, and ten of our probes did nothing else but kill those."""
+        builders = self.bot.enemy_units.of_type(WORKERS).closer_than(9, self.goal)
+        for u in army:
+            near = [b for b in builders if u.ground_range > 2 and u.distance_to(b) - u.radius - b.radius < u.ground_range + config.CANNON_BUILDER_STEP]
+            u.attack(min(near, key=u.distance_to) if near else self.goal)

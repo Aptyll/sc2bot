@@ -23,6 +23,7 @@ shape; these keep coming until the end.
 | `workers_crafty` | the same, moved like a person's: they meet at our natural first (see "All their workers") |
 | `cannons` | photon cannons in front of our natural and in our main, and nothing else |
 | `cannons_expand` | five photon cannons at our natural from 1:10 on, a second base behind them, then immortals |
+| `cannons_inside` | three cannons in the far corner of our main behind pylons, two probes that keep ours busy, then a normal game |
 | `pylon_block` | a normal game with a pylon on the spot of our second nexus at 1:00 |
 | `banelings`, `banelings12` | 8 banelings with 26 zerglings at 3:45, or 5 with 14 at 2:45 after a pool at 0:18 |
 | `voidrays`, `oracles`, `immortals` | hidden stargates (with zealots) or a hidden robotics facility next to our natural |
@@ -370,7 +371,32 @@ They had 32 to 37 probes at 6:30 in all of them. Now no cannon is finished and n
   we can pay for.
 - The game shows whether an enemy's cannon has power (`is_powered`), so a cannon whose pylon is dead is left standing.
 - False alarms: none of 22 Protoss opponents on the ladder had a forge before 2:23, or a building beside us before 5:00.
-- Not tried on us so far: cannons in our main from a corner that nobody sees, and a rush that goes on with shield batteries and void rays.
+- Not tried on us so far: a rush that goes on with shield batteries and void rays.
+
+### Cannons in our main, and two probes that keep ours busy
+
+sharkbot (test match 5231594, lost at 17:59) did both. One probe placed a pylon in the far corner of our main at 1:19 and the first
+cannon at 1:41, with a pylon on either side. Two more bit our probes at the natural and ran away over the minerals whenever ours came.
+
+- **Three enemy workers near our buildings counted as an attack**, wherever they stood: the two at the natural and the builder in the
+  main. "Everyone fights at the natural", so all probes went there, at 1:33 and again at 1:54, when the first cannon had 45 of its 300
+  hit points left. It was finished, and the third one killed our only Cybernetics Core at 2:50. Later we lost 3,300 of army to the
+  cannons, a gateway and a robotics facility in our own main, a few units at a time.
+- Now workers are an attack when three of them stand together, five in a cannon rush. The cannons come first, and one of ours goes for
+  each that bites.
+- Practice rush `cannons_inside` in `tools/rush_lab.py`. One game each, at 6:00:
+
+  | | Our probes | Lost | Our army against theirs |
+  |---|---|---|---|
+  | before (`e1bd427`): Persephone, Ultralove, Torches | dead at 4:20, 21, 49 | all, 26, 1 | 0 : 750, 146 : 1,975, 2,602 : 725 |
+  | now | 45, 49, 41 | 2, 2, 7 | 1,938 : 475, 1,975 : 725, 1,625 : 475 |
+
+  Ultralove was lost by 8:00 before. Now no cannon was finished in six games on four maps, and 2 to 7 probes died.
+- **The one who places them.** He sat between his own pylons where no probe reached him, and placed 9 to 14 cannons in two minutes. All
+  of them died, but six to ten of our probes did nothing else in that time. Units that shoot now take him first: his
+  last cannon was placed at 2:54 and 3:20 on two maps instead of 3:23 and 3:45.
+- **No pylon in reach of a finished cannon**: three in a row went up at the same place and were shot by the same cannon.
+- Not solved: cannons that do get finished in our main. Then he makes units there, and ours go for them a few at a time.
 
 ## One Bunker beside our natural
 
