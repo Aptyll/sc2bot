@@ -59,6 +59,17 @@ def test_goes_when_far_ahead():
     assert _army(stalkers=15)._ahead_early()
 
 
+def test_against_protoss_a_smaller_lead_is_enough():
+    # Practice Protoss on World of Sleepers: 5,325 against 3,453 as we thought (really about 2,750) at 6:22, and nobody went until 10:00.
+    strike = _army(stalkers=33, estimate=3450.0)        # two stay home: 5,425 against 4,125 on arrival
+    assert not strike._ahead_early()
+    strike.bot.pvp = object()
+    assert strike._ahead_early()
+    even = _army(stalkers=33, estimate=4300.0)
+    even.bot.pvp = object()
+    assert not even._ahead_early()
+
+
 def test_the_entrance_opens_before_it_goes():
     strike = _army(stalkers=15)
     strike.bot.gate = NS(shut=True, asked_at=-99.0)

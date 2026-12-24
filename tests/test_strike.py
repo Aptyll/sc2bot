@@ -52,7 +52,7 @@ def test_bad_trade_needs_real_losses():
 
 
 def test_an_attack_that_is_winning_stays_whatever_it_has_lost_so_far():
-    strike = Strike(NS(bot=NS(scouting=NS(army_estimate=lambda: 3000.0)), judge=NS(on=True), value=lambda group: 175.0 * len(group)))
+    strike = Strike(NS(bot=NS(scouting=NS(army_estimate=lambda: 3000.0), pvp=None), judge=NS(on=True), value=lambda group: 175.0 * len(group)))
     said = lambda way: NS(way=way)
     assert strike._winning_now(range(20), said(Way.CLOSE_IN))
     assert not strike._winning_now(range(20), said(Way.FIGHT))
