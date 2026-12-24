@@ -257,7 +257,7 @@ base). So the weak spot is a swarm of zerglings before the first colossus is out
 
 The two lost games once more with the version of 13:36 UTC: zerglings and hydralisks won at 10:37 (17,750 killed for 4,050, no probe lost), zerglings
 and mutalisks lost again at 10:34, and on Torches at 10:24. Both times 180 to 200 zerglings stood at our bases at 7:00. A Zerg that pays for all
-of its units has 40 to 100 by then.
+of its units had 100 at most by then, in all of our practice games.
 
 **A Zerg that plays like a good human** (`macro_max`): three bases by 2:20, 70 drones at 6:00, only defends, and wants to attack once it is full, at
 8:20 and again at 11:30. No free units. Its first attack, 4,800 to 4,950 worth of army, ran into 7,600 to 8,800 of ours. By 9:00 it had lost 5,350 to 7,975 for 700 to
