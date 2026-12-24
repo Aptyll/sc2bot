@@ -5,6 +5,7 @@
     python tools/raid_lab.py --bot-dir ../other-checkout ...     # the same raids against another version of the bot
     python tools/raid_lab.py --drill 0 ...                       # seven raids in a row on a ready-made economy (0, 1 or 2)
     python tools/raid_lab.py --drill 0 --only "4 hellions" ...   # one of them, at each of the three bases
+    python tools/raid_lab.py --drill 3 ...                       # one to eight raiders while our army is away
     python tools/raid_lab.py --stay ...                          # raiders that shoot buildings once the probes are gone
     python tools/raid_lab.py --summary old.jsonl new.jsonl       # compare two result files
 
@@ -13,6 +14,8 @@ for Terran, zergling run-bys and mutalisks for Zerg, adepts, oracles and dark te
 probes until they are dead or their time is up, and follow the probes when those leave. The last one is a whole army,
 worth 1.3 times ours, that attacks our outermost base. An idle army grows at the enemy base, so Bulwark behaves as in
 a real game instead of walking over an empty map.
+
+--drill 3 is for raiders that come alone while our army is away: one to eight cheap units and none of our Stalkers.
 
 --drill skips the build-up: three bases with 16 probes each from the first second and nothing gets built. Before every
 raid the probes and the army are filled up again, so the raids of two versions start alike. Drills 0, 1 and 2 have the
@@ -81,6 +84,15 @@ RAIDS = {
         (550, "8 zealots", 0, {U.ZEALOT: 8}, "drop"),
         (620, "army", OUTERMOST, {U.STALKER: 3, U.ZEALOT: 1, U.IMMORTAL: 1}, "army"),
     ],
+}
+# Drill 3: nobody is home but the probes.
+SMALL_RAIDS = {
+    "terran": [("1 marine", {U.MARINE: 1}), ("1 marauder", {U.MARAUDER: 1}), ("3 marines", {U.MARINE: 3}),
+               ("2 marauders", {U.MARAUDER: 2}), ("6 marines", {U.MARINE: 6}), ("2 reapers", {U.REAPER: 2})],
+    "zerg": [("2 zerglings", {U.ZERGLING: 2}), ("1 roach", {U.ROACH: 1}), ("5 zerglings", {U.ZERGLING: 5}),
+             ("2 roaches", {U.ROACH: 2}), ("8 zerglings", {U.ZERGLING: 8}), ("1 hydralisk", {U.HYDRALISK: 1})],
+    "protoss": [("1 adept", {U.ADEPT: 1}), ("1 zealot", {U.ZEALOT: 1}), ("2 adepts", {U.ADEPT: 2}),
+                ("2 zealots", {U.ZEALOT: 2}), ("1 stalker", {U.STALKER: 1}), ("4 zealots", {U.ZEALOT: 4})],
 }
 ARMY_SHARE = 1.3          # the army of the last raid, compared with ours. Its units above are worth 1,000.
 # The idle army at the enemy base: this much more every 45 s from 3:00.
@@ -278,7 +290,7 @@ class Drill(Staged):
     only = ""
     verbose = False
     CREW, SETTLE, WINDOW = 16, 16.0, RAID_LENGTH + 12
-    ARMIES = (6, 12, 20)
+    ARMIES = (6, 12, 20, 0)
 
     async def on_start(self):
         await super().on_start()
@@ -289,6 +301,8 @@ class Drill(Staged):
         self.macro.step = self.third_base.step = self.army.produce = nothing
         self.plan = [(name, (i + self.part) % 3, units, how, self.ARMIES[self.part])
                      for i, (_, name, _, units, how) in enumerate(RAIDS[self.race_name])]
+        if self.part == 3:
+            self.plan = [(name, i % 3, units, "ground", 0) for i, (name, units) in enumerate(SMALL_RAIDS[self.race_name])]
         if self.only:
             self.plan = [(name, base, *rest) for name, _, *rest in self.plan if name == self.only for base in range(3)]
         self.phase, self.phase_from = "reset", 0.0
@@ -401,7 +415,7 @@ def main() -> int:
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--out", default="")
     ap.add_argument("--bot-dir", default="", help="checkout of the bot to test (default: this one)")
-    ap.add_argument("--drill", type=int, choices=(0, 1, 2), default=None)
+    ap.add_argument("--drill", type=int, choices=(0, 1, 2, 3), default=None)
     ap.add_argument("--only", default="", help="with --drill: only this raid, once at every base")
     ap.add_argument("--stay", action="store_true", help="raiders do not go after probes that leave")
     ap.add_argument("--verbose", action="store_true", help="with --drill: what happens at every base, second by second")
