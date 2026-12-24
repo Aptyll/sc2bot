@@ -939,6 +939,9 @@ EARLY_LEAD_RATIO = _number("BULWARK_EARLY_RATIO", 1.35)  # the group that goes, 
 EARLY_LEAD_ALL = _flag("BULWARK_EARLY_ALL", True)        # sentries and zealots without Charge go along
 EARLY_LEAD_UNITS = 7              # no fewer than this many fighters go
 EARLY_LEAD_KEEP = 2               # units that stay home at least; new ones warp in there anyway
+# Lookouts, rovers and tower watchers go along too, and nobody takes their place while the attack lasts. At 6:00 that is
+# five to seven stalkers, a third of the army. Without them the group was too small to leave in 17 of 50 ladder games.
+EARLY_EVERYONE = _flag("BULWARK_EARLY_EVERYONE", True)
 EARLY_LEAD_TURN = 1.1             # on the way: we find out they have more than the group divided by this, so go back
 EARLY_LEAD_COMMIT = 30.0          # this close to the target only the fight itself can turn them around
 EARLY_LEAD_RECALL = 500.0         # an attack on our bases worth this much can call the group back...

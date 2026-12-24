@@ -251,15 +251,17 @@ class Army:
         return [u for u, at in self._seen.values() if now - at <= keep and u.distance_to(where) < radius]
 
     def _body(self, army: Units) -> list[Unit]:
-        """The part of the army that is together: the biggest group within 12. The rest is still walking."""
-        best: list[Unit] = []
-        for anchor in army:
-            if len(best) * 2 > army.amount:
-                break
-            group = [u for u in army if u.distance_to(anchor) < 12]
-            if len(group) > len(best):
-                best = group
-        return best
+        """The part of the army that is together: the biggest group within 12 of one of them. The rest is still walking.
+
+        It used to take the first group of more than half. Seen from a unit at the edge that is 16 of 27 that stood together,
+        and an attack waited for the other 11, then went without them.
+        """
+        units = list(army)
+        if not units:
+            return []
+        at = np.array([u.position_tuple for u in units])
+        near = np.hypot(at[:, None, 0] - at[None, :, 0], at[:, None, 1] - at[None, :, 1]) < 12
+        return [units[i] for i in np.nonzero(near[near.sum(axis=1).argmax()])[0]]
 
     def _static_side(self, where: Point2, targets: list[Unit]) -> Side:
         """What our batteries and cannons add to a fight at `where`."""
@@ -546,10 +548,10 @@ class Army:
         # A raid that one half of the army handles is no reason to call the lookouts home.
         if threats.amount >= 4 and not self.posts.local:
             self._alarm_until = bot.time + config.ALARM_SECONDS
-        everyone_home = bot.time < self._alarm_until or self.rush.all_hands
-        self.rovers.run(everyone_home)
-        self._pickets(everyone_home)
-        self._vision_duty(everyone_home)
+        no_lookouts = bot.time < self._alarm_until or self.rush.all_hands or self.strike.takes_everyone
+        self.rovers.run(no_lookouts)
+        self._pickets(no_lookouts)
+        self._vision_duty(no_lookouts)
         self._hunters()
         for_the_army = self._home_guard(threats)
         fighters = self.enemy_fighters()

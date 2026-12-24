@@ -31,6 +31,7 @@ from bot import config
 from bot.build_read import LIFTED, TOWNHALLS, WORKERS
 from bot.combat import strength_ratio
 from bot.judge import Way
+from bot.posts import VISION_ROLES
 from bot.regroup import main_group
 from bot.scouting import NOT_ARMY
 from bot.split import gathered
@@ -178,6 +179,11 @@ class Strike:
     @property
     def attacking(self) -> bool:
         return self.phase in (Phase.GATHER, Phase.ATTACK)
+
+    @property
+    def takes_everyone(self) -> bool:
+        """An early attack is out: nobody stands around the map as a lookout, they are in it."""
+        return self.early and self.attacking and config.EARLY_EVERYONE
 
     def _striker_types(self) -> set[U]:
         if self.pressing or (self.early and config.EARLY_LEAD_ALL):
@@ -355,7 +361,11 @@ class Strike:
         """Units we can send without leaving home too weak, closest to the rally point first. Empty if fewer than `minimum`.
 
         from_one_post: while the army stands split at two bases, take them all from the half that has more to give."""
-        home = self.army.units().tags_not_in(self.army.detached)
+        away, keep = self.army.detached, config.EARLY_LEAD_KEEP
+        if self.early and config.EARLY_EVERYONE:
+            keep = max(0, keep - sum(role == "guard" for role in away.values()))    # those stay at home already
+            away = {tag for tag, role in away.items() if role not in VISION_ROLES}
+        home = self.army.units().tags_not_in(away)
         fit = home.of_type(self._striker_types()).filter(
             lambda u: u.shield > (0.3 if self.pressing or self.early else 0.6) * u.shield_max)
         guards, along = home, []
@@ -365,7 +375,7 @@ class Strike:
             fit = fit.exclude_type(SUPPORT)
         n = group_size(fit.amount, guards.amount, self.pressing, self.units().amount if config.LEAD else 0)
         if self.early:
-            n = min(fit.amount, home.amount - len(along) - config.EARLY_LEAD_KEEP)
+            n = min(fit.amount, home.amount - len(along) - keep)
         posts = self.army.posts
         if from_one_post and posts.active:
             halves = [fit.filter(lambda u, g=g: posts.group.get(u.tag) == g) for g in (0, 1)]
@@ -388,6 +398,7 @@ class Strike:
             together = self._observer_in_time(spot)
         if together or self.bot.time - self._since > config.STRIKE_GATHER_SECONDS:
             self.phase, self._since = Phase.ATTACK, self.bot.time
+            self._stepped = self.bot.time   # gathering is no waiting for stragglers
             return
         for u in group:
             u.attack(spot)
@@ -438,7 +449,7 @@ class Strike:
         elif core.amount < self._fewest() // 2:
             self._go_home("group too small")
         elif (self.early and not contact and middle.distance_to(self.target) > config.EARLY_LEAD_COMMIT
-              and not self._still_ahead(core)):
+              and not self._still_ahead(group)):
             self._go_home(f"they have more than we thought (about {bot.scouting.army_seen():.0f})")
         if self.phase is Phase.RETREAT:
             self._retreat(group)
@@ -536,11 +547,12 @@ class Strike:
             return middle.towards(self.target, 4)
         return self.target.towards(middle, 13)
 
-    def _still_ahead(self, core: Units) -> bool:
+    def _still_ahead(self, group: Units) -> bool:
         """On the way over: scouts may find the rest of their army. Better to hear it now than from the army itself.
-        Only what somebody saw counts: the guess grows by 15 a second, and a small group turned back halfway for that alone."""
+        Only what somebody saw counts: the guess grows by 15 a second, and a small group turned back halfway for that alone.
+        Whoever is a bit behind counts too: 4,650 of ours turned around for 2,700, because 11 of the 27 were still catching up."""
         sc = self.bot.scouting
-        return self.army.value(core) >= config.EARLY_LEAD_TURN * (sc.army_seen() if config.EARLY_HITS else sc.army_estimate())
+        return self.army.value(group) >= config.EARLY_LEAD_TURN * (sc.army_seen() if config.EARLY_HITS else sc.army_estimate())
 
     def _fighting(self, group: Units) -> Units:
         """Units with something to shoot at nearby. The army's own micro (bot/army.py) controls these."""

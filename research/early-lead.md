@@ -116,3 +116,19 @@ again at 7:15, the new one had no fresh look at their army and stayed. Single ru
 One full game with everything in it, against the copy of that opponent: won at 9:54, 10,800 killed for 925 lost, no errors.
 Its first attack still did little (5:50 to 6:41, 100 killed for 350 lost): it turned to the closer base at 6:23 and was called
 off by the fight forecast at 6:41, with six more units ten seconds away.
+
+## A third of the army stayed behind
+
+"Everyone but two units goes" was the plan, and the paper test above counted it that way. In a real game five to seven
+stalkers are out as lookouts, rovers and tower watchers by 6:00. They were neither counted nor sent:
+
+| Copy of | At 6:00 we have / they have | Counted as "could go" | With the lookouts |
+| --- | --- | --- | --- |
+| yenniku (Terran) | 3,175 / 1,400 | 1,850 | 2,750 |
+| Slenderina (Protoss) | 3,141 / 450 | 1,525 (what had left) | 1,521 left at 5:00 instead of 5:50 |
+
+On the 50 ladder games of the paper test that is the difference between attacking early in 12 games, with 3.6 times their army
+at home and 2.2 times in the group, and in 29 games, with 1.8 times at home and 1.6 times in the group. Now they go along, and
+nobody is sent out to watch while the attack lasts (`BULWARK_EARLY_EVERYONE`). The stalkers that guard the mineral line stay.
+
+QTABLE
