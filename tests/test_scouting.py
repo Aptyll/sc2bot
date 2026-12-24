@@ -39,8 +39,9 @@ def test_barracks_away_from_their_bases_are_hidden_production():
 def test_a_pylon_that_our_probes_clear_away_is_no_proxy():
     """One pylon on the spot of our second nexus forbade that nexus until 3:41."""
     at = [(U.PYLON, OUR_NATURAL)]
-    assert read_build(scouting(66.0, Race.Protoss, buildings=at).snapshot()).has(Signal.PROXY)
-    assert not read_build(scouting(66.0, Race.Protoss, buildings=at, clearing=lambda where: where == OUR_NATURAL).snapshot()).has(Signal.PROXY)
+    assert read_build(scouting(66.0, Race.Protoss, buildings=at).snapshot()).has(Signal.CANNONS)       # bot/cannon_watch.py
+    cleared = read_build(scouting(66.0, Race.Protoss, buildings=at, clearing=lambda where: where == OUR_NATURAL).snapshot())
+    assert not cleared.has(Signal.PROXY) and not cleared.has(Signal.CANNONS)
     more = [*at, (U.GATEWAY, (36, 50))]
     assert read_build(scouting(66.0, Race.Protoss, buildings=more, clearing=lambda where: where == OUR_NATURAL).snapshot()).has(Signal.PROXY)
 

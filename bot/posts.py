@@ -226,7 +226,7 @@ class Posts:
         now = self.bot.time
         if now - self._looked_at >= 1.0:
             self._looked_at = now
-            cluster = self.bot.scouting.enemy_army_cluster(max_age=config.ROAD_MEMORY)
+            cluster = self.bot.scouting.enemy_army_cluster(max_age=config.THEIR_ROAD_MEMORY)
             least = max(config.INCOMING_VALUE, config.ROAD_SHARE * self.army.value(self.army.units()))
             if cluster is None or cluster[1] < least:
                 self.their_place = None

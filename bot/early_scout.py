@@ -32,7 +32,7 @@ from sc2.position import Point2
 from sc2.unit import Unit
 
 from bot import config
-from bot.build_read import PRODUCTION, WORKERS, Signal, looks_empty, production_at_home
+from bot.build_read import PRODUCTION, WORKERS, Signal, cannon_rush, looks_empty, production_at_home
 from bot.early_positions import roomy
 from bot.layout import main_ground
 from bot.split import Ground
@@ -616,6 +616,8 @@ class ProxySearch:
     def wanted(self) -> bool:
         """Sooner than build_read calls it a proxy: a look costs one probe half a minute, a false alarm much more."""
         s = self.bot.scouting.snapshot()
+        if cannon_rush(s):                         # bot/cannon_watch.py looks for those, closer to us
+            return False
         # Enough of their main seen to say so, or no way into it at all.
         informed = self.scout.main_share(60) >= 0.6 or (s.time > 95 and self.scout.main_share() < 0.2)
         if any(k in PRODUCTION for k in s.structures_near_us):

@@ -17,7 +17,7 @@ from bot.pvt import TerranPlan
 
 # What Army.rush says while nobody rushes us.
 NO_RUSH = SimpleNamespace(imminent=False, weaker=False, proxied=False, lings=False, pressed=False, units_first=lambda: None,
-                          contested=lambda spot, radius=0: False)
+                          contested=lambda spot, radius=0: False, cannons=SimpleNamespace(rushed=False, only_a_pylon=False, goal=None))
 NO_FLYERS = SimpleNamespace(wanted=lambda: False)
 
 
@@ -671,6 +671,11 @@ def test_after_clearing_its_spot_the_nexus_comes_before_the_core():
     assert built == [U.CYBERNETICSCORE]
     m.bot.unblock.just_cleared, m.want_nexus = True, lambda: True
     m.bot.townhalls = SimpleNamespace(amount=1)
+    assert m._nexus_before_core()
+    cannons = SimpleNamespace(rushed=True, only_a_pylon=False, goal=None)
+    m.bot.army.rush = SimpleNamespace(**vars(NO_RUSH) | {"cannons": cannons})
+    assert not m._nexus_before_core()                       # cannons are coming: the first units matter more
+    cannons.only_a_pylon = True
     assert m._nexus_before_core()
     m.bot.townhalls = SimpleNamespace(amount=2)
     assert not m._nexus_before_core()
