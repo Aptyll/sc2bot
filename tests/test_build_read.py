@@ -1,8 +1,10 @@
 from collections import Counter
 
+import pytest
 from sc2.ids.unit_typeid import UnitTypeId as U
 
-from bot.build_read import EnemySnapshot, Signal, read_build
+from bot import config
+from bot.build_read import EnemySnapshot, Signal, harmless_pool, read_build
 
 
 def snap(**kw):
@@ -97,7 +99,7 @@ def test_far_structures_late_are_not_a_proxy():
 
 
 def test_remembered_signal_stays_on():
-    from bot.build_read import EnemySnapshot, Signal, read_build
+    from bot.build_read import EnemySnapshot, Signal, harmless_pool, read_build
 
     snap = EnemySnapshot(race="Protoss", time=200)
     assert not read_build(snap).has(Signal.TIMING_ATTACK)
@@ -105,3 +107,139 @@ def test_remembered_signal_stays_on():
     read = read_build(snap)
     assert read.has(Signal.TIMING_ATTACK)
     assert read.response.extra_gateways >= 2
+
+
+# --- reads from the new probe scout ----------------------------------------------------
+def looked(share):
+    return lambda since: share
+
+
+def test_zergling_flood_is_its_own_signal():
+    s = snap(race="Zerg", time=180, bases=2, units=Counter({U.ZERGLING: 9}), started={U.SPAWNINGPOOL: 65})
+    r = read_build(s)
+    assert r.has(Signal.LING_FLOOD)
+    assert not r.has(Signal.EARLY_POOL)
+    assert not r.response.rushed and not r.response.hold_expansion
+
+
+def test_six_zerglings_at_three_minutes_are_normal():
+    s = snap(race="Zerg", time=175, bases=2, units=Counter({U.ZERGLING: 6}), started={U.SPAWNINGPOOL: 65})
+    assert read_build(s).summary() == "standard"
+
+
+def test_flood_is_remembered_until_they_take_a_third_base():
+    kw = dict(race="Zerg", time=250, remembered={Signal.LING_FLOOD})
+    assert read_build(snap(bases=2, **kw)).has(Signal.LING_FLOOD)
+    assert not read_build(snap(bases=3, **kw)).has(Signal.LING_FLOOD)
+
+
+def one_base(**kw):
+    base = dict(time=150, bases=1, natural_seen_at=125, main_share_since=looked(0.8),
+                structures=Counter({U.COMMANDCENTER: 1, U.BARRACKS: 1, U.REFINERY: 1}))
+    base.update(kw)
+    return read_build(snap(**base))
+
+
+def test_slow_expander_is_no_one_base_attack():
+    assert not one_base().has(Signal.ONE_BASE)
+
+
+def test_one_base_with_three_barracks_is():
+    assert one_base(structures=Counter({U.COMMANDCENTER: 1, U.BARRACKS: 3, U.REFINERY: 1})).has(Signal.ONE_BASE)
+
+
+def test_one_base_alarm_when_the_second_look_failed():
+    assert one_base(time=170, main_share_since=lambda since: 0.9 if since == 0 else 0.1).has(Signal.ONE_BASE)
+
+
+def test_walled_out_and_no_second_base_is_an_alarm():
+    r = one_base(seen_main=False, main_share_since=looked(0.0), structures=Counter())
+    assert r.has(Signal.ONE_BASE)
+
+
+def test_empty_main_is_a_proxy_unless_the_search_found_nothing():
+    kw = dict(time=100, natural_seen_at=98, main_share_since=looked(0.9), structures=Counter({U.COMMANDCENTER: 1, U.BARRACKS: 1}))
+    assert one_base(**kw).has(Signal.PROXY)
+    assert not one_base(searched_our_half=True, **kw).has(Signal.PROXY)
+
+
+def test_two_early_barracks_are_a_timing_attack():
+    early = [(U.BARRACKS, 45), (U.BARRACKS, 70)]
+    late = [(U.BARRACKS, 45), (U.BARRACKS, 110)]
+    assert read_build(snap(time=120, starts=early)).has(Signal.TIMING_ATTACK)
+    assert not read_build(snap(time=120, starts=late)).has(Signal.TIMING_ATTACK)
+
+
+def test_an_early_pool_with_a_second_base_and_no_zerglings_is_no_rush():
+    def zerg(time, pool, bases, lings, looked):
+        return snap(race="Zerg", time=time, bases=bases, started={U.SPAWNINGPOOL: pool}, natural_seen_at=looked, units=Counter({U.ZERGLING: lings}))
+    assert harmless_pool(zerg(125, 19, 2, 2, 125))       # 6 zerglings that stayed home
+    assert not harmless_pool(zerg(117, 17, 2, 4, 117))   # 10 zerglings, at our base at 2:16
+    assert not harmless_pool(zerg(125, 19, 2, 0, 99))    # nobody has looked lately
+    assert not harmless_pool(zerg(125, 19, 1, 0, 125))
+    assert harmless_pool(zerg(98, 36, 2, 0, 98))
+    excused = zerg(125, 19, 2, 2, 125)
+    excused.pool_excused = True
+    assert not read_build(excused).has(Signal.EARLY_POOL)
+    excused.units[U.ZERGLING] = 6                         # they come after all
+    assert read_build(excused).has(Signal.EARLY_POOL)
+
+
+def test_eight_zerglings_crossing_the_map_are_an_attack():
+    kw = dict(race="Zerg", time=225, bases=2, units=Counter({U.ZERGLING: 8}))
+    assert read_build(snap(lings_away=8, **kw)).has(Signal.LING_FLOOD)
+    assert not read_build(snap(lings_away=5, **kw)).has(Signal.LING_FLOOD)
+
+
+def test_first_nexus_waits_while_their_main_looks_empty():
+    empty = Counter({U.COMMANDCENTER: 1})
+    normal = Counter({U.COMMANDCENTER: 1, U.BARRACKS: 1})
+    assert read_build(snap(time=70, bases=1, seen_main=False, structures=empty)).response.hold_natural
+    assert not read_build(snap(time=70, bases=1, structures=normal)).response.hold_natural
+    assert not read_build(snap(time=90, bases=1, seen_main=False, structures=empty)).response.hold_natural
+    assert not read_build(snap(race="Zerg", time=70, bases=1, structures=empty)).response.hold_natural
+
+
+def test_a_fresh_natural_is_dropped_once_hidden_barracks_are_found():
+    one_home, hidden = Counter({U.COMMANDCENTER: 1, U.BARRACKS: 2}), Counter({U.BARRACKS: 1})
+    found = read_build(snap(time=93, bases=1, structures=one_home, structures_near_us=hidden)).response
+    assert found.hold_natural and found.drop_natural
+    assert not read_build(snap(time=93, bases=1, structures=one_home)).response.drop_natural
+    assert not read_build(snap(time=150, bases=1, structures=one_home, structures_near_us=hidden)).response.drop_natural
+    lone = Counter({U.COMMANDCENTER: 1, U.BARRACKS: 1})  # a single hidden barracks: a reaper, or a bunker
+    assert not read_build(snap(time=93, bases=1, structures=lone, structures_near_us=hidden)).response.drop_natural
+
+
+def test_a_fresh_natural_is_dropped_when_the_money_is_missing_at_their_home():
+    one = Counter({U.COMMANDCENTER: 1, U.BARRACKS: 1})
+    kw = dict(time=96, bases=1, natural_seen_at=92, main_share_since=lambda since: 0.7)
+    assert read_build(snap(structures=one, **kw)).response.drop_natural
+    assert not read_build(snap(structures=one + Counter({U.REFINERY: 1}), **kw)).response.drop_natural
+    assert not read_build(snap(structures=one, searched_our_half=True, **kw)).response.drop_natural
+
+
+def test_hidden_production_is_a_proxy_and_does_not_make_their_main_look_normal():
+    s = snap(time=150, bases=1, structures=Counter({U.COMMANDCENTER: 1, U.BARRACKS: 2}), structures_near_us=Counter({U.BARRACKS: 2}))
+    assert read_build(s).has(Signal.PROXY)
+
+
+def test_ten_zerglings_beside_a_roach_warren_are_not_a_flood():
+    kw = dict(race="Zerg", time=183, bases=2)
+    warren = Counter({U.HATCHERY: 2, U.ROACHWARREN: 1})
+    assert read_build(snap(units=Counter({U.ZERGLING: 10}), **kw)).has(Signal.LING_FLOOD)
+    assert not read_build(snap(units=Counter({U.ZERGLING: 10}), structures=warren, **kw)).has(Signal.LING_FLOOD)
+    assert read_build(snap(units=Counter({U.ZERGLING: 16}), structures=warren, **kw)).has(Signal.LING_FLOOD)
+
+
+@pytest.mark.skipif(not config.EARLY_DETECTION, reason="switched off")
+def test_a_banshee_opening_is_read_from_its_starport():
+    # yenniku's: starport 2:31, tech lab 3:09, cloaked banshee over our probes at 5:12.
+    port = Counter({U.BARRACKS: 1, U.FACTORY: 1, U.STARPORT: 1})
+    assert not read_build(snap(time=170, structures=port, started={U.STARPORT: 151})).response.need_detection  # time enough
+    assert read_build(snap(time=207, structures=port, started={U.STARPORT: 151})).response.need_detection
+    reactor = port + Counter({U.STARPORTREACTOR: 1})
+    assert not read_build(snap(time=207, structures=reactor, started={U.STARPORT: 151})).response.need_detection
+    medivacs = snap(time=250, structures=Counter({U.BARRACKS: 1, U.FACTORY: 1, U.STARPORT: 1}), started={U.STARPORT: 239})
+    assert not read_build(medivacs).response.need_detection
+    lab = snap(time=300, structures=Counter({U.BARRACKS: 1, U.STARPORT: 1, U.STARPORTTECHLAB: 1}), started={U.STARPORT: 239})
+    assert read_build(lab).response.need_detection

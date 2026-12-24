@@ -157,6 +157,7 @@ def next_unit(minerals, gas, stalkers=8, zealots=9):
     kinds = [U.STALKER] * stalkers + [U.ZEALOT] * zealots + [U.SENTRY] * 3 + [U.IMMORTAL] * 6
     army.units = lambda: Units([SimpleNamespace(type_id=t) for t in kinds], None)
     army.army_supply, army.sentries_scheduled, army.wants_templar = lambda: 68, lambda: 3, lambda: False
+    army.rush, army.pending = SimpleNamespace(lings=False, imminent=False, weaker=False), lambda t: 0
     army.bot = SimpleNamespace(
         time=780, minerals=minerals, vespene=gas, reserve_minerals=275, reserve_vespene=100, midgame_tech=False,
         pvp=plan(GROUND_ARMY, time=780), pvz=None, structures=lambda t: SimpleNamespace(ready=[1]), already_pending=lambda t: 0,
