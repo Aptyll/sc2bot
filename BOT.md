@@ -125,10 +125,12 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
     their army that could have walked there since we last saw it (up to two minutes ago).
     Flyers on their own don't: while less than half of the army we know of flies, three Banshees are a raid, whatever they are worth
     (`BULWARK_AIR_SQUADS=0`). In a test game they pulled 35 units to one base, and the push met 12 of them at the other one.
-    It stays where it is as long as both bases are reached 3 s before them.
+    It stays where it is as long as both bases are reached 3 s before them, as another place would win less than 2 s, and once
+    they could be there in 6 s: nobody walks to and fro in front of an attack, or to the base the first few seem to go to
+    (`BULWARK_ONE_PLACE=0`).
   - **The roads.** Lookouts stand on the way from their army to each of our two outermost bases (`BULWARK_BOTH_ROADS=0`: only to where we wait), and the army
     faces along the one to where it waits (`BULWARK_FACE_THE_ROAD=0`). A nexus still being built moves nobody while their army could come (`BULWARK_TOGETHER_READY_ONLY=0`),
-    and the first few units of an army we wait for are no raid.
+    and the first few units of an army we wait for are no raid, nor are the last few of one that we already face (`BULWARK_ANSWER_FRONTS=0`).
 - **Who a stalker shoots:** the enemy whose death saves us the most damage per shot it still takes, counting the shots of the other stalkers that are on their way. `BULWARK_FOCUS=0` brings back "the weakest first".
 - **Carriers and Brood Lords:** stalkers go straight for the ship, past what stands in front of it, and leave its Interceptors and
   Broodlings alone (archons too), unless they would have to walk around a cliff. Before, 4 Carriers beat 16 stalkers in staged fights

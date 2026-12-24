@@ -59,7 +59,7 @@ def test_share_of_the_army_in_contact():
 
 class FakeUnit:
     def __init__(self, tag, x, y, type_id=U.ROACH):
-        self.tag, self.position, self.type_id, self.is_flying = tag, Point2((x, y)), type_id, type_id is U.BANSHEE
+        self.tag, self.position, self.type_id, self.is_flying = tag, Point2((x, y)), type_id, type_id in (U.BANSHEE, U.MEDIVAC)
 
     def distance_to(self, p):
         return self.position.distance_to(p)
@@ -238,17 +238,20 @@ class Places(list):
         return min(spot.distance_to(p) for p in self)
 
 
-def front(group, *, may=20 * STALKER, waits=True, time=600.0, nexus=(40, 50), building=(45, 50), drops=NO_DROPS):
-    """Is this group the front of an army? Ours is worth 30 stalkers and waits at (50, 50). may: what may come behind them."""
+def front(group, *, may=20 * STALKER, waits=True, time=600.0, nexus=(40, 50), building=(45, 50), drops=NO_DROPS, facing=False):
+    """Is this group the front of an army? Ours is worth 30 stalkers and waits at (50, 50). may: what may come behind them.
+    facing: a big group is in sight already."""
     bot = SimpleNamespace(time=time, townhalls=Places([Point2(nexus)]), structures=Places([Point2(nexus), Point2(building)]))
     army = SimpleNamespace(bot=bot, drops=drops, _waits=lambda: waits, judge=SimpleNamespace(may_be_here=lambda where: may))
-    return Answer(army)._front(group, Point2((50, 50)), 30 * STALKER)
+    return Answer(army)._front(group, Point2((50, 50)), 30 * STALKER, facing)
 
 
 @pytest.mark.parametrize("at, change, is_front", [
     ((66, 50), {}, True),                                    # three marines in front of our rows, and nobody knows where the others are
     ((66, 50), {"may": 10 * STALKER}, False),                # we just saw the others on the far side of the map
-    ((80, 50), {}, False),                                   # not where our army stands
+    ((80, 50), {}, False),                                   # not where our army stands...
+    ((80, 50), {"facing": True}, True),                      # ...but these walk behind the big group that is here
+    ((80, 50), {"facing": True, "nexus": (85, 58)}, False),  # they are at another base of ours
     ((44, 58), {}, False),                                   # among our probes
     ((66, 50), {"building": (60, 50)}, False),               # they shoot at a gateway
     ((66, 50), {"waits": False}, False),                     # tanks behind them: nobody waits
@@ -265,6 +268,7 @@ def test_a_drop_flyers_and_locusts_are_no_front():
     assert not front([FakeUnit(1, 66, 50, U.BANSHEE)])
     assert not front([FakeUnit(1, 66, 50, U.LOCUSTMP)])
     assert not front([FakeUnit(1, 66, 50, U.MARINE)], drops=SimpleNamespace(is_drop=lambda group: True))
+    assert front([FakeUnit(1, 80, 50, U.MEDIVAC)], facing=True)      # it flies after their army
 
 
 @pytest.mark.parametrize("may, sent", [(20 * STALKER, 0), (0.0, 3)])

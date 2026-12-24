@@ -759,11 +759,11 @@ ANSWER_NEAR = 30.0                # ...this close to a group count for it: it ma
 ANSWER_IN_SIGHT = 0.5             # no squad goes to a group of which we see less than this share...
 ANSWER_BESIDE = 15.0              # ...that stands this close to the big one...
 ANSWER_PAST = 25.0                # ...or this close to it on its far side
-ANSWER_FRONTS = _flag("BULWARK_ANSWER_FRONTS", True)      # a few of them this close to the place where our army waits (WAIT_LATE)...
-ANSWER_FRONT_NEAR = 28.0
+ANSWER_FRONTS = _flag("BULWARK_ANSWER_FRONTS", True)      # a few of them this close to the place where our army waits (WAIT_LATE), or
+ANSWER_FRONT_NEAR = 28.0          # anywhere while we face a big group...
 ANSWER_FRONT_HALL = 12.0          # ...but not this close to a nexus (these are after the probes)...
 ANSWER_FRONT_BUILDING = 8.0       # ...or to another building of ours...
-ANSWER_FRONT_SHARE = 0.5          # ...are the front of an army if as much as this share of ours may be behind them: no squad goes there
+ANSWER_FRONT_SHARE = 0.5          # ...belong to an army if as much as this share of ours may be with them: no squad goes there
 LOCUST_WORTH = _number("BULWARK_LOCUST_WORTH", 100)       # what a locust counts for the defence of our bases (bot/locusts.py). 0: nothing, the old rule
 LOCUST_LEAD = 8.0                 # probes leave when they are this far from having them in range: three seconds
 # We don't walk out of our bases to an even fight (JUDGE_GO_OUT). But once they are upon us it is on, and everybody fights: with
@@ -930,6 +930,12 @@ TOGETHER_FRONT = 0.4              # a group in sight worth this much of "their a
 TOGETHER_FRONT_SEEN = 2.0         # ...if we saw it this many seconds ago
 TOGETHER_FRONT_NEAR = 12.0        # a group this close to that front is part of it, no raid
 TOGETHER_HOLD = 8.0               # stay together this long after the last sign of danger
+# One place, and no other in the last seconds. In two practice games on Thunderbird a Terran push met an army that was walking to and fro
+# between its place and the two bases, wherever the first few of them seemed to go: 12,225 lost for 5,475, and 5,925 for 3,175.
+ONE_PLACE = _flag("BULWARK_ONE_PLACE", True)
+TOGETHER_GAIN = 2.0               # another place must give us this many seconds more until they are at one of the two posts...
+TOGETHER_TOO_LATE = 6.0           # ...and nobody leaves once they could be at the place where we stand in less than this...
+TOGETHER_ROOM = 14.0              # ...with half of our units this close to it
 TOGETHER_MEMORY = 40.0            # seconds since we saw their army; until then it may have walked on
 TOGETHER_REMEMBER = 120.0         # with the front of an army in sight, who else may be there: everyone seen this recently
 TOGETHER_SHARE = 0.4              # a group worth this much of our army is their army

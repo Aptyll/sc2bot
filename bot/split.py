@@ -267,21 +267,28 @@ def arrival(walks: Sequence[float], speeds: Sequence[float], ages: Sequence[floa
     return float(times[order][k]) if k < len(order) else math.inf
 
 
-def waiting_place(first: float, second: float, between: float, spare: float, margin: float = 0.0, here: float | None = None) -> float | None:
+def waiting_place(first: float, second: float, between: float, spare: float, margin: float = 0.0, here: float | None = None,
+                  gain: float = 0.0) -> float | None:
     """How far from the first post, on the way to the second one, everyone waits together. None: their army is so far away
     that wherever it goes, the half at the other post is there `spare` seconds before it.
 
     first, second: seconds until they could be at each post. between: from one post to the other. We wait where we have the
     same time left to both posts: an army that can still go either way finds us in the middle, one that has chosen finds us
-    at the post it goes to. here: where we wait already. We stay as long as we can be at both posts `margin` seconds before them:
-    walking costs the formation, and what we know of them changes every second.
+    at the post it goes to. here: where we wait already. We stay as long as we can be at both posts `margin` seconds before them,
+    or the best place would give us less than `gain` seconds more: walking costs the formation, and what we know of them changes
+    every second.
     """
     if min(first, second) >= between / OUR_SPEED + spare:
         return None
-    if here is not None and first - here / OUR_SPEED >= margin and second - (between - here) / OUR_SPEED >= margin:
+
+    def left(x: float) -> float:
+        return min(first - x / OUR_SPEED, second - (between - x) / OUR_SPEED)
+
+    if here is not None and left(here) >= margin:
         return here
     ahead = max(-between, min(between, OUR_SPEED * (first - second)))      # also when they can't get to one of them
-    return (between + ahead) / 2
+    best = (between + ahead) / 2
+    return here if here is not None and left(best) - left(here) < gain else best
 
 
 def gathered(units: list[Pos], where: Pos, radius: float, share: float, worth: list[float] | None = None) -> bool:

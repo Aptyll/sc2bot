@@ -12,7 +12,8 @@ Every step:
    turn round for a raid when the big group steps out of sight for a moment.
 3. Every smaller group gets the nearest units, worth `ANSWER_SQUAD` times as much as the group, as long as the
    army can spare them.
-4. A few in front of our army, while we don't know where theirs is, may be its front (`Answer._front`): nobody is sent there.
+4. A few in front of our army, while we don't know where theirs is, may be its front, and a few behind the big group belong to it
+   (`Answer._front`): nobody is sent there as long as they don't get at anything of ours.
 
 Before 6:30 the same holds as soon as we have ANSWER_EARLY_UNITS units (`Answer.early`).
 
@@ -35,6 +36,7 @@ from sc2.units import Units
 
 from bot import config, locusts
 from bot.combat import strength_ratio
+from bot.drops import TRANSPORTS
 from bot.flak import SHOOTERS
 
 if TYPE_CHECKING:
@@ -241,21 +243,24 @@ class Answer:
         us, them, spot = (Point2.center([u.position for u in side]) for side in (ours, main, group))
         return spot.distance_to(them) < config.ANSWER_PAST and us.distance_to(spot) > us.distance_to(them)
 
-    def _front(self, group: list[Unit], place: Point2, ours_value: float) -> bool:
-        """These may be the first few of their whole army, coming at the place where ours stands: nobody is sent there, we wait for all of them.
+    def _front(self, group: list[Unit], place: Point2, ours_value: float, facing: bool) -> bool:
+        """These may be the first few of their whole army, coming at the place where ours stands, or the last few of it, while we face the
+        others (facing): nobody is sent there, we wait for all of them.
 
         By then we have seen three units, and nothing of the other 56 for half a minute. In 180 practice games 143 of 558 squads went for a
-        few that had an army behind them, and were alone with it."""
+        few that had an army behind them, and were alone with it. And as a push of 60 arrived, 11 of our 26 left for two groups that walked
+        after it, 28 cells behind it, and met the push on their way."""
         army, bot = self.army, self.bot
         if not config.ANSWER_FRONTS or not self.on or not army._waits():
             return False
-        if all(e.is_flying for e in group) or locusts.only_locusts(group) or army.drops.is_drop(group):
+        if all(e.is_flying and e.type_id not in TRANSPORTS for e in group) or locusts.only_locusts(group) or army.drops.is_drop(group):
             return False
         first = min(group, key=lambda e: e.position.distance_to(place)).position
-        if first.distance_to(place) > config.ANSWER_FRONT_NEAR:
+        if not facing and first.distance_to(place) > config.ANSWER_FRONT_NEAR:
             return False
         halls, ours = bot.townhalls, bot.structures
-        if halls and halls.closest_distance_to(first) < config.ANSWER_FRONT_HALL or ours and ours.closest_distance_to(first) <= config.ANSWER_FRONT_BUILDING:
+        if any(halls and halls.closest_distance_to(e.position) < config.ANSWER_FRONT_HALL
+               or ours and ours.closest_distance_to(e.position) <= config.ANSWER_FRONT_BUILDING for e in group):
             return False        # they are after our probes, or already shoot at something of ours
         return army.judge.may_be_here(first) >= config.ANSWER_FRONT_SHARE * ours_value
 
@@ -314,7 +319,7 @@ class Answer:
         for i in sorted(range(len(groups)), key=first, reverse=True):
             if (i == main or locusts.last_few(groups[i])
                     or self._same_army(ours, None if main is None else groups[main], groups[i], values[i])
-                    or self._front(groups[i], rally, ours_value)):
+                    or self._front(groups[i], rally, ours_value, main is not None)):
                 continue
             center = Units(groups[i], self.bot).center
             air = all(e.is_flying for e in groups[i])
