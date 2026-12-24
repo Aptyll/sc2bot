@@ -1,9 +1,12 @@
 """Who goes where when our bases are attacked (no game needed)."""
 
+from types import SimpleNamespace
+
 import numpy as np
+from sc2.position import Point2
 
 from bot import config
-from bot.answer import pick_main, split_groups, squad_budget, squad_size, touching_share
+from bot.answer import Answer, pick_main, split_groups, squad_budget, squad_size, touching_share
 
 STALKER = 175.0
 
@@ -44,3 +47,24 @@ def test_share_of_the_army_in_contact():
     ours = np.array([[0.0, 0.0], [5.0, 0.0], [50.0, 0.0], [60.0, 0.0]])
     assert touching_share(ours, np.array([[8.0, 0.0]]), 9.0) == 0.5
     assert touching_share(np.empty((0, 2)), np.array([[8.0, 0.0]]), 9.0) == 0.0
+
+
+class FakeUnit:
+    def __init__(self, tag, x, y):
+        self.tag, self.position = tag, Point2((x, y))
+
+    def distance_to(self, p):
+        return self.position.distance_to(p)
+
+
+def test_the_first_unit_of_an_army_counts_with_the_army_behind_it():
+    first, zergling = FakeUnit(1, 50, 50), FakeUnit(2, 90, 50)
+    behind = [FakeUnit(10 + i, 70 + i % 3, 50) for i in range(20)]
+    bot = SimpleNamespace(time=600.0)
+    army = SimpleNamespace(bot=bot, value=lambda units: STALKER * len(units), _seen={u.tag: (u, 585.0) for u in behind})
+    army._seen |= {u.tag: (u, 600.0) for u in (first, zergling)}
+    army._seen[99] = (FakeUnit(99, 52, 50), 570.0)            # half a minute ago: long gone
+    army._seen[98] = (FakeUnit(98, 10, 50), 599.0)            # on the other side of the base
+    worth = Answer(army)._worth([[first], [zergling]])
+    assert sum(worth) == 22 * STALKER                         # each unit behind them counts once, for the closest group
+    assert Answer(army)._worth([[first]]) == [21 * STALKER]

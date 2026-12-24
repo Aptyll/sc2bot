@@ -58,6 +58,8 @@ What the fight really was, in 193 first contacts from 63 ladder games, against w
 - After leaving, the next attack goes somewhere else for 90 seconds.
 - **One way home** (`way_home.py`): to one finished base that isn't behind the enemy, and to the same one until the army is there.
 - **Raids** (`answer.py`): enemies that stand together are one group. The army goes to the most valuable one, and each small group gets a few units, 1.6 to 2.5 times its worth.
+  Units seen near a group in the last 20 seconds count for it: of 482 small groups near our bases (63 ladder games) 138 were the front of an army 10
+  seconds later. That rule recognises 85 of them and takes 18 of the 344 raids for an army. With 12 seconds and half the distance it was 40 and 2.
 
 Switches: `BULWARK_JUDGE=0`, `BULWARK_ANSWER=0`, `BULWARK_JOIN=0`. The bars are the `JUDGE_*` numbers in `bot/config.py`.
 
@@ -103,5 +105,13 @@ fixes: 141,300 killed for 115,950 lost (1.22) against 141,125 for 84,950 (1.66) 
 - It judged a fight by the few enemies in sight. Of 6 fights it scored between 1 and 2, all together ended 11,900 killed for 13,000 lost. Now it
   counts those out of sight too (table above).
 
-Both are fixed, but the pairs were not played again: Noah wants changes on the ladder, not in long test rounds (2026-12-24). **The ladder decides.** Compare trades
-from 6:30 on with the games before, and switch it off if they got worse.
+Both are fixed. Three of these games were played again to look for errors, by then with dodging and better sight merged in as well:
+
+| Same map, opponent and seed | Main before | First version | With the fixes |
+| --- | --- | --- | --- |
+| Terran, Persephone | 26,750 for 13,450, undecided | 20,550 for 21,725, undecided | 18,750 for 4,325, **won at 11:52** |
+| Zerg, Ley Lines | 37,850 for 12,125, undecided | 19,075 for 28,000, undecided | 49,525 for 9,025, undecided |
+| Protoss, Incorporeal | 14,475 for 13,800, undecided | 29,525 for 36,250, undecided | 43,075 for 22,925, undecided |
+
+Three games are a good sign and no proof: one fight can move such a game by 10,000. **The ladder decides.** Compare trades from 6:30 on with the games before,
+and switch it off if they got worse.

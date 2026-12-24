@@ -155,7 +155,7 @@ class Answer:
         mem = self._memory.setdefault(key, _Memory())
         foes = list(threats)
         groups = [[foes[i] for i in g] for g in split_groups([e.position for e in foes], config.ANSWER_LINK)]
-        values = [self._worth(g) for g in groups]
+        values = self._worth(groups)
         tags = [{e.tag for e in g} for g in groups]
         shared = [len(t & mem.main) for t in tags]
         was_main = shared.index(max(shared)) if max(shared) > 0 else None
@@ -175,12 +175,23 @@ class Answer:
         group = Units(groups[main], self.bot)
         return Answered(rest, group.closest_to(home).position, group.closest_to(rest.center if rest else rally).position)
 
-    def _worth(self, group: list[Unit]) -> float:
-        """What a group is worth, with those behind it that we saw a moment ago: the first marines of an army look like a raid."""
-        center = Units(group, self.bot).center
-        known = {e.tag: e for e in self.army._enemies_around(center, radius=15.0, memory=config.ANSWER_BEHIND)}
-        known.update({e.tag: e for e in group})
-        return self.army.value(list(known.values()))
+    def _worth(self, groups: list[list[Unit]]) -> list[float]:
+        """What each group is worth, with those we saw near it a moment ago: the first unit of an army looks like a raid.
+
+        138 of 482 small groups near our bases were the front of an army 10 seconds later (63 ladder games). Counting who
+        was seen within 30 of them in the last 20 seconds shows it for 85 of these, and takes 18 of the 344 raids for one.
+        Before, with 15 and 12 seconds, it was 40 and 2: ten stalkers went to meet a whole army.
+        """
+        now, shown = self.bot.time, {e.tag for g in groups for e in g}
+        centers = [Point2.center([e.position for e in g]) for g in groups]
+        members = [list(g) for g in groups]
+        for tag, (u, at) in self.army._seen.items():
+            if tag in shown or now - at > config.ANSWER_BEHIND:
+                continue
+            away = [u.distance_to(c) for c in centers]
+            if min(away) < config.ANSWER_NEAR:
+                members[away.index(min(away))].append(u)      # with the closest group only
+        return [self.army.value(m) for m in members]
 
     def _squads(self, mem: _Memory, ours: Units, groups: list[list[Unit]], values: list[float], tags: list[set[int]],
                 main: int | None, main_value: float, rally: Point2) -> Units:
