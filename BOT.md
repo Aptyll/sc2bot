@@ -7,7 +7,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | --- | --- |
 | `bot/economy.py` | Assigns every probe its own patch (2 per patch, 3 per gas), perfect opening split, rebalances oversaturation, and **speed mining**. |
 | `bot/prism.py` | **Warp prism worker transfers** to each new base. |
-| `bot/scouting.py` | Remembers every enemy unit/structure seen, probe scout at ~15 supply, finds their army (biggest recent group), an incoming push, and siege units near our bases. |
+| `bot/scouting.py` | Remembers every enemy unit/structure seen, probe scout at ~15 supply, finds their army (biggest recent group) and siege units near our bases. Says when an army is **coming**: a group that has walked towards us for some seconds, or stands right in front of a base, with its base, place and value (`incoming_army`). |
 | `bot/split.py`, `bot/posts.py` | **Army position between fights:** two halves at our two outermost bases when we are ahead, together between them when not. |
 | `bot/rovers.py` | **Roaming stalkers** for vision of the middle, left and right, with a blink escape. |
 | `bot/recon.py` | **Hallucinated phoenix rotation** (sentries cast as energy allows, staggered, so one scout is always up from ~7:00) and **two real phoenix guards** over our mineral lines and drop paths. |
@@ -22,7 +22,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/engage.py` | **Group fights:** gather before attacking, blink onto siege units, wide arc with flanks (off by default). |
 | `bot/combat.py` | Judges a fight from damage and hit points, and picks one answer for the whole army: fight, hold, or fall back together. Off by default (`BULWARK_GATHER=1`): no gain in tests. |
 | `bot/strike.py` | The mid-game attack: when to go, which base, when to come home, reinforcements. |
-| `bot/army.py` | Gateway production by target mix, warp-ins at the front, defend/attack modes, stalker kiting/focus/blink, zealots, sentries (Guardian Shield), observers, probe pulls vs early rushes and proxies. |
+| `bot/dodge.py` | Gets units out of storms, ravager and disruptor shots and nukes. Runs last in every step and overrules everything else. Results: `research/dodging.md`. |
+| `bot/army.py` | Gateway production by target mix, warp-ins at the front, defend/attack modes, stalker kiting/focus/blink, zealots, sentries (Guardian Shield), observers, probe pulls vs early rushes and proxies. Units step away from **invisible enemies** until an observer is there. |
 | `bot/early_positions.py` | Where the first units stand until 6:30: an arc behind the natural's opening, plus a stalker by the main minerals against reapers, oracles and drops. Predicts where a reaper enters. See research/early-attacks.md. |
 
 ## Game plan
@@ -61,6 +62,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
     stands at each of our two outermost bases, measured by walking distance from the enemy. A raid is handled by one half
     if it clearly wins; anything bigger, and siege units near our bases, brings both halves together at once, also when scouts only see it coming.
   - **We don't:** the whole army waits together between those two bases, instead of all at the newest one.
+- **Who a stalker shoots:** the enemy whose death saves us the most damage per shot it still takes, counting the shots of the other stalkers that are on their way. `BULWARK_FOCUS=0` brings back "the weakest first".
+- **Enemies we can't see properly.** Units that shoot from fog or high ground are shown by the game with their exact place, so they count and are attacked like any other. Dark Templar, Banshees and Ghosts without detection are shown too, but can't be attacked: our units leave their range, and an observer goes there. A strike takes an observer along when it has to expect them, and goes home if it loses units to something it can't hit.
 - **Lookouts:** at most a quarter of the army (or 2 units). Pickets watch our next expansion and the enemy's road to each
   army post, half way down it once we have 16 units. From 5:30, with 8 and 14 stalkers, one and then two **rovers**
   (`bot/rovers.py`) keep walking the left and right side of the middle, always to the place not seen for the longest.
