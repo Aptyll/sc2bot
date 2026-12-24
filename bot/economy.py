@@ -219,7 +219,7 @@ class Economy:
                 unit = self.bot.workers.find_by_tag(w)
                 if unit is not None and not unit.is_carrying_vespene:
                     unit.stop()
-        rich = config.BANK_GAS and self.bot.minerals > config.MORE_GAS_MINERALS and self.bot.vespene < config.MORE_GAS_MINERALS
+        rich = config.BANK_GAS and self.bot.vespene < self.bot.minerals and self.bot.minerals > config.BANK_GAS_REFILL
         if (self.bot.midgame_tech or rich) and self.bot.time >= config.REFILL_GAS_FROM:
             self._refill_gas(gas)
 

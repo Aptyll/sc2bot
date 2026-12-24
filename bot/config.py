@@ -39,6 +39,7 @@ MAX_WORKERS = 70                  # 80 left only ~108 army supply when maxed
 COUNT_ALL_PROBES = _flag("BULWARK_COUNT_ALL_PROBES", False)
 # New bases when the old ones run dry. Before, that needed 66 probes, so after losing some we mined out and starved.
 REPLACE_DRY_BASES = _flag("BULWARK_REPLACE_BASES", True)
+REPAIR_BASE_SPOTS = _flag("BULWARK_REPAIR_SPOTS", True)   # bot/base_spots.py
 PATCH_NEARLY_DRY = 300            # minerals; two probes empty this in about the time a new nexus takes
 BASE_SPOT_TRIES = 6               # orders to build a nexus on one spot before we try the next...
 BASE_SPOT_PAUSE = 90.0            # ...for this many seconds
@@ -47,8 +48,23 @@ BANK_GATEWAYS = _flag("BULWARK_BANK_GATEWAYS", True)
 BANK_GATEWAYS_FROM = 1000         # minerals banked before adding any...
 BANK_PER_GATEWAY = 400            # ...and one more for each of these
 BANK_GATEWAYS_MAX = 20
-# And more geysers, against every race: after the fight gas is what runs out first.
+# And more gas, against every race: after the fight gas is what runs out first. While this many minerals are banked
+# and less gas than minerals, mineral probes fill up geysers that are short of one; from MORE_GAS_MINERALS on we also
+# take extra geysers.
 BANK_GAS = _flag("BULWARK_BANK_GAS", True)
+BANK_GAS_REFILL = 400
+# Only as many gateways as the income keeps busy, until money piles up. Off: not tested yet.
+GATEWAYS_BY_INCOME = _flag("BULWARK_GATES_BY_INCOME", False)
+INCOME_PER_GATEWAY = 520          # minerals a minute per gateway we keep busy, after probes, bases and pylons
+# A building that is about to die before it is finished is cancelled: 75% of the money comes back.
+CANCEL_DYING = _flag("BULWARK_CANCEL_DYING", True)
+CANCEL_SECONDS_LEFT = 1.0         # at the rate it lost health and shields...
+CANCEL_WINDOW = 2.0               # ...over this many seconds: shots come in volleys
+# And nothing new goes up where enemies stand, or where one was just shot down.
+AVOID_HOT_SPOTS = _flag("BULWARK_AVOID_HOT_SPOTS", True)
+HOT_SPOT_RADIUS = 11.0
+HOT_SPOT_SECONDS = 25.0
+HOT_SPOT_MIN_VALUE = 300          # resources of enemy units
 EXTRA_WORKERS_AHEAD = 4           # keep building a few probes for the next base
 
 # Chrono boost goes to the nexuses first while we still want more probes (False: only before 4:00).

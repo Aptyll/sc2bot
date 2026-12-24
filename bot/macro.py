@@ -21,6 +21,7 @@ from sc2.position import Point2
 from sc2.unit import Unit
 
 from bot import config
+from bot.build_read import WORKERS
 from bot.geometry import away_from_minerals
 from bot.wall import _footprint
 
@@ -60,6 +61,9 @@ class Macro:
         self._wall_pylon_ordered = -99.0
         self._wall_failures = 0
         self._wall_slot_ordered: dict[tuple[float, float], float] = {}
+        self._unfinished: dict[int, tuple[Point2, list[tuple[float, float]]]] = {}  # building -> where, (time, life)...
+        self._shot_down: list[tuple[float, Point2]] = []                # unfinished buildings lost: when, where
+        self.cancelled = 0
         self._base_tries: dict[Point2, list[float]] = {}   # nexus spot -> when we sent a probe there
         self._base_paused: dict[Point2, float] = {}        # nexus spot that did not work -> try again at
 
@@ -94,6 +98,7 @@ class Macro:
         self.train_robo()
         self.train_stargate()
         self.robo_research()
+        self.cancel_dying()
         if self.bot.time - self._last_structure_order > 0.5:
             if await self.build_structures():
                 self._last_structure_order = self.bot.time
@@ -362,8 +367,9 @@ class Macro:
             return 4
         target = min(8, 2 * bot.townhalls.ready.amount)
         # Late in the mid game 2,000-9,000 minerals sat in the bank with gas near zero: take more geysers then.
-        if ((bot.midgame_tech or config.BANK_GAS) and bot.time > config.MORE_GAS_FROM and bot.minerals > config.MORE_GAS_MINERALS and bot.vespene < 300
-                and all(g.is_ready for g in bot.gas_buildings)):
+        gas_short = bot.vespene < (max(300, bot.minerals // 2) if config.BANK_GAS else 300)
+        if ((bot.midgame_tech or config.BANK_GAS) and bot.time > config.MORE_GAS_FROM
+                and bot.minerals > config.MORE_GAS_MINERALS and gas_short and all(g.is_ready for g in bot.gas_buildings)):
             target = max(target, self.live_gases() + 1)
         return min(config.MAX_GASES, target)
 
@@ -387,6 +393,9 @@ class Macro:
             base = 5
         else:
             base = max(6, min(14, bot.workers.amount // 6))
+            if config.GATEWAYS_BY_INCOME:
+                income = bot.state.score.collection_rate_minerals
+                base = min(base, max(5, 1 + int(income // config.INCOME_PER_GATEWAY)))
         base += resp.extra_gateways
         if config.BANK_GATEWAYS and t > 600 and bot.minerals > config.BANK_GATEWAYS_FROM:
             extra = 1 + int((bot.minerals - config.BANK_GATEWAYS_FROM) // config.BANK_PER_GATEWAY)
@@ -592,9 +601,52 @@ class Macro:
             cells.update(_footprint((s.position.x, s.position.y), size))
         return cells
 
+    # ---------------------------------------------------- buildings under fire --
+    def cancel_dying(self) -> None:
+        """Take the money back (75%) from a building that will be shot down before it is finished."""
+        bot = self.bot
+        now = bot.time
+        for s in bot.structures.not_ready:
+            _, history = self._unfinished.setdefault(s.tag, (s.position, []))
+            history.append((now, s.health + s.shield))
+            while now - history[0][0] > config.CANCEL_WINDOW:
+                history.pop(0)
+            seconds, life = now - history[0][0], history[-1][1]
+            if not config.CANCEL_DYING or seconds < 0.5 * config.CANCEL_WINDOW:
+                continue
+            rate = (history[0][1] - life) / seconds
+            to_go = (1.0 - s.build_progress) * (s._type_data.cost.time or 0.0) / 22.4
+            if rate > 0 and life / rate < min(config.CANCEL_SECONDS_LEFT, to_go):
+                s(AbilityId.CANCEL_BUILDINPROGRESS)
+                self.cancelled += 1
+                log.info("[%s] cancelled %s at %s, about to die (%.0f left, losing %.0f a second)", bot.time_formatted,
+                         s.type_id.name, s.position.rounded, life, rate)
+        for tag, (where, _) in list(self._unfinished.items()):
+            building = bot.structures.find_by_tag(tag)
+            if building is None:
+                self._shot_down.append((now, where))
+            if building is None or building.is_ready:
+                del self._unfinished[tag]
+        self._shot_down = [(t, p) for t, p in self._shot_down if now - t < config.HOT_SPOT_SECONDS]
+
+    def hot(self, where: Point2) -> bool:
+        """Something new would be shot down here: enemies stand around, or it just happened to the last one."""
+        if not config.AVOID_HOT_SPOTS:
+            return False
+        if any(p.distance_to(where) < config.HOT_SPOT_RADIUS for _, p in self._shot_down):
+            return True
+        bot = self.bot
+        near = bot.army.enemy_fighters().closer_than(config.HOT_SPOT_RADIUS, where).filter(lambda e: e.type_id not in WORKERS)
+        theirs = bot.army.value(near)
+        if theirs < config.HOT_SPOT_MIN_VALUE:
+            return False  # a scout or a stray zergling is no reason to change the build order
+        return theirs > bot.army.value(bot.army.units().closer_than(config.HOT_SPOT_RADIUS + 3, where))
+
     async def _order_at(self, type_id: U, spot: tuple[float, float]) -> bool:
         bot = self.bot
         pos = Point2(spot)
+        if self.hot(pos):
+            return False
         size = 2 if type_id in self.SMALL_TYPES else 3
         if bot.layout is not None and bot.layout.boxes_in(self._built_cells(), set(_footprint(spot, size))):
             return False
@@ -665,7 +717,7 @@ class Macro:
             return False  # minerals are what the first units are short of
         for nexus in bot.townhalls.ready:
             for geyser in bot.vespene_geyser.closer_than(10, nexus):
-                if bot.gas_buildings.closer_than(1, geyser):
+                if bot.gas_buildings.closer_than(1, geyser) or self.hot(geyser.position):
                     continue
                 worker = bot.economy.pick_worker(geyser.position)
                 if worker is None:
@@ -699,7 +751,7 @@ class Macro:
                 continue
             if any(s.position.distance_to(spot) < 10 for s in sc.structures.values()):
                 continue
-            if not bot.mineral_field.closer_than(10, spot):
+            if not bot.mineral_field.closer_than(10, spot) or self.hot(spot):
                 continue
             distance = await bot.client.query_pathing(bot.start_location, spot)
             if distance is not None and distance < best_distance:
@@ -905,7 +957,7 @@ class Macro:
     async def place(self, type_id: U, near: Point2, max_distance: int = 15) -> bool:
         bot = self.bot
         pos = await bot.find_placement(type_id, near, max_distance=max_distance, placement_step=2)
-        if pos is None:
+        if pos is None or self.hot(pos):
             return False
         # Keep the mineral lines clear.
         for nexus in bot.townhalls:
