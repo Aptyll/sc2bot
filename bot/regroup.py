@@ -98,7 +98,9 @@ def best_wait(parts: list[Part], new: list[tuple[float, float]], back: float, th
     def result(wait: float) -> float:
         arrivals = [(0.0 if p.engaged else p.to_fight if wait == 0 else max(wait, p.to_point) + back, p.strength) for p in parts]
         arrivals += [(max(wait, at) + back if wait else at + min(back, 5.0), strength) for at, strength in new]
-        lost, killed = fight(side_by_side(arrivals), config.REGROUP_THEIR_GROWTH / max(their_value, 1.0))
+        # A lone reaper is not followed by 20 resources a second. Counted like that, "wait until more of them are here to be killed"
+        # looked like a gain of 1,064, and 23 units left the base it stood in to meet at another one.
+        lost, killed = fight(side_by_side(arrivals), config.REGROUP_THEIR_GROWTH / max(their_value, config.REGROUP_ARMY))
         return killed * their_value - lost * our_value - config.REGROUP_BASE_COST * wait
 
     now = result(0)

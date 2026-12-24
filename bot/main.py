@@ -99,6 +99,8 @@ class BulwarkBot(BotAI):
         self._next_stats = 60.0
         self.new_second = False   # see _tick()
         self._second = -1
+        self._loop = 0
+        self.late_looks = 0       # at normal speed: how often the game was further than the next look when we were done thinking
         self.orders_late = False  # normal speed: orders show only after a look or two (set in on_start)
         self._spent_at = -99      # game loop of the last look at which we ordered buildings, units or upgrades
         self.wall = None          # bot/wall.py WallPlan for our natural, computed at game start
@@ -180,8 +182,11 @@ class BulwarkBot(BotAI):
         Don't check `game_loop % n == 0` for that: at normal game speed steps skip loops, and once the loop number is odd
         it can stay odd for minutes.
         """
-        second = self.state.game_loop // 22
-        self.new_second, self._second = second != self._second, second
+        loop = self.state.game_loop
+        self.new_second, self._second = loop // 22 != self._second, loop // 22
+        if self.realtime and 0 < self._loop < loop - self.client.game_step:
+            self.late_looks += 1
+        self._loop = loop
 
     def _reserve(self) -> None:
         """What units and extras must leave for the building or upgrade that macro is saving for."""
@@ -222,6 +227,7 @@ class BulwarkBot(BotAI):
         await self._spend()
         await self._run("worms", self.army.worms.focus)    # whoever is next to an open nydus worm shoots it
         await self._run("nova", self.nova.step)            # disruptor shots, whatever the army told them
+        await self._run("nest", self.army.rush.nest.step)  # nobody goes under their cannons alone
         await self._run("buried", self.buried.step)        # nobody waits in the reach of lurkers we can't see
         await self._run("dodge", self.dodge.step)          # last: gets units out of storms and shots, whatever they were told
         if self.time >= self._next_stats:
@@ -457,6 +463,9 @@ class BulwarkBot(BotAI):
 
     async def on_end(self, game_result: Result) -> None:
         log.info("Game over: %s at %s", game_result, self.time_formatted)
+        _, usual, longest, _ = self.step_time
+        log.info("Thinking took %.1f ms per look, %.0f ms at most; %d of %d looks came late; errors: %s",
+                 usual, longest, self.late_looks, self._total_steps_iterations, dict(self.errors) or "none")
         log.info("Speed-mining commands issued: %d", self.economy.speed_mine_commands)
         for row in self.prism.history:
             log.info("Prism transfer: %s", row)

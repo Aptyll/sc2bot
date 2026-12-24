@@ -7,7 +7,7 @@ from sc2.units import Units
 
 from bot import config
 from bot.army import Army
-from tests.stand_ins import NO_TWO_GATES
+from tests.stand_ins import NO_NEST, NO_TWO_GATES
 
 MAIN, NATURAL, THIRD, ENEMY, RAMP, HOLD, TOP = (Point2(p) for p in ((40, 45), (68, 42), (100, 38), (140, 110), (52, 52), (74, 48), (49, 50)))
 
@@ -28,7 +28,7 @@ def rally(*nexuses, supply=60, two_gates=NO_TWO_GATES):
                         early=NS(hold_point=lambda: HOLD, ramp_point=lambda: TOP, front_base=lambda bases: min(bases, key=lambda b: b.distance_to(ENEMY))))
     halls = [Nexus(i, n) if isinstance(n, Point2) else Nexus(i, *n) for i, n in enumerate(nexuses)]
     bot.townhalls = Units(halls, bot)
-    army.regroup, army.rush, army.army_supply = NS(active=False), NS(weaker=False), lambda: supply
+    army.regroup, army.rush, army.army_supply = NS(active=False), NS(weaker=False, nest=NO_NEST), lambda: supply
     return army.rally_point()
 
 

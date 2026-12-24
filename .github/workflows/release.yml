@@ -33,10 +33,13 @@ jobs:
         run: |
           pip install -r requirements.txt
           pip install pyinstaller
+      - name: Note which version this is
+        run: echo "commit ${{ github.sha }}" | Out-File -Encoding ascii BUILD.txt
       - name: Build Bulwark.exe
         run: >
           pyinstaller --onefile --console --name Bulwark
           --collect-all sc2 --collect-all s2clientprotocol
+          --add-data "BUILD.txt;."
           play.py
       - name: Self-test the exe (imports everything, no game needed)
         run: dist\Bulwark.exe --self-test

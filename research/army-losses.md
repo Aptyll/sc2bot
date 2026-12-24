@@ -133,6 +133,10 @@ In the won games all of ours together were 1.6 to 2.4 times theirs, so parts wer
 
 `bot/regroup.py` now compares joining in parts with meeting first. The recall below brings the strike home in time.
 
+**Corrected on 2026-12-24.** The comparison gave every enemy group 20 resources of new units a second, a single Reaper too. "Later there are
+more of them to kill" then looked like a gain of 1,064, and 12 to 23 units left a base with one Reaper in it to meet somewhere else, for 5 to 9
+seconds. That was 6 of the 28 gatherings in 26 practice games. A group worth less than 1,500 now gets less help in the comparison.
+
 ## Bringing a group home: the recall of the Nexus
 
 Measured in the 4.10 client: 50 energy, anywhere on the map, 3.57 seconds, and it takes every unit that touches a circle of 2.5.

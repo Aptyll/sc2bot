@@ -178,7 +178,7 @@ def test_two_units_at_our_natural_do_not_press_us_because_their_army_is_big():
         rush = RushDefense.__new__(RushDefense)
         rush.bot = SimpleNamespace(time=240.0, scouting=SimpleNamespace(pool_over=False, read=SimpleNamespace(has=lambda s: False)))
         rush.army = SimpleNamespace(units=list, enemy_fighters=list)
-        rush.cannons = SimpleNamespace(step=lambda: None)
+        rush.cannons, rush.nest = SimpleNamespace(step=lambda: None), SimpleNamespace(look=lambda threats: None)
         rush.under_attack_at, rush.weaker_at, rush._alive, rush._find_guns, rush.foothold = -999.0, 0.0, {}, list, lambda: None
         rush._watch_workers, rush.known_enemies = lambda: None, lambda: near + far
         rush._on_their_way, rush._pool_is_over = lambda known: [e for e in known if e.position.x < 100], lambda: False
