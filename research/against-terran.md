@@ -172,11 +172,22 @@ Nothing beats the full step back between shots that we have. The last line looke
 | 14 stalkers, 14 zealots, 3 archons | 2,600 | 9 | 4,778 | 5,547 |
 | 14 stalkers, 20 zealots | 1,700 | 9 | 4,136 | 6,053 |
 
-(4 sentries and 3 colossi where nothing else is said.) Every zealot in the place of a stalker costs 150 to 340. Three replayed fights had said the
-opposite, but there 8 stalkers were swapped for 14 zealots, the same money and 12 more supply. The rule built on that ("zealots after 16
-stalkers") made our army smaller in three whole pushes and was taken out again. Below full supply zealots stay the best use of minerals
-that no gas goes with: six geysers give 1,000 gas a minute from 6:15 on, and all of it is spent. From 180 supply on the gateways now
-wait for gas instead of filling up with zealots, unless units are dying (`BULWARK_PVT_ZEALOT_SUPPLY`).
+(4 sentries and 3 colossi where nothing else is said.) Three replayed fights had said the opposite, but there 8 stalkers were swapped for 14
+zealots, the same money and 12 more supply. The rule built on that ("zealots after 16 stalkers") made our army smaller in three whole
+pushes and was taken out again.
+
+And what is one more unit worth before we are full? Again killed and lost, 9 fights each:
+
+| Army | Supply | Killed | Lost |
+| --- | --- | --- | --- |
+| 20 stalkers, no zealots | 66 | 4,203 | 4,642 |
+| 20 stalkers, 7 zealots | 80 | 4,711 | 4,903 |
+| 20 stalkers, 14 zealots | 94 | 4,908 | 4,581 |
+| 27 stalkers, 7 zealots | 94 | 5,489 | 4,181 |
+
+A zealot on top brings about 55 (killed minus lost), a stalker on top 210. Zealots are still the best use of minerals that no gas goes with, and
+six geysers give 1,000 gas a minute from 6:15 on, all of it spent. But the last 40 supply is worth waiting for: from 160 on the gateways
+make no more zealots unless units are dying (`BULWARK_PVT_ZEALOT_SUPPLY`).
 
 The second forge comes at 5:20 instead of behind the gateways at 7:29 to 8:36, so that armor 1 is done by the time of the push
 (`BULWARK_PVT_SECOND_FORGE`).
