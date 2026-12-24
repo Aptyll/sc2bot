@@ -65,6 +65,7 @@ HIDDEN_FROM = 30                  # production this far from all of their bases 
 SCOUT_COUNT_FROM = 172            # the count of their zerglings is about what we see from here on
 SCOUT_HOME_ZERG = 250              # against a Zerg on two bases
 LINGS_AWAY = 8                      # this many zerglings far from their bases before 4:30 are an attack
+SCOUT_COUNT_AGAIN_UNTIL = 185     # sent before this it still gets there in time to count, later it only stands watch
 SCOUT_REPLACE_UNTIL = 200         # a scout that dies before this against Zerg is replaced once, to stand watch
 SCOUT_HOLD_DISTANCES = (24.0, 38.0, 52.0, 66.0)   # waiting spots, this far from their natural on the way to ours
 SCOUT_MARGIN_SLOW = 2.0           # stay this far outside the range of units slower than a probe...
@@ -93,6 +94,7 @@ HALLUCINATION_MIN_GAP = 8.0       # never two casts closer than this
 # while the fighting army is healthy (see Army.sentries_scheduled): after a lost fight, stalkers come first.
 SENTRY_SCHEDULE = [(150, 1), (270, 2), (345, 3), (420, 4), (500, 5)]
 SCOUT_SENTRIES = 3                # sentries always kept for scouting; more only with a healthy army
+WATCH_FROM_SENTRIES = 4           # with this many, a second hallucinated scout watches the counterattack routes
 SCOUT_MAIN_LOOKS = 4              # places in the enemy main a scout visits, spread so that together they show all of it
 SCOUT_MAIN_LOOK_SIGHT = 9.0
 SCOUT_MAIN_WEIGHT = 1.5           # each of them, as much as a known base

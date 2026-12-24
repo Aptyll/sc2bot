@@ -185,7 +185,7 @@ class EarlyScout:
         self.sent = False
         self.replaced = False
         self._went_home = False
-        self.counting = False                      # on the tour that counts zerglings
+        self.kind = "main"                         # what the tour we are on is for (TOURS)
         self.watching = False                      # standing on the attack path to see zerglings leave
         self.walk: np.ndarray | None = None
         self.place: np.ndarray | None = None
@@ -199,7 +199,7 @@ class EarlyScout:
         self.starts: list[Point2] = []             # start locations still to check, when there are several
         self.looks = list(LOOKS)
         self.look: tuple[str, float] | None = None  # the one we are on, and since when
-        self.settling = 0.0                        # since when a "gas" tour is on: it ends as soon as the answer is clear
+        self.kind_since = 0.0
         self.planned_for: Point2 | None = None
         self.history: list[tuple[float, str]] = []
         self._dist: dict[tuple[int, int, bool], np.ndarray] = {}
@@ -324,7 +324,7 @@ class EarlyScout:
         if goal is None:
             self.release("back to mining")
         else:
-            if self.counting:                      # zerglings catch a probe anyway: only step around queens
+            if self.stops and self.kind == "count":  # zerglings catch a probe anyway: only step around queens
                 threats = [t for t in threats if not t.fast]
             if self.watching:                      # see them all go past before leaving
                 threats = []
@@ -335,9 +335,9 @@ class EarlyScout:
     def _replacement_wanted(self) -> bool:
         """The scout is dead and what decides the game is still to come.
 
-        A Zerg can turn into a zergling flood until about 3:30: unless the count was finished, the replacement
-        stands on the attack path and sees them leave. Against the others the question is whether there is a
-        second base, asked at 2:05.
+        A Zerg can turn into a zergling flood until about 3:30. Unless the count was finished, the replacement goes
+        in to count, or if it is too late for that, stands on the attack path and sees them leave. Against the
+        others the question is whether there is a second base, asked at 2:05.
         """
         s = self.bot.scouting.snapshot()
         if self.bot.scouting.enemy_main is None or self._went_home:
@@ -354,10 +354,16 @@ class EarlyScout:
             return
         self.tag = worker.tag
         self.bot.reserved_workers.add(worker.tag)
-        self.look, self.stops, self._closest, self.counting = None, [], None, False
-        self.watching = self.bot.scouting.snapshot().race == "Zerg"
-        self.looks = [] if self.watching else [look for look in self.looks if look[1] == "natural"]
-        self.note("a second one goes to stand watch")
+        self.look, self.stops, self._closest = None, [], None
+        if self.bot.scouting.snapshot().race != "Zerg":
+            self.looks = [look for look in self.looks if look[1] == "natural"]
+            self.note("a second one goes to look for a second base")
+        elif self.bot.time < config.SCOUT_COUNT_AGAIN_UNTIL:
+            self.looks, self.kind, self.stops = [], "count", list(self.tour_plan)
+            self.note("a second one goes to count zerglings")
+        else:
+            self.looks, self.watching = [], True
+            self.note("a second one goes to stand watch")
 
     def _flood_known(self) -> bool:
         return self.bot.scouting.read.has(Signal.LING_FLOOD)
@@ -395,8 +401,11 @@ class EarlyScout:
         in_danger = danger(tuple(scout.position), fighters) > 0
         if self.watching:
             return self.holds[0] if self.holds else None
-        if self.settling and (not looks_empty(bot.scouting.snapshot()) or self.main_share(self.settling) >= 0.55):
-            self.settling, self.stops = 0.0, []
+        if self.stops and self.kind == "gas" and (
+                not looks_empty(bot.scouting.snapshot()) or self.main_share(self.kind_since) >= 0.55):
+            self.stops = []                        # the answer is clear
+        if self.stops and self.kind == "third" and bot.scouting.snapshot().bases > 2:
+            self.stops = []
         if self.stops:
             goal = self._next_stop(scout, fighters)
             if goal is not None:
@@ -419,22 +428,24 @@ class EarlyScout:
         until everything has been seen or the probe is dead.
         """
         here = tuple(scout.position)
-        if self.counting:
+        counting = self.kind == "count"
+        if counting:
             fighters = [t for t in fighters if not t.fast]
         if self.bot.time < self._run_until:
             fighters = [t for t in fighters if t.fast]
         chased = danger(here, [t for t in fighters if t.fast]) > 0
-        weak = scout.health + scout.shield <= 22 and not self.counting
-        if chased or (weak and danger(here, fighters) > 0):
+        weak = scout.health + scout.shield <= 22 and not counting
+        # Out in the open there is room to step around them (drive); in their main there is not.
+        if chased and self.kind != "third" or weak and danger(here, fighters) > 0:
             self.note("tour ended by enemy units, %d%% of the main seen so far" % (100 * self.main_share()))
             self.stops = []
             return None
-        if self._blocked(scout, config.SCOUT_BLOCKED_AFTER * (0.5 if self.counting else 1.0)):
+        if self._blocked(scout, config.SCOUT_BLOCKED_AFTER * (0.5 if counting else 1.0)):
             # A guard on the way in, something on the spot, or a walled ramp. One slow unit is worth running past
             # while our shields are up; it gets a few shots off at most.
             self._closest = None
             slow = [t for t in fighters if not t.fast]
-            if self.counting and slow or len(slow) == 1 and len(fighters) == 1 and scout.health + scout.shield >= 38:
+            if counting and slow or len(slow) == 1 and len(fighters) == 1 and scout.health + scout.shield >= 38:
                 self.note("running past a guard")
                 self._run_until = self.bot.time + config.SCOUT_RUN_SECONDS
                 return self.stops[0]
@@ -442,8 +453,8 @@ class EarlyScout:
         while self.stops and (scout.distance_to(self.stops[0]) < 2.5 or danger(tuple(self.stops[0]), fighters) > 4.0):
             self.stops.pop(0)
         if not self.stops:
-            if self.counting:
-                self.counting, self.watching = False, True
+            if counting:
+                self.watching = True
                 self.note("%d zerglings counted in %d%% of the main" % (
                     self.bot.scouting.snapshot().units.get(U.ZERGLING, 0), 100 * self.main_share(config.SCOUT_COUNT_FROM)))
             else:
@@ -479,8 +490,7 @@ class EarlyScout:
             if kind in TOURS:
                 self.note({"count": "going in to count zerglings", "third": "looking for a third base"}.get(
                     kind, "another tour of their main"))
-                self.settling = now if kind == "gas" else 0.0
-                self.counting = kind == "count"
+                self.kind, self.kind_since = kind, now
                 self.stops, self._closest = list(self.thirds if kind == "third" else self.tour_plan), None
                 return self.stops[0] if self.stops else None
             self.look = (kind, now)

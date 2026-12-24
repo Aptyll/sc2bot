@@ -113,7 +113,10 @@ class Recon:
                 others = [t for t in scouts.tags if t != ph.tag]
                 recon_up = any(self.role.get(t) == "recon" for t in others)
                 watch_up = any(self.role.get(t) == "watch" for t in others)
-                self.role[ph.tag] = "watch" if recon_up and not watch_up else "recon"
+                # Only from the 4th sentry on: with three, every second scout was a watcher and their main went
+                # unseen for up to 100 s at a time.
+                spare = self.bot.units(U.SENTRY).amount >= config.WATCH_FROM_SENTRIES
+                self.role[ph.tag] = "watch" if spare and recon_up and not watch_up else "recon"
         # Hallucinations that time out may not raise a death event: notice them by absence.
         for tag in [t for t in self.born if t not in scouts.tags]:
             life = now - self.born.pop(tag)
