@@ -114,7 +114,7 @@ class Economy:
         return len(self.patch_of) > lasting
 
     def pick_worker(self, near: Point2) -> Unit | None:
-        """A mineral probe that is not carrying anything, closest to `near`.
+        """A mineral probe that is not carrying anything, closest to `near` on foot.
 
         Used for builders and scouts. Probes on gas or holding minerals are skipped. None if raiders stand on the way.
         """
@@ -126,9 +126,13 @@ class Economy:
         )
         if not candidates:
             candidates = self.bot.workers.filter(lambda w: w.tag not in self.bot.reserved_workers)
+        homes = {w.tag: self.base_of(self.patch_of[w.tag]) if w.tag in self.patch_of else None for w in candidates}
+        detour = {None: 0.0}
+        for base in set(homes.values()) - {None}:
+            detour[base] = self.bot.safety.detour(near, base) if config.BUILDERS_ON_FOOT else 0.0
         tried: set[int | None] = set()
-        for w in candidates.sorted_by_distance_to(near):
-            base = self.base_of(self.patch_of[w.tag]) if w.tag in self.patch_of else None
+        for w in sorted(candidates, key=lambda w: w.distance_to(near) + detour[homes[w.tag]]):
+            base = homes[w.tag]
             if base not in tried and self.bot.safety.can_build(w.position, near):
                 return w
             tried.add(base)      # the others there have the same way
