@@ -66,6 +66,11 @@ MINE = SPELLS[U.WIDOWMINEBURROWED]
 SPINES = (20, 10, config.BURIED_REACH, 1.43, False)      # a burrowed lurker's
 
 
+def hit_points(u: Unit) -> float:
+    """Health and shield. The game lists a building that shoots with 0 while we only remember it: then it counts as whole."""
+    return u.health + u.shield or FORT_HP.get(u.type_id, 0.0)
+
+
 def fighter(u: Unit, foes: list[Unit], value: float, charge_zealots: bool = False) -> tuple[Fighter, tuple | None]:
     """The row for one unit, and its spell entry if the game data doesn't know its damage."""
     kind = u.type_id
@@ -89,7 +94,7 @@ def fighter(u: Unit, foes: list[Unit], value: float, charge_zealots: bool = Fals
     speed = 0.0 if kind in ROOTED or u.is_structure else 1.4 * u.movement_speed
     if kind is U.ZEALOT and charge_zealots:
         speed = 4.7
-    hp = u.health + u.shield or FORT_HP.get(kind, 0.0)      # a building we only remember reads as 0
+    hp = hit_points(u)
     if kind is U.IMMORTAL and u.shield_percentage == 1:
         hp += BARRIER
     return Fighter(

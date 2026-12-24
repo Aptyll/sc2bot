@@ -50,7 +50,7 @@ from bot.combat import Beating, Side, Stance, battery_hp, choose_point, decide, 
 from bot.drops import TRANSPORTS, Drops
 from bot.engage import DIVE_TARGETS, Engage
 from bot.flak import RAIDERS, SHOOTERS, Flak
-from bot.judge import Judge
+from bot.judge import Judge, hit_points
 from bot.lance import best_line, colossus, reached
 from bot.lockon import walks_away
 from bot.lookouts import WatchLine
@@ -271,17 +271,20 @@ class Army:
         return self._dps_cache[key]
 
     def _side(self, units: list[Unit], targets: list[Unit]) -> Side:
-        """Total hp of `units`, and their dps averaged over what the other side is made of."""
+        """Total hp of `units`, and their dps averaged over what the other side is made of.
+
+        A Bunker out of our sight used to have none. In a match against BenBotBC our first stalkers went for it, saw it, turned round
+        and went again, three times a second, until its marines had shot four of them."""
         if not units or not targets:
             return Side()
         weight: dict[U, float] = {}
         sample: dict[U, Unit] = {}
         for t in targets:
-            weight[t.type_id] = weight.get(t.type_id, 0.0) + t.health + t.shield
+            weight[t.type_id] = weight.get(t.type_id, 0.0) + hit_points(t)
             sample[t.type_id] = t
         total = sum(weight.values()) or 1.0
         dps = sum(self._dps(u, sample[k]) * w / total for u in units for k, w in weight.items())
-        return Side(dps, sum(u.health + u.shield for u in units))
+        return Side(dps, sum(hit_points(u) for u in units))
 
     def _look_for_a_beating(self, ours: float) -> None:
         """Sets `beaten`: we just lost a good part of the army, or the enemies we know of would beat all of it."""
