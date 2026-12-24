@@ -122,7 +122,7 @@ def test_plain_orders_when_nothing_else_works(threats, supply, goal):
 
 
 @pytest.mark.parametrize("bad", ["balance_gas", "train_probes", "chrono", "upgrades", "morph_warpgates", "research_warpgate", "train_robo",
-                                 "train_stargate", "cancel_dying", "call_off_walker", "units_first"])
+                                 "train_stargate", "cancel_dying", "call_off", "call_off_walker", "units_first"])
 def test_an_error_in_one_part_of_the_economy_does_not_stop_the_others(bad):
     macro, done = Macro.__new__(Macro), []
     macro.bot = Errors()
@@ -131,6 +131,7 @@ def test_an_error_in_one_part_of_the_economy_does_not_stop_the_others(bad):
     macro.saving_for, macro._saved_for, macro.gas_for_blink = None, None, False
     for name in re.findall(r'", self\.(\w+)\)', inspect.getsource(Macro.step)):
         setattr(macro, name, broken if name == bad else lambda name=name: done.append(name))
+    macro.two_gates = NS(call_off=broken if bad == "call_off" else lambda: done.append("call_off"))
 
     async def build():
         done.append("build_structures")

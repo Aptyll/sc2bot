@@ -96,8 +96,10 @@ class Skirmish:
 
     def on(self) -> bool:
         """Only against Protoss, whose units shoot as far as ours. Against early Roaches the usual control is better: it shoots and steps
-        back out of their shorter range on its own, in front of the base that this rule gives up."""
-        return config.SKIRMISH and not self.army.judge.on and self.bot.macro.enemy_race() is Race.Protoss
+        back out of their shorter range on its own, in front of the base that this rule gives up. Not while we wait on top of our ramp for
+        an attack from one base either (bot/two_gates.py): that rule says when we go down, and it was tested with the usual control."""
+        macro = self.bot.macro
+        return config.SKIRMISH and not self.army.judge.on and macro.enemy_race() is Race.Protoss and not macro.two_gates.above
 
     def order(self, units: Units, enemies: Units, place: Point2, blink: bool) -> Units | None:
         """While their fighters are near: orders for OURS, and those of us who still need some. None: nobody is near, the usual rules go on.

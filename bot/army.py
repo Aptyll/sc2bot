@@ -250,9 +250,10 @@ class Army:
         key = (attacker.type_id, target.type_id, attacker.attack_upgrade_level, target.armor_upgrade_level)
         if key not in self._dps_cache:
             damage, speed, _ = attacker.calculate_damage_vs_target(target)
-            if not speed and not attacker.can_be_attacked:
-                # A unit we can't detect reads as unfinished, so as harmless. Remembering that made a Dark Templar
-                # count as nothing for the rest of the game, also once an observer showed it.
+            if not speed and not (attacker.can_be_attacked and attacker.is_ready):
+                # python-sc2 says 0 for whoever isn't finished: a stalker that is still warping in, and also a unit we can't detect.
+                # Remembering that made a Dark Templar count as nothing for the rest of the game, and all our stalkers harmless to
+                # zerglings until the next upgrade, when the first one to meet them had just been warped in.
                 plain = attacker.air_dps if target.is_flying else attacker.ground_dps
                 return plain * DPS_FACTOR.get(attacker.type_id, 1.0)
             if not speed and attacker.type_id == U.BUNKER:
@@ -517,6 +518,11 @@ class Army:
         if self.regroup.active:
             return self.regroup.point    # a strike on its way home and lookouts come here too
         enemy = bot.scouting.enemy_main_guess
+        bases = bot.townhalls.ready or bot.townhalls
+        if bot.macro.two_gates.above and any(b.distance_to(bot.start_location) < 5 for b in bases):
+            top = bot.early.ramp_point()
+            if top is not None:
+                return top
         # A nexus being built is the most exposed thing we own: stand on it until it finishes,
         # so units sent to snipe it meet the army instead of a lone building.
         building = bot.townhalls.not_ready
@@ -525,7 +531,6 @@ class Army:
                 and self.army_supply() >= config.NEXUS_GUARD_SUPPLY and not self.rush.weaker):
             nexus = building.closest_to(enemy)
             return nexus.position.towards(enemy, 5)
-        bases = bot.townhalls.ready or bot.townhalls
         # The last base we have left may be another one than the main: everyone waited on the ramp of a dead main, 45 cells
         # away from the only nexus.
         if not bases or bases.amount == 1 and bases.first.distance_to(bot.start_location) < 5:
@@ -558,7 +563,7 @@ class Army:
         Otherwise the rally point (front base, or a nexus under construction).
         """
         bot = self.bot
-        coming = bot.scouting.incoming_army()
+        coming = None if bot.macro.two_gates.above else bot.scouting.incoming_army()
         if coming is not None:
             heading, toward = coming.base, coming.center
             if bot.natural is not None and heading.distance_to(bot.natural) < 5:
@@ -581,9 +586,12 @@ class Army:
         workers = fighters.of_type(WORKERS)
         non_workers = fighters.exclude_type(WORKERS)
         threats = non_workers.filter(lambda e: e.type_id in TRANSPORTS or ours.closest_distance_to(e) < config.THREAT_RADIUS)
-        # Enemy workers only count when several come together (worker rush) or attack us.
+        # Enemy workers only count when several come together (worker rush) or attack us. In a cannon rush one builds in our main and two
+        # run around our natural to keep our probes busy: all of ours went for those, and the cannons were finished.
         near_workers = workers.filter(lambda e: ours.closest_distance_to(e) < 12)
-        if near_workers.amount >= 3 or bot.scouting.read.response.pull_workers:
+        many = config.CANNON_WORKERS if self.rush.cannons.rushed else 3
+        together = max((near_workers.closer_than(config.WORKERS_TOGETHER, e).amount for e in near_workers), default=0)
+        if together >= many or near_workers and bot.scouting.read.response.pull_workers:
             threats = threats + near_workers
         return threats
 
@@ -702,7 +710,7 @@ class Army:
         run("hunters", self._hunters)
         run("worms", self.worms.step)
         run("spies", self.spies.step, not no_lookouts and not threats)
-        run("gate", bot.gate.open_up, not no_lookouts and not threats)
+        run("gate", bot.gate.open_up, threats, not no_lookouts)
         run("runby", self.runby.step, self.value(threats) < config.RUNBY_CALM * ours)
         run("drops", self.drops.meet, threats)
         threats = run("airwatch", self.airwatch.step, threats, otherwise=threats)
@@ -753,6 +761,8 @@ class Army:
             self._attack_cooldown_until = bot.time + 60
             self._leaving_until, self._called_home = bot.time + 25, True
         known = self._with_recent(threats) if self.answer.on else threats
+        if self.mode is Mode.DEFEND and bot.macro.two_gates.above:
+            known = run("two_gates", bot.macro.two_gates.who_comes_up, known, otherwise=known)
         if run("posts", self.posts.run, army, known):
             self._observers(army, rally)
             return
@@ -1223,6 +1233,8 @@ class Army:
 
     def _reach(self) -> float:
         """How far from the place where we wait we go for one of them."""
+        if self.bot.macro.two_gates.above:
+            return config.TWO_GATES_REACH
         return config.PVP_TETHER if self.bot.pvt is None else config.PVT_TETHER
 
     def _place(self, rally: Point2) -> Point2:
@@ -1582,8 +1594,9 @@ class Army:
         front = army.of_type({U.ZEALOT, U.IMMORTAL, U.ARCHON})
         mid = army.of_type(U.STALKER)
         back = army.of_type({U.SENTRY, U.COLOSSUS, U.HIGHTEMPLAR, U.DISRUPTOR} | AIR_TYPES)
-        if bot.early.holding(center):
-            spots = bot.early.hold_slots({"front": front.amount, "mid": mid.amount, "back": back.amount})
+        opening = bot.early.opening(center)
+        if opening is not None:
+            spots = bot.early.hold_slots(opening, {"front": front.amount, "mid": mid.amount, "back": back.amount})
             for name, group in (("front", front), ("mid", mid), ("back", back)):
                 free = Units(group, bot)
                 for slot in spots.get(name, []):
@@ -1792,8 +1805,8 @@ class Army:
                 return
             near, close_in = enemies.closer_than(12, u), True
             if tether is not None and near:
-                close_in = near.closest_distance_to(tether) < config.PVP_TETHER
-                near = near.filter(lambda e: e.distance_to(tether) < config.PVP_TETHER or u.target_in_range(e))
+                close_in = near.closest_distance_to(tether) < self._reach()
+                near = near.filter(lambda e: e.distance_to(tether) < self._reach() or u.target_in_range(e))
             if self._storm(u, near, close_in=True):
                 return
             goal = min(known, key=lambda p: p.distance_to(u.position)) if known and not near else target
@@ -2078,7 +2091,10 @@ class Army:
     def _shot(self, u: Unit, e: Unit) -> float:
         key = (u.type_id, e.type_id, u.attack_upgrade_level, e.armor_upgrade_level, e.has_buff(BuffId.GUARDIANSHIELD))
         if key not in self._shot_cache:
-            self._shot_cache[key] = u.calculate_damage_vs_target(e)[0]
+            damage = u.calculate_damage_vs_target(e)[0]
+            if not damage:
+                return 0.0      # python-sc2 says so for a stalker that is still warping in: not to be remembered for the others
+            self._shot_cache[key] = damage
         return self._shot_cache[key]
 
     def _sentry(self, u: Unit, army: Units, near: Units, target: Point2) -> None:
@@ -2290,7 +2306,7 @@ class Army:
         early_zealot_cap = self.early_zealot_cap()
         if core and bot.vespene >= 50 and self._shooters_first():
             return U.STALKER
-        if core and bot.vespene >= 100 and bot.gate.wants_sentry(sentries):
+        if core and bot.vespene >= 100 and (bot.gate.wants_sentry(sentries) or bot.macro.two_gates.sentry_due()):
             return U.SENTRY
         if self.wants_templar():
             return U.HIGHTEMPLAR
@@ -2322,9 +2338,10 @@ class Army:
         if (techs and best in (U.STALKER, U.SENTRY) and zealot_ok
                 and bot.minerals - bot.reserve_minerals > 400 and not bot.can_spend(best)):
             best = U.ZEALOT
-        # The same whatever waits for gas, also before zealots are allowed freely: better than an idle gateway.
+        # The same whatever waits for gas, also before zealots are allowed freely: better than an idle gateway. Only for gas: with 364 of it
+        # in the bank and 100 to 124 minerals, 11 zealots took the place of stalkers that were a second and a half away.
         idle_bank = config.PVP_HOLD_IDLE_BANK if bot.macro.holding() else config.NO_IDLE_GATES_BANK
-        if (config.NO_IDLE_GATES and core and best in (U.STALKER, U.SENTRY)
+        if (config.NO_IDLE_GATES and core and best in (U.STALKER, U.SENTRY) and bot.vespene - bot.reserve_vespene < gas
                 and bot.minerals - bot.reserve_minerals >= idle_bank and not bot.can_spend(best)):
             best = U.ZEALOT
         # Gas piling up: spend it on stalkers instead of zealots. Not next to immortals: there more stalkers lose fights.
@@ -2449,6 +2466,8 @@ class Army:
             # Enough to hold 12 zerglings together with the probes. 10 of them died in seconds to the banelings and
             # roaches that came next, where 9 stalkers had held.
             return config.RUSH_ZEALOTS
+        if bot.macro.two_gates.on:
+            return bot.macro.two_gates.zealots()
         if bot.macro.under_threat():
             return None
         if not bot.structures(U.CYBERNETICSCORE).ready:
@@ -2464,6 +2483,8 @@ class Army:
     def _affordable(self, t: U) -> bool:
         if t == U.STALKER and self._shooters_first():
             return self.bot.can_afford(t)       # flyers kill probes and nobody can hit them: nothing else is worth saving for
+        if t == U.SENTRY and self.bot.macro.two_gates.sentry_due():
+            return self.bot.can_afford(t)       # from gas that nothing else needs
         return self.bot.can_spend(t)
 
     async def produce(self) -> None:

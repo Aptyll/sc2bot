@@ -160,3 +160,20 @@ def test_a_guardian_shield_against_interceptors():
     assert not shield_wanted(*[(U.ZEALOT, 0.1, 4.0)] * 3)
     assert shield_wanted((U.CARRIER, 0.0, 9.0), *[(U.INTERCEPTOR, 2.0, 4.0)] * 4)
     assert not shield_wanted(*[(U.INTERCEPTOR, 2.0, 4.0)] * 2)
+
+
+def test_a_stalker_that_is_still_warping_in_is_not_harmless_for_the_rest_of_the_game():
+    """python-sc2 says 0 damage for whoever isn't finished. The first one to look decided for all until the next upgrade."""
+    def ours(ready):
+        u = stalker(100)
+        u.is_ready, u.can_be_attacked, u.ground_dps = ready, True, 9.7
+        if not ready:
+            u.calculate_damage_vs_target = lambda e: (0, 0, 0)
+        return u
+
+    marine, army = enemy(0, U.MARINE, 45), Army(SimpleNamespace(time=100.0))
+    marine.is_flying = False
+    assert army._dps(ours(False), marine) > 5             # it counts as one of us all the same
+    assert army._shot(ours(False), marine) == 0
+    assert army._dps(ours(True), marine) == 13 / 1.34
+    assert army._shot(ours(True), marine) == 13

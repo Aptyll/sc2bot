@@ -11,7 +11,7 @@ from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 
 from bot import config
-from bot.gate import ONE_CELL, TOO_WIDE, WAY_OUT, Gate, Stage, corners, ends, needed, plan_gate, plugs
+from bot.gate import ONE_CELL, TOO_WIDE, WAY_OUT, Gate, GatePlan, Stage, corners, ends, needed, plan_gate, plugs
 from bot.openings import GroundMap
 from bot.wall import _footprint, plan_gateway
 
@@ -110,16 +110,31 @@ class _Group(list):
     def tags_not_in(self, tags):
         return _Group(u for u in self if u.tag not in tags)
 
+    def tags_in(self, tags):
+        return _Group(u for u in self if u.tag in tags)
+
+    def closest_n_units(self, where, n):
+        return _Group(sorted(self, key=lambda u: u.distance_to(getattr(where, "position", where)))[:n])
+
+    @property
+    def tags(self):
+        return {u.tag for u in self}
+
     def find_by_tag(self, tag):
         return next((u for u in self if u.tag == tag), None)
 
 
 class _Unit:
+    can_attack_ground, is_flying, is_carrying_resource, order_target = True, False, False, None
+
     def __init__(self, tag, kind, x, y, energy=0):
         self.tag, self.type_id, self.position, self.energy, self.casts = tag, kind, Point2((x, y)), energy, []
 
     def distance_to(self, where):
-        return self.position.distance_to(where)
+        return self.position.distance_to(getattr(where, "position", where))
+
+    def attack(self, target):
+        self.order_target = target.tag
 
     def __call__(self, ability, where):
         assert ability is AbilityId.FORCEFIELD_FORCEFIELD and self.energy >= 50
@@ -179,3 +194,74 @@ def test_a_zealot_stands_in_the_gap_unless_only_a_stalker_gets_there_in_time():
     zealot.position = Point2((11.5, 9))
     assert list(gate._man(ours, narrow, zerglings).values()) == [stalker]    # no changing places in a fight
     assert list(gate._man(ours, narrow, nobody).values()) == [zealot]        # but after it
+
+
+class _Structures(_Group):
+    def __call__(self, kind):
+        return self.of_type(kind)
+
+
+def _shut_in(ahead=False, flood=True, third=(11.5, 25.5), units=(), probes=()):
+    """Our main at the bottom, the natural above it, the shut entrance at y=11 and perhaps a third base beyond it."""
+    ours = np.zeros((40, 40), dtype=bool)
+    ours[:10] = True
+    narrow = Stage(STAGE.pylons, STAGE.ways, STAGE.width, ours)
+    shut = Stage([*STAGE.pylons, (11.0, 11.0)], [], 0.0, ours)
+    pylons = [_Unit(50 + i, U.PYLON, *p) for i, p in enumerate(shut.pylons)]
+    bases = [_Unit(60, U.NEXUS, 11.5, 1.5), _Unit(61, U.NEXUS, 11.5, 6.5), *([_Unit(62, U.NEXUS, *third)] if third else [])]
+    rush = NS(ahead=ahead, grouped=False, flood_read=lambda: flood, contested=lambda spot, reach: False, free_probes=lambda: _Group(probes))
+    army = NS(rush=rush, detached={}, units=lambda: _Group(units))
+    gate = Gate(NS(time=290.0, time_formatted="4:50", army=army, natural=Point2((11.5, 6.5)), start_location=Point2((11.5, 1.5)),
+                   structures=_Structures(pylons), townhalls=_Group(bases), wall=NS(buildings=[], pylon=None), workers=_Group(probes),
+                   reserved_workers=set(), supply_left=10, minerals=100, macro=NS(supply_made=lambda: 100)))
+    gate.plan = GatePlan(narrow, shut)
+    gate._ordered = dict.fromkeys(shut.pylons, 280.0)
+    return gate
+
+
+STALKERS = [_Unit(i, U.STALKER, 11.5, 3) for i in range(6)]
+
+
+def test_no_new_probes_go_to_a_base_outside_while_it_is_shut():
+    gate = _shut_in()
+    assert gate.shut and gate.cut_off() == {62}
+    assert _shut_in(third=None).cut_off() == set()
+    gate.bot.structures = _Structures(p for p in gate.bot.structures if p.tag != 52)
+    assert not gate.shut and gate.cut_off() == set()
+
+
+def test_it_opens_for_a_base_outside_once_we_are_clearly_ahead():
+    """Nine zerglings that never came, in a practice game: 20 probes stood behind the pylons for two and a half minutes."""
+    for ahead, flood, third, opens in ((True, True, (11.5, 25.5), True), (False, True, (11.5, 25.5), False),
+                                       (True, True, None, False), (False, False, None, True)):
+        gate = _shut_in(ahead, flood, third, STALKERS)
+        gate.open_up(_Group(), lookouts=False)
+        assert (len(gate.bot.army.detached) == config.GATE_CREW) == opens
+        assert gate._possible() != (ahead and bool(third))       # and does not shut again right away
+
+
+def test_it_opens_for_an_attack_of_ours_but_not_with_zerglings_in_front():
+    gate = _shut_in(units=STALKERS)
+    gate.asked_at = 289.5
+    gate.open_up(_Group([_Unit(9, U.ZERGLING, 11.5, 14)]), lookouts=True)
+    assert not gate.bot.army.detached
+    gate.open_up(_Group([_Unit(9, U.ZERGLING, 11.5, 35)]), lookouts=False)       # a raid at the base outside: all the more
+    assert len(gate.bot.army.detached) == config.GATE_CREW
+
+
+def test_probes_open_it_when_every_unit_is_out():
+    probes = [_Unit(100 + i, U.PROBE, 5 + i * 0.5, 7) for i in range(20)] + [_Unit(150, U.PROBE, 11, 14)]
+    gate = _shut_in(flood=False, probes=probes)
+    gate.open_up(_Group(), lookouts=False)
+    assert sum(p.order_target == 52 for p in probes) == config.GATE_DIGGERS == len(gate.bot.reserved_workers)
+    assert 150 not in gate.bot.reserved_workers                                  # that one is outside
+    gate.bot.structures = _Structures()
+    gate.open_up(_Group(), lookouts=False)
+    assert not gate.bot.reserved_workers
+
+
+def test_the_old_way_waits_until_the_flood_is_over(monkeypatch):
+    monkeypatch.setattr(config, "GATE_LET_OUT", False)
+    gate = _shut_in(ahead=True, units=STALKERS)
+    gate.open_up(_Group(), lookouts=True)
+    assert not gate.bot.army.detached and gate._possible() and gate.cut_off() == set()

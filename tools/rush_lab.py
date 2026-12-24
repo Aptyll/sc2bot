@@ -62,6 +62,7 @@ class Rush:
     mule: bool = False                          # orbital command and MULEs
     cannons: bool = False                       # pylons and photon cannons at our natural, then closer and closer to our nexus
     fast_cannons: int = 0                       # so many there as early as they can stand, then a normal game behind them
+    inside: int = 0                             # so many in the far corner of our main behind pylons: see cannons_inside()
     block: bool = False                         # one pylon right where our second nexus goes, otherwise a normal game
     bunkers: int = 0                            # so many beside our natural, built by an SCV that waits there. All marines go in
     banelings: int = 0                          # zerglings turned into banelings for the first wave, and kept up after it
@@ -80,7 +81,7 @@ class Rush:
     @property
     def attacks(self) -> bool:
         """The normal openings never do before the time limit."""
-        return self.first_wave < 99 or self.drones_at > 0 or self.cannons or self.fast_cannons > 0 or self.bunkers > 0
+        return self.first_wave < 99 or self.drones_at > 0 or self.cannons or self.fast_cannons > 0 or self.inside > 0 or self.bunkers > 0
 
 
 RUSHES = {
@@ -169,6 +170,10 @@ RUSHES = {
                                            (172, "CYBERNETICSCORE"), (180, "ASSIMILATOR"), (190, "GATEWAY"), (225, "ROBOTICSFACILITY"),
                                            (235, "GATEWAY")],
                            [("IMMORTAL", 3), ("STALKER", None), ("ZEALOT", 4)], 10, 5, fast_cannons=5, gas=3),
+    # sharkbot (test match 5231594): his cannons, a gateway and a robotics facility stood in our main, his second base came at 3:40.
+    "cannons_inside": Rush("Protoss", 44, [(18, "PYLON"), (45, "FORGE"), (160, "GATEWAY"), (170, "ASSIMILATOR"), (206, "CYBERNETICSCORE"),
+                                           (220, "NEXUS"), (230, "ASSIMILATOR"), (300, "GATEWAY"), (320, "ROBOTICSFACILITY")],
+                           [("IMMORTAL", 2), ("STALKER", None), ("ZEALOT", 3)], 5, 4, inside=3, gas=3),
 }
 
 
@@ -187,6 +192,7 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
     from sc2.player import Bot
     from sc2.position import Point2
 
+    from bot.layout import main_ground
     from bot.main import BulwarkBot
 
     spec = RUSHES[rush_name]
@@ -219,6 +225,10 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             self.hatch_done = False
             self.spines, self.spine_at = 0, 0.0
             self.cannon_ordered_at = -99.0
+            self.nest: dict[int, Point2] = {}       # cannons_inside(): where the buildings of its plan stand
+            self.last_spot: Point2 | None = None
+            self.decoys: set[int] = set()           # ...two workers that keep our probes busy meanwhile...
+            self.scared: dict[int, float] = {}      # ...and until when each of them runs
             self.next_staged, self.staged = 150.0, 0
             self.resting: set[int] = set()     # Oracles without energy or shield
             self.jumped: dict[int, float] = {}                # Battlecruiser -> when it last jumped
@@ -311,6 +321,64 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                 if t == U.PHOTONCANNON and shared["first_wave_at"] is None:
                     shared["first_wave_at"] = round(self.time)
                 print(f"CANNONS {self.time_formatted} {t.name} at {spot}, {guns.amount} cannons, our natural {nat}", flush=True)
+
+        async def cannons_inside(self) -> None:
+            """One worker sits between his own buildings in the corner of our main that is furthest from our nexus and our ramp. A pylon at
+            1:19, a cannon at 1:41 with a pylon on either side, a second cannon and a gateway behind them, then a cannon closer to us."""
+            corner, main = shared.get("corner"), self.enemy_start_locations[0]
+            if not spec.inside or corner is None or self.time < 44:
+                return
+            self.run_around()
+            w = self.units.find_by_tag(self.hatch_worker) if self.hatch_worker else None
+            if w is None:
+                if self.time < 240:
+                    self.hatch_worker = self.workers.tags_not_in(self.decoys).random.tag
+                return
+            if w.distance_to(corner) > 14:
+                w.move(corner)
+                return
+            waiting = self.last_spot is not None and not self.structures.closer_than(1, self.last_spot)
+            if self.time - self.cannon_ordered_at < (5 if waiting else 0.5):
+                return
+            ahead = Point2(((main.x - corner.x) / corner.distance_to(main), (main.y - corner.y) / corner.distance_to(main)))
+            at = lambda far, side: Point2((corner.x + far * ahead.x - side * ahead.y, corner.y + far * ahead.y + side * ahead.x))
+            plan = [(U.PYLON, 0, 0), (U.PHOTONCANNON, 2, 0), (U.PYLON, 1, 2), (U.PYLON, 2, -2), (U.PHOTONCANNON, 0, 4), (U.GATEWAY, 5, -3)]
+            plan += [(U.PHOTONCANNON, 7 + 2 * k, 4) for k in range(spec.inside - 2)] + [(U.ROBOTICSFACILITY, 3, 7)]
+            for i, (t, far, side) in enumerate(plan):
+                if i in self.nest and self.structures(t).closer_than(1, self.nest[i]):
+                    continue
+                if t == U.ROBOTICSFACILITY and self.time < 255 or self.tech_requirement_progress(t) < 1:
+                    return
+                if not self.can_afford(t) or t != U.PYLON and not self.structures(U.PYLON).ready.closer_than(9, corner):
+                    return
+                spot = await self.find_placement(t, at(far, side), max_distance=5, placement_step=1)
+                if spot is None:
+                    continue
+                w.build(t, spot)
+                w.move(at(1.5, 1), queue=True)
+                self.nest[i], self.last_spot, self.cannon_ordered_at = spot, spot, self.time
+                if t == U.PHOTONCANNON and shared["first_wave_at"] is None:
+                    shared["first_wave_at"] = round(self.time)
+                print(f"CANNONS {self.time_formatted} {t.name} at {spot}, corner {corner}, our nexus {main}", flush=True)
+                return
+
+        def run_around(self) -> None:
+            """Two workers bite the probes and the nexus at our natural, and leave over the minerals as soon as two of ours come close."""
+            if not self.decoys and self.time > 50:
+                self.decoys = self.workers.tags_not_in({self.hatch_worker}).take(2).tags
+            nat, home = shared["natural"], self.mineral_field.closest_to(self.start_location)
+            for w in self.workers.tags_in(self.decoys):
+                near = self.enemy_units.filter(lambda e: not e.is_flying and e.distance_to(w) < 7)
+                if near.closer_than(3.5, w).amount >= 2 or near.exclude_type({U.PROBE}):
+                    self.scared[w.tag] = self.time + 1.5
+                if self.time < self.scared.get(w.tag, 0.0):
+                    w.gather(home)
+                elif w.distance_to(nat) > 12:
+                    w.move(nat)
+                else:
+                    prey = near or self.enemy_structures.closer_than(14, w)
+                    if prey and w.order_target != prey.closest_to(w).tag:
+                        w.attack(prey.closest_to(w))
 
         async def block_natural(self) -> None:
             """A pylon where our second nexus goes, a minute into the game."""
@@ -441,6 +509,7 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             await self.forward_hatchery()
             await self.cannon_rush()
             await self.fast_cannon_rush()
+            await self.cannons_inside()
             await self.block_natural()
             await self.bunker_rush()
             await self.make_supply()
@@ -647,7 +716,7 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                 elif here.amount > on_gas:
                     here.random.gather(self.mineral_field.closest_to(self.townhalls.first))
             for w in self.workers.idle:
-                if w.tag == self.proxy_worker and self.done < len(spec.build) or w.tag in self.fighters or w.tag == self.hatch_worker \
+                if w.tag == self.proxy_worker and self.done < len(spec.build) or w.tag in self.fighters | self.decoys | {self.hatch_worker} \
                         or w.tag in [tag for i, tag in self.team.items() if i >= self.done]:
                     continue
                 w.gather(self.mineral_field.closest_to(self.townhalls.ready.closest_to(w) if self.townhalls.ready else w))
@@ -846,6 +915,8 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                                                                        if self.enemy_structures else main))
             for u in waiting.idle:
                 gather = self.proxy_spot or self.start_location.towards(self.game_info.map_center, 14)
+                if spec.inside and u.distance_to(shared["corner"]) < 40:
+                    gather = shared["corner"]
                 if u.distance_to(gather) > 8 and u.tag not in self.sent:
                     u.attack(Point2(gather))
 
@@ -865,6 +936,9 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             shared["natural"] = natural
             gate = getattr(self, "gate", None)        # older versions have none
             shared["gate"] = Point2(gate.plan.narrow.middle) if gate is not None and gate.plan else None
+            ground, ramp = main_ground(self.game_info.placement_grid.data_numpy == 1, tuple(self.start_location)), self.main_base_ramp.top_center
+            roomy = [Point2(c) for c in ground if all((c[0] + dx, c[1] + dy) in ground for dx in (-3, 0, 3) for dy in (-3, 0, 3))]
+            shared["corner"] = max(roomy, key=lambda p: min(p.distance_to(self.start_location), p.distance_to(ramp)), default=None)
 
         async def on_step(self, iteration: int) -> None:
             await super().on_step(iteration)

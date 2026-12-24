@@ -99,6 +99,7 @@ class Response:
     drop_natural: bool = False                 # cancel it if it has just been started: 300 minerals back
     expand_earlier: bool = False
     extra_gateways: int = 0
+    gates_first: bool = False                  # two early gateways and no second base: ours waits (bot/two_gates.py)
     pull_workers: bool = False
     rushed: bool = False                       # units are coming before our first stalker: gateways before anything else
     mix: dict = field(default_factory=lambda: dict(config.DEFAULT_MIX))
@@ -142,15 +143,14 @@ def flood_size(time: float, warren: bool = False, sizes: tuple = config.FLOOD_SI
 def flood_from_three(s: EnemySnapshot) -> str | None:
     """Why we think that a Zerg with three or more bases floods us with zerglings right now, or None.
 
-    No bot on the ladder does that, people do (research/human-zergs.md)."""
+    No bot on the ladder does that, people do (research/human-zergs.md). Eight of them on their way say nothing here: in 25 recorded
+    games they ran around between 3:15 and 5:00, and a flood followed in 6."""
     if not config.FLOOD_THIRD or s.race != "Zerg" or s.bases < 3 or s.time < config.FLOOD_THIRD_FROM:
         return None
     warren = U.ROACHWARREN in s.structures
     lings = s.units.get(U.ZERGLING, 0)
     if lings >= flood_size(s.time, warren, config.FLOOD_SIZES_THIRD):
         return f"{lings} zerglings at {s.time:.0f}s from {s.bases} bases"
-    if s.lings_away >= (config.FLOOD_SIZE_WITH_WARREN if warren else config.LINGS_AWAY) and s.time < config.FLOOD_SIZES_THIRD[-1][0]:
-        return f"{s.lings_away} zerglings on their way at {s.time:.0f}s"
     return None
 
 
@@ -343,6 +343,8 @@ def read_build(s: EnemySnapshot) -> BuildRead:
             continue
         add(sig, "read earlier")
     _respond(r, s.time)
+    r.response.gates_first = (config.TWO_GATES and s.race == "Protoss" and s.bases <= 1 and s.time < config.TWO_GATES_ABOVE_UNTIL
+                              and len(fighting) >= 2 and fighting[1] <= config.TWO_GATES_BY)
     # Our first nexus is due at 1:10, while the scout walks through their main. By 1:08 it has seen a gateway or
     # barracks in nearly every normal game. If not, the 400 minerals wait until the tour is over: with hidden
     # gateways the proxy read came 3 seconds after we had placed the nexus.

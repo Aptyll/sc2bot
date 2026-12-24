@@ -965,8 +965,37 @@ GATE_SPARE_SUPPLY = 24            # with this much room left without its pylons,
 GATE_SPARE_MINERALS = 500
 GATE_CREW = 4                     # ...so many stalkers...
 GATE_CREW_FROM = 40.0             # ...from this close shoot it down after GATE_FIGHT_UNTIL
+# The pylon that shuts it goes sooner: when we are clearly ahead and a base of ours stands outside, when an attack of ours wants to
+# leave, and also while everybody else is out attacking. Off: only after the flood's read has ended, with units to spare.
+GATE_LET_OUT = _flag("BULWARK_GATE_LET_OUT", True)
+GATE_DIGGERS = 12                 # with no unit near, so many probes do it
 TWO_GATES_BY = 75                 # a second gateway or barracks this early, or a third by the time below, is for an attack
 THREE_GATES_BY = 125
+# A Protoss with two gateways by TWO_GATES_BY and no second base: units before our second base (bot/two_gates.py).
+TWO_GATES = _flag("BULWARK_TWO_GATES", True)
+TWO_GATES_UNTIL = 6 * 60 + 45      # like PVP_HOLD_UNTIL
+TWO_GATES_ABOVE_UNTIL = 9 * 60     # the army stays on top of our ramp up to here as long as it is weaker than theirs
+TWO_GATES_PROBES = 23             # 16 on minerals, 6 on gas and the scout
+TWO_GATES_AT_MOST = 4             # gateways on one base, the third and fourth only from money that is left over
+TWO_GATES_PROBES_UNTIL = 0.6      # how far our second nexus is when more of them are made...
+TWO_GATES_PROBES_WEAKER = 28      # ...but only so many until our army is as strong as theirs, or they have a second base too
+TWO_GATES_BESIDE_BASE = 3         # gateways while it is being built
+TWO_GATES_SENTRIES = 2            # from gas that lies there while we save minerals for it...
+TWO_GATES_SPARE_GAS = 250         # ...or when there is this much of it
+TWO_GATES_INCOME = 11.0           # minerals a second that are left beside probes, around 1:00
+TWO_GATES_BASE_FROM = 2 * 60 + 30  # our second base, although we don't know of one of theirs: as soon as this much money lies there...
+TWO_GATES_BASE_BANK = 250
+TWO_GATES_BASE_AT = 3 * 60        # ...or once our first immortal is ordered...
+TWO_GATES_BASE_LATEST = 3 * 60 + 35     # ...or without one
+TWO_GATES_BASE_ANYWAY = 5 * 60 + 30     # after their first attack: once our army is a match for theirs, or from here on
+TWO_GATES_CALL_OFF = 0.5          # their army is on its way, worth this share of ours: the nexus is cancelled, 300 of 400 come back...
+TWO_GATES_CALL_OFF_UNTIL = 0.95   # ...unless it is this far
+TWO_GATES_FEW = 0.5               # once it is finished we go down to so few of them (a share of our army) when we know where the others are
+TWO_GATES_LEFT_ALONE = 22.0       # with more of them this close to it its probes mine in the main...
+TWO_GATES_STILL_THERE = 15.0      # ...also when nobody has seen them for so long
+ONE_BASE_ARMY = (1600, 20.0)      # one base makes an army worth this much by 4:00, and this much more every second
+TWO_GATES_REACH = 10.0            # until then we wait on top of our ramp, and nobody goes further from there than this...
+TWO_GATES_GO_DOWN = 1.35          # ...unless our army is worth this many times theirs
 EARLY_ROACH_WARREN = 155          # a warren started before this is for an attack, not for the mid game
 RUSH_ZEALOTS = 5
 RUSH_LOW_GAS_UNTIL = 165          # zealots cost no gas
@@ -1080,6 +1109,10 @@ CANNON_PROBES = 10                # at most, and at least so many go or nobody: 
 CANNON_PROBES_LEAST = 6
 CANNON_PROBES_FIRST = 8           # for a pylon without a cannon
 CANNON_KEEP_MINING = 9
+CANNON_WORKERS = 5                # so many enemy workers together near our buildings are an attack of their own. Fewer build, or keep us busy
+WORKERS_TOGETHER = 10.0           # not further apart than this. Without a cannon rush three are enough
+CANNON_BUILDER_STEP = 3.0         # units that shoot walk this far to get the worker who places the cannons into their range
+PROBES_ON_DECOY = 2               # on each of those that hits our probes, or one while the others are at a cannon
 CANNON_FINISH = 15.0              # probes who are there anyway finish a pylon that takes them no longer than this
 CANNON_FIRE = 6.0                 # cannon-seconds that probes stand under fire: a cannon kills one in 1.8 s
 CANNON_FIRE_ON = 9.0              # once they are there
@@ -1194,6 +1227,7 @@ PVP_CHRONO_IMMORTALS = True       # after Blink, before probes
 PVP_IMMORTAL_FIRST = _flag("BULWARK_PVP_IMMORTAL_FIRST", True)     # the first one before the observer...
 PVP_FIRST_IMMORTAL_AHEAD = 12.0   # ...and its money is saved from this many seconds before our first robotics facility stands
 ROBOTICS_SECONDS = 46.4           # a Robotics Facility
+GATEWAY_SECONDS = 46.4
 # Fights before JUDGE_FROM: stalkers stay and shoot when two of ours or more, and this many times the number of their zealots, stand in
 # front (zealots, immortals, archons) and zealots are at most this share of their army. Otherwise they step back between shots, and
 # later always: in ten close fights from the ladder after 7:00 staying was worse.

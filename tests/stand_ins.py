@@ -9,3 +9,9 @@ NO_DROPS = SimpleNamespace(coming=lambda: [], landings=lambda: [], inside=lambda
 # bot/shipwatch.py in a game without Battlecruisers.
 NO_SHIPS = SimpleNamespace(known=lambda: 0, wanted=lambda: 0, short=lambda: 0, void_rays=lambda: 0, meeting=lambda: None,
                            ships=lambda enemies: set(), prey=frozenset(), fights=0)
+
+# bot/two_gates.py in a game against somebody who doesn't start two gateways early.
+NO_TWO_GATES = SimpleNamespace(on=False, above=False, waited=False, over=lambda: False, most_probes=lambda: 99, sentry_due=lambda: False)
+
+# bot/gate.py while our natural is open.
+OPEN_GATE = SimpleNamespace(cut_off=lambda: set(), shut=False)
