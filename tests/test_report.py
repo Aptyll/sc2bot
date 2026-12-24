@@ -11,7 +11,7 @@ from tools.ladder_status import our_tags
 def fake_bot(**changes):
     stats = {"workers": 42, "army_supply": 28.0, "bases": 2, "killed": 512, "lost": 349}
     army = NS(regroup=NS(times=1), recall=NS(times=0), strike=NS(history=[1]), answer=NS(squads_sent=3),
-              cliffs=NS(times=0))
+              cliffs=NS(times=0), runby=NS(times=0))
     bot = NS(time=0.0, errors={}, scouting=NS(read=NS(signals=set())), stats=lambda: stats, army=army,
              safety=NS(left=2), macro=NS(units_first_seconds=60.4))
     bot.__dict__.update(changes)
@@ -40,6 +40,8 @@ def test_errors_and_reads_with_their_first_time():
     assert r.step() == ["cliff_0350"]
     bot.time, bot.army.cliffs.times = 235.0, 2
     assert r.step() == []
+    bot.time, bot.army.runby.times = 663.0, 1
+    assert "runby_1103" in r.step()
 
 
 def test_how_we_stand_at_fixed_times():

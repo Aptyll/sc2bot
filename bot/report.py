@@ -68,6 +68,8 @@ class Report:
             self._once(f"read_{signal.value}")
         if bot.army.cliffs.times:
             self._once("cliff")
+        if bot.army.runby.times:
+            self._once("runby")
         if self._checkpoints and bot.time >= self._checkpoints[0]:
             self._add(f"t{self._checkpoints.pop(0) // 60:02d}_{self._standing()}")
         if self._counters and bot.time >= self._counters[0]:

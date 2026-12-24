@@ -56,6 +56,7 @@ from bot.power import can_start
 from bot.probe_fight import ProbeFight
 from bot.recall import Recall
 from bot.regroup import Packs, Regroup, main_group
+from bot.runby import Runby
 from bot.rush import RushDefense
 from bot.shots import loaded
 from bot.spies import Spies
@@ -190,6 +191,7 @@ class Army:
         self.cliffs = Cliffs(self)       # their army is below a cliff: wait, or all go round the same way
         self.worms = Worms(self)         # nydus worms at our bases: shot before they open
         self.spies = Spies(self)         # overlords that watch our bases: shot while nothing else is going on
+        self.runby = Runby(self)         # full, rich and no attack possible: Zealots raid their bases
         self.march = March(bot)          # an attack on its way walks past buildings
         self._leaving_until = -99.0      # an attack was just called off: everyone is on the way home...
         self._called_home = False        # ...because our bases are attacked
@@ -591,6 +593,7 @@ class Army:
         self._hunters()
         self.worms.step()
         self.spies.step(not no_lookouts and not threats)
+        self.runby.step(self.value(threats) < config.RUNBY_CALM * ours)
         for_the_army = self._home_guard(threats)
         fighters = self.enemy_fighters()
         self.recall.step()
