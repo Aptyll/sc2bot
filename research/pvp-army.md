@@ -128,6 +128,44 @@ as it was.
 - In small fights (5:00, about 1,800 resources) an immortal is worth no more than the stalkers it replaces. It starts to
   pay from about 7:00.
 
+## The first immortal, and fights before 6:30
+
+The second ladder game with this army was lost (24 December, Minomega, 10:15). Two bases, at 5:33 seven stalkers, an immortal
+and three zealots. We had as much army, but four of our fourteen units stood elsewhere, and three things went wrong:
+
+- **Our first immortal came at 6:08**, 72 seconds after the robotics facility stood: it built an observer first, then waited 15
+  seconds for gas that went into the first weapon upgrade. Now the immortal's money is kept from 12 seconds before the facility
+  is finished, and the observer and the upgrade come after it. The observer still comes first when something cloaked is expected,
+  or when there is no gas. A copy of that attack in a full game: the immortal starts at 5:05 instead of 6:05. A Dark Templar
+  opening was held with one probe lost. `BULWARK_PVP_IMMORTAL_FIRST=0` turns it off.
+- **Part of the army was sent to its meeting point in the middle of the fight**, past the enemy. "Once they are upon us,
+  everybody fights" ([fight-choices.md](fight-choices.md)) now holds before 6:30 too (all races, `BULWARK_UPON_US_EARLY`). The lost
+  position itself played on four times went no better with it: 5,238 lost and 3,619 killed, before 5,275 and 3,425.
+- **Our stalkers stepped back from three zealots**, each in its own direction, while seven stalkers and an immortal shot at them.
+
+**Stand or step back.** Fights of 2,000 to 2,800 resources a side without upgrades on Magannatha and Pylon. Army left over at the
+end (share of its cost, ours minus theirs), six fights for each number, against an enemy that walks at us / one with our own control:
+
+| Ours | Theirs | Step back | Stand and shoot |
+| --- | --- | --- | --- |
+| 12 stalkers, 2 sentries | 10 stalkers, immortal | -0.14 / -0.24 | **+0.28 / +0.07** |
+| 9 stalkers, 2 sentries, 2 zealots | 9 stalkers, sentry, 2 zealots | +0.16 / -0.08 | **+0.39 / +0.23** |
+| 10 stalkers, 2 sentries, immortal, zealot | 8 stalkers, immortal, 4 zealots | +0.01 / +0.04 | **+0.29 / +0.02** |
+| 10 stalkers, 2 sentries, immortal | 8 stalkers, sentry, immortal, 3 zealots | **-0.05 / -0.16** | -0.26 / -0.18 |
+| 12 stalkers, 2 sentries, immortal | 10 stalkers, 4 adepts, immortal, 2 zealots | **-0.22 / -0.19** | -0.30 / -0.45 |
+
+With nobody in front, or against five zealots and more, stepping back was better by 0.3 to 0.7 (on an open field). So before
+6:30 stalkers now stand and shoot when the enemy has no zealots, or when two or more of our zealots and immortals, and half as
+many as they have zealots, stand in front of them and zealots are at most a quarter of their army (`pvp.stand`,
+`BULWARK_PVP_STAND=0`).
+
+**Not after 6:30.** The same rule looked just as good in staged fights with the armies of 8:00 (+0.24 of the army). But in the
+ten closest ladder fights after 7:00, set up again with both armies where they were, it was worse against an enemy with our own
+control (0.81 killed per lost instead of 0.94, 1 to 3 rounds each) and no better against one that walks at us (32 fights, 1.92 and 1.93).
+
+`tools/ladder_attacks.json` has five more early Protoss attacks from the ladder: Minomega, NexusPrime, LiquidP-2, ProbePils and
+Seraph-2. The version before this change held all of them in full games, so it copes when it sees them coming.
+
 ## Whole games against the bot without it
 
 Six games of new against old, with the robotics facility at 3:20 and small differences in the mix: 3 won (11:29, 11:51,

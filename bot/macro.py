@@ -246,10 +246,11 @@ class Macro:
         return bool(bot.townhalls.ready) and bot.time > 60 and bot.workers.amount < config.LAST_PROBES
 
     def may_buy(self, what: U | Up) -> bool:
-        """Affordable, and not with the money for the next nexus or the gas for Blink: the army waits for those too."""
+        """Affordable, and not with the money for the next nexus or the first immortal, or the gas for Blink: the army waits for those too."""
         if self.gas_for_blink and what is Up.BLINKTECH:
             return self.bot.can_afford(what)
-        if self.gas_for_blink or config.ALL_WAIT_FOR_NEXUS and self.saving_for is U.NEXUS:
+        first_immortal = config.PVP_IMMORTAL_FIRST and self.saving_for is U.IMMORTAL and not self.immortals()
+        if self.gas_for_blink or config.ALL_WAIT_FOR_NEXUS and self.saving_for is U.NEXUS or first_immortal and what is not Up.BLINKTECH:
             return self.bot.can_spend(what)
         return self.bot.can_afford(what)
 
@@ -484,7 +485,17 @@ class Macro:
         unit = self.robo_unit_wanted() if bot.pvp is not None else None
         if unit is None or bot.supply_left < 4 or self.losing_early() or self._no_gas_for(unit):
             return None
-        return unit if self._robo_free(config.PVP_SAVE_AHEAD) else None
+        return unit if self._robo_free(config.PVP_SAVE_AHEAD) or self._first_robo_soon() else None
+
+    def _first_robo_soon(self) -> bool:
+        """Our only robotics facility stands in a few seconds. The money for its first immortal is there by then.
+
+        Minomega's attack met us at 5:33 on the ladder with one immortal in it (5231266). Ours came at 6:08, 72 s after the robotics
+        facility: it built an observer first, then waited 15 s for gas that went into the first weapon upgrade."""
+        bot = self.bot
+        robos = bot.structures(U.ROBOTICSFACILITY)
+        return (config.PVP_IMMORTAL_FIRST and robos.amount == 1 and not robos.ready
+                and (1 - robos.first.build_progress) * config.ROBOTICS_SECONDS < config.PVP_FIRST_IMMORTAL_AHEAD)
 
     def wants_disruptor_bay(self) -> bool:
         """After the first immortals, and not from the money for an army that is being beaten."""
@@ -608,10 +619,12 @@ class Macro:
         self._observers_wanted = 2 if (resp.need_detection and not self.colossi_come_first()
                                        or bot.time > config.SECOND_OBSERVER_FROM) else 1
         self._free_a_robo()
-        # Against Protoss an immortal comes before the observer, unless something cloaked is about or the money for the
-        # immortal isn't there yet. A few come before the prism.
+        # Against Protoss an immortal comes before the observer, unless something cloaked is about or there is no gas for it. A few
+        # come before the prism.
+        immortal_can_wait = (not bot.can_afford(U.IMMORTAL) if not config.PVP_IMMORTAL_FIRST
+                             else self._no_gas_for(U.IMMORTAL) or self.robo_unit_wanted() is not U.IMMORTAL)
         observer_first = (bot.pvp is None or resp.need_detection or self.eyes_first() is U.OBSERVER or self.immortals() >= 1
-                          or not bot.can_afford(U.IMMORTAL))
+                          or immortal_can_wait)
         prism_first = bot.pvp is None or self.immortals() >= min(config.PVP_PRISM_FROM_IMMORTALS, bot.pvp.immortals)
         if bot.pvt is not None:
             prism_first = self.robo_unit_wanted() is None or self.colossi() + self.immortals() >= config.PVT_PRISM_FROM

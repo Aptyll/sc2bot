@@ -146,5 +146,10 @@ def test_once_they_are_upon_most_of_us_nobody_walks_back_to_the_base(monkeypatch
     army.bot.time += 2
     assert not army._upon_us(ours, push)
     push[0].position = Point2((-5, 0))
+    army.judge.on = False                           # the first six minutes: the same
+    assert army._upon_us(ours, push)
+    monkeypatch.setattr(config, "UPON_US_EARLY", False)
+    assert not army._upon_us(ours, push)
+    army.judge.on = True
     monkeypatch.setattr(config, "UPON_US", False)
     assert not army._upon_us(ours, push)

@@ -3,6 +3,7 @@
 import asyncio
 from types import SimpleNamespace
 
+import pytest
 from sc2.data import Race
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.ids.upgrade_id import UpgradeId as Up
@@ -247,6 +248,16 @@ def test_everything_waits_for_the_next_nexus():
     assert not spender(200, saving=U.NEXUS, reserve=400).may_buy(U.PHOENIX)
     assert spender(560, saving=U.NEXUS, reserve=400).may_buy(U.PHOENIX)
     assert spender(200, saving=U.FORGE, reserve=150).may_buy(U.PHOENIX)  # that one is none of its business
+
+
+@pytest.mark.parametrize("have, up, ok", [(0, U.PHOENIX, False), (1, U.PHOENIX, True), (0, Up.BLINKTECH, True)])
+def test_upgrades_wait_for_the_first_immortal(have, up, ok):
+    """Against Minomega its gas went into the first weapon upgrade, and it came 15 s later (ladder, 5231266). Blink doesn't wait."""
+    m = spender(300, saving=U.IMMORTAL, reserve=275)
+    m.bot.can_afford = lambda t: True
+    m.bot.can_spend = lambda t: False
+    m.immortals = lambda: have
+    assert m.may_buy(up) == ok
 
 
 def test_units_first_while_we_are_being_beaten():
