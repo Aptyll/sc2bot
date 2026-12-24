@@ -574,7 +574,7 @@ So four or five Stalkers for each ship drive them away at a small price if they 
 **What the bot does now** (`bot/shipwatch.py`, `BULWARK_SHIPWATCH`):
 
 - From the first Battlecruiser or Fusion Core we see, the gateways make Stalkers, five for every ship we know of and five more. Until these stand the robotics facilities make nothing, and there is no new nexus, forge or bay.
-  A stargate that stands makes up to five Void Rays instead of phoenixes. Blink comes at once.
+  Blink comes at once. (A stargate that stood made up to five Void Rays instead of phoenixes. Now it makes Tempests, see "A fleet that grows".)
 - Five Stalkers for each ship we expect, half of all at most, wait between the inner mineral lines. After the first visit they stay there for at least one ship: the next one jumps in the moment it is built.
 - When ships are over our bases every Stalker, Void Ray and Archon within 80 cells comes, but stops out of their reach. Together they go in once there are four Stalkers for each ship (three if nobody else is on the way),
   and all shoot at the ship that is down first, the walk to it included. Below one and a half for each they step back and wait for more.
@@ -593,7 +593,7 @@ A ship that jumped in can't jump home for 71 seconds. It flies, and Stalkers are
 **A trap on the way.** The first version did nothing for a minute in every practice game. The rule that sends a few Stalkers after a raider in our main ("Who goes after a raider", above) took all of them first and
 sent them to the ships one by one, as in the lost match. That rule leaves Battlecruisers alone now.
 
-Not tried: Yamato Cannons (they reach further than the distance our Stalkers wait at), and ships that come with Vikings or Marines in Medivacs.
+Ships with Yamato Cannons, armor and Vikings are another matter: "A fleet that grows", at the end.
 
 ## A Bunker we only remember
 
@@ -612,3 +612,56 @@ A building that shoots now counts as whole while we only remember it (`hit_point
 | now | 0 and 0 | 6 units at 4:31, once |
 
 The same sums are used for Planetary Fortresses, Spine Crawlers and Photon Cannons, so an attack on one of these starts with a truer picture too.
+
+## A fleet that grows
+
+The rematch with BenBotBC (5231602, lost at 18:24) showed what the rules above are worth once the ships have upgrades. The first raid did little damage and at 10:00 our army was the bigger one.
+Then the fleet grew by one ship a minute, to 5 at 11:00, 8 at 14:00 and 12 at 17:00, with armor, weapons, Yamato Cannons and six Vikings. Between 10:00 and 13:00 we lost 9,575 for 4,700, and in the whole match about 120 Stalkers for two Battlecruisers.
+
+**Why his ships don't die.** Only the three ships of the first raid jump in. Later ones fly, and keep the jump for the way home: 33 of 33 jumps after 9:25 went to his base, with 100 to 390 of 550 health left.
+A ship is gone once it has lost a quarter of its health. To kill one, about 400 damage has to land at once: 27 Stalkers, or 9 Tempests.
+
+**What beats them.** Fights in front of a base with his upgrades and ours at that time, his ships leaving at 71% like the real ones, two rounds each (killed / lost):
+
+| theirs | ours | |
+|---|---|---|
+| 4 ships, 3 Vikings (3,475) | 8 Tempests (3,400) | 675 / 425, 675 / 0 |
+| | 20 Stalkers (3,500) | 0 / 350, 0 / 175 |
+| 7 ships, 6 Vikings (6,250) | 15 Tempests (6,375) | 2,050 / 425, 3,450 / 425 |
+| | 9 Tempests (3,825) | 2,050 / 425, 2,050 / 425 |
+| | 21 Stalkers (3,675) | 0 / 875, 700 / 700 |
+| | half Stalkers, half Tempests (6,300) | 2,750 / 1,750, 2,050 / 1,575 |
+
+If they stay down to 42% it is clearer still: 16 Tempests beat ten ships and six Vikings (8,350 / 425 and 6,250 / 1,700), 38 Stalkers for the same money all died and killed nobody. Void Rays with Tempests lost 3,200 for 2,050, Stalkers with
+Storm 2,450 for 700, Stalkers with Archons 3,750 for 700.
+
+The table further up calls Tempests useless. That was their old control: it let ships come as close as ground units. Against flyers a Tempest reaches 13 cells, a Battlecruiser 6, and it is a little faster. Now it shoots from the edge and steps
+back while it reloads, and all of them shoot at the big ship with the least health (`BULWARK_TEMPEST_FAR`).
+
+**What the bot does now** (`BULWARK_FLEET_TEMPESTS`):
+
+- A Stargate with the first ship, once there are Stalkers enough for one ship more, a Fleet Beacon the moment it stands, up to three Stargates as the fleet grows. From then on Tempests come before everything else that costs gas: 1.5 for each ship
+  and two more, 14 at most. Zealots use the minerals that are left. No more Void Rays against ships.
+- The Tempests are a group of their own. They stay at home for his ships, also while everybody else attacks or meets his ground army, wait at the base the ships came to last, and go for the closest ship together.
+
+**The match played on from 7:42 to 15:22**, his units coming when and where they really came, our side never attacking:
+
+| | first Tempest begun | Tempests at 12:30 | killed | lost | his ships dead |
+|---|---|---|---|---|---|
+| live version | none | 0 | 12,475 | 5,375 | 8 of 12 |
+| | none | 0 | 10,250 | 9,662 | 3 of 12 |
+| first plan | 11:05 | 4 | 7,725 | 4,950 | 3 of 12 |
+| | 11:31 | 2 | 11,675 | 4,925 | 4 of 8, his army gone at 13:22 |
+| a group of their own | 10:26 | 6 | 11,700 | 5,275 | 6 of 12 |
+| | 10:25 | 6 | 11,625 | 9,037 | 5 of 12 |
+| waiting where the ships came last (the one that is live now) | 10:39 | 5 | 12,625 | 5,825 | 7 of 12 |
+| | 10:33 | 5 | 11,175 | 4,475 | 4 of 12 |
+
+The stage is much easier than the match: the live version, which lost it, holds here too, and one game differs more from the next than one version from the other. So it doesn't show that the new plan wins more, only that it works
+and when the Tempests are there. That Tempests are the better answer rests on the staged fights above. The use of the stage was the faults it showed on the way:
+
+- The Fleet Beacon began 45 to 60 seconds after the Stargate stood, because three Gateways and then the Stalkers took its money. Now that is put aside while the Stargate finishes.
+- Eight Tempests were handed to the army when ground units came along with the ships. The army left that fight, and nine ships stood over our fourth base for 40 seconds without a shot at them.
+- They waited at the natural, 70 cells from the base that was hit three times in a row, and arrived when eight Stalkers were dead.
+
+**Not done:** a rule for giving up an outer base that a fleet will take anyway, and whether Tempests should go along when everybody attacks. An attack that met the whole fleet at his base without them lost 3,150 for 1,275.
