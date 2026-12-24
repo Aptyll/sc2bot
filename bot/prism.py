@@ -141,6 +141,7 @@ class PrismLogistics:
         # transfer and the prism never carried a single probe.
         ground = await bot.client.query_pathing(best_src.position.towards(target.position, 4),
                                                 target.position.towards(best_src.position, 4))
+        ground = None if ground is None else ground + 8
         air = best_src.distance_to(target)
         if ground is None or ground < config.PRISM_MIN_GROUND_DISTANCE or ground - air < config.PRISM_MIN_SAVING:
             log.info("[%s] prism transfer skipped: ground %.0f vs air %.0f", bot.time_formatted, ground or -1, air)
