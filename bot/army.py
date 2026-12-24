@@ -463,6 +463,9 @@ class Army:
         if self.mode is Mode.DEFEND and self.rush.fight(army, threats):
             return
         self._worker_defense(threats, army)
+        if self.mode is Mode.DEFEND and self.rush.clear_out(army, threats):
+            self._observers(army, self.rush.clearing)
+            return
         self._choose_mode(army)
 
         rally = self.rally_point()
