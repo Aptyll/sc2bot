@@ -21,7 +21,7 @@ from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 
 from bot import config
-from bot.build_read import PRODUCTION, TOWNHALLS, WORKERS, BuildRead, EnemySnapshot, Signal, read_build
+from bot.build_read import PRODUCTION, TOWNHALLS, WORKERS, BuildRead, EnemySnapshot, Signal, harmless_pool, read_build
 from bot.early_scout import CircleScout, EarlyScout
 
 if TYPE_CHECKING:
@@ -87,6 +87,7 @@ class Scouting:
         self.started: dict[U, float] = {}           # building type -> when the first one we saw was started, at the latest
         self.read = BuildRead()
         self._remembered: set = set()
+        self._pool_excused = False
         self.starts: dict[tuple[int, int], tuple[U, float]] = {}  # place -> (building, latest time it can have been started)
         self.enemy_main: Point2 | None = None
         self.seen_main = False
@@ -191,8 +192,14 @@ class Scouting:
                 if bot.is_visible(p):
                     self.location_seen[p] = now
         snapshot = self.snapshot()
+        if config.EARLY_SCOUT and harmless_pool(snapshot):
+            self._pool_excused = True
+            self._remembered.discard(Signal.EARLY_POOL)
+        snapshot.pool_excused = self._pool_excused
         snapshot.remembered = set(self._remembered)
         self.read = read_build(snapshot)
+        if self.read.has(Signal.EARLY_POOL):
+            self._pool_excused = False
         # A read that depends on what we can see right now flapped on and off every few seconds.
         # Once seen, keep it: a timing attack or air tech does not go away because we look away.
         self._remembered |= self.read.signals & STICKY_SIGNALS
@@ -232,17 +239,13 @@ class Scouting:
             if s.type_id in WORKERS and s.last_seen > bot.time - 5
             and min(s.position.distance_to(h) for h in home) < 20
         )
-        their_bases = [s.position for s in self.structures.values() if s.type_id in TOWNHALLS]
-        their_bases += [p for p in (self.enemy_main, self.enemy_natural() if self.enemy_main else None) if p is not None]
         workers_away = sum(
             1 for s in self.units.values()
-            if s.type_id in WORKERS and s.last_seen > bot.time - 4 and their_bases
-            and min(s.position.distance_to(b) for b in their_bases) > 30
+            if s.type_id in WORKERS and s.last_seen > bot.time - 4 and self.away_from_their_bases(s.position)
         )
         lings_away = sum(
             1 for s in self.units.values()
-            if s.type_id == U.ZERGLING and s.last_seen > bot.time - 12 and their_bases
-            and min(s.position.distance_to(b) for b in their_bases) > 30
+            if s.type_id == U.ZERGLING and s.last_seen > bot.time - 12 and self.away_from_their_bases(s.position)
         )
         return EnemySnapshot(
             race=race,
@@ -269,11 +272,18 @@ class Scouting:
         In 63 ladder games every other gateway, barracks, factory or stargate of the first five minutes stood
         within 18 cells of a base of theirs, and every hidden one at least 74 away.
         """
-        if s.type_id not in PRODUCTION or self.enemy_main is None:
+        return s.type_id in PRODUCTION and self.away_from_their_bases(s.position)
+
+    def away_from_their_bases(self, where: Point2) -> bool:
+        """More than config.HIDDEN_FROM from their main, their natural and every townhall of theirs we know.
+
+        False while we don't know where they live. Units closer than this are at home, not on their way to us.
+        """
+        if self.enemy_main is None:
             return False
         bases = [self.enemy_main, self.enemy_natural()]
         bases += [b.position for b in self.structures.values() if b.type_id in TOWNHALLS]
-        return all(b is None or s.position.distance_to(b) > config.HIDDEN_FROM for b in bases)
+        return all(b is None or where.distance_to(b) > config.HIDDEN_FROM for b in bases)
 
     def hunt_points(self) -> list[Point2]:
         """Base locations plus a grid over the playable area: hidden or floating buildings sit in corners."""

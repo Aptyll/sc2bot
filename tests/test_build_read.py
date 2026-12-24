@@ -4,7 +4,7 @@ import pytest
 from sc2.ids.unit_typeid import UnitTypeId as U
 
 from bot import config
-from bot.build_read import EnemySnapshot, Signal, read_build
+from bot.build_read import EnemySnapshot, Signal, harmless_pool, read_build
 
 
 def snap(**kw):
@@ -99,7 +99,7 @@ def test_far_structures_late_are_not_a_proxy():
 
 
 def test_remembered_signal_stays_on():
-    from bot.build_read import EnemySnapshot, Signal, read_build
+    from bot.build_read import EnemySnapshot, Signal, harmless_pool, read_build
 
     snap = EnemySnapshot(race="Protoss", time=200)
     assert not read_build(snap).has(Signal.TIMING_ATTACK)
@@ -168,6 +168,21 @@ def test_two_early_barracks_are_a_timing_attack():
     late = [(U.BARRACKS, 45), (U.BARRACKS, 110)]
     assert read_build(snap(time=120, starts=early)).has(Signal.TIMING_ATTACK)
     assert not read_build(snap(time=120, starts=late)).has(Signal.TIMING_ATTACK)
+
+
+def test_an_early_pool_with_a_second_base_and_no_zerglings_is_no_rush():
+    def zerg(time, pool, bases, lings, looked):
+        return snap(race="Zerg", time=time, bases=bases, started={U.SPAWNINGPOOL: pool}, natural_seen_at=looked, units=Counter({U.ZERGLING: lings}))
+    assert harmless_pool(zerg(125, 19, 2, 2, 125))       # 6 zerglings that stayed home
+    assert not harmless_pool(zerg(117, 17, 2, 4, 117))   # 10 zerglings, at our base at 2:16
+    assert not harmless_pool(zerg(125, 19, 2, 0, 99))    # nobody has looked lately
+    assert not harmless_pool(zerg(125, 19, 1, 0, 125))
+    assert harmless_pool(zerg(98, 36, 2, 0, 98))
+    excused = zerg(125, 19, 2, 2, 125)
+    excused.pool_excused = True
+    assert not read_build(excused).has(Signal.EARLY_POOL)
+    excused.units[U.ZERGLING] = 6                         # they come after all
+    assert read_build(excused).has(Signal.EARLY_POOL)
 
 
 def test_eight_zerglings_crossing_the_map_are_an_attack():

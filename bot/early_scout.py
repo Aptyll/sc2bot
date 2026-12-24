@@ -637,10 +637,11 @@ class ProxySearch:
         ys, xs = np.nonzero(sc.place & (near >= 14) & (near <= config.SCOUT_PROXY_REACH) & (near < theirs) & (visible != 2))
         ground = {(x, y): hiding_worth(near[y, x], detour[y, x])
                   for x, y in zip(xs.tolist(), ys.tolist()) if (x, y) not in own_main}
-        start = nearest_walkable(sc.walk, (int(natural.x), int(natural.y)), radius=8)
+        around = sc.walk & (near >= 0) & (near <= config.SCOUT_PROXY_REACH + 12)  # the rest of the map only costs time
+        start = nearest_walkable(around, (int(natural.x), int(natural.y)), radius=8)
         if start is None:
             return []
-        return tour(sc.walk, ground, start, share=0.92, most=20, least=2.5)
+        return tour(around, ground, start, share=0.92, most=20, least=2.5)
 
     def step(self) -> None:
         bot = self.bot

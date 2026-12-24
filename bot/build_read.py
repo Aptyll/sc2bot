@@ -75,6 +75,7 @@ class EnemySnapshot:
     main_share_since: Callable[[float], float] = lambda t: 0.0  # share of their main's ground in view at time t or later
     lings_away: int = 0                        # zerglings seen in the last seconds, far from their own bases
     searched_our_half: bool = False            # a probe walked the ground near our natural and found no hidden buildings
+    pool_excused: bool = False                 # harmless_pool() was true since the last time we saw zerglings coming
     remembered: set = field(default_factory=set)  # signals read earlier in the game that still apply
 
 
@@ -154,6 +155,19 @@ def money_missing(s: EnemySnapshot) -> bool:
     return looks_empty(s) and not s.searched_our_half and s.time >= 95 and s.main_share_since(90) >= 0.5 and s.natural_seen_at >= 80
 
 
+def harmless_pool(s: EnemySnapshot) -> bool:
+    """An early pool with a second base and hardly any zerglings is a normal opening, not a rush.
+
+    One from 0:35 on only counts on one base. An earlier one gets the benefit of the doubt once we have looked at their
+    natural at 1:55 or later: of the two on the ladder, the rush had 10 zerglings by then and we saw 4 of them, the other
+    had 6 in all, stayed home, and kept us on one base until 4:00.
+    """
+    pool = s.started.get(U.SPAWNINGPOOL)
+    if s.race != "Zerg" or pool is None or s.bases < 2 or s.units.get(U.ZERGLING, 0) >= 4:
+        return False
+    return pool >= 35 or s.natural_seen_at >= config.POOL_LOOK_FROM
+
+
 def read_build(s: EnemySnapshot) -> BuildRead:
     r = BuildRead()
 
@@ -182,9 +196,9 @@ def read_build(s: EnemySnapshot) -> BuildRead:
     pool = s.started.get(U.SPAWNINGPOOL)
     lings = s.units.get(U.ZERGLING, 0)
     if s.race == "Zerg" and s.time <= config.EARLY_POOL_UNTIL:  # over by then: a normal game again
-        if pool is not None and (pool < 35 or (pool < 42 and s.bases <= 1)):
+        if pool is not None and (pool < 35 or (pool < 42 and s.bases <= 1)) and not s.pool_excused:
             add(Signal.EARLY_POOL, "spawning pool started by %ds" % pool)
-        if lings >= 2 and s.time < 110:
+        if lings >= 2 and s.time < 110 and not s.pool_excused:
             add(Signal.EARLY_POOL, f"{lings} zerglings before 1:50")
         if lings >= 6 and s.time < 140:
             add(Signal.EARLY_POOL, f"{lings} zerglings before 2:20")

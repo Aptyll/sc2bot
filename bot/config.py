@@ -274,9 +274,10 @@ DROP_NATURAL_PROGRESS = 0.8       # ...unless it is this far along
 ONE_BASE_WAIT_FOR_LOOK = 165          # until then a slow expander gets the benefit of the doubt
 # An early pool: gateways and zealots first, then back to stalkers.
 EARLY_POOL_UNTIL = 240
+POOL_LOOK_FROM = 115              # a look at their natural from then on can show that an early pool was no rush
 # (before this time, this many zerglings seen in the last minute are a flood). The flood we lost to twice on the
 # ladder had 8 at 2:52, 14 at 3:15 and 22 at 3:30.
-FLOOD_SIZES = ((190, 8), (210, 10), (240, 14), (300, 20))
+FLOOD_SIZES = ((190, 9), (210, 10), (240, 14), (300, 20))
 FLOOD_SIZE_WITH_WARREN = 14
 LING_FLOOD_UNTIL = 330            # over by then, one way or the other
 TWO_GATES_BY = 75                 # a second gateway or barracks this early, or a third by the time below, is for an attack

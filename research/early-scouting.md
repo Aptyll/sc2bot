@@ -37,7 +37,7 @@ away within 60 s (mean of the 7 ladder maps).
 | Rush | Sign | In normal games |
 |---|---|---|
 | Hidden gateways or barracks | No production anywhere in at least 85% of their main at 1:10 or later, or a production building more than 30 cells from all of their bases | Every other opponent had a gateway or barracks by 1:03, seen by 1:12 in 41 of 43 games. In the first 5 minutes normal production stood within 18 cells of a base, hidden production at least 74 away |
-| Zergling flood | 8 zerglings by 3:10, 10 by 3:30, 14 by 4:00, or 8 more than 30 cells from their bases. 14 with a roach warren | At 3:00 both ladder floods had 10, every other Zerg at most 6. At 2:50 the floods have 6 too, so counting earlier tells nothing |
+| Zergling flood | 9 zerglings by 3:10, 10 by 3:30, 14 by 4:00, or 8 more than 30 cells from their bases. 14 with a roach warren | At 3:00 both ladder floods had 10, every other Zerg at most 6. At 2:50 the floods have 6 too, so counting earlier tells nothing |
 | Many gateways or barracks | Second one started by 1:15, third by 2:05 | |
 | Early roaches | Warren started by 2:35 | |
 | One base | None at the natural at 2:10. A base with gas and one or two production buildings gets until 2:45, if the scout has been back inside | Players who expand late |
