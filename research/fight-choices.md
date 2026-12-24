@@ -68,7 +68,8 @@ group for an army 118 times instead of 170. That is the rule now.
 - Full supply and money in the bank lower it by 0.5: we rebuild what we lose. With more bases than they have it is up to 1.5 more, as far as
   the bank and the gateways replace the losses within a minute, and never when they could finish us after the fight (`BULWARK_BANK_PAYS`, see
   "Full supply and a full bank" in [spending.md](spending.md)).
-- If a fight goes much worse than predicted (a fifth of the group lost in 12 seconds, for less than half of that), it is called off anyway.
+- If a fight goes much worse than predicted (a fifth of the group lost in 12 seconds, for less than half of that), it is called off, unless the forecast is
+  still good enough after how badly it went is taken off (`BULWARK_WRONG_ASKS`). With more of ours a few seconds away the group steps back to them first.
 - After leaving, the next attack goes somewhere else for 90 seconds.
 - **One way home** (`way_home.py`): to one finished base that isn't behind the enemy, and to the same one until the army is there.
 - **Raids** (`answer.py`): enemies that stand together are one group. The army goes to the most valuable one, and each small group gets a few units, 1.6 to 2.5 times its worth.
@@ -211,6 +212,39 @@ from the start.
 
 These numbers come from fights of the old bot, which stepped back in every fight. The new one may do better out there. If it does, or if ladder logs show strikes that keep turning back at first contact and
 none that lands, `JUDGE_AWAY` and `JUDGE_HARD` in `bot/config.py` are the numbers to lower.
+
+## Against Protoss the score is right now (2026-12-24)
+
+It does better out there. [mid-game-strikes.md](mid-game-strikes.md) lists six things an attack threw away once it was there, all fixed the same day. After that we took 28 attacks between
+6:30 and 9:40 against a practice Protoss, with an army like that of the strongest human players, and played each on for 60 seconds:
+
+| 28 attacks | log2(killed / lost) |
+| --- | ---: |
+| what the score had said | 1.7 |
+| what the bot made of it (0.4 less far from home, up to 0.6 less against Immortals) | 0.7 to 0.9 |
+| what really happened | **1.6** |
+
+So the bot asked for twice the odds it needed. Eleven attacks that had gone home in whole games were played on both ways, one to two times each, for 60 seconds (killed minus lost):
+
+| Attack | Stay | Go home |
+| --- | ---: | ---: |
+| World of Sleepers, 7:16 | +4,750 | +2,812 |
+| five on Incorporeal and Magannatha, 6:44 to 12:25 | +3,828 | +1,700 |
+| Torches 10:13, Incorporeal 10:53, World of Sleepers 13:48 | +6,075 | +3,283 |
+| Pylon 10:10, five units left | -650 | +450 |
+| World of Sleepers 11:10, their whole army stood there | -175 | +6,163 |
+
+Now it is 0.2, and up to 0.2 more against Immortals, only against Protoss (`BULWARK_PVP_AWAY`, `BULWARK_PVP_HARD`). Not zero, because the practice Protoss doesn't do what a good person does: hold the
+top of a ramp, use batteries, storms or Disruptors. One test game says the score is too careful against Terran, too. That is not enough to change it there.
+
+The last line is why the score still decides. There it said 0.0, and the new version left as well: +5,375, twice played.
+
+**A bad start.** The attack on World of Sleepers had 36 units (6,160) against 3,850. Its first ten came through a narrow way and lost 1,575 for 525 in six seconds, and the rule for fights that go
+wrong sent everybody home, whatever the forecast said (1.3). The first ones of a long column always trade badly. Now that rule asks the forecast, less what the last 12 seconds say about it:
+with 22 left against 12 we stay, with 22 against 22 we leave, and after half of the army died for nothing we leave in any case.
+
+Whole games on the maps of the friend, same practice Protoss: won at 7:20 (Ephemeron) and 8:53 (Triton), undecided at 14:00 on World of Sleepers, where nobody attacked before 10:00.
+Tried and dropped: the head of the column steps back until all are there. In seven attacks played on it killed 24,575 more than it lost, without it 27,354.
 
 ## Going home from a fight we could afford
 

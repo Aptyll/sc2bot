@@ -109,6 +109,7 @@ class Halls:
 
 class FakeBot:
     townhalls = Halls()
+    pvp = None              # not a Protoss
 
     def __init__(self):
         self.time, self.time_formatted, self.supply_used, self.minerals = 600.0, "10:00", 150, 0
@@ -334,6 +335,24 @@ def test_far_from_home_it_takes_better_odds():
         u.type_id = U.IMMORTAL
     assert way(60, few) is Way.LEAVE
     assert way(10, few) is Way.CLOSE_IN
+
+
+def test_against_protoss_hardly_better_odds_are_enough(monkeypatch):
+    """Attacks since PR 177 did as well out there as their score said, also against Immortals."""
+    ours, theirs = crowd(15, 40, 40, True), crowd(14, 54, 40, False, 100)
+    for u in theirs[:4]:
+        u.type_id = U.IMMORTAL
+
+    def look(protoss):
+        judge, bot = judge_with(ours, theirs)
+        bot.townhalls, bot.pvp = Halls(60), object() if protoss else None
+        return judge.look("strike", ours).way
+
+    assert look(False) is Way.LEAVE
+    assert look(True) is not Way.LEAVE
+    monkeypatch.setattr(config, "PVP_JUDGE_AWAY", config.JUDGE_AWAY)
+    monkeypatch.setattr(config, "PVP_JUDGE_HARD", config.JUDGE_HARD)
+    assert look(True) is Way.LEAVE
 
 
 class Rich:
@@ -690,6 +709,7 @@ def test_the_fight_starts_anew_when_the_rest_of_a_long_column_has_arrived(monkey
     # Practice Protoss, 6:36: 11 of ours met 12 far in front of the others and lost 1,050 for 350 while they waited. Then all
     # were there, 4,000 against 2,575, and went home because of what those 11 had lost.
     theirs = crowd(13, 54, 40, False, 100)
+    monkeypatch.setattr(config, "JUDGE_WRONG_ASKS", False)      # the forecast was good enough all the time
     for joined in (False, True):
         monkeypatch.setattr(config, "JUDGE_JOINED", joined)
         head, tail = crowd(9, 40, 40, True), crowd(14, 0, 40, True, 50)
@@ -703,11 +723,37 @@ def test_the_fight_starts_anew_when_the_rest_of_a_long_column_has_arrived(monkey
             u.position_tuple = tuple(u.position)
         judge.army._seen = {u.tag: (u, bot.time) for u in theirs}
         assert (judge.look("strike", alive).way is Way.LEAVE) == (not joined)
-    # A bad start of all of them together still ends it.
+    # A bad start of all of them together still ends it, also when the forecast has a say in it.
+    monkeypatch.setattr(config, "JUDGE_WRONG_ASKS", True)
     bot.time += 3.1
+    for u in alive[-6:]:
+        judge.on_unit_destroyed(u.tag)
     bot.units.tags -= {u.tag for u in alive[-6:]}
     judge.army._seen = {u.tag: (u, bot.time) for u in theirs}
     assert judge.look("strike", alive[:-6]).way is Way.LEAVE and judge.groups["strike"].wrong_at == bot.time
+
+
+def test_a_bad_start_ends_a_fight_only_if_the_forecast_was_not_much_better(monkeypatch):
+    # Practice Protoss on World of Sleepers, 6:59: 36 of ours against two thirds as many. The first ten came through a narrow way,
+    # lost 1,575 for 525, and all of them went home.
+    def after_a_bad_start(theirs_there, asks=True, dead=6):
+        monkeypatch.setattr(config, "JUDGE_WRONG_ASKS", asks)
+        ours, theirs = crowd(28, 40, 40, True), crowd(theirs_there, 54, 40, False, 100)
+        judge, bot = judge_with(ours, theirs)
+        assert judge.look("strike", ours).way is not Way.LEAVE
+        bot.time += 3.1
+        for u in ours[:dead]:
+            judge.on_unit_destroyed(u.tag)
+        bot.units.tags -= {u.tag for u in ours[:dead]}
+        judge.army._seen = {u.tag: (u, bot.time) for u in theirs}
+        way = judge.look("strike", ours[dead:]).way
+        assert judge._going_wrong(judge.groups["strike"], judge.groups["strike"].verdict.forecast)
+        return way
+
+    assert after_a_bad_start(12, asks=False) is Way.LEAVE
+    assert after_a_bad_start(12) is not Way.LEAVE       # 22 of ours against 12 of theirs
+    assert after_a_bad_start(22) is Way.LEAVE           # 22 against 22, and it goes badly
+    assert after_a_bad_start(12, dead=14) is Way.LEAVE  # half of us dead for nothing: the forecast was wrong
 
 
 # ------------------------------------------------------------------ two groups in one fight, and how it goes so far --
