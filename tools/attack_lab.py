@@ -38,7 +38,9 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "tools" / "ladder_attacks.json"
 UPGRADES_AT = {"Speedling-Flood-V0": 210, "Speedling-Flood-V0-2": 210}   # first level of everything, else at 6:00
 SKIP = {"HighTemplar", "Disruptor", "Observer", "WarpPrism"}              # no use without orders the copy can't give
-COUNTED_UNFINISHED = {"Hatchery", "Nexus", "CommandCenter", "Gateway", "Barracks", "Extractor", "Assimilator", "Refinery"}
+BASES = {"Hatchery", "Nexus", "CommandCenter"}
+GAS = {"Extractor", "Assimilator", "Refinery"}
+WORKERS_BUILD = GAS | {"Gateway", "Barracks", "SpawningPool"}             # those started before 3:20
 SPEED = 3.15                                                             # of most ground units
 # What the bot has spent on army units by then, in minerals and gas: 12 quiet games against the built-in AI, 2026-12-24.
 OUR_ARMY = [(180, 220), (240, 940), (300, 2120), (360, 3140), (420, 4530), (480, 6620), (540, 8750), (600, 11380)]
@@ -90,12 +92,6 @@ def play(name: str, seed: int, limit: int, strength: float, bot_dir: str, env: d
         async def on_start(self) -> None:
             self.client.game_step = 8
             self.to_come = [(t, u) for t, u in spec["units"] if u not in SKIP]
-            # Buildings appear finished, so they come when the real ones were done: a pool that is done at 0:50 reads as
-            # an early pool. Those that a scout counts unfinished come when they were started: a main without a barracks
-            # at 1:15 reads as hidden barracks, and we stay on one base until 3:40.
-            def seen_at(t: float, name: str) -> float:
-                return t if name in COUNTED_UNFINISHED else t + self.game_data.units[U[name.upper()].value].cost.time / 22.4
-            self.to_build = sorted((seen_at(t, b), b, x, y) for t, b, x, y in spec["buildings"])
             self.owed = 0.0
             self.upgraded = 0
             self.sent: set[int] = set()
@@ -104,8 +100,21 @@ def play(name: str, seed: int, limit: int, strength: float, bot_dir: str, env: d
             turns = [lambda x, y: (x, y), lambda x, y: (w - x, h - y), lambda x, y: (x, h - y), lambda x, y: (w - x, y)]
             here, there = self.start_location, self.enemy_start_locations[0]
             # The replay's coordinates, turned to the corner we got this time.
-            self.turn = min(turns, key=lambda f: here.distance_to(Point2(f(*spec["their_start"])))
-                            + there.distance_to(Point2(f(*spec["our_start"]))))
+            turn = min(turns, key=lambda f: here.distance_to(Point2(f(*spec["their_start"])))
+                       + there.distance_to(Point2(f(*spec["our_start"]))))
+            # Our scout reads the opening from what stands when and how far along it is. So workers build the first ones, at
+            # the real time. Everything else appears finished when the real one was done, and bases when they were started,
+            # because the scout counts unfinished ones too. Mining alone pays for it. Don't use debug_all_resources: it gives
+            # 5,000 of each to both players.
+            buildings = [(t, b, Point2(turn(x, y))) for t, b, x, y in spec["buildings"]]
+            self.early = [j for j in buildings if j[1] in WORKERS_BUILD and j[0] < 200]
+            self.to_build = [(t if b in BASES else t + self.seconds(b), b, spot)
+                             for t, b, spot in buildings if (t, b, spot) not in self.early]
+            self.builders: dict[Point2, int] = {}
+            self.claimed: set[int] = set()
+            if spec["race"] == "Terran":     # no barracks without one
+                spot = await self.find_placement(U.SUPPLYDEPOT, near=here.towards(self.game_info.map_center, -6))
+                await self.client.debug_create_unit([[U.SUPPLYDEPOT, 1, spot or here, self.player_id]])
             for worker in self.workers:
                 worker.gather(self.mineral_field.closest_to(worker))
 
@@ -127,11 +136,43 @@ def play(name: str, seed: int, limit: int, strength: float, bot_dir: str, env: d
             cost = self.calculate_unit_value(t)
             return (cost.minerals + cost.vespene) / (2 if t == U.ZERGLING else 1)
 
+        def seconds(self, name: str) -> float:
+            return self.game_data.units[U[name.upper()].value].cost.time / 22.4
+
+        async def build_early(self, now: float) -> None:
+            for job in [j for j in self.early if now >= j[0] - 4]:
+                t, name, spot = job
+                kind = U[name.upper()]
+                mine = self.structures(kind).filter(lambda s: s.tag not in self.claimed and s.distance_to(spot) < 9)
+                if mine or now > t + 15:
+                    self.early.remove(job)
+                    if mine:
+                        self.claimed.add(mine.closest_to(spot).tag)
+                    else:                    # no room, or the worker died
+                        self.to_build.append((t + self.seconds(name), name, spot))
+                    continue
+                if name == "Gateway" and not self.structures(U.PYLON).closer_than(6, spot):
+                    pylon = await self.find_placement(U.PYLON, near=spot.towards(self.start_location, 4), placement_step=1)
+                    await self.client.debug_create_unit([[U.PYLON, 1, pylon or spot, self.player_id]])
+                    continue                 # it stands by the next step
+                builder = self.workers.find_by_tag(self.builders.get(spot, 0))
+                if builder is not None and builder.is_constructing_scv or not self.workers:
+                    continue
+                if not self.can_afford(kind):
+                    continue
+                builder = self.workers.filter(lambda w: not w.is_constructing_scv).closest_to(spot)
+                self.builders[spot] = builder.tag
+                if name in GAS:
+                    builder.build_gas(self.vespene_geyser.closest_to(spot))
+                else:
+                    builder.build(kind, await self.find_placement(kind, near=spot, max_distance=6, placement_step=1) or spot)
+
         async def arrive(self, now: float) -> None:
+            await self.build_early(now)
             new = []
-            while self.to_build and self.to_build[0][0] <= now:
-                _, t, x, y = self.to_build.pop(0)
-                new.append([U[t.upper()], 1, Point2(self.turn(x, y)), self.player_id])
+            for job in [j for j in self.to_build if j[0] <= now]:
+                self.to_build.remove(job)
+                new.append([U[job[1].upper()], 1, job[2], self.player_id])
             home = self.start_location.towards(self.game_info.map_center, 9)
             while self.to_come and self.to_come[0][0] <= now:
                 _, t = self.to_come.pop(0)
