@@ -26,6 +26,7 @@ Working notes for the bot. Everything here is a draft: add, cross out, argue in 
 | [against-zerg.md](against-zerg.md) | What to build against Zerg and when: why stalkers first, then Void Rays or Carriers, with test results |
 | [pvp-army.md](pvp-army.md) | Which army against Protoss: immortals, zealots with charge and archons beside the stalkers, tested in real ladder fights |
 | [early-lead.md](early-lead.md) | Attacking from 5:00 on when we are far ahead: how often we are, when such attacks pay off, how we know |
+| [against-terran.md](against-terran.md) | Colossi and immortals beside the stalkers against Terran, and why no Tempests |
 | [open-questions.md](open-questions.md) | Things we still need to decide or test |
 
 ## Ground rules
