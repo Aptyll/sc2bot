@@ -34,6 +34,7 @@ GROUND_ARMY = {U.ZERGLING: 25, U.ZERGLINGBURROWED: 25, U.BANELING: 50, U.ROACH: 
                U.LURKERMP: 300, U.LURKERMPBURROWED: 300, U.SWARMHOSTMP: 175, U.ULTRALISK: 475}
 THEIR_FLYERS = {U.MUTALISK, U.CORRUPTOR, U.BROODLORD, U.SPIRE, U.GREATERSPIRE}
 FLYING_ARMY = {U.MUTALISK: 200, U.CORRUPTOR: 250, U.BROODLORD: 550}
+LURKERS = {U.LURKERDENMP, U.LURKERMP, U.LURKERMPBURROWED}     # without an observer nobody sees them dig in
 
 
 @dataclass(frozen=True)
@@ -53,6 +54,7 @@ class Situation:
     air_share: float = 0.0        # flyers in the army we know of, by cost
     bay: bool = False             # a Robotics Bay, also one being built
     colossi: int = 0              # also those being built
+    den: bool = False             # a Hydralisk Den was seen: lurkers may follow
 
 
 @dataclass(frozen=True)
@@ -129,6 +131,8 @@ def make_zerg_plan(s: Situation) -> ZergPlan:
             steps = max(steps, 1)      # Void Rays against roaches, phoenix guards against mutalisks
         t, probes, army = config.PVZ_BEACON
         beacon = s.stargates > 0 and s.time >= t and s.workers >= probes and s.ground_supply >= army
+        t, army = config.PVZ_DEN_ROBO
+        robo = robo or (config.PVZ_LURKER_EYES and s.den and s.time >= t and s.ground_supply >= army)
     return ZergPlan(
         stargates=steps,
         beacon=beacon or s.beacon,

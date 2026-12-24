@@ -9,7 +9,7 @@ from sc2.position import Point2
 from bot import config
 from bot.build_read import Signal
 from bot.combat import Side
-from bot.rush import (ZEALOT, RushDefense, brings_roaches, group_up, mostly_melee, on_its_way_to_build, on_our_half,
+from bot.rush import (ZEALOT, RushDefense, all_workers, brings_roaches, group_up, mostly_melee, on_its_way_to_build, on_our_half,
                       on_our_side, only_an_opening, out_of_reach, probes_to_win, ratio_at_proxy, worth_cancelling)
 
 
@@ -25,6 +25,18 @@ def test_workers_come_along_with_both_kinds():
     assert mostly_melee({U.ZERGLING: 150, U.DRONE: 400})    # an early pool with its drones
     assert mostly_melee({U.PROBE: 600})                     # a worker rush
     assert not mostly_melee({U.MARINE: 150, U.SCV: 550})    # marines behind SCVs
+
+
+def test_probes_bunch_up_only_against_a_worker_rush(monkeypatch):
+    def attackers(**counts):
+        return [SimpleNamespace(type_id=U[name]) for name, n in counts.items() for _ in range(n)]
+
+    assert all_workers(attackers(SCV=5))
+    assert not all_workers(attackers(SCV=4))                # the last ones are chased
+    assert not all_workers(attackers(SCV=11, MARINE=1))
+    assert not all_workers([])
+    monkeypatch.setattr(config, "BUNCH_WORKERS", False)
+    assert not all_workers(attackers(SCV=12))
 
 
 def test_a_flood_with_roaches_is_met_with_stalkers():

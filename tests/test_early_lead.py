@@ -36,7 +36,8 @@ def _army(stalkers, sentries=0, shield=80, time=360.0, estimate=1000.0, fresh=Tr
     units = _Units(NS(tag=i, type_id=U.STALKER if i < stalkers else U.SENTRY, shield=shield, shield_max=80,
                       distance_to=lambda _: 0.0) for i in range(stalkers + sentries))
     bot = NS(time=time, time_formatted="06:00", state=NS(upgrades=set()), pvp=None, pvt=None,
-             scouting=NS(army_info_fresh=lambda: fresh, army_located=lambda: located, army_estimate=lambda: estimate, army_seen=lambda: estimate))
+             scouting=NS(army_info_fresh=lambda: fresh, army_located=lambda: located, army_estimate=lambda: estimate, army_seen=lambda: estimate,
+                         first_seen={}))
     return Strike(NS(bot=bot, units=lambda: units, detached={}, posts=NS(active=False), rally_point=lambda: None,
                      flak=NS(keep=lambda home, most: set()),
                      rush=NS(unfinished=proxy), closing_out=lambda: False, second_front=False,

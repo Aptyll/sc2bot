@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import logging
 import math
+from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
 from sc2.ids.ability_id import AbilityId
@@ -71,6 +72,13 @@ def brings_roaches(counts: dict[U, float]) -> bool:
     12 roaches, 3 ravagers and 26 zerglings once in four fights, 11 stalkers and 5 zealots three times."""
     fighters = sum(v for t, v in counts.items() if t not in WORKERS)
     return fighters > 0 and sum(counts.get(t, 0.0) for t in ROACHES) >= config.FLOOD_ROACHES * fighters
+
+
+def all_workers(foes: Iterable[Unit]) -> bool:
+    """A worker rush at our probes. Both sides hit equally hard then, so it counts how many of ours reach one of theirs at once and who is
+    hit twice in a row: bunched up as against zerglings (bot/probe_fight.py) we lost 3.3 probes for all 12 of theirs, one by one 5.8."""
+    kinds = [e.type_id in WORKERS for e in foes]
+    return config.BUNCH_WORKERS and len(kinds) >= config.SWARM_FROM and all(kinds)
 
 
 def group_up(ratio: float, before: bool) -> bool:
@@ -651,7 +659,7 @@ class RushDefense:
                 fighting.append(w)
             elif w.distance_to(self.stand) > 3:
                 w.move(self.stand)
-        fight.attack(fighting, targets)
+        fight.attack(fighting, targets, swarm=all_workers(targets))
 
     def _run(self, w: Unit, base: Unit, ground: Units) -> bool:
         """A nearly dead probe leaves for another base: it costs the attackers more time than it could deal damage."""

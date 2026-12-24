@@ -32,6 +32,7 @@ from bot.build_read import LIFTED, TOWNHALLS, WORKERS
 from bot.combat import strength_ratio
 from bot.judge import Way
 from bot.posts import VISION_ROLES
+from bot.pvz import LURKERS
 from bot.regroup import main_group
 from bot.scouting import NOT_ARMY
 from bot.split import gathered
@@ -46,6 +47,7 @@ SUPPORT = {U.SENTRY, U.HIGHTEMPLAR, U.DISRUPTOR}
 FLAT_LURKER_DPS = 40.0      # one burrowed Lurker, its spines hit about two of us
 # Shoots at ground units: counted as part of the defence of a base.
 STATIC_GROUND = {U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.PLANETARYFORTRESS}
+HIDDEN_RAIDERS = {U.DARKSHRINE, U.DARKTEMPLAR, U.BANSHEE}      # against these our only observer stays at home
 
 
 # ---------------------------------------------------------------- decisions --
@@ -170,6 +172,8 @@ class Strike:
         self._kills: list[tuple[float, float]] = []    # over the last seconds: the value of their army we killed so far
         self.needs_eyes = False   # hidden enemies beat us before: the next strikes take an observer...
         self._eyes_until = -99.0  # ...and wait for one until then
+        self._blind_since = 0.0   # we know of lurkers and have had no observer since
+        self._no_eyes = False     # so no attack leaves for now
         self.early = False        # before the usual time, because their army is far smaller than ours
         self.outnumbered = False  # it could leave now, but they have too much army for what we can send
         self.history: list[dict] = []
@@ -291,6 +295,7 @@ class Strike:
 
         if self.level <= 0:
             return
+        self._no_eyes = self._wait_for_eyes()
         group = self.units()
         if self.phase is Phase.IDLE:
             if self.army.mode is Mode.DEFEND:
@@ -357,7 +362,7 @@ class Strike:
             wait = "their army is coming"      # meet it at home, then hit back
         elif coming and self._too_big_for_home(coming.value, ours - army.value(group)):
             wait = "their army is close, home would be too weak"
-        elif bot.time < self._eyes_until and not bot.units(U.OBSERVER):
+        elif self._no_eyes:
             wait = "no observer to find their hidden units"
         elif target is None:
             wait = "no enemy base known"
@@ -592,6 +597,30 @@ class Strike:
         if found:
             self.target = middle.closest(found)
             log.info("[%s] strike: a base on the way, at (%.0f, %.0f)", self.bot.time_formatted, self.target.x, self.target.y)
+
+    def _wait_for_eyes(self) -> bool:
+        """No observer yet, and hidden enemies beat us before or we know that they make lurkers. Two minutes at most.
+
+        A den seen at 7:10, an attack at 8:00, the first observer at 8:03 to 8:47: three practice games in a row lost about
+        3,000 of army to lurkers nobody could see."""
+        bot, lurkers = self.bot, self._lurkers()
+        self.needs_eyes = self.needs_eyes or lurkers
+        eyes = not self.needs_eyes or bool(bot.units({U.OBSERVER, U.OBSERVERSIEGEMODE}))
+        if eyes or not lurkers:
+            self._blind_since = bot.time
+        return not eyes and (bot.time < self._eyes_until or lurkers and bot.time - self._blind_since < config.STRIKE_EYES_SECONDS)
+
+    def _lurkers(self) -> bool:
+        return config.PVZ_LURKER_EYES and any(t in self.bot.scouting.first_seen for t in LURKERS)
+
+    def eyes_first(self) -> bool:
+        """Does our only observer go along? After hidden enemies beat us, against lurkers, and whenever most of the army is out:
+        an attack that had killed 5,175 for 700 met three lurkers, went home blind and lost 3,150 on the way, while the
+        observer hung over ten units at home. It stays there if they have something hidden that raids bases."""
+        if self.needs_eyes or self._lurkers():
+            return True
+        raiders = any(t in self.bot.scouting.first_seen for t in HIDDEN_RAIDERS)
+        return config.EYES_WITH_MOST and not raiders and 2 * self.units().amount > self.army.units().amount
 
     def _ask_for_eyes(self) -> None:
         """The next strikes take an observer, and wait for one for a while."""

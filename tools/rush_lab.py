@@ -56,6 +56,7 @@ class Rush:
     hidden: str | None = None                   # only these attack, and banshees cloak near us
     hatch_at: float = 0.0                       # when a hatchery goes up in our natural (0 = never), then a spine crawler
     drones_at: float = 0.0                      # those workers leave at this time, without waiting for a wave
+    crafty: bool = False                        # they move like a person's: see crafty_workers()
     at_home: int = 0                            # with proxy: this many production buildings still go up at home
     mule: bool = False                          # orbital command and MULEs
     cannons: bool = False                       # pylons and photon cannons at our natural, then closer and closer to our nexus
@@ -150,6 +151,8 @@ RUSHES = {
     # No rush, a drill: what do a few Banelings in a mineral line cost, twelve times in a row?
     "staged_banelings": Rush("Zerg", 14, [(40, "SPAWNINGPOOL")], [("BANELING", 0)], 1, 1, staged=4),
     "workers": Rush("Protoss", 12, [], [], 99, 99, hunt_workers=True, drones=12, drones_at=2),           # every worker attacks at once
+    "workers_crafty": Rush("Terran", 22, [(14, "SUPPLYDEPOT"), (16, "BARRACKS")], [("MARINE", None)], 99, 99, drones=12, drones_at=1,
+                           crafty=True),                                                                    # the same, moved by a person
     "pylon_block": Rush("Protoss", 40, [(18, "PYLON"), (36, "GATEWAY"), (44, "ASSIMILATOR"), (82, "NEXUS"), (90, "CYBERNETICSCORE"),
                                         (100, "ASSIMILATOR"), (150, "GATEWAY")], [("STALKER", 4), ("ZEALOT", 2)], 99, 99, gas=3, block=True),
     "cannons": Rush("Protoss", 17, [(18, "PYLON")], [], 99, 99, cannons=True),
@@ -192,7 +195,7 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
 
     class Rusher(BotAI):
         async def on_start(self) -> None:
-            self.client.game_step = 4
+            self.client.game_step = 2 if spec.crafty else 4
             self.done = 0                # entries of the build list ordered
             self.ordered_at = -99.0
             self.sent: set[int] = set()
@@ -202,6 +205,8 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             self.proxy_worker = None
             self.team: dict[int, int] = {}     # Terran: which SCV builds which entry of the build list
             self.fighters: set[int] = set()
+            self.together = self.strike = False     # crafty workers: they have met, they have reached our mineral line
+            self.hurt: set[int] = set()             # ...and these walk home
             self.hatch_worker = None
             self.hatch_done = self.spine_done = False
             self.cannon_ordered_at = -99.0
@@ -675,6 +680,47 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                 ways = await self.client.query_pathings([[first, p] for _, p in spots])
                 self.wall = min(((d, b.tag, b) for d, (b, _) in zip(ways, spots) if d > 0), default=(0, 0, None))[2]
 
+        def crafty_workers(self) -> None:
+            """All their workers at once, the way a person does it. They meet at our natural and walk through each other onto one of our
+            mineral patches. From there everybody hits the weakest probe in reach, and hurt ones walk home through the crowd."""
+            main, gang = self.enemy_start_locations[0], self.workers.tags_in(self.fighters)
+            meet, ours = shared.get("natural"), self.mineral_field.closer_than(10, main)
+            if not gang or meet is None or not ours:
+                return
+            if not self.together:
+                self.together = gang.closer_than(5, meet).amount >= 0.9 * gang.amount or self.time > 75
+                for w in gang.further_than(2, meet):
+                    w.move(meet)
+                return
+            patch, home = ours.closest_to(ours.center), self.mineral_field.closest_to(self.start_location)
+            self.strike = self.strike or gang.closer_than(2.5, patch).amount >= 0.7 * gang.amount
+            probes = self.enemy_units.filter(lambda e: not e.is_flying)
+            for w in gang:
+                close = probes.closer_than(3, w)
+                left = w.health + w.shield
+                if self.strike and left <= 10 and close:
+                    self.hurt.add(w.tag)
+                elif left > 0.8 * (w.health_max + w.shield_max):
+                    self.hurt.discard(w.tag)
+                if w.tag in self.hurt:
+                    if w.order_target != home.tag and w.distance_to(home) > 12:
+                        w.gather(home)
+                    continue
+                if not self.strike and not (close and w.distance_to(patch) < 6):
+                    if w.order_target != patch.tag:
+                        w.gather(patch)
+                    continue
+                reach = [e for e in close if w.distance_to(e) - w.radius - e.radius < 0.25]
+                if reach and w.weapon_cooldown > 6:
+                    continue
+                targets = reach or probes.closer_than(14, w) or self.enemy_structures.closer_than(14, w)
+                if not targets:
+                    w.attack(main)
+                    continue
+                aim = min(targets, key=lambda e: e.health + e.shield if reach else e.distance_to(w))
+                if w.order_target != aim.tag:
+                    w.attack(aim)
+
         def attack_waves(self, iteration: int) -> None:
             army = self.units.of_type(army_types)
             if spec.hidden:
@@ -698,11 +744,13 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                     if spec.drones:
                         self.fighters = {w.tag for w in self.workers.tags_not_in({self.hatch_worker}).take(spec.drones)}
                 self.sent |= waiting.tags
+            if spec.crafty:
+                self.crafty_workers()
             if iteration % 5:
                 return
             bases = self.enemy_structures.of_type({U.NEXUS})
             main = self.enemy_start_locations[0]
-            for u in army.tags_in(self.sent) + self.workers.tags_in(self.fighters):
+            for u in army.tags_in(self.sent) + ([] if spec.crafty else self.workers.tags_in(self.fighters)):
                 if u.type_id == U.ORACLE:
                     self.fly_oracle(u)
                     continue

@@ -1,10 +1,11 @@
 from types import SimpleNamespace as NS
 
+from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 
 from bot import config
 from bot.army import Army
-from bot.strike import Base, bad_trade, group_size, is_greedy, pack_size, pick_base, too_far_ahead
+from bot.strike import Base, Strike, bad_trade, group_size, is_greedy, pack_size, pick_base, too_far_ahead
 
 
 def base(main=0.0, army=30.0, us=50.0, static=0):
@@ -69,3 +70,34 @@ def test_who_is_together():
     late = [NS(position_tuple=(60.0 + x, 0.0)) for x in range(4)]
     assert Army._body(None, late + row) == row
     assert Army._body(None, []) == []
+
+
+def test_known_lurkers_no_attack_without_an_observer():
+    def waits(time, seen=(), observers=0):
+        s.bot.time, s.bot.scouting.first_seen, eyes[:] = time, dict.fromkeys(seen, 0.0), [None] * observers
+        return Strike._wait_for_eyes(s)
+
+    eyes = []
+    s = NS(bot=NS(time=0.0, scouting=NS(first_seen={}), units=lambda kinds: eyes), needs_eyes=False, _eyes_until=-99.0, _blind_since=0.0)
+    s._lurkers = lambda: Strike._lurkers(s)
+    assert not waits(420, seen=[U.HYDRALISKDEN]) and not s.needs_eyes      # a den alone makes no lurkers
+    assert waits(430, seen=[U.LURKERDENMP]) and s.needs_eyes               # it goes along from now on
+    assert waits(419 + config.STRIKE_EYES_SECONDS, seen=[U.LURKERDENMP])
+    assert not waits(421 + config.STRIKE_EYES_SECONDS, seen=[U.LURKERDENMP])   # not for ever
+    assert not waits(560, seen=[U.LURKERDENMP], observers=1)
+    assert waits(570, seen=[U.LURKERDENMP])                                # it died: the next one is a minute away
+    s._eyes_until, s.needs_eyes = 700.0, True                              # beaten by something else nobody saw
+    assert waits(690) and not waits(701)
+
+
+def test_who_gets_the_only_observer():
+    s = NS(needs_eyes=False, _lurkers=lambda: False, units=lambda: NS(amount=30), army=NS(units=lambda: NS(amount=40)),
+           bot=NS(scouting=NS(first_seen={})))
+    assert Strike.eyes_first(s)                       # 30 of 40 are out there
+    s.bot.scouting.first_seen = {U.DARKSHRINE: 300.0}
+    assert not Strike.eyes_first(s)                   # home needs it
+    s.bot.scouting.first_seen = {}
+    s.units = lambda: NS(amount=12)
+    assert not Strike.eyes_first(s)
+    s._lurkers = lambda: True
+    assert Strike.eyes_first(s)

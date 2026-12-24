@@ -10,6 +10,7 @@ from sc2.units import Units
 from bot import config
 from bot.answer import Answer, _Memory, pick_main, split_groups, squad_budget, squad_size, touching_share
 from bot.army import Army, Mode
+from tests.stand_ins import NO_DROPS
 
 STALKER = 175.0
 
@@ -66,7 +67,7 @@ def test_the_first_unit_of_an_army_counts_with_the_army_behind_it():
     behind = [FakeUnit(10 + i, 70 + i % 3, 50) for i in range(20)]
     bot = SimpleNamespace(time=600.0, buried=SimpleNamespace(spots={}))
     army = SimpleNamespace(bot=bot, value=lambda units: STALKER * len(units), _seen={u.tag: (u, 585.0) for u in behind},
-                           posts=SimpleNamespace(behind=lambda group: 0.0), airwatch=SimpleNamespace(prey=frozenset()))
+                           posts=SimpleNamespace(behind=lambda group: 0.0), airwatch=SimpleNamespace(prey=frozenset()), drops=NO_DROPS)
     army._seen |= {u.tag: (u, 600.0) for u in (first, zergling)}
     army._seen[99] = (FakeUnit(99, 52, 50), 570.0)            # half a minute ago: long gone
     army._seen[98] = (FakeUnit(98, 10, 50), 599.0)            # on the other side of the base
@@ -91,7 +92,7 @@ def test_the_army_our_attack_is_fighting_is_not_behind_a_raid():
     a.bot = SimpleNamespace(time=600.0, state=SimpleNamespace(game_loop=0))
     a._seen = {u.tag: (u, 599.0) for u in [zergling, *theirs]}
     a.detached, a.value = {home.tag: "observer"}, lambda us: STALKER * len(us)
-    a.posts, a.airwatch = SimpleNamespace(behind=lambda group: 0.0), SimpleNamespace(prey=frozenset())
+    a.posts, a.airwatch, a.drops = SimpleNamespace(behind=lambda group: 0.0), SimpleNamespace(prey=frozenset()), NO_DROPS
     a.answer = SimpleNamespace(on=True, total=Answer(a).total)
 
     def raid(x: float, mode: Mode = Mode.ATTACK) -> tuple[int, float]:
@@ -112,7 +113,7 @@ def test_a_squad_keeps_its_raid_when_another_one_is_worth_the_same():
         return u
 
     bot = SimpleNamespace(time=600.0, time_formatted="10:00", buried=SimpleNamespace(spots={}))
-    army = SimpleNamespace(bot=bot, value=lambda units: STALKER * len(units), _seen={}, _micro=lambda *a, **k: None)
+    army = SimpleNamespace(bot=bot, value=lambda units: STALKER * len(units), _seen={}, _micro=lambda *a, **k: None, drops=NO_DROPS)
     answer, memory = Answer(army), _Memory()
     ours = Units([unit(i, 50, 50) for i in range(4)], bot)                # enough for one of them
     raids = [[unit(100, 20, 50)], [unit(101, 80, 50)]]
@@ -123,7 +124,7 @@ def test_a_squad_keeps_its_raid_when_another_one_is_worth_the_same():
 
 
 def test_no_squad_for_a_part_of_their_army():
-    army = SimpleNamespace(bot=SimpleNamespace(time=600.0), value=lambda units: STALKER * len(units), _seen={})
+    army = SimpleNamespace(bot=SimpleNamespace(time=600.0), value=lambda units: STALKER * len(units), _seen={}, drops=NO_DROPS)
     same = Answer(army)._same_army
     ours, main = [FakeUnit(i, 50 + i % 3, 50) for i in range(9)], [FakeUnit(20 + i, 62 + i % 3, 50) for i in range(9)]
     assert same(ours, main, [FakeUnit(40, 84, 50)], STALKER)                  # its tail: we would have to walk past the rest

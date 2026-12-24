@@ -172,6 +172,31 @@ our practice Zerg.
 stalkers with 3 colossi. Dug in they are about even at the same cost (0.9 to 1.1 killed per 1 lost), with an observer there. The fight
 forecast sees that and stays out. 14 of 139 Zergs in our replays built a lurker den.
 
+**A Zerg that never leaves home** (`turtle` in `tools/zerg_lab.py`): 75 drones, crawlers at every outer base, six lurkers dug in behind
+them by 8:00, and brood lords wanted by about 12:30. We won all three games before those came, but the first attack always walked into
+lurkers nobody could see. The lurker den stood at 7:10 to 7:20, the attack left at 7:29 to 8:25, and the first observer was out at 8:03 to
+8:47, or hung over our own base. In the ladder game against WITHOUTNUMBER that took us 20:33, the observers were 25 to 48 cells away from the
+first attack.
+
+Now:
+
+- Once we have seen a hydralisk den, the robotics facility comes from 6:00 on, and the first observer was out at 7:08 to 7:21.
+- Once we know of lurkers, no attack leaves without an observer, for two minutes at most (`BULWARK_LURKER_EYES`).
+- If we have only one observer, it goes along whenever more than half of the army attacks (`BULWARK_EYES_WITH_MOST`), against every
+  race, except when they have Dark Templar or Banshees: then it stays at our bases, unless hidden units beat an attack before. In a first
+  version it stayed at home: an attack that had killed 5,175 for 700 met three lurkers, went home blind and lost 3,150 on the way.
+
+One game each, same maps and seeds:
+
+| Map | Killed and lost by 9:30, before | now | Won at, before | now |
+| --- | --- | --- | --- | --- |
+| Torches | 3,975 for 4,825 | 6,175 for 1,800 | 12:25 | 10:58 |
+| Persephone | 4,200 for 3,900 | 7,050 for 1,650 | 12:39 | 11:04 |
+| Ultralove | 4,750 for 2,150 | 7,625 for 2,975 | 10:52 | 10:52 |
+
+All three first attacks left at 8:25 now, up to a minute later than before. While the only observer is away, something invisible at one of our
+bases calls it back. At its speed that takes 20 to 35 seconds from the bases these attacks went to. From 8:00 on we want two of them.
+
 ## The first ladder game with all of it
 
 TYPHON (Ultralove, 2026-12-24, match 5229771, our version of 05:16 UTC), won at 16:55. At 9:15 we had an army of 7,275 against 4,200 and still

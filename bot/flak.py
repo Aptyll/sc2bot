@@ -40,16 +40,19 @@ class Flak:
 
     @per_step
     def raiders(self) -> list[Unit]:
-        """Flyers at our bases that hurt probes and buildings."""
+        """Flyers at our bases that hurt probes and buildings, and loaded transports."""
         if not config.FLAK:
             return []
-        raid = [e for e in self.army.threats() if e.type_id in RAIDERS]
+        raid = [e for e in self.army.threats() if e.type_id in RAIDERS] + (self.army.drops.coming() if self.army.answer.on else [])
         now = self.bot.time
         if raid:
             if now - self._last > config.FLAK_BREAK:
                 self._since = now
-            self._last, self._worst = now, max(self._worst, self.army.value(raid))
+            self._last, self._worst = now, max(self._worst, self._worth(raid))
         return raid
+
+    def _worth(self, raid: list[Unit]) -> float:
+        return self.army.value(raid) + self.army.drops.inside(raid)
 
     @per_step
     def _missing(self) -> float:
@@ -59,7 +62,7 @@ class Flak:
         army = self.army
         there = [u for u in army.units() if u.type_id in SHOOTERS and u.is_ready
                  and (army.detached.get(u.tag) in ("homeguard", "airwatch") or min(u.distance_to(e) for e in raid) < config.FLAK_NEAR)]
-        return config.GUARD_RATIO * army.value(raid) - army.value(there)
+        return config.GUARD_RATIO * self._worth(raid) - army.value(there)
 
     def short(self) -> float:
         """What is missing against them, in resources of units that can shoot up. 0 or less: enough are there or on their way."""
