@@ -263,10 +263,31 @@ class Recon:
             pts.append((cluster[0], "army", 1.6))  # their army itself is the best counterattack warning
         return [p for p in pts if self.enemy_side(p[0])] or [(enat, "staging", 1.0)]
 
+    def army_looks(self) -> list[Point2]:
+        """Where to look for their army, best guess first. Empty while we have seen most of it lately.
+
+        The tour of all places counts "never seen" as long ago. So the second scout (5:10 to 5:55) went round expansions
+        that nobody had taken, and from 4:20 to 6:45 we did not know how big their army was. From 5:00 to 7:30 on the ladder
+        it stood in front of their natural 41% of the time, 22% on our half, and mostly next to the natural otherwise.
+        """
+        bot, sc = self.bot, self.bot.scouting
+        if (not config.SCOUT_ARMY_FIRST or bot.time < config.SCOUT_ARMY_FROM
+                or (sc.army_book and sc.army_located(config.SCOUT_ARMY_EVERY))):
+            return []
+        last = sc.enemy_army_cluster(max_age=config.ENEMY_UNIT_MEMORY_SECONDS)
+        natural = sc.enemy_natural() or sc.enemy_main_guess
+        looks = [last[0]] if last is not None else []
+        looks += [natural.towards(bot.army.rally_point(), 12), natural]
+        return [p for p in looks if self.enemy_side(p)]
+
     def _pick_target(self, ph: Unit) -> ScoutJob:
         bot = self.bot
         now = bot.time
         taken = {self._poi_key(j.target) for t, j in self.jobs.items() if t != ph.tag}
+        if self.role.get(ph.tag) != "watch" and not any(j.kind == "find" for t, j in self.jobs.items() if t != ph.tag):
+            for p in self.army_looks():
+                if now - self.poi_seen.get(self._poi_key(p), -120.0) > config.SCOUT_ARMY_EVERY:
+                    return ScoutJob(p, "find", now)
         best, best_score = None, -math.inf
         pois = self.watch_points() if self.role.get(ph.tag) == "watch" else self.points_of_interest()
         for p, kind, weight in pois:
@@ -318,7 +339,11 @@ class Recon:
                 self._mark_seen(job.target)
                 self.jobs.pop(ph.tag, None)
                 job = None
-        if job is None or bot.is_visible(job.target) or now - job.since > config.SCOUT_TARGET_TIMEOUT:
+        if job is not None and job.kind == "find":
+            met = bot.scouting.enemy_army_cluster(max_age=0.5)
+            if met is not None and self.enemy_side(met[0]):
+                job.target = met[0]         # they are here, not where we thought: count them
+        if job is None or self._done(ph, job):
             if job is not None:
                 self._mark_seen(job.target)
             job = self._pick_target(ph)
@@ -328,6 +353,13 @@ class Recon:
         careful = hp < config.SCOUT_CAREFUL_HP * (ph.health_max + ph.shield_max)
         retreating = now < self.hurt_until.get(ph.tag, -1.0)
         ph.move(self.scout_step(ph.position, job.target, threats, ph.radius, retreating, careful))
+
+    def _done(self, ph: Unit, job: ScoutJob) -> bool:
+        """Has the scout seen what it came for, or tried long enough?"""
+        spent = self.bot.time - job.since
+        if job.kind == "find":
+            return ph.distance_to(job.target) < config.SCOUT_ARMY_CLOSE or spent > config.SCOUT_ARMY_TIMEOUT
+        return self.bot.is_visible(job.target) or spent > config.SCOUT_TARGET_TIMEOUT
 
     @staticmethod
     def scout_step(pos: Point2, target: Point2, threats: list[tuple[Point2, float]], radius: float,
