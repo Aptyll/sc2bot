@@ -288,7 +288,7 @@ ours from 18 to 22 away, and walks home before we come. All six games were won:
 | before, without our early attack | Ultralove | 10:40 | 13,400 for 1,575 | 10 |
 | before, without our early attack | Persephone | 12:00 | 16,850 for 1,625 | 5 |
 | now | Torches | 11:48 | 16,450 for 2,525 | 1 |
-| now | Ultralove | 10:54 | 14,375 for 2,475 | 0 |
+| now, without our early attack | Ultralove | 10:54 | 14,375 for 2,475 | 0 |
 | now | Persephone | 11:08 | 15,325 for 1,400 | 1 |
 
 Twelve hosts are 2,100 resources and 36 supply that its army lacks when our attack comes. But the defence had a hole. Locusts cost nothing, and everything in the bot
