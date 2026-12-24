@@ -1,7 +1,7 @@
 // Builds the word list of words.html from data/glossary.js.
 (function () {
   "use strict";
-  const host = document.getElementById("words"), jump = document.getElementById("jump");
+  const host = document.getElementById("words");
   function el(tag, cls, text) {
     const node = document.createElement(tag);
     if (cls) node.className = cls;
@@ -10,11 +10,9 @@
   }
   for (const g of window.GLOSSARY) {
     const id = g.group.toLowerCase().replace(/[^a-z]+/g, "-");
-    const link = el("a", "", g.group);
-    link.href = "#" + id;
-    jump.append(link);
-    const h = el("h2", "", g.group);
-    h.id = id;
+    const box = el("details");
+    box.id = id;
+    box.append(el("summary", "", g.group));
     const list = el("ul", "words");
     for (const w of g.words) {
       const row = el("li");
@@ -31,7 +29,8 @@
       row.append(text);
       list.append(row);
     }
-    host.append(h, list);
+    box.append(list);
+    host.append(box);
   }
-  if (location.hash) { const t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
+  if (location.hash) { const t = document.getElementById(location.hash.slice(1)); if (t) { t.open = true; t.scrollIntoView(); } }
 })();

@@ -1,11 +1,11 @@
 // Explains game words where they appear. Add this line before </body>, after the scripts that build the page:
 //   <script src="assets/terms.js"></script>
 // It finds the words of data/glossary.js in the text of <main>, gives the first use of each a dotted underline, and
-// shows what it means on hover, focus or tap. Links, buttons, headings and code are left alone, and so is everything
+// shows what it means on hover, focus or tap. Links, buttons, headings (but for unit names) and code are left alone, and so is everything
 // inside an element with data-no-terms. In notebook rows and idea cards it starts anew, because people jump between them.
 (function () {
   "use strict";
-  const SKIP = "a, button, tbody, h1, h2, h3, code, pre, summary, time, script, style, .tip, [data-no-terms]";
+  const SKIP = "a, button, tbody, h1, h2, h3:not(.units h3), code, pre, summary, time, script, style, .tip, [data-no-terms]";
   const FRESH = ".entry, .idea";
 
   function run() {

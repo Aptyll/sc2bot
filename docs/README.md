@@ -16,7 +16,7 @@ Static site for GitHub Pages. No build step.
 
 `project.html` only redirects old links to `results.html`.
 
-Style: show it, then say it in one line. A picture or clip first, one number, and any caveat that changes how to read it.
+Style: show it, then say it in a few words. Noah asked twice for less text: anything longer goes behind a tap (`data/glossary.js`). A picture or clip first, one number, and any caveat that changes how to read it.
 
 Ladder numbers come from `data/ladder.js`. Refresh them with `python tools/ladder_status.py --write`.
 
