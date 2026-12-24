@@ -22,6 +22,8 @@ from bot.probe_safety import (
     leave_cost,
     seconds_to_win,
     shelter_seconds,
+    stand_cost,
+    stand_fight,
     stay_away_cost,
     stay_cost,
     weapon_dps,
@@ -182,6 +184,19 @@ def test_a_killed_probe_counts_where_it_died():
     assert safety.lines[NATURAL].deaths == []
 
 
+def test_enough_probes_beat_a_lone_raider_and_lose_few():
+    adept = (140.0, 22 / 1.61)
+    lost, seconds = stand_fight(10, 4.0, [adept], config.STAND_GAP)
+    assert lost < 4 and seconds < 12
+    assert stand_fight(2, 4.0, [adept], config.STAND_GAP)[0] == math.inf
+    # One adept that nobody stopped killed 14 probes in 33 seconds.
+    assert stand_cost(10, lost, seconds) + config.STAND_MARGIN < stay_cost(16, 14 / 33 * config.PROBE_WORTH, config.RAID_SECONDS)
+
+
+def test_probes_do_not_win_against_a_drop():
+    assert stand_fight(16, 4.67, [(55.0, 9.8)] * 8, config.STAND_GAP)[0] == math.inf
+
+
 def test_quiet_seconds_only_count_while_there_are_probes_to_kill():
     empty = Line(since=100.0, manned_since=109.9)
     busy = Line(since=100.0)
@@ -196,10 +211,10 @@ class Scripted(ProbeSafety):
         halls = Units([Thing(t, 40 * i, health=1000, shield=1000) for i, t in enumerate(crews)])
         eco = SimpleNamespace(closed=set(), raided=set(), refill_gas_until=0.0, patches_at=lambda tag: 8, patch_of={})
         eco.patches_open = lambda: {t * 10 + i: t for t in crews if t not in eco.closed for i in range(8)}
-        army = SimpleNamespace(rush=SimpleNamespace(grouped=False, _base=None))
+        army = SimpleNamespace(rush=SimpleNamespace(grouped=False, _base=None), worker_defenders=set())
         super().__init__(SimpleNamespace(townhalls=halls, economy=eco, army=army, time=0.0, time_formatted="", workers=[],
                                          state=SimpleNamespace(game_loop=0), client=SimpleNamespace(game_step=2)))
-        self.crews, self.raid = crews, {}
+        self.crews, self.raid, self.alone = crews, {}, []
 
     def go_on(self, seconds):
         for _ in range(round(seconds * 10)):
@@ -226,6 +241,46 @@ class Scripted(ProbeSafety):
 
     def _way_out(self, tag, halls):
         return 7.0, False
+
+    def _beatable(self, close):
+        return self.alone or None
+
+    def _raid_lasts(self, line, close, probes_help=True):
+        return config.RAID_SECONDS
+
+
+def adept(hp=140.0):
+    unit = SimpleNamespace(tag=9, type_id=UnitTypeId.ADEPT, health=hp / 2, shield=hp / 2, armor=1.0)
+    unit._weapons = [weapon(10, 1.61, bonus=12)]
+    return unit
+
+
+def test_probes_fight_a_lone_adept_together_until_it_is_dead():
+    safety = Scripted({MAIN: 16, NATURAL: 16})
+    safety.raid, safety.alone = {MAIN: (0.0, 0.0)}, [adept()]
+    assert safety.go_on(0.1).closed == set()
+    assert safety.stand.base == MAIN and 6 <= safety.stand.probes <= 14
+    safety.raid.clear()
+    safety.go_on(0.1)
+    assert safety.stand is None and safety.stood == 1
+
+
+def test_probes_that_fight_do_not_run_and_give_up_when_it_takes_too_long():
+    safety = Scripted({MAIN: 16, NATURAL: 16})
+    safety.raid, safety.alone = {MAIN: (0.0, 0.0)}, [adept()]
+    safety.go_on(1.0)
+    safety.raid = {MAIN: (60.0, 20.0)}          # it has killed the first ones: now running looks better, but they are at it
+    assert safety.go_on(2.0).closed == set() and safety.stand is not None
+    safety.raid = {MAIN: (0.0, 0.0)}
+    safety.go_on(25.0)                          # it dances away: they stop, and do not start again right away
+    assert safety.stand is None and safety.stood == 1
+
+
+def test_three_probes_do_not_attack_an_adept():
+    safety = Scripted({MAIN: 3, NATURAL: 16})
+    safety.raid, safety.alone = {MAIN: (0.0, 0.0)}, [adept()]
+    safety.go_on(0.1)
+    assert safety.stand is None
 
 
 def test_probes_leave_wait_until_it_has_been_safe_for_a_moment_and_come_back():

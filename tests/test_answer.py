@@ -30,7 +30,7 @@ def test_it_does_not_turn_round_for_a_small_difference():
 
 def test_only_what_we_can_spare_leaves_the_big_fight():
     assert squad_budget(3000.0, 1000.0) == 3000.0 - config.ANSWER_RESERVE * 1000.0
-    assert squad_budget(3000.0, 3000.0) == config.ANSWER_ALWAYS * 3000.0      # an even fight: only a couple of units
+    assert squad_budget(3000.0, 3000.0) == 0.0                # an even fight: everyone counts
     assert squad_budget(3000.0, 0.0) == 3000.0
 
 
@@ -41,6 +41,7 @@ def test_a_raid_gets_enough_to_win_cheaply_or_nobody():
     drop = 1000.0
     assert squad_size([STALKER] * 17, drop, budget=360.0) == 0                # can't win it now: don't feed it
     assert squad_size([], six_lings, budget=2000.0) == 0
+    assert squad_size([STALKER] * 17, 50.0, budget=0.0) == 0                  # not even one for a single marine
 
 
 def test_share_of_the_army_in_contact():
@@ -68,3 +69,14 @@ def test_the_first_unit_of_an_army_counts_with_the_army_behind_it():
     worth = Answer(army)._worth([[first], [zergling]])
     assert sum(worth) == 22 * STALKER                         # each unit behind them counts once, for the closest group
     assert Answer(army)._worth([[first]]) == [21 * STALKER]
+
+
+def test_no_squad_for_a_part_of_their_army():
+    army = SimpleNamespace(bot=SimpleNamespace(time=600.0), value=lambda units: STALKER * len(units), _seen={})
+    same = Answer(army)._same_army
+    ours, main = [FakeUnit(i, 50 + i % 3, 50) for i in range(9)], [FakeUnit(20 + i, 62 + i % 3, 50) for i in range(9)]
+    assert same(ours, main, [FakeUnit(40, 84, 50)], STALKER)                  # its tail: we would have to walk past the rest
+    assert same(ours, main, [FakeUnit(40, 64, 62)], STALKER)                  # beside it, within reach of the same fight
+    assert not same(ours, main, [FakeUnit(40, 42, 50)], STALKER)              # got past us, into the mineral line
+    assert not same(ours, main, [FakeUnit(40, 100, 90)], STALKER)             # another base
+    assert same(ours, main, [FakeUnit(40, 100, 90)], 12 * STALKER)            # the first one of many: nothing for a squad

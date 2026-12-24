@@ -162,7 +162,7 @@ def next_unit(minerals, gas, stalkers=8, zealots=9):
     army.rush, army.pending = SimpleNamespace(lings=False, imminent=False, weaker=False), lambda t: 0
     army.bot = SimpleNamespace(
         time=780, minerals=minerals, vespene=gas, reserve_minerals=275, reserve_vespene=100, midgame_tech=False,
-        pvp=plan(GROUND_ARMY, time=780), pvz=None, structures=lambda t: SimpleNamespace(ready=[1]), already_pending=lambda t: 0,
+        pvp=plan(GROUND_ARMY, time=780), pvz=None, pvt=None, structures=lambda t: SimpleNamespace(ready=[1]), already_pending=lambda t: 0,
         scouting=SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(mix={"stalker": 0.8, "zealot": 0.1, "sentry": 0.1}))),
         can_spend=lambda t: minerals - 125 >= 275 and gas - 50 >= 100,
         macro=SimpleNamespace(under_threat=lambda: False, losing_early=lambda: False, gas_for_blink=False))

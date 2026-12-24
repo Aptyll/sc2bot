@@ -199,6 +199,25 @@ RAIDERS_ON_THE_WAY = 20.0         # the same for a road with raiders on it
 GUARD_BONUS = 5.0                 # and this much more if our army stands there, with at least...
 GUARD_UNITS = 3                   # ...this many units
 
+# The probes of a base attack one or two raiders together where that is cheaper than mining on or leaving.
+PROBES_STAND = _flag("BULWARK_PROBES_STAND", True)
+STAND_MARGIN = 20.0               # only when it saves this much
+STAND_KEEP = 1.3                  # once they fight, turning around gives free hits: go on until it costs this much more
+STAND_MOST = 20                   # never more probes than this
+STAND_GAP = 1.5                   # seconds until they reach the raiders
+STAND_NEXT = 1.0                  # and from one to the next
+STAND_THEORY = 0.7                # they kill this share of what their weapons could: one Adept killed 14 probes in 33 s
+STAND_NOBODY_COMES = 30.0         # with no army near, raiders go on for this long
+STAND_HITS = 0.65                 # they do this share of what their weapon could: they get in each other's way
+STAND_ROOM = 6                    # this many have room around one raider
+STAND_LONGEST = 18.0              # a fight that takes longer than this is not worth starting
+STAND_PATIENCE = 2.0              # twice as long as expected and still not won: give up...
+STAND_PAUSE = 30.0                # ...and don't try again at that base for this long
+STAND_WALK_BACK = 3.0             # seconds until they mine again
+STAND_CATCH = 0.95                # raiders with a gun that are faster than this share of a probe's speed are not chased
+STAND_BUSY = 10.0                 # an army unit with other enemies this close won't come to help the probes
+STAND_ALL_WITHIN = 12.0           # enemies this close to the raiders join the fight
+
 # --------------------------------------------------------------- prism ------
 
 # Warp prism worker transfer. See bot/prism.py for the reasoning.
@@ -294,6 +313,7 @@ DEFENSE_CLUSTER_DISTANCE = 5.5    # from nexus centre towards the enemy
 # ---------------------------------------------------------------- army ------
 
 THREAT_RADIUS = 20.0              # enemy units this close to our buildings are a threat
+SHELL_REACH = 12.0                # Colossi, Tempests, Brood Lords and Ravagers this close to a building are shooting at it
 ENGAGE_RATIO_AWAY = 1.15          # fight away from home only when this much stronger
 RETREAT_RATIO = 0.8               # leave a fight away from home below this ratio
 ATTACK_SUPPLY = 185               # push out only when (nearly) maxed...
@@ -338,6 +358,10 @@ REGROUP_BASE_COST = 25.0          # what they destroy per second while nobody fi
 REGROUP_THEIR_GROWTH = 20.0       # what joins them per second (their armies grew by 27, some of that stays at home)
 REGROUP_LAW = 1.5                 # how much numbers count in a fight: 2 is the square law, 1 no advantage at all
 REGROUP_FIGHT_SPEED = 0.05        # share of an army that an equal one kills in the first second
+REGROUP_TOGETHER = 4.0            # units that arrive within this many seconds of each other fight as one group
+REGROUP_MOST = 0.8                # the group is complete when this share of the units on their way has arrived
+REGROUP_JOINED = 0.1              # only when this share of the army has joined may the wait get longer than first said...
+REGROUP_LATE = 4.0                # ...else the group goes back this many seconds after it was meant to
 REGROUP_PATIENCE = 90.0           # at the latest after this long the group goes back...
 REGROUP_PAUSE = 25.0              # ...and nobody waits again for this long
 REGROUP_STAND = 0.7               # they come to us: fight there together from this strength, below it move to another base
@@ -375,6 +399,7 @@ JUDGE_TRIVIAL = 0.1               # enemies worth less than this share of ours, 
 JUDGE_ENGAGED = 8.5               # the closest two units are this close: shooting, too late to gather first
 JUDGE_GO = 0.0                    # take a fight from this score on...
 JUDGE_STAY = -0.5                 # ...and once in it, leave only below this
+JUDGE_GO_OUT = 0.4                # leave our bases to meet them only when clearly stronger: they come to us, and new units arrive at home
 JUDGE_CLOSE_IN = 0.4              # clearly stronger: everyone goes in, nobody steps back...
 JUDGE_CLOSE_IN_KEEP = 0.1         # ...until the score is this much lower
 JUDGE_DISTANCE = 0.6              # against short-ranged enemies (at least 40% of them) the bars to leave are this much lower
@@ -392,6 +417,7 @@ JUDGE_WRONG_SHARE = 0.2           # ...lost this share of the group...
 JUDGE_WRONG_TRADE = 2.0           # ...and this many times what it killed is called off, whatever the simulation says
 JUDGE_HOT_SECONDS = 90.0          # after leaving a fight, attack somewhere else for this long
 JUDGE_HOT_RADIUS = 22.0
+JUDGE_HOME = 20.0                 # a fight this close to one of our bases is defence: nobody leaves it for another base
 JUDGE_CHASE = 35.0                # defending, we go this far from our bases after an enemy we beat
 JUDGE_FORGET = 6.0                # no enemy near for this long: the fight is over
 WAY_HOME_KEEP = 3.0               # a group on its way home keeps its destination, until nobody asked for this long
@@ -407,12 +433,14 @@ ANSWER_SQUAD = 1.6                # units sent to a raid are worth at least this
 ANSWER_SQUAD_RICH = 2.5           # ...and this much when we can spare them: quicker and cheaper
 ANSWER_RAID = 0.35                # a group that this share of the army beats comfortably never moves the whole army
 ANSWER_RESERVE = 1.3              # what stays for the big group is worth this many times it...
-ANSWER_ALWAYS = 0.12              # ...but this share of the army may always leave for raids
 ANSWER_BUSY = 15.0                # units already in the big fight are taken last (counts as this much more distance)
 ANSWER_REMEMBER = 6.0             # their army went out of sight this many seconds ago or less: keep facing it
 ANSWER_FADE = 3.0                 # an attacker still counts this long after we lost sight of it
 ANSWER_BEHIND = 20.0              # units seen this many seconds ago...
 ANSWER_NEAR = 30.0                # ...this close to a group count for it: it may be the front of their army
+ANSWER_IN_SIGHT = 0.5             # no squad goes to a group of which we see less than this share...
+ANSWER_BESIDE = 15.0              # ...that stands this close to the big one...
+ANSWER_PAST = 25.0                # ...or this close to it on its far side
 # Strike (bot/strike.py): from the mid game on we attack their outer bases instead of waiting.
 STRIKE_LEVEL = 2                  # 0 off, 1 one base per trip, 2 keep going with reinforcements
 STRIKE_HOLD_MAXED = _flag("BULWARK_STRIKE_HOLD", True)   # with strikes on, no whole-army attack into a bigger army
@@ -679,6 +707,33 @@ PVP_IMMORTALS_VS_AIR = 2
 PVP_MIX_VS_AIR = {"stalker": 0.80, "zealot": 0.10, "sentry": 0.10}
 PVP_MEMORY_SECONDS = 180.0        # judge their army by the most of each unit seen at once in this time
 
+# Against Terran (bot/pvt.py): colossi and immortals next to the stalkers. Measured in staged fights: research/against-terran.md.
+PVT_ROBO = _flag("BULWARK_PVT_ROBO", True)
+PVT_FROM = 4 * 60                 # nothing changes before this
+PVT_ROBO_TIME = 5 * 60
+PVT_BAY = (6 * 60, 44, 2)         # Robotics Bay: second, army supply that must stand, bases
+PVT_SECOND_ROBO = (8 * 60, 80, 3)
+PVT_COLOSSI = 6
+PVT_IMMORTALS = 5
+PVT_ROBO_ARMY = 24                # with less army supply than this no money is held back for a robotics facility
+PVT_SAVE_AHEAD = 0.8              # save for its next unit once the current one is this far along
+PVT_COLOSSI_BEFORE_STORM = 3      # Templar Archives after this many colossi...
+PVT_STORM_GAS = 800               # ...or with this much gas left over
+PVT_VIKINGS = 6                   # from this many Vikings on: immortals instead of colossi
+PVT_AIR_SHARE = 0.4               # this much of their army flies: stalkers instead of both...
+PVT_AIR_LEAVE = 0.25              # ...until it is below this again
+PVT_AIR_MIN_EVIDENCE = 4000.0     # count their army as at least this much: with 2,500 a few early Banshees were an air army
+PVT_IMMORTALS_VS_AIR = 1
+PVT_MIX = {"stalker": 0.90, "zealot": 0.0, "sentry": 0.10}     # zealots only from minerals that no gas goes with
+
+# Colossi (bot/lance.py)
+LANCE_CONTROL = _flag("BULWARK_LANCE", True)
+LANCE_SIDE = 1.4                  # the beam burns this far to each side of its target
+LANCE_DEPTH = 0.15
+LANCE_DAMAGE = 24.0               # both beams, with an upgrade or two
+LANCE_KILL_BONUS = 0.5
+LANCE_KEEP_AWAY = 1.5             # while reloading, step back from units this close to being able to shoot
+
 # High Templar (bot/templar.py)
 STORM_ENERGY = 75
 FEEDBACK_ENERGY = 50
@@ -804,6 +859,7 @@ EARLY_POSITIONS_UNTIL = 6 * 60 + 30
 ORACLE_GUARD_FROM = 3 * 60 + 15   # a proxied oracle can arrive from about 3:30
 GUARD_ALONE_RATIO = 1.3           # guards take on intruders worth up to this much more than themselves
 GUARD_ALONE_FROM_ARMY = 4         # with fewer other units, they help the guard
+GUARD_HELP_RADIUS = 12.0          # other stalkers this close to an intruder they can see shoot it too
 GUARD_JOINS_VALUE = 250           # an attack elsewhere worth more than this: guards fight with the army
 
 # Third base: the one with the fewest and narrowest ways in (bot/third_base.py).

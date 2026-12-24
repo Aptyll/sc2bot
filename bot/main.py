@@ -35,7 +35,7 @@ from bot.hunters import Hunters
 from bot.macro import Macro
 from bot.midgame import Evidence, MidgamePlan, make_plan, tech_on
 from bot.prism import PrismLogistics
-from bot import pvp
+from bot import pvp, pvt
 from bot.probe_safety import ProbeSafety
 from bot.pvz import THEIR_FLYERS, Situation, ZergPlan, ZergWatch, make_zerg_plan, roach_share
 from bot.recon import GUARD_TARGETS, Recon
@@ -67,6 +67,8 @@ class BulwarkBot(BotAI):
         self.pvz: ZergPlan | None = None     # flyers above the stalkers, only against Zerg
         self._zerg_watch = ZergWatch()
         self._zerg_plans: set[ZergPlan] = set()
+        self.pvt: pvt.TerranPlan | None = None     # colossi and immortals beside the stalkers, only against Terran
+        self._pvt_memory = pvp.Memory()
         self.economy = Economy(self)
         self.safety = ProbeSafety(self)
         self.prism = PrismLogistics(self)
@@ -218,6 +220,8 @@ class BulwarkBot(BotAI):
             self._plan_pvp()
         if config.PVZ and self.enemy_race is Race.Zerg and self.time >= config.PVZ_FROM:
             self._plan_against_zerg()
+        if config.PVT_ROBO and self.enemy_race is Race.Terran and self.time >= config.PVT_FROM:
+            self._plan_pvt()
         if not self.midgame_tech:
             return
         seen = self.scouting.snapshot()
@@ -236,6 +240,14 @@ class BulwarkBot(BotAI):
             log.info("[%s] army against Protoss: %d robos, %d immortals, %s%s", self.time_formatted, plan.robos, plan.immortals,
                      ", ".join(f"{v:.0%} {k}s" for k, v in plan.mix.items()), " (they fly)" if plan.air else "")
         self.pvp = plan
+
+    def _plan_pvt(self) -> None:
+        self._pvt_memory.update(self.time, self.scouting.snapshot().units)
+        calm = not (self.macro.under_threat() or self.macro.losing_early() or self.macro.units_first())
+        plan = pvt.plan(self.time, self.townhalls.amount, self.army.army_supply(), calm, self._pvt_memory.peak(), self.pvt)
+        if plan != self.pvt:
+            log.info("[%s] against Terran: %s", self.time_formatted, plan)
+        self.pvt = plan
 
     async def _run(self, name: str, fn) -> None:
         try:

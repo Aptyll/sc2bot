@@ -8,6 +8,7 @@ from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 from sc2.units import Units
 
+from bot import config
 from bot.army import Army
 from bot.fight_sim import Fighter, Forecast, simulate
 from bot.judge import Judge, Way
@@ -173,6 +174,22 @@ def test_their_units_out_of_sight_count_if_they_could_be_here():
         assert judge.look("army", ours).way is Way.CLOSE_IN
 
 
+def test_an_even_fight_is_not_worth_leaving_our_bases_for():
+    where = Point2((54, 40))
+    judge, _ = judge_with(crowd(12, 30, 40, True), crowd(12, 52, 40, False, 100))
+    assert not judge.worth("army", crowd(12, 30, 40, True), where)          # they come to us
+    judge, _ = judge_with(crowd(12, 30, 40, True), crowd(12, 52, 40, False, 100))
+    assert judge.worth("army", crowd(12, 30, 40, True), where, at_home=True)     # they are at one of our bases
+    judge, _ = judge_with(crowd(24, 30, 40, True), crowd(12, 52, 40, False, 100))
+    assert judge.worth("army", crowd(24, 30, 40, True), where)
+    tanks = crowd(12, 52, 40, False, 100)
+    for t in tanks:
+        t.type_id = U.LURKERMPBURROWED         # these don't come, they shoot at us from where they are
+    judge, _ = judge_with(crowd(12, 30, 40, True), tanks)
+    even = judge.forecast(crowd(12, 30, 40, True), tanks, 35).score
+    assert judge.worth("army", crowd(12, 30, 40, True), where) == (even >= config.JUDGE_GO)
+
+
 def test_units_in_the_dark_count_with_the_health_we_know():
     ours, theirs = crowd(16, 40, 40, True), crowd(12, 54, 40, False, 100)
     known = judge_with(ours, theirs)[0].look("army", ours).forecast
@@ -263,3 +280,18 @@ def test_nobody_left_in_the_fight_is_no_error():
     assert not judge.closing_in("army", Units([], None)) and not judge.leaving("army", Units([], None))
     bot.time += 0.1
     assert judge.leaving("army", ours[4:])      # back together: the four are not forgotten
+
+
+def test_colossi_that_shoot_at_our_buildings_are_at_our_base():
+    class Buildings:
+        def closest_distance_to(self, p):
+            return p.distance_to(Point2((0, 0)))
+
+    army = Army.__new__(Army)
+    army.bot = SimpleNamespace(structures=Buildings())
+    colossus, stalker = FakeUnit(1, 11, 0, False), FakeUnit(2, 11, 0, False)
+    colossus.type_id = U.COLOSSUS
+    assert army._shelled([stalker, colossus])
+    assert not army._shelled([stalker])             # comes closer before it can shoot
+    colossus.position = Point2((15, 0))
+    assert not army._shelled([colossus])
