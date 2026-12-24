@@ -363,6 +363,7 @@ class EarlyPositions:
         by_need = config.GUARDS_BY_NEED and race == "Terran" and bool(stalkers)
         wanted = guards_wanted(race, bot.time, stalkers.amount, read.has(Signal.AIR))
         ships = army.shipwatch.ships(threats)           # not for the few who stand here
+        pair = army.linewatch.at(bot.townhalls.closest_to(bot.start_location)) if bot.townhalls else 0      # stand beside the minerals too
         intruders = threats.filter(lambda e: self._intruder(e, by_need) and e.type_id not in WORKERS and e.tag not in ships)
         guards = stalkers.tags_in(self.guards)
         others = threats.tags_not_in(intruders.tags)
@@ -378,6 +379,7 @@ class EarlyPositions:
                 or push and push.value > config.GUARD_JOINS_VALUE       # on its way already: it takes 12 seconds to the third base
                 or army.rush.all_hands and not read.has(Signal.AIR)):  # every unit counts
             wanted = 0
+        wanted = max(0, wanted - pair)
         free = stalkers.tags_not_in(set(army.detached))
         while guards.amount < wanted and free:
             fit = free.filter(lambda u: u.health + u.shield >= config.GUARD_FIT) if by_need else free

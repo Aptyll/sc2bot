@@ -52,6 +52,7 @@ from bot.engage import DIVE_TARGETS, Engage
 from bot.flak import RAIDERS, SHOOTERS, Flak
 from bot.judge import Judge, hit_points
 from bot.lance import best_line, colossus, reached
+from bot.linewatch import LineWatch
 from bot.lockon import walks_away
 from bot.lookouts import WatchLine
 from bot.march import WALKERS, March, minds
@@ -129,6 +130,7 @@ ROLES_OF = {
     "strike": {"strike"}, "home_guard": {"homeguard"}, "runby": {"runby"}, "spies": {"spy"}, "worms": {"worm"}, "hunters": {"hunt"},
     "rovers": {"rover"}, "pickets": {"picket"}, "vision": {"tower", "poke"}, "walk_home": {"homeward"}, "early_posts": {"guard"},
     "gate": {"gate"}, "airwatch": {"airwatch"}, "shipwatch": {"shipwatch"}, "drops": {"dropguard"}, "tempests": {"tempests"},
+    "linewatch": {"linewatch"},
     "four_gate": {"fourgate"},
 }
 
@@ -208,6 +210,7 @@ class Army:
         self.drops = Drops(self)          # loaded transports on their way into our bases
         self.airwatch = AirWatch(self)    # mutalisks: some Stalkers wait for them between the inner mineral lines
         self.shipwatch = ShipWatch(self)  # the same for Battlecruisers, and Stalkers before everything else
+        self.linewatch = LineWatch(self)  # Banshees: an Observer and two Stalkers at every mineral line
         self.tempests = TempestHunt(self)  # Stalkers that go after Tempests until those are dead
         self.way_home = WayHome(self)
         self.strike = Strike(self)
@@ -633,7 +636,7 @@ class Army:
 
     def prey(self) -> frozenset[int]:
         """Enemies that a group of its own deals with. Everybody else takes no notice of them."""
-        return self.airwatch.prey | self.shipwatch.prey | self.tempests.prey
+        return self.airwatch.prey | self.shipwatch.prey | self.tempests.prey | self.linewatch.prey
 
     def _with_recent(self, threats: Units) -> Units:
         """The threats, and those that went out of sight a moment ago. One step into the fog used to end the alarm: in
@@ -712,6 +715,7 @@ class Army:
         run("rush", self.rush.save_refunds)
         run("bunker_watch", self.rush.bunkers.step)
         threats = self.threats()
+        threats = run("linewatch", self.linewatch.step, threats, otherwise=threats)
         threats = run("early_posts", bot.early.leave_to_guards, threats, otherwise=threats)
         ours = self.value(self.units())
         run("beating", self._look_for_a_beating, ours)
@@ -721,7 +725,8 @@ class Army:
         # called them all and 3 colossi nobody.
         if self.value(threats) >= config.ALARM_SHARE * ours and threats and not self.posts.local:
             self._alarm_until = bot.time + config.ALARM_SECONDS
-        no_lookouts = bot.time < self._alarm_until or self.rush.all_hands or self.strike.takes_everyone or self._few_against_a_push()
+        no_lookouts = (bot.time < self._alarm_until or self.rush.all_hands or self.strike.takes_everyone or self._few_against_a_push()
+                       or self.linewatch.short)
         run("rovers", self.rovers.run, no_lookouts)
         run("pickets", self._pickets, no_lookouts)
         run("vision", self._vision_duty, no_lookouts)
@@ -1968,14 +1973,14 @@ class Army:
                 continue
             u.move(point)
 
-    def guard_attack(self, u: Unit, intruders: Units) -> None:
+    def guard_attack(self, u: Unit, intruders: Units, home: Point2 | None = None) -> None:
         """A lone mineral line guard against a reaper, oracle or drop: press forward instead of kiting back.
 
         Stepping back between shots, the army habit, let staged reapers trade with the probes and leave alive.
         """
         if u.shield <= 0.25 * u.shield_max:
             blink = self.bot.already_pending_upgrade(Up.BLINKTECH) == 1
-            self._stalker(u, intruders.closer_than(12, u), intruders.closest_to(u).position, self.bot.early.spot, blink)
+            self._stalker(u, intruders.closer_than(12, u), intruders.closest_to(u).position, home or self.bot.early.spot, blink)
             return
         intruders = self._makers_first(intruders)
         in_range = intruders.filter(lambda e: u.target_in_range(e))
@@ -2250,7 +2255,7 @@ class Army:
         self._part("observers", self._place_observers, army, target)
 
     def _place_observers(self, army: Units, target: Point2) -> None:
-        obs = self.bot.units(U.OBSERVER)
+        obs = self.linewatch.eyes(self.bot.units(U.OBSERVER))
         if not obs:
             return
         rally = self.rally_point()

@@ -755,6 +755,17 @@ class Macro:
         robots = self.colossi() + self.immortals() + self.disruptors()
         return robots >= (config.FRONT_PRISM_AFTER if bot.pvp is None else config.FRONT_PRISM_AFTER_PVP)
 
+    def observers_due(self) -> int:
+        """Against Banshees one for every mineral line (bot/linewatch.py), and one more for the army later. They come as soon as there is no
+        money for an immortal anyway: against Phobos the robotics facility stood idle from 4:12 to 6:42 with up to 400 gas in the bank, and
+        our only observer flew from base to base."""
+        n = 2 if self.second_observer_due() else 1
+        lines = self.bot.army.linewatch.eyes_wanted()
+        later = self.bot.time > config.SECOND_OBSERVER_FROM
+        if lines and (later or self.immortals() + self.colossi() >= 1 or not self.bot.can_afford(U.IMMORTAL)):
+            n = max(n, lines + int(later))
+        return n
+
     def second_observer_due(self) -> bool:
         """One goes with the army, one stays at home. Against Terran, when an early Starport is all we have seen, two colossi come
         before it: in two practice games it stood in their way, and the second colossus was out at 6:52 and 7:15 instead of 6:30.
@@ -777,7 +788,7 @@ class Macro:
     def train_robo(self) -> None:
         bot = self.bot
         resp = bot.scouting.read.response
-        self._observers_wanted = 2 if self.second_observer_due() else 1
+        self._observers_wanted = self.observers_due()
         self._free_a_robo()
         # Against Protoss an immortal comes before the observer, unless something cloaked is about or there is no gas for it. A few
         # come before the prism.

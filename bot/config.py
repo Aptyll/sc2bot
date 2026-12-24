@@ -1717,6 +1717,24 @@ SHIP_FLEET = 3                    # who had this many goes on: Tempests for so m
 SHIP_STARGATES = 3                # one for each ship, up to this many. Three of them take the gas of five geysers
 SHIP_PYLON_SPARE = 8              # supply more than usual: pylons are what they shoot after the probes
 
+# Banshees over our mineral lines: an Observer and two Stalkers stay at each of them (bot/linewatch.py).
+LINEWATCH = _flag("BULWARK_LINEWATCH", True)
+LINE_GUARDS = 2                   # at each line, and for each Banshee over it
+LINE_EYES = 3                     # so many lines get an Observer of their own, those with the most probes first
+LINE_PROBES = 8                   # a line with fewer is left alone
+LINE_MEMORY = 120.0               # one we have not seen for this long doesn't come any more
+LINE_NEAR = 16.0                  # it is over a line: this close to the middle of it
+LINE_OURS = 22.0                  # nobody else goes for one that is this close to a line with a pair
+LINE_REACH = 12.0                 # the pair steps up to a flyer this close to the middle of the line...
+LINE_REACH_GROUND = 10.0          # ...and to anybody else this close
+LINE_HIDE = 8.0                   # nobody can see it: keep this far away
+LINE_SENTRY = 25.0                # a Sentry goes only if no Stalker is closer than this many cells more
+LINE_FIT = 70.0                   # hit points and shields whoever goes there should have...
+LINE_UNFIT = 45.0                 # ...and with fewer than this another one takes over
+LINE_KEEP = 8.0                   # who stands there stays, unless another one is this much closer
+LINE_CALL = 70.0                  # nobody comes from further away
+LINE_FRONT = 1.0                  # if the ground army at our bases is worth this many times those who are left, only pairs with a Banshee stay
+
 # Tempests that keep out of our reach (bot/tempests.py): all free Stalkers go after them and don't turn round.
 TEMPEST_HUNT = _flag("BULWARK_TEMPEST_HUNT", True)
 TEMPEST_WIN = 1.3                 # the free Stalkers gather when all of them are this many times stronger than what is there, cannons and
