@@ -13,6 +13,7 @@ from sc2.position import Point2
 
 from bot import config
 from bot.buried import Spot
+from bot.drops import Landing
 from bot.economy import Economy
 from bot.probe_safety import (
     GAME_SPEED,
@@ -37,6 +38,7 @@ from bot.probe_safety import (
 )
 from bot.safe_way import Way
 from bot.split import walk_distance
+from tests.stand_ins import NO_DROPS
 
 MAIN, NATURAL, THIRD = 1, 2, 3
 WALK = 10.0
@@ -323,7 +325,7 @@ class Scripted(ProbeSafety):
         halls = Units([Thing(t, 40 * i, health=1000, shield=1000) for i, t in enumerate(crews)])
         eco = SimpleNamespace(closed=set(), raided=set(), refill_gas_until=0.0, patches_at=lambda tag: 8, patch_of={})
         eco.patches_open = lambda: {t * 10 + i: t for t in crews if t not in eco.closed for i in range(8)}
-        army = SimpleNamespace(rush=SimpleNamespace(grouped=False, _base=None), worker_defenders=set())
+        army = SimpleNamespace(rush=SimpleNamespace(grouped=False, _base=None), worker_defenders=set(), drops=NO_DROPS)
         super().__init__(SimpleNamespace(townhalls=halls, economy=eco, army=army, time=0.0, time_formatted="", workers=[],
                                          enemy_units=[], state=SimpleNamespace(game_loop=0),
                                          client=SimpleNamespace(game_step=2)))
@@ -500,7 +502,8 @@ class Road:
             for k in range(8):
                 self.eco._base_of_patch[h.tag * 10 + k] = h
                 self.eco._minerals[h.tag * 10 + k] = Thing(h.tag * 10 + k, h.position.x, h.position.y)
-        army = SimpleNamespace(rush=SimpleNamespace(grouped=False, _base=None), worker_defenders=set(), units=lambda: Units())
+        army = SimpleNamespace(rush=SimpleNamespace(grouped=False, _base=None), worker_defenders=set(), units=lambda: Units(),
+                               drops=NO_DROPS)
         bot = SimpleNamespace(townhalls=self.halls, economy=self.eco, army=army, time=100.0, time_formatted="", workers=[self.probe],
                               units=[], reserved_workers=set(), state=SimpleNamespace(game_loop=0), enemy_units=[],
                               start_location=Point2((10, 30)), is_visible=lambda pos: self.sight, expansion_locations_list=[],
@@ -919,3 +922,20 @@ def test_probes_do_not_come_back_to_the_same_liberator():
     assert look(road, 2, hit=True) and look(road, 30)
     road.safety.bot.enemy_units = []
     assert not look(road, 6)
+
+
+def test_probes_leave_before_the_marines_are_out():
+    transport = SimpleNamespace(tag=9, type_id=UnitTypeId.MEDIVAC)
+    road = mining()
+    bot = road.safety.bot
+    here = Landing(Point2((96, 30)), transport, THIRD, 1.0)
+    bot.army = SimpleNamespace(**vars(bot.army) | {"value": lambda units: 175.0 * len(units), "worker_defenders": set(),
+                                                   "drops": SimpleNamespace(landings=lambda: [here])})
+    assert look(road, 1)
+    bot.army.drops.landings = lambda: []
+    assert not look(road, 6)                                      # it flew on, or it is dead
+    bot.army.drops.landings = lambda: [here]
+    road.safety._defenders = lambda close, probes_help=True: [(None, 1.0)] * 3
+    assert not look(road, 2)                                      # three stalkers wait there for one medivac
+    bot.army.drops.landings = lambda: [here, Landing(Point2((97, 30)), transport, THIRD, 1.0)]
+    assert look(road, 1)                                          # too few against two of them

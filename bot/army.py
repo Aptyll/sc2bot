@@ -47,6 +47,7 @@ from bot.build_read import LIFTED, TOWNHALLS, WORKERS
 from bot.chase import Chase
 from bot.cliffs import Cliffs, Plan
 from bot.combat import Beating, Side, Stance, battery_hp, choose_point, decide, probes_needed, sentry_cap, strength_ratio
+from bot.drops import TRANSPORTS, Drops
 from bot.engage import DIVE_TARGETS, Engage
 from bot.flak import RAIDERS, SHOOTERS, Flak
 from bot.judge import Judge
@@ -189,6 +190,7 @@ class Army:
         self.chase = Chase(self.bot)
         self.answer = Answer(self)        # who goes where when our bases are attacked
         self.flak = Flak(self)            # flyers at our bases: who can hit them, and what is missing
+        self.drops = Drops(self)          # loaded transports on their way into our bases
         self.airwatch = AirWatch(self)    # mutalisks: some Stalkers wait for them between the inner mineral lines
         self.way_home = WayHome(self)
         self.strike = Strike(self)
@@ -222,6 +224,7 @@ class Army:
         if tag in self._tower_of:
             self._tower_cooldown[self._tower_of[tag]] = self.bot.time + config.LOOKOUT_COOL_OFF
         self.rush.on_unit_destroyed(tag)
+        self.drops.on_unit_destroyed(tag)
         self.strike.on_unit_destroyed(tag)
         self.rovers.on_unit_destroyed(tag)
 
@@ -480,8 +483,10 @@ class Army:
         The game reveals units that shoot at us from the dark or from high ground. python-sc2 calls them snapshots, like
         buildings we only remember, and we used to skip them: two tanks shot 6 of 12 stalkers that stood still.
         """
+        drops = {e.tag for e in self.drops.coming()} if self.answer.on else ()
         return self.bot.enemy_units.filter(
-            lambda u: u.type_id not in HARMLESS
+            lambda u: u.tag in drops
+            or u.type_id not in HARMLESS
             and not u.is_hallucination
             and (u.can_attack or u.type_id in DANGEROUS_NO_WEAPON)
         )
@@ -1771,6 +1776,7 @@ class Army:
             return
         # Walking away from a probe only gives it time to run or mine.
         soldiers = near.exclude_type(WORKERS) if config.STAND_BY_WORKERS else near
+        soldiers = soldiers.exclude_type(TRANSPORTS)
         if config.MAKERS_FIRST:
             soldiers = soldiers.filter(lambda e: e.type_id not in MADE)     # nobody gets away from Interceptors
         if soldiers and not loaded(u):
@@ -1907,7 +1913,7 @@ class Army:
         """Damage per second we stop taking, per shot it costs to kill it."""
         left = e.health + e.shield - self._damage_on_its_way(e)
         shots = max(1.0, math.ceil(left / max(self._shot(u, e), 1.0)))
-        return max(self._dps(e, u), 1.0) / shots
+        return max(self._dps(e, u) if e.type_id not in TRANSPORTS else self.drops.menace(e), 1.0) / shots
 
     def _shot(self, u: Unit, e: Unit) -> float:
         key = (u.type_id, e.type_id, u.attack_upgrade_level, e.armor_upgrade_level, e.has_buff(BuffId.GUARDIANSHIELD))

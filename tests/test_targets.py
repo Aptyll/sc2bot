@@ -11,7 +11,7 @@ from bot.army import Army
 from bot.shots import loaded
 
 # type -> (our stalker's damage per shot, its damage per shot against a stalker, seconds between its shots)
-ENEMIES = {U.MARINE: (13, 5, 0.61), U.ZEALOT: (12, 14, 0.86), U.IMMORTAL: (17, 49, 1.04)}
+ENEMIES = {U.MARINE: (13, 5, 0.61), U.ZEALOT: (12, 14, 0.86), U.IMMORTAL: (17, 49, 1.04), U.MEDIVAC: (17, 0, 0)}
 
 
 def enemy(tag, type_id, hp):
@@ -76,6 +76,15 @@ def test_the_dangerous_unit_goes_before_the_weak_one():
 
 def test_a_nearly_dead_unit_goes_first():
     assert Fight(enemy(0, U.ZEALOT, 12), enemy(1, U.IMMORTAL, 300)).shoot(100) == 0
+
+
+def test_a_loaded_medivac_goes_before_those_who_are_out():
+    fight = Fight(enemy(0, U.MARINE, 45), enemy(1, U.MEDIVAC, 150))
+    fight.army.drops = SimpleNamespace(menace=lambda e: 95.0)
+    assert fight.shoot(100) == 1
+    fight = Fight(enemy(0, U.MARINE, 45), enemy(1, U.MEDIVAC, 150))
+    fight.army.drops = SimpleNamespace(menace=lambda e: 0.0)          # nobody is inside any more
+    assert fight.shoot(100) == 0
 
 
 def order_near(*enemies, cooldown=0.0, ground=lambda p: True):

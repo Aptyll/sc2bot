@@ -10,7 +10,7 @@ of nine games (research/against-terran.md).
 
 Workers, bases and buildings come from the replay (any game of ours against a Terran, see ghost.py). The army comes from
 ARMY below (`--even`: EVEN), less when it has fewer workers than the replay. `--push`: the second from which on it leaves home, as soon as
-its army is worth `--want` times ours.
+its army is worth `--want` times ours. `--drops 345`: from that second on it also drops Marines into our mineral lines (bio_drops.py).
 
 Prints a line every 20 s with both armies, what the opponent does, and one RESULT line. Two clients run side by side, about
 5 minutes for a game until 10:40 with three at once on 4 cores. Such games are not deterministic: watch how the push is met.
@@ -29,6 +29,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from bio_drops import Dropper, OurSide  # noqa: E402
 from ghost import FIGHTERS, Ghost, Player, Shared, schedule  # noqa: E402
 from sc2 import maps  # noqa: E402
 from sc2.data import Race  # noqa: E402
@@ -46,16 +47,16 @@ KINDS = (U.MARINE, U.MARAUDER, U.MEDIVAC, U.SIEGETANK)
 BIO = {U.MARINE, U.MARAUDER}
 # Second, and how many of KINDS it has made by then: a good player who loses no SCVs.
 ARMY = [(0, 0, 0, 0, 0), (110, 0, 0, 0, 0), (180, 4, 0, 0, 0), (240, 11, 0, 0, 0), (300, 20, 2, 2, 0), (360, 31, 6, 4, 1),
-        (420, 44, 11, 5, 2), (480, 58, 16, 7, 3), (540, 72, 22, 8, 4), (600, 86, 28, 9, 5), (900, 156, 55, 14, 9)]
+        (420, 44, 11, 5, 2), (480, 58, 16, 7, 3), (540, 72, 22, 8, 4), (600, 86, 28, 9, 5), (900, 156, 55, 14, 9), (1200, 226, 82, 20, 13)]
 # The same resources with nearly as many Marauders as Marines: what most people make against Protoss (--even).
 EVEN = [(0, 0, 0, 0, 0), (110, 0, 0, 0, 0), (180, 3, 1, 0, 0), (240, 8, 3, 0, 0), (300, 14, 8, 1, 0), (360, 18, 14, 3, 0),
-        (420, 26, 20, 4, 0), (480, 34, 28, 6, 0), (540, 44, 35, 7, 0), (600, 54, 42, 8, 0), (900, 100, 80, 14, 0)]
+        (420, 26, 20, 4, 0), (480, 34, 28, 6, 0), (540, 44, 35, 7, 0), (600, 54, 42, 8, 0), (900, 100, 80, 14, 0), (1200, 150, 125, 22, 0)]
 MELEE = {U.ZEALOT, U.ARCHON, U.DARKTEMPLAR}
 FIRST = {U.COLOSSUS, U.HIGHTEMPLAR}
 REACTION = 0.5          # seconds until it notices a storm
 
 
-class Bio(Ghost):
+class Bio(Dropper, Ghost):
     push, want, table = 500.0, 0.8, ARMY
 
     async def on_start(self) -> None:
@@ -68,6 +69,7 @@ class Bio(Ghost):
         self.researched: set[R] = set()
         self.storms_seen: dict[Point2, float] = {}
         self.events: list[dict] = []
+        self.ready_to_drop()
 
     def note(self, what: str, **more) -> None:
         self.events.append({"t": round(self.time), "what": what, **more})
@@ -118,10 +120,15 @@ class Bio(Ghost):
                     self.note("research " + up.name)
 
     # ------------------------------------------------------------- the army --
+    def army(self):
+        """Without those who fly to a drop."""
+        return super().army().tags_not_in(self.dropping())
+
     def value(self, units) -> float:
         return sum(self.worth(U.SIEGETANK if u.type_id == U.SIEGETANKSIEGED else u.type_id) for u in units)
 
     def fight(self, iteration: int) -> None:
+        self.drops(self.army(), iteration)
         army = self.army()
         if not army:
             return
@@ -239,6 +246,7 @@ class Watched(Player):
     army_now: list[tuple[Point2, float]] = []
     opponent: Bio
     say = 240.0
+    probe_tags: set[int] = set()       # those in an assimilator are not in the list for a moment
 
     async def on_step(self, iteration: int) -> None:
         await super().on_step(iteration)
@@ -246,13 +254,18 @@ class Watched(Player):
         cost = {t: self.calculate_unit_value(t) for t in {u.type_id for u in army}}
         Watched.halls = [h.position for h in self.townhalls]
         Watched.army_now = [(u.position, cost[u.type_id].minerals + cost[u.type_id].vespene) for u in army]
+        OurSide.halls, OurSide.army, OurSide.probes = Watched.halls, Watched.army_now, [w.position for w in self.workers]
+        OurSide.dead_probes += len(self.probe_tags & self.state.dead_units)
+        self.probe_tags = self.workers.tags | self.probe_tags - self.state.dead_units
+        OurSide.look(self.time, self.enemy_units(U.MEDIVAC))
         if self.time < self.say or not self.opponent.units:
             return
         self.say = self.time + 20
         theirs = self.opponent.army()
         print("LINE", json.dumps({
             "t": round(self.time), "army": round(Shared.our_value), "theirs": round(self.opponent.value(theirs)), **self.trade(),
-            "probes": self.workers.amount, "bases": self.townhalls.ready.amount, "bank": [self.minerals, self.vespene],
+            "probes": self.workers.amount, "dead_probes": OurSide.dead_probes, "bases": self.townhalls.ready.amount,
+            "bank": [self.minerals, self.vespene],
             "our_units": dict(Counter(u.name.lower() for u in army).most_common(8)),
             "their_units": dict(Counter(u.name.lower() for u in theirs).most_common(6))}), flush=True)
 
@@ -270,6 +283,7 @@ def main() -> int:
     ap.add_argument("--want", type=float, default=Bio.want, help="...once its army is worth this share of ours")
     ap.add_argument("--strength", type=float, default=1.0, help="this many times the army in ARMY")
     ap.add_argument("--even", action="store_true", help="nearly as many Marauders as Marines, not mostly Marines")
+    ap.add_argument("--drops", type=float, help="from this second on it flies two Medivacs at a time into our mineral lines")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--time-limit", type=int, default=640, help="game seconds")
     ap.add_argument("--debug", action="store_true", help="show the bot's own log")
@@ -282,7 +296,7 @@ def main() -> int:
     Ghost.rows = [r for r in rows if r[1] not in FIGHTERS and r[1][0] != "-"]
     map_name = args.map or next(p.stem for p in Paths.MAPS.rglob("*.SC2Map") if p.stem.startswith(title.replace(" ", "")))
     Player.limit, Ghost.strength, Bio.push, Bio.want = args.time_limit, args.strength, args.push, args.want
-    Bio.table = EVEN if args.even else ARMY
+    Bio.table, Bio.first_drop = EVEN if args.even else ARMY, args.drops
     opponent, player = Bio(), Watched()
     Watched.opponent = opponent
     try:
@@ -293,7 +307,8 @@ def main() -> int:
     print("RESULT " + json.dumps({
         "push": args.push, "map": map_name, "seed": args.seed, "strength": args.strength, "time": round(player.time),
         "army": round(Shared.our_value), "theirs": round(opponent.value(opponent.army())), **player.trade(),
-        "probes": player.workers.amount, "bases": player.townhalls.amount, "waves": opponent.waves, "errors": player.errors}), flush=True)
+        "probes": player.workers.amount, "dead_probes": OurSide.dead_probes, "drops": opponent.sent, "bases": player.townhalls.amount,
+        "waves": opponent.waves, "errors": player.errors}), flush=True)
     return 0
 
 

@@ -187,7 +187,7 @@ def tank_in_the_dark():
 
 
 def test_a_tank_that_shoots_from_the_dark_is_an_enemy():
-    bot = SimpleNamespace(time=600.0)
+    bot = SimpleNamespace(time=600.0, state=SimpleNamespace(game_loop=0))
     bot.enemy_units = Units([tank_in_the_dark()], bot)
     assert Army(bot).enemy_fighters().amount == 1
 

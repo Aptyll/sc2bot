@@ -170,10 +170,11 @@ class AirWatch:
             self.formed += 1
             log.info("[%s] air watch: %d stalkers wait for mutalisks (%.0f) at (%.0f, %.0f)", self.bot.time_formatted, len(chosen), flock, *place)
 
-    def _mined(self, nexus: Unit) -> bool:
+    def mined(self, nexus: Unit) -> bool:
         return bool(self.bot.mineral_field.closer_than(10, nexus))
 
-    def _line(self, nexus: Unit) -> Point2:
+    def line(self, nexus: Unit) -> Point2:
+        """The middle of its mineral line."""
         if nexus.tag not in self._lines:
             minerals = self.bot.mineral_field.closer_than(10, nexus)
             self._lines[nexus.tag] = nexus.position.towards(minerals.center, LINE) if minerals else nexus.position
@@ -188,10 +189,10 @@ class AirWatch:
     def _waiting_place(self, halls: Units) -> Point2 | None:
         """Between the mineral lines where the army doesn't stand. That is at the two outermost bases once there are three."""
         outer = {b.tag for b in self.army.posts.outer()} if len(halls) > 2 else set()
-        inner = [h for h in halls if h.tag not in outer and self._mined(h)]
+        inner = [h for h in halls if h.tag not in outer and self.mined(h)]
         key = tuple(sorted(h.tag for h in inner))
         if key != self._halls:
-            cell = middle_of([self._way(self._line(h)) for h in inner]) if inner else None
+            cell = middle_of([self._way(self.line(h)) for h in inner]) if inner else None
             self._halls, self._place = key, Point2((cell[0] + 0.5, cell[1] + 0.5)) if cell else None
         return self._place
 
@@ -207,7 +208,7 @@ class AirWatch:
             self._track = [(t, p) for t, p in self._track if now - t < 1.0] + [(now, center)]
             (t0, p0), dt = self._track[0], now - self._track[0][0]
             speed = ((center.x - p0.x) / dt, (center.y - p0.y) / dt) if dt > 0.2 else (0.0, 0.0)
-            lines = [self._line(h) for h in halls if self._mined(h)] or [place]
+            lines = [self.line(h) for h in halls if self.mined(h)] or [place]
             last = lines.index(self._last) if self._last in lines else None
             stand = self._last = lines[next_line(lines, center, speed, last)]
             close = [e for e in flock if e.distance_to(stand) < config.AIRWATCH_REACH]

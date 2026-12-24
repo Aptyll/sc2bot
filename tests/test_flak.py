@@ -13,6 +13,7 @@ from bot.army import Army, Mode
 from bot.flak import Flak
 from bot.scouting import ComingArmy
 from bot.strike import Strike
+from tests.stand_ins import NO_DROPS
 
 VALUE = {U.BANSHEE: 250.0, U.STALKER: 175.0, U.ZEALOT: 100.0, U.IMMORTAL: 375.0, U.MARINE: 50.0}
 BASE, THEIRS = Point2((20, 20)), Point2((120, 120))
@@ -45,7 +46,7 @@ def an_army(units, raid, mode=Mode.DEFEND, since=10.0):
     army.detached, army.mode, army._raid_at = {}, mode, 0.0
     army.strike = NS(attacking=mode is Mode.DEFEND)
     army._raid_value, army.rally_point = army.value, lambda: BASE
-    army.flak = Flak(army)
+    army.flak, army.drops, army.answer = Flak(army), NO_DROPS, NS(on=True)
     army.flak._since = army.flak._last = army.bot.time
     army.bot.time += min(since, config.FLAK_BREAK)
     army.flak._since = army.bot.time - since
@@ -135,7 +136,7 @@ def test_nobody_walks_under_what_he_cannot_hit(stalkers):
     bot = NS(time=600.0, time_formatted="10:00", buried=NS(spots={}),
              _distance_units_to_pos=lambda units, p: [u.distance_to(p) for u in units])
     army = NS(bot=bot, value=lambda group: sum(VALUE[u.type_id] for u in group), _seen={}, _micro=lambda *a, **k: None,
-              stay=lambda units, where, **k: stayed.extend(units), posts=NS(behind=lambda group: 0.0))
+              stay=lambda units, where, **k: stayed.extend(units), posts=NS(behind=lambda group: 0.0), drops=NO_DROPS)
     answered = Answer(army).send(Units(units, bot), raid, BASE, BASE)
     assert len(stayed) == 8 and all(u.type_id is U.ZEALOT for u in stayed)
     assert answered.rest.amount == stalkers and (answered.target is None) == (stalkers == 0)
