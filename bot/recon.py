@@ -181,7 +181,10 @@ class Recon:
         # In a fight the caster itself also keeps 75.
         reserve = config.GUARDIAN_SHIELD_ENERGY if bot.army.in_combat else 0
         ready = sentries.filter(lambda s: s.energy >= config.HALLUCINATION_ENERGY + reserve)
-        if sentries.amount >= 2:
+        # But not yet for the second look: waiting for that reserve, nobody saw their army from 4:21 to 5:13.
+        early = (config.SECOND_SENTRY and bot.time < config.SCOUT_BEFORE_SHIELD_UNTIL and not scouts
+                 and not bot.army.in_combat and not bot.macro.under_threat())
+        if sentries.amount >= 2 and not early:
             ready = ready.filter(
                 lambda c: c.energy >= config.HALLUCINATION_ENERGY + config.GUARDIAN_SHIELD_ENERGY
                 or any(o.tag != c.tag and o.energy >= config.GUARDIAN_SHIELD_ENERGY for o in sentries)
