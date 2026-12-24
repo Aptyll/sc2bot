@@ -700,10 +700,18 @@ class Macro:
         """We just lost a fight: three stalkers in 4 seconds are better than a colossus in a minute, however much is banked."""
         return self.losing() or self.rebuilding()
 
-    def phoenix_supply(self) -> int:
-        """The same for the phoenixes against Terran, once there is a stargate: they took the room of the colossi."""
+    def room_for_plan(self) -> bool:
+        """Against Protoss, once the late mix has begun: the last supply is for the units that are worth more, while there is gas
+        for them. Not after a lost fight or while something bigger than our army is coming: then every zealot counts."""
         bot = self.bot
-        if bot.pvt is None or not config.ROOM_FOR_PLAN or not self.count(U.STARGATE) or self._army_now():
+        return (config.PVP_ROOM and bot.pvp is not None and bot.time >= config.PVP_LATE_FROM and not self._army_now()
+                and not self._no_gas_for(U.IMMORTAL))
+
+    def phoenix_supply(self) -> int:
+        """The same for the phoenixes against Terran and Protoss, once there is a stargate: they took the room of the colossi."""
+        bot = self.bot
+        on = config.ROOM_FOR_PLAN and not self._army_now() if bot.pvt is not None else self.room_for_plan()
+        if not on or not self.count(U.STARGATE):
             return 0
         return round(2 * max(0, config.PHOENIX_GUARDS + bot.midgame.hunters - self.phoenixes()))
 
