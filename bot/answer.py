@@ -31,6 +31,7 @@ from sc2.unit import Unit
 from sc2.units import Units
 
 from bot import config
+from bot.flak import SHOOTERS
 
 if TYPE_CHECKING:
     from bot.army import Army
@@ -175,6 +176,14 @@ class Answer:
         mem.main, mem.main_value, mem.main_seen = tags[main], values[main], now
         rest = self._squads(mem, ours, groups, values, tags, main, values[main], rally)
         group = Units(groups[main], self.bot)
+        if config.FLAK and all(e.is_flying for e in group):
+            # Nobody walks under what he can't hit: 8 Zealots stood below a Banshee for 25 seconds.
+            others = rest.filter(lambda u: u.type_id not in SHOOTERS)
+            if others:
+                army.stay(others, rally, group=key)
+                rest = rest.tags_not_in(others.tags)
+            if not rest:
+                return Answered(rest, None, None)
         return Answered(rest, group.closest_to(home).position, group.closest_to(rest.center if rest else rally).position, group)
 
     def _same_army(self, ours: Sequence[Unit], main: list[Unit] | None, group: list[Unit], worth: float) -> bool:
@@ -196,6 +205,8 @@ class Answer:
 
     def total(self, foes: list[Unit], fought: Set[int] = frozenset()) -> float:
         """What these are worth together, with those we saw near them a moment ago, except for the ones being fought."""
+        if not foes:
+            return 0.0
         return sum(self._worth([[foes[i] for i in g] for g in split_groups([e.position for e in foes], config.ANSWER_LINK)],
                                fought))
 
