@@ -64,3 +64,36 @@ What went wrong on the way, so nobody tries it again:
 
 Open: the Terran loss on Ley Lines, where the enemy attacks our bases from about 9:10 and most of our
 army is dead by 10:00, before the first strike can leave.
+
+## Everyone or nobody (2026-12-24)
+
+Until now an attack below full supply left with three quarters of the army at most, whatever the odds, and with less in practice: hurt units, lookouts and squads stay home too.
+All 88 attacks of ours that left between 7:00 and 16:00 in 63 ladder games, by the size of our whole army against their real one (cost, read from the replays).
+"Nearly everyone" = at least 80% of our army was in it. Losses at home during the attack count as well:
+
+| Our army when it left | Who went | Attacks | Army killed / lost | Bases destroyed | Workers killed |
+| --- | --- | ---: | --- | ---: | ---: |
+| under 1.35 times theirs, below full supply | a part | 8 | 16,800 / 31,500 = 0.53 | 0 | 0 |
+| under 1.35 times, full | a part | 4 | 14,500 / 11,175 = 1.30 | 0 | 0 |
+| | nearly everyone | 2 | 12,975 / 8,675 = 1.50 | 5 | 51 |
+| 1.35 to 3 times | a part | 27 | 86,050 / 65,400 = 1.32 | 18 | 290 |
+| | **nearly everyone** | 24 | 182,100 / 104,100 = **1.75** | **68** | 949 |
+| more than 3 times | a part | 4 | 6,650 / 1,675 = 3.97 | 5 | 94 |
+| | nearly everyone | 19 | 49,250 / 41,300 = 1.19 | 33 | 460 |
+
+**With the same lead, everyone destroys four times as many bases per attack as a part does.** And a part that leaves without a lead only loses units. The version of tonight still did both: against TYPHON
+(Zerg, 5229771) seven attacks with 1,950 to 4,200 of about 7,000 left from 9:04 to 12:34, five of them lost at least as much as they killed. At 12:45 nearly everyone went, killed 10,150 for 4,150 and won.
+
+Now (`BULWARK_ALL_OR_NOBODY`):
+
+- **The rule of the early attacks goes on after 10:00, at any supply:** nearly everyone goes when that group is worth 1.35 times their whole army as it will be 45 seconds later, and we have just seen it.
+- **Below full supply nobody goes** when we have just seen that it is not enough. When we don't know where their army is, a part still leaves and looks.
+- At full supply nothing changes: everyone from 1.4 times their army on (less with a full bank), else a part, because we can't grow any more.
+
+How well the bot knows their army when it decides was checked by running its rule over 67 ladder games: from 8:00 to 15:00 its guess is 3% to 5% too high in the middle, between 0.8 and 1.4 times the truth in
+eight of ten cases. From 10:00 to 16:00 the new rule would have sent everyone 29 times below full supply. 35 seconds later the group was worth 1.5 times their real army in the middle, and less than
+1.1 times in 4 of 25 cases.
+
+What this can't show: nearly all attacks with everyone left at full supply, because the old rule asked for that, and the opponents were not the same. Six more attacks of that size are not worth waiting for,
+so the ladder decides.
+
