@@ -23,6 +23,9 @@ Ladder numbers come from `data/ladder.js`. Refresh them with `python tools/ladde
 The navbar is built by `assets/nav.js` from one list. To add a page, add it there and put
 `<header id="site-nav"></header>` and `<script src="assets/nav.js"></script>` in the new page.
 
+Every page's `<head>` has the tags for link previews. Change `og:title` together with `<title>`. The preview picture is
+`images/preview.jpg`, made from `assets/preview.html`. `404.html` shows for wrong addresses.
+
 ## Colors
 
 All colors are variables at the top of `assets/style.css`. Use those, not new hex values.
@@ -66,7 +69,9 @@ Add an entry at the top of `docs/data/ideas.js`. The comment there explains the 
 
 1. Save the video as `docs/media/<name>.mp4` (H.264, 1280x720, no sound, under about 2 MB).
 2. Save a still from it as `docs/images/<name>.jpg`.
-3. Use `clip: "<name>"` in a data file, or `<div class="media" data-clip="<name>" data-alt="What it shows"></div>` in a page.
+3. Make the small version for phones and cards (without it they load the big one):
+   `ffmpeg -i docs/media/<name>.mp4 -vf scale=768:-2 -crf 28 -an -movflags +faststart docs/media/small/<name>.mp4`
+4. Use `clip: "<name>"` in a data file, or `<div class="media" data-clip="<name>" data-alt="What it shows"></div>` in a page.
 
 Clips play only while on screen, and stay still for people who ask their system for less motion.
 
