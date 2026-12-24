@@ -36,8 +36,12 @@ zerglings with 15 roaches of the same cost. 14 stalkers with 15 zealots, or 24 z
 to half of the army left. With the roaches in it, only mixes with Void Rays won: 3 of them beside 17 stalkers, 4 of 4. In 18 of the 125
 replays the Zerg had such an army (over half zerglings, next to nothing that shoots up) at 7:00 or 8:00.
 
-There is still no rule for it, on purpose. More than half of those Zergs had hydralisks two minutes later, and then Void Rays lose: with
+There is no rule for it, on purpose. More than half of those Zergs had hydralisks two minutes later, and then Void Rays lose: with
 8 hydralisks beside 65 zerglings and 12 roaches, 23 stalkers won 3 of 4 and 16 stalkers with 3 Void Rays none.
+
+13 stalkers with 3 Carriers won all 12 fights against such armies (with roaches, with hydralisks, with both), where 23 stalkers won 4.
+But Carriers sooner did not help in full games, see "Tried and dropped". What decides there is the size of the army when the flood
+comes: 28 stalkers at 7:00 and 37 at 9:30 beat 139 zerglings and what followed them, 14,025 killed for 2,075 lost.
 
 **Weapons before armor.** With +1 weapons 23 stalkers kept 33% against the roaches and 50% against 13 hydralisks with zerglings, with
 +1 armor 23% and 45%, with neither 28% and 43%.
@@ -70,6 +74,8 @@ are a lean, not proof.** In six of them the plan still differed in small things 
   the game was lost twice out of two.
 - **Stalkers only, no flyers at all:** strong until about 10:00, then the gas stayed in the bank. Against the roach flood we were
   behind at 14:00, with a Stargate we had won by then.
+- **Carriers sooner against mostly zerglings** (first Stargate at 5:50 instead of 7:30, from 16 zerglings seen): one quick game was lost,
+  the other took more than 14:00 to win instead of 11:23. The first Carriers still came after the first floods, at 11:30.
 - **Carriers always 11.5 away:** see above.
 - **Void Rays that keep away from groups of hydralisks:** no difference.
 

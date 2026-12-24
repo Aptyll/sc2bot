@@ -226,6 +226,9 @@ class Judge:
         units that have an enemy near, and one reinforcement that met 14 of theirs on its way used to call off a strike of
         26 that stood in their base.
         """
+        if not group:
+            # Everybody is walking back to meet the rest (bot/regroup.py). They still count as this group at the next look.
+            return None
         g = self.groups.setdefault(name, _Group())
         if g.asked != self.bot.time:
             g.asked, g.answer = self.bot.time, self._look(name, g, group)

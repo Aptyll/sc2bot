@@ -783,7 +783,7 @@ class Army:
         """While closing out, a few fast units sweep the stalest places on the map for hidden buildings."""
         bot = self.bot
         hunters = {t for t, r in self.detached.items() if r == "hunt"}
-        if not self.closing_out():
+        if not self.closing_out() or config.HUNT_LAST and not self._time_to_hunt():
             for t in hunters:
                 self.detached.pop(t, None)
                 self._hunt_target.pop(t, None)
@@ -812,6 +812,11 @@ class Army:
                 self._hunt_target[tag] = target
             seen = bot.enemy_structures.closer_than(10, u)
             u.attack(seen.closest_to(u) if seen else target)
+
+    def _time_to_hunt(self) -> bool:
+        """Lone units only find buildings once hardly any army is left to meet. Until then the army has bases to attack."""
+        sc = self.bot.scouting
+        return not sc.structures or sum(s.value for s in sc.army_book.values()) < config.HUNT_ARMY
 
     def _choose_mode(self, army: Units) -> None:
         bot = self.bot

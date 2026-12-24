@@ -14,6 +14,11 @@ def _flag(name: str, default: bool) -> bool:
     return os.environ.get(name, "1" if default else "0") == "1"
 
 
+def _number(name: str, default: float) -> float:
+    """The same for a number, to try several values with one copy of the code."""
+    return float(os.environ.get(name, default))
+
+
 # ---------------------------------------------------------------- economy ---
 
 # Speed mining. A worker is told to MOVE to a point just in front of its patch
@@ -71,6 +76,14 @@ UNITS_FIRST_BANK = 500            # with more than this banked every gateway is 
 UNITS_FIRST_AT_MOST = 90.0        # seconds: a probe pays for itself in 70, so a longer war needs the economy too...
 LOSING_PAUSE = 30.0               # ...and it is a new one after this long without a lost fight
 NEXUS_WHILE_LOSING = 1500         # a nexus is a whole round of warp-ins: only with this much
+# Tech, gateways and the third nexus wait for the probes that pay for them (Macro.plan_time). A quiet game has at least
+# this many probes at these times; with fewer, it counts as earlier than it is, by PLAN_LAG seconds at most.
+PLAN_BY_PROBES = _flag("BULWARK_PLAN_BY_PROBES", True)
+PLAN_PROBES = ((0, 0), (120, 18), (180, 25), (240, 34), (300, 43), (360, 52), (420, 58))
+PLAN_LAG = 150.0
+# No third or fourth nexus, forge or stargate with less than this: about 60% of the army a quiet game has by then.
+SMALL_ARMY_FIRST = _flag("BULWARK_SMALL_ARMY_FIRST", True)
+SMALL_ARMY = ((240, 8), (300, 15), (360, 23), (420, 38))        # (seconds, army supply)
 BEATEN_WINDOW = 20.0              # seconds: over this time...
 BEATEN_SHARE = 0.2                # ...we lost this share of the army...
 BEATEN_MIN_LOSS = 300             # ...at least this much, and more than we killed
@@ -538,8 +551,10 @@ THIRD_AFTER_ARMY = _flag("BULWARK_THIRD_AFTER_ARMY", True)
 THIRD_ARMY_SUPPLY = 20            # with a timing attack read, this much army stands before the third nexus...
 THIRD_AT_LATEST = 315             # ...or it is this late
 FIRST_LOOK_BY = 82                # our nexus waits until then if we have not seen any production of theirs
-FAST_STARPORT = 175               # a starport started by then is a banshee opening until we know better (2:31 in the one that beat us)
-FAST_STARPORT_WAIT = 55           # its first banshee is over our probes 120 s after the starport, and an observer takes us 60 to 67 s
+# A starport's first banshee is over our probes 120 s after the starport was started, and an observer takes us 60 to 67 s.
+# (Until a reactor shows that it makes medivacs.) Later starports get no special treatment: our robotics facility comes at 5:30 anyway.
+STARPORT_TO_ROBO = 55
+STARPORT_MATTERS_UNTIL = 270
 DROP_NATURAL_UNTIL = 140          # a natural started before hidden production was found is cancelled until then...
 DROP_NATURAL_PROGRESS = 0.8       # ...unless it is this far along
 ONE_BASE_WAIT_FOR_LOOK = 165          # until then a slow expander gets the benefit of the doubt
@@ -768,6 +783,20 @@ COLLAPSED_LEAD = 3.0              # this many times their army: finish it off, w
 COLLAPSED_OVER = 1.5              # ...until they turn out to have more than ours divided by this
 COLLAPSED_FROM = 9 * 60
 
+# Attacking early when clearly ahead (research/early-lead.md). BULWARK_EARLY_LEAD=0 turns it off.
+# In 63 ladder games our army was at least 1.5 times theirs in 43% of them at 5:00 and in 52% at 8:00, and stayed home
+# until 8:30. The best bots win most of their games in exactly that window.
+EARLY_LEAD = _flag("BULWARK_EARLY_LEAD", True)
+EARLY_LEAD_FROM = _number("BULWARK_EARLY_FROM", 5 * 60)
+EARLY_LEAD_RATIO = _number("BULWARK_EARLY_RATIO", 1.35)  # the group that goes, against their whole army as far as we know it
+EARLY_LEAD_ALL = _flag("BULWARK_EARLY_ALL", True)        # sentries and zealots without Charge go along
+EARLY_LEAD_UNITS = 7              # no fewer than this many fighters go
+EARLY_LEAD_KEEP = 2               # units that stay home at least; new ones warp in there anyway
+EARLY_LEAD_TURN = 1.1             # on the way: we find out they have more than the group divided by this, so go back
+EARLY_LEAD_COMMIT = 30.0          # this close to the target only the fight itself can turn them around
+EARLY_LEAD_RECALL = 500.0         # an attack on our bases worth this much can call the group back...
+EARLY_LEAD_RECALL_SHARE = 0.3     # ...if it is also worth this share of our army
+
 STAND_BY_WORKERS = _flag("BULWARK_STAND_BY_WORKERS", True)    # stalkers don't step back from workers while they reload
 
 # Stepping out of storms, ravager and disruptor shots, nukes (bot/dodge.py)
@@ -784,7 +813,10 @@ CLOSEOUT_EARLIEST = 12 * 60
 CLOSEOUT_START_ARMY = 60          # army supply to start
 CLOSEOUT_MIN_ARMY = 30            # below this, back to normal attack/defend decisions
 CLOSEOUT_KILL_RATIO = 2.0         # killed value >= this x lost value
-HUNTERS = 4                       # units sweeping for hidden buildings
+HUNTERS = 4                       # units sweeping for hidden buildings...
+HUNT_LAST = _flag("BULWARK_HUNT_LAST", True)
+HUNT_ARMY = 700.0                 # ...once we know of less army than this, or of no building. Alone against an army they die, and
+                                  # new ones went from the front: half of all fighters lost while closing out in 9 test games
 
 # Early positions (bot/early_positions.py): army behind the natural's opening, a stalker by the main minerals.
 EARLY_POSITIONS_UNTIL = 6 * 60 + 30

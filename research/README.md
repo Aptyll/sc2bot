@@ -23,9 +23,9 @@ Working notes for the bot. Everything here is a draft: add, cross out, argue in 
 | [dodging.md](dodging.md) | Stepping out of storms, ravager and disruptor shots: what it saves |
 | [spending.md](spending.md) | Where the money goes in 63 ladder games, what leaked, and what was changed |
 | [finishing.md](finishing.md) | Were we ahead in the long losses, how big a lead an attack needs, and how the bot now uses one |
-| [dodging.md](dodging.md) | Stepping out of storms, ravager and disruptor shots: what it saves |
 | [against-zerg.md](against-zerg.md) | What to build against Zerg and when: why stalkers first, then Void Rays or Carriers, with test results |
 | [pvp-army.md](pvp-army.md) | Which army against Protoss: immortals, zealots with charge and archons beside the stalkers, tested in real ladder fights |
+| [early-lead.md](early-lead.md) | Attacking from 5:00 on when we are far ahead: how often we are, when such attacks pay off, how we know |
 | [open-questions.md](open-questions.md) | Things we still need to decide or test |
 
 ## Ground rules
