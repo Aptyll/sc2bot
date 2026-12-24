@@ -41,6 +41,7 @@ class Fighter:
     splash: float = 0.0       # radius around the target...
     splash_share: float = 0.0    # ...where others take this share
     dies_on_hit: bool = False    # banelings
+    hidden: bool = False      # cloaked or burrowed and nobody detects it: it shoots, and can't be shot
 
 
 @dataclass(frozen=True)
@@ -88,12 +89,17 @@ class _Side:
         self.splash = np.array([u.splash for u in units], float)
         self.splash_share = np.array([u.splash_share for u in units], float)
         self.dies_on_hit = np.array([u.dies_on_hit for u in units], bool)
+        self.shown = np.array([not u.hidden for u in units], bool)
         self.elbow = (0.85 * np.add.outer(self.radius, self.radius)) ** 2      # two of them bump into each other
         self.wait = np.zeros(self.n)
         self.damage = np.zeros((self.n, 0))
         self.reach = np.zeros((self.n, 0))
         self.shooting = np.zeros(self.n, bool)
         self.gap = np.zeros((self.n, 0))
+
+    def targets(self) -> np.ndarray:
+        """Who can be shot."""
+        return (self.hp > 0) & self.shown
 
     def lost(self) -> float:
         left = np.clip(self.hp, 0.0, None) / self.start_hp
@@ -103,8 +109,10 @@ class _Side:
 
 def simulate(ours: list[Fighter], theirs: list[Fighter], damage, walkable: np.ndarray | None = None,
              seconds: float = 25.0) -> Forecast:
-    """damage(attacker, target) -> damage per attack; asked once per pair of kinds. walkable: grid[y, x]."""
-    if not ours or not theirs:
+    """damage(attacker, target) -> damage per attack; asked once per pair of kinds. walkable: grid[y, x].
+
+    Over once everybody who can be shot is dead on one side: whoever is hidden stays, and we can go."""
+    if not ours or not any(not u.hidden for u in theirs):
         return Forecast(0.0, 0.0, sum(u.value for u in ours), sum(u.value for u in theirs), 0.0)
     a, b = _Side(ours), _Side(theirs)
     _prepare(a, b, ours, theirs, damage)
@@ -117,7 +125,7 @@ def simulate(ours: list[Fighter], theirs: list[Fighter], damage, walkable: np.nd
         hits_b, hits_a = _shoot(a, b, d), _shoot(b, a, d.T)
         a.hp -= hits_a
         b.hp -= hits_b
-        if not (a.hp > 0).any() or not (b.hp > 0).any():
+        if not a.targets().any() or not b.targets().any():
             break
         _move(a, b, walkable)
         _move(b, a, walkable)
@@ -125,8 +133,9 @@ def simulate(ours: list[Fighter], theirs: list[Fighter], damage, walkable: np.nd
 
 
 def _dps(x: _Side, y: _Side) -> float:
-    """Damage per second of all of x, averaged over what y is made of."""
-    return float((x.damage * np.where(x.reach >= 0, 1.0, 0.0) / x.cooldown[:, None] @ (y.hp / y.hp.sum())).sum())
+    """Damage per second of all of x, averaged over those of y that can be shot."""
+    share = y.hp * y.shown
+    return float((x.damage * np.where(x.reach >= 0, 1.0, 0.0) / x.cooldown[:, None] @ (share / share.sum())).sum())
 
 
 def _prepare(x: _Side, y: _Side, xs: list[Fighter], ys: list[Fighter], damage) -> None:
@@ -134,6 +143,8 @@ def _prepare(x: _Side, y: _Side, xs: list[Fighter], ys: list[Fighter], damage) -
     x.damage = np.zeros((x.n, y.n))
     for i, u in enumerate(xs):
         for j, v in enumerate(ys):
+            if v.hidden:
+                continue
             key = (u.kind, v.kind)
             if key not in known:
                 known[key] = damage(u, v)
@@ -144,7 +155,7 @@ def _prepare(x: _Side, y: _Side, xs: list[Fighter], ys: list[Fighter], damage) -
 
 def _shoot(x: _Side, y: _Side, distance: np.ndarray) -> np.ndarray:
     """Everyone with a target in range fires at the closest one, wounded first. Returns the damage to each y."""
-    alive, standing = x.hp > 0, y.hp > 0
+    alive, standing = x.hp > 0, y.targets()
     x.gap = distance - x.radius[:, None] - y.radius[None, :]
     in_range = ((x.reach >= 0) & standing[None, :] & alive[:, None]
                 & (x.gap <= x.reach + 0.05) & (x.gap >= x.min_range[:, None]))
@@ -175,7 +186,7 @@ def _move(x: _Side, y: _Side, walkable: np.ndarray | None) -> None:
     left = np.nonzero((x.hp > 0) & ~x.shooting & (x.speed > 0))[0]
     if not len(left):
         return
-    gap = np.where((y.hp > 0)[None, :], x.gap[left], GONE)
+    gap = np.where(y.targets()[None, :], x.gap[left], GONE)
     way = y.pos[gap.argmin(1)] - x.pos[left]
     length = np.hypot(way[:, 0], way[:, 1]) + 1e-6
     way *= (np.minimum(x.speed[left] * STEP, np.maximum(length - 0.8, 0.0)) / length)[:, None]

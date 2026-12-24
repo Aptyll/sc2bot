@@ -28,6 +28,7 @@ from sc2.unit import Unit
 from sc2.units import Units
 
 from bot import config
+from bot.buried import LURKER_RADIUS, OBSERVERS
 from bot.fight_sim import Fighter, Forecast, is_open, simulate
 
 if TYPE_CHECKING:
@@ -58,6 +59,7 @@ ARMED = {U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.PLANETARYFORTRESS}
 BARRIER = 100.0      # what an immortal's barrier takes before its shields do. It comes up by itself at the first hit
 TANK = (40, 30, 13, 2.14, False)
 MINE = SPELLS[U.WIDOWMINEBURROWED]
+SPINES = (20, 10, config.BURIED_REACH, 1.43, False)      # a burrowed lurker's
 
 
 def fighter(u: Unit, foes: list[Unit], value: float, charge_zealots: bool = False) -> tuple[Fighter, tuple | None]:
@@ -157,10 +159,11 @@ class Judge:
         return cost.minerals + cost.vespene
 
     def forecast(self, ours: list[Unit], theirs: list[Unit], seconds: float | None = None,
-                 late: list[Unit] | None = None, unseen: list[Unit] | None = None) -> Forecast:
+                 late: list[Unit] | None = None, unseen: list[Unit] | None = None,
+                 hidden: list[tuple[Fighter, tuple]] | None = None) -> Forecast:
         """What a fight to the end would cost each side if both walk at each other from where they stand now.
         late: more of ours that are still far away. unseen: more of theirs that must be somewhere near. Both count as if
-        they stood right behind the others."""
+        they stood right behind the others. hidden: see `hidden` below."""
         self._simulated_at = self.bot.time
         late, unseen = late or [], unseen or []
         front, their_front = (Point2.center([u.position for u in side]) for side in (ours, theirs))
@@ -190,6 +193,9 @@ class Judge:
             rows.append(out)
         self._line_up_behind(rows[0], len(late), front, (back.x, back.y))
         self._line_up_behind(rows[1], len(unseen), their_front, (-back.x, -back.y))
+        for row, spell in hidden or []:
+            rows[1].append(row)
+            spells[row.kind] = spell
         mine = {id(r) for r in rows[0]}
 
         def damage(a: Fighter, b: Fighter) -> float:
@@ -230,7 +236,7 @@ class Judge:
         if not theirs or not group:
             return True
         unseen = self.unseen(where, theirs)
-        f = self.forecast(list(group), theirs, config.JUDGE_SECONDS + 10, unseen=unseen)
+        f = self.forecast(list(group), theirs, config.JUDGE_SECONDS + 10, unseen=unseen, hidden=self.hidden(where))
         fresh = now - at < config.JUDGE_FORGET and spot.distance_to(where) < 20
         go, stay, hard = config.JUDGE_GO_OUT, config.JUDGE_GO, config.JUDGE_HARD * self._hard(theirs + unseen)
         if at_home or any(e.type_id in ROOTED for e in theirs):
@@ -284,8 +290,8 @@ class Judge:
         if (sum(self._value(e) for e in theirs) < config.JUDGE_TRIVIAL * sum(g.values[u.tag] for u in ours)
                 and max(e.ground_range for e in theirs) < 7 and not any(e.type_id in SPELLS or e.type_id in UNPACKS for e in theirs)):
             return None     # a zergling or two: no reason to run out after them, there may be more behind
-        unseen = self.unseen(where, theirs)
-        f = self.forecast(ours, theirs, unseen=unseen)
+        unseen, hidden = self.unseen(where, theirs), self.hidden(where)
+        f = self.forecast(ours, theirs, unseen=unseen, hidden=hidden)
         # Units walk in and out of the circle, so one look says 0.9 and the next one 0.1. In 14 test games the army changed
         # from charging to stepping back 54 times, often a second after it had gone in.
         g.score = score = f.score if g.score is None else (f.score + g.score) / 2
@@ -315,11 +321,12 @@ class Judge:
         if wrong:
             way = Way.LEAVE
         if (way is Way.LEAVE and config.JUDGE_JOIN and (followers or not wrong)
-                and self._can_join(g, group, ours, theirs, unseen, extra, followers)):
+                and self._can_join(g, group, ours, theirs, unseen, hidden, extra, followers)):
             way = Way.JOIN
         self._say(g, name, Verdict(way, f, now), where,
                   f"{len(ours)} of ours ({f.ours:.0f}) against {len(theirs)} and {len(unseen)} out of sight "
-                  f"({f.theirs:.0f}), score {score:.1f}{f' - {-extra:.1f}' if extra < 0 else ''}")
+                  f"({f.theirs:.0f}){f', {len(hidden)} hidden' if hidden else ''}, "
+                  f"score {score:.1f}{f' - {-extra:.1f}' if extra < 0 else ''}")
         return g.verdict
 
     def bank_pays(self, lost: float, ahead: Forecast | None = None, handicap: float = 0.0) -> float:
@@ -347,7 +354,7 @@ class Judge:
         return min(config.BANK_PAYS_MOST, more_bases) * min(1.0, rebuilt / max(lost, 1.0))
 
     def _can_join(self, g: _Group, group: list[Unit], ours: list[Unit], theirs: list[Unit], unseen: list[Unit],
-                  extra: float, followers: list[Unit]) -> bool:
+                  hidden: list[tuple[Fighter, tuple]], extra: float, followers: list[Unit]) -> bool:
         """Is it only the head of our column that is too weak? Then it waits for the rest, but not for long."""
         now = self.bot.time
         if now - g.join_at >= config.JUDGE_JOIN_SECONDS + config.JUDGE_JOIN_PAUSE:
@@ -357,7 +364,7 @@ class Judge:
             if (sum(g.values[u.tag] for u in late if u.tag in g.values) + coming
                     < config.JUDGE_JOIN_SHARE * (sum(g.values.values()) + coming)):
                 return False
-            f = self.forecast(ours, theirs, late=late, unseen=unseen)
+            f = self.forecast(ours, theirs, late=late, unseen=unseen, hidden=hidden)
             if f.score + extra < config.JUDGE_GO - self.bank_pays(f.lost, f, max(0.0, -extra)):
                 return False
             g.join_at = now
@@ -447,8 +454,33 @@ class Judge:
 
     def _known(self) -> list[tuple[Unit, float]]:
         """Their fighters, and when we last saw each. Without the invisible ones: nobody can shoot those, so they are not
-        a fight. Army._keep_away and Strike._blind deal with them."""
-        return [(u, at) for u, at in self.army._seen.values() if u.can_be_attacked]
+        a fight. Army._keep_away and Strike._blind deal with them, and in a fight with others they count as `hidden`."""
+        dug_in = {tag for tag, s in self.bot.buried.spots.items() if not s.listed} if config.HIDDEN_COUNT else set()
+        return [(u, at) for u, at in self.army._seen.values() if u.can_be_attacked and u.tag not in dug_in]
+
+    def hidden(self, where: Point2) -> list[tuple[Fighter, tuple]]:
+        """What hits us near `where` and can't be shot, because nothing here detects it: rows for the forecast, with their
+        damage. Killing them is no part of the fight, so they are worth nothing in it, but they cost us units until the
+        others are dead."""
+        near = config.HIDDEN_NEAR
+        if not config.HIDDEN_COUNT or any(o.distance_to(where) < near for o in self.bot.units.of_type(OBSERVERS)):
+            return []
+        out: list[tuple[Fighter, tuple]] = []
+        for e in self.army.hidden_enemies():
+            if e.distance_to(where) < near:
+                row, spell = fighter(e, [], 0.0)
+                if spell is None:      # not detected reads as unfinished, and so as harmless
+                    row.cooldown, spell = 1.0, (1.4 * max(e.ground_dps, e.air_dps), 0, 0, 1.0, False)
+                row.hp = self._usual_hp.get(e.type_id, 0.8 * self._value(e))
+                out.append((row, spell))
+        splash, share = SPLASH[U.LURKERMPBURROWED]
+        for s in self.bot.buried.hidden():
+            if s.position.distance_to(where) < near:
+                out.append((Fighter(U.LURKERMPBURROWED.name, *s.position, hp=200.0, value=0.0, speed=0.0, radius=LURKER_RADIUS,
+                                    range_ground=s.reach, cooldown=SPINES[3], splash=splash, splash_share=share), SPINES))
+        for row, _ in out:
+            row.hidden, row.kind = True, "hidden " + row.kind
+        return out
 
     @staticmethod
     def _memory(u: Unit) -> float:
@@ -507,6 +539,11 @@ class Judge:
         """Where the enemies of this fight stand, sieged ones out of sight included."""
         contact = self._contact(list(group))
         return [e.position for e in self.enemies(contact[0])] if contact is not None else []
+
+    def decides(self, name: str) -> bool:
+        """Right now this group has enemies near that it can shoot, and we gave an answer for that fight."""
+        g = self.groups.get(name)
+        return g is not None and g.answer is not None and g.gap < config.JUDGE_CONTACT
 
     def engaged(self, name: str) -> bool:
         """The shooting has started, or will within a second."""

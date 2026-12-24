@@ -257,7 +257,7 @@ def test_later_attacks_keep_the_base_they_chose():
 
 
 def _spots(kind, *points):
-    units = [NS(type_id=kind, position=Point2(p)) for p in points]
+    units = [NS(type_id=kind, position=Point2(p), can_be_attacked=True) for p in points]
     for u in units:
         u.distance_to = lambda o, u=u: u.position.distance_to(getattr(o, "position", o))
         u.target_in_range = lambda o, bonus=0.0, u=u: u.distance_to(o) <= 7 + bonus
@@ -265,6 +265,9 @@ def _spots(kind, *points):
 
 
 class _Field(_Units):
+    def filter(self, keep):
+        return _Field(u for u in self if keep(u))
+
     def closer_than(self, radius, where):
         return _Field(u for u in self if u.distance_to(where) < radius)
 

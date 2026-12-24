@@ -228,7 +228,13 @@ class Answer:
             busy = {u.tag for u, d in zip(ours, gap) if d < config.ANSWER_CONTACT}
         budget = squad_budget(army.value(ours), main_value)
         before, mem.squads = mem.squads, []
-        for i in sorted(range(len(groups)), key=lambda k: values[k], reverse=True):
+
+        def first(i: int) -> float:
+            """The most valuable one first, and of equal ones the one that already has a squad. With 4 Banshees at our bases and
+            units for two squads, these got another target several times a second."""
+            return values[i] * (config.ANSWER_KEEP if any(theirs & tags[i] for theirs, _, _ in before) else 1.0)
+
+        for i in sorted(range(len(groups)), key=first, reverse=True):
             if i == main or self._same_army(ours, None if main is None else groups[main], groups[i], values[i]):
                 continue
             center = Units(groups[i], self.bot).center
