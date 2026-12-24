@@ -6,6 +6,7 @@ from sc2.ids.unit_typeid import UnitTypeId as U
 
 from bot import config
 from bot.airsupport import Hangar, prefer
+from bot.macro import FORGE_UPGRADES
 from bot.pvz import Situation, ZergPlan, ZergWatch, air_share, make_zerg_plan, roach_share
 from tests.test_pvt import robotics
 
@@ -53,6 +54,18 @@ def test_the_first_colossus_can_be_out_by_7_20():
     (robo, robo_army), (bay, bay_army) = config.PVZ_ROBO, config.PVZ_BAY
     assert max(robo + config.ROBOTICS_SECONDS, bay) + config.BAY_SECONDS + 54 <= 7 * 60 + 30
     assert robo_army <= 28 and bay_army <= 32       # 14 and 16 stalkers, what we have at 5:00 and 5:45
+
+
+def test_weapons_2_before_armor_1_only_against_zerg(monkeypatch):
+    m = robotics()
+    m.bot.pvz = None
+    assert m.forge_order() is FORGE_UPGRADES
+    m.bot.pvz = ZergPlan()
+    names = [up.name for up in m.forge_order()]
+    assert names[:3] == ["PROTOSSGROUNDWEAPONSLEVEL1", "PROTOSSGROUNDWEAPONSLEVEL2", "PROTOSSGROUNDARMORSLEVEL1"]
+    assert sorted(names) == sorted(up.name for up in FORGE_UPGRADES)
+    monkeypatch.setattr(config, "PVZ_WEAPONS_FIRST", False)
+    assert m.forge_order() is FORGE_UPGRADES
 
 
 def against_zerg(supply_used=130, need_detection=False, **kw):

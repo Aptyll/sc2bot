@@ -1375,6 +1375,9 @@ PVZ_SENTRIES = 3                  # enough for a scout in the air at all times; 
 PVZ_MIX = {"stalker": 0.92, "zealot": 0.0, "sentry": 0.08}
 PVZ_GAS_BANK = 700                # with a Stargate, probes stay on gas until this much is in the bank (else 450)
 PVZ_SECOND_FORGE_TIME = 9 * 60
+# A Colossus does 34 damage to a zergling with weapons 1 and 38 with weapons 2, and a zergling has 35 health. So weapons 2 comes before
+# armor 1, at about 9:05 instead of 11:10. Staged fights, 18 each: 2,900 of 6,200 left with it, 2,450 with armor 1.
+PVZ_WEAPONS_FIRST = _flag("BULWARK_PVZ_WEAPONS_FIRST", True)
 PVZ_PRISM_TIME = 9 * 60           # the prism's 250 minerals are two stalkers in the first big fight
 
 # Void Rays, Tempests and Carriers in the army (bot/airsupport.py)
