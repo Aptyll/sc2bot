@@ -106,6 +106,11 @@ def should_press(ours: float, theirs: float, supply: float, minerals: float) -> 
     return supply >= config.PRESS_SUPPLY and ours >= lead_needed(minerals) * theirs
 
 
+def early_lead(group: float, theirs: float) -> bool:
+    """Is the group we would send enough for their whole army, wherever it is? Before 8:30 we are often far ahead."""
+    return group >= config.EARLY_LEAD_RATIO * theirs
+
+
 def too_far_ahead(distance: dict[int, float], spread: float) -> set[int]:
     """Units more than `spread` closer to the target than the last quarter of the group: they wait."""
     if not distance:
@@ -150,6 +155,7 @@ class Strike:
         self._next_reinforce = 0.0
         self._bases_hit = 0
         self._logged = -99.0
+        self._looked = -99.0
         self._ended = -999.0
         self._waited = 0.0        # seconds the leaders have been waiting for the rest
         self._stepped = 0.0
@@ -157,6 +163,7 @@ class Strike:
         self._fell: list[tuple[float, float]] = []     # when we lost a unit, and its value
         self.needs_eyes = False   # hidden enemies beat us before: the next strikes take an observer...
         self._eyes_until = -99.0  # ...and wait for one until then
+        self.early = False        # before the usual time, because their army is far smaller than ours
         self.history: list[dict] = []
 
     # --------------------------------------------------------------- queries --
@@ -173,7 +180,7 @@ class Strike:
         return self.phase in (Phase.GATHER, Phase.ATTACK)
 
     def _striker_types(self) -> set[U]:
-        if self.pressing:
+        if self.pressing or (self.early and config.EARLY_LEAD_ALL):
             # Everyone, also the slow and the short-ranged ones: they soak up shots and cast shields.
             return {u.type_id for u in self.army.units()}
         types = {U.STALKER, U.IMMORTAL, U.COLOSSUS}
@@ -254,6 +261,8 @@ class Strike:
         raid = [e for e in threats if e.type_id not in WORKERS]
         self._raid = self.army.value(raid)
         self._raid_at = _middle(main_group(raid, self.army.value)) if raid else None
+        if self.bot.time >= config.STRIKE_FROM:
+            self.early = False      # from here on the usual rules say who may go and when to leave
         if self.phase is not Phase.RETREAT:
             reason = self._home_in_trouble(threats)
             if reason:
@@ -273,6 +282,9 @@ class Strike:
         first, pause_over = config.STRIKE_FROM_GREEDY, self.next_at
         if self.pressing:
             first, pause_over = config.PRESS_FROM, min(self.next_at, self._ended + config.PRESS_PAUSE)
+        self.early = not self.pressing and self._ahead_early()
+        if self.early:
+            first = config.EARLY_LEAD_FROM
         if bot.time < max(first, pause_over):
             return
         bases = self._bases()
@@ -281,14 +293,15 @@ class Strike:
         greedy = is_greedy(len(bases), bot.townhalls.ready.amount, their_army, ours)
         if config.LEAD and bot.time < config.STRIKE_FROM:
             greedy = greedy and self._seen_weak(ours)
-        if bot.time < config.STRIKE_FROM and not greedy and not self.pressing:
+        if bot.time < config.STRIKE_FROM and not greedy and not self.pressing and not self.early:
             return
         coming = bot.scouting.incoming_army()
-        group = self._spare(config.STRIKE_MIN_UNITS)
+        group = self._spare(self._fewest())
         target = self._next_target(bases)
         # Their army unseen is no reason to stay: the group judges what it meets and can leave.
         wait = None
-        if army.value([e for e in threats if e.type_id not in WORKERS]) >= config.STRIKE_RECALL_VALUE:
+        small = self._recall_value() if self.early else config.STRIKE_RECALL_VALUE
+        if army.value([e for e in threats if e.type_id not in WORKERS]) >= small:
             wait = "our bases are under attack"
         elif coming and coming.value > config.STRIKE_INCOMING_SHARE * ours:
             wait = "their army is coming"      # meet it at home, then hit back
@@ -318,7 +331,25 @@ class Strike:
         log.info("[%s] strike #%d: %d units (value %.0f, seen of theirs %.0f) at base (%.0f, %.0f), they have %d bases%s%s",
                  bot.time_formatted, len(self.history) + 1, len(group), self._start_value, their_army,
                  target.position.x, target.position.y, len(bases), ", greedy" if greedy else "",
-                 f", pressing our lead (about {bot.scouting.army_estimate():.0f} in all)" if self.pressing else "")
+                 f", {'early' if self.early else 'pressing our lead'} (about {bot.scouting.army_estimate():.0f} in all)"
+                 if self.pressing or self.early else "")
+
+    def _ahead_early(self) -> bool:
+        """Before STRIKE_FROM: is what we could send now far more than their whole army, and have we just seen it?"""
+        sc, now = self.bot.scouting, self.bot.time
+        if not config.EARLY_LEAD or not config.EARLY_LEAD_FROM <= now < config.STRIKE_FROM:
+            return False
+        self.early = True       # decides who may go
+        group = self.army.value(self._spare(config.EARLY_LEAD_UNITS))
+        theirs, known = sc.army_estimate(), sc.army_info_fresh() and sc.army_located()
+        if now - self._looked > 15:
+            self._looked = now
+            log.info("[%s] early lead? %.0f could go, they have about %.0f%s", self.bot.time_formatted, group, theirs,
+                     "" if known else ", but we have not seen enough of it lately")
+        return known and group > 0 and early_lead(group, theirs)
+
+    def _fewest(self) -> int:
+        return config.EARLY_LEAD_UNITS if self.early else config.STRIKE_MIN_UNITS
 
     def _spare(self, minimum: int, from_one_post: bool = False) -> list[Unit]:
         """Units we can send without leaving home too weak, closest to the rally point first. Empty if fewer than `minimum`.
@@ -326,13 +357,15 @@ class Strike:
         from_one_post: while the army stands split at two bases, take them all from the half that has more to give."""
         home = self.army.units().tags_not_in(self.army.detached)
         fit = home.of_type(self._striker_types()).filter(
-            lambda u: u.shield > (0.3 if self.pressing else 0.6) * u.shield_max)
+            lambda u: u.shield > (0.3 if self.pressing or self.early else 0.6) * u.shield_max)
         guards, along = home, []
         if config.LEAD:
             # Sentries and templar hold no base on their own: they don't count as guards, and go along on top.
             guards, along = home.exclude_type(SUPPORT), list(fit.of_type(SUPPORT))
             fit = fit.exclude_type(SUPPORT)
         n = group_size(fit.amount, guards.amount, self.pressing, self.units().amount if config.LEAD else 0)
+        if self.early:
+            n = min(fit.amount, home.amount - len(along) - config.EARLY_LEAD_KEEP)
         posts = self.army.posts
         if from_one_post and posts.active:
             halves = [fit.filter(lambda u, g=g: posts.group.get(u.tag) == g) for g in (0, 1)]
@@ -401,8 +434,11 @@ class Strike:
             pass
         elif bad_trade(self._lost, self._killed() - self._killed_at_start, self._start_value):
             self._go_home("bad trade")
-        elif core.amount < config.STRIKE_MIN_UNITS // 2:
+        elif core.amount < self._fewest() // 2:
             self._go_home("group too small")
+        elif (self.early and not contact and middle.distance_to(self.target) > config.EARLY_LEAD_COMMIT
+              and not self._still_ahead(core)):
+            self._go_home(f"they have more than we thought (about {bot.scouting.army_estimate():.0f})")
         if self.phase is Phase.RETREAT:
             self._retreat(group)
             return
@@ -479,6 +515,10 @@ class Strike:
             return middle.towards(self.target, 4)
         return self.target.towards(middle, 13)
 
+    def _still_ahead(self, core: Units) -> bool:
+        """On the way over: scouts may find the rest of their army. Better to hear it now than from the army itself."""
+        return self.army.value(core) >= config.EARLY_LEAD_TURN * self.bot.scouting.army_estimate()
+
     def _fighting(self, group: Units) -> Units:
         """Units with something to shoot at nearby. The army's own micro (bot/army.py) controls these."""
         enemies = self.army.enemy_fighters()
@@ -554,6 +594,9 @@ class Strike:
     def _recall_value(self) -> float:
         """Attacks on our bases worth less than this never call the strike back. Pressing, home is nearly empty on
         purpose: only a good part of their army is worth turning everyone around for."""
+        if self.early:      # both armies are small: so is an attack that can end the game
+            army = self.army
+            return max(config.EARLY_LEAD_RECALL, config.EARLY_LEAD_RECALL_SHARE * army.value(army.units()))
         if not self.pressing:
             return config.STRIKE_RECALL_VALUE
         return max(config.STRIKE_RECALL_VALUE, config.PRESS_RECALL_SHARE * self.bot.scouting.army_estimate())
@@ -591,7 +634,7 @@ class Strike:
         good = killed >= self._lost
         self.next_at = self.bot.time + (config.STRIKE_PAUSE if good else config.STRIKE_PAUSE_BAD)
         self.history.append({"t": round(self.bot.time), "killed": round(killed), "lost": round(self._lost),
-                             "bases": self._bases_hit, "why": reason})
+                             "bases": self._bases_hit, "why": reason, "early": self.early, "size": round(self._start_value)})
         log.info("[%s] strike goes home: %s; killed %.0f, lost %.0f", self.bot.time_formatted, reason, killed, self._lost)
 
     def _finish(self, how: str) -> None:
