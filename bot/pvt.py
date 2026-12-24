@@ -6,7 +6,8 @@ storm was ready between 10:20 and 12:10. Our biggest ladder fights against Terra
 swapped for other units of the same cost, went best with colossi and immortals (research/against-terran.md).
 
 - Immortals come first, colossi as soon as the Robotics Bay stands, then by turns.
-- The bay waits for about 25 stalkers, the second robotics facility for about 40.
+- The bay waits for about 22 stalkers and then comes before more of them, the second robotics facility for about 40.
+- Storm waits for three colossi, or for gas that nothing else uses.
 - Vikings hunt nothing but colossi: when they have many, only immortals. An army that flies gets stalkers.
 
 Pure logic (no game connection), so it is unit tested. bot/macro.py acts on the plan, bot/lance.py aims the colossi.
