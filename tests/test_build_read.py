@@ -172,3 +172,25 @@ def test_eight_zerglings_crossing_the_map_are_an_attack():
     kw = dict(race="Zerg", time=225, bases=2, units=Counter({U.ZERGLING: 8}))
     assert read_build(snap(lings_away=8, **kw)).has(Signal.LING_FLOOD)
     assert not read_build(snap(lings_away=5, **kw)).has(Signal.LING_FLOOD)
+
+
+def test_first_nexus_waits_while_their_main_looks_empty():
+    empty = Counter({U.COMMANDCENTER: 1})
+    normal = Counter({U.COMMANDCENTER: 1, U.BARRACKS: 1})
+    assert read_build(snap(time=70, bases=1, seen_main=False, structures=empty)).response.hold_expansion
+    assert not read_build(snap(time=70, bases=1, structures=normal)).response.hold_expansion
+    assert not read_build(snap(time=90, bases=1, seen_main=False, structures=empty)).response.hold_expansion
+    assert not read_build(snap(race="Zerg", time=70, bases=1, structures=empty)).response.hold_expansion
+
+
+def test_hidden_production_is_a_proxy_and_does_not_make_their_main_look_normal():
+    s = snap(time=150, bases=1, structures=Counter({U.COMMANDCENTER: 1, U.BARRACKS: 2}), structures_near_us=Counter({U.BARRACKS: 2}))
+    assert read_build(s).has(Signal.PROXY)
+
+
+def test_ten_zerglings_beside_a_roach_warren_are_not_a_flood():
+    kw = dict(race="Zerg", time=183, bases=2)
+    warren = Counter({U.HATCHERY: 2, U.ROACHWARREN: 1})
+    assert read_build(snap(units=Counter({U.ZERGLING: 10}), **kw)).has(Signal.LING_FLOOD)
+    assert not read_build(snap(units=Counter({U.ZERGLING: 10}), structures=warren, **kw)).has(Signal.LING_FLOOD)
+    assert read_build(snap(units=Counter({U.ZERGLING: 16}), structures=warren, **kw)).has(Signal.LING_FLOOD)

@@ -81,7 +81,8 @@ def lanes(shape: tuple[int, int], townhall, resources, width: float = LANE_WIDTH
     return out
 
 
-def tour(walk: np.ndarray, ground: set[Cell], entry: Cell, share: float = 0.9, sight: float = SIGHT) -> list[Point2]:
+def tour(walk: np.ndarray, ground: set[Cell], entry: Cell, share: float = 0.9, sight: float = SIGHT,
+         most: int = 14) -> list[Point2]:
     """Places to stand so that this share of `ground` has been in view, in walking order from `entry`.
 
     Greedy: the next stop is the one that shows the most new ground per step of the way there. Stops and ways
@@ -97,7 +98,7 @@ def tour(walk: np.ndarray, ground: set[Cell], entry: Cell, share: float = 0.9, s
         return []
     sees = np.hypot(spots[:, None, 0] - cells[None, :, 0], spots[:, None, 1] - cells[None, :, 1]) <= sight
     here, out = entry, []
-    while left.sum() > (1.0 - share) * len(cells) and len(out) < 14:
+    while left.sum() > (1.0 - share) * len(cells) and len(out) < most:
         gain = (sees & left).sum(axis=1)
         steps = bfs(walk, [here])[spots[:, 1], spots[:, 0]].astype(float)
         steps[steps < 0] = np.inf
@@ -587,7 +588,8 @@ class ProxySearch:
         self.tag: int | None = None
         self.started = False
         self.stops: list[Point2] = []
-        self.came_up_empty = False                 # walked the whole round and found nothing
+        self.planned = 0                           # stops in the whole round
+        self.came_up_empty = False                 # walked most of the round and found nothing
         self._rest: tuple[Point2, float] | None = None
 
     def wanted(self) -> bool:
@@ -618,7 +620,7 @@ class ProxySearch:
         start = nearest_walkable(sc.walk, (int(natural.x), int(natural.y)), radius=8)
         if start is None:
             return []
-        return tour(sc.walk, ground, start, share=0.92)
+        return tour(sc.walk, ground, start, share=0.92, most=20)
 
     def step(self) -> None:
         bot = self.bot
@@ -627,6 +629,7 @@ class ProxySearch:
                 return
             self.started = True
             self.stops = self.plan()
+            self.planned = len(self.stops)
             worker = bot.economy.pick_worker(bot.natural or bot.start_location)
             if worker is None or not self.stops:
                 return
@@ -645,7 +648,7 @@ class ProxySearch:
         if self.stops and (probe.distance_to(self.stops[0]) < 2.5 or now - self._rest[1] > 1.5):
             self.stops.pop(0)
         if found or not self.stops or now - self.began > config.SCOUT_PROXY_SECONDS:
-            self.came_up_empty = not found and not self.stops
+            self.came_up_empty = not found and len(self.stops) <= 0.3 * self.planned
             self.scout.note("search over: %s" % (", ".join(found) or "nothing found"))
             send_home(bot, self.tag)
             self.tag = None

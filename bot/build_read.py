@@ -114,11 +114,14 @@ def _count(counter: Counter, kinds: set) -> int:
     return sum(counter.get(k, 0) for k in kinds)
 
 
-def flood_size(time: float) -> int:
-    """This many zerglings at this time are a flood. A normal game has 2 to 6 by 3:15 (research/early-scouting.md)."""
+def flood_size(time: float, warren: bool = False) -> int:
+    """This many zerglings at this time are a flood. A normal game has 2 to 6 by 3:15 (research/early-scouting.md).
+
+    With a roach warren the larvae after them become roaches, and zealots are the wrong answer to those.
+    """
     for until, count in config.FLOOD_SIZES:
         if time < until:
-            return count
+            return max(count, config.FLOOD_SIZE_WITH_WARREN) if warren else count
     return 999
 
 
@@ -180,9 +183,11 @@ def read_build(s: EnemySnapshot) -> BuildRead:
             add(Signal.EARLY_POOL, f"{lings} zerglings before 1:50")
         if lings >= 6 and s.time < 140:
             add(Signal.EARLY_POOL, f"{lings} zerglings before 2:20")
-    if s.race == "Zerg" and s.bases <= 2 and lings >= flood_size(s.time) and Signal.EARLY_POOL not in r.signals:
+    warren = U.ROACHWARREN in s.structures
+    if s.race == "Zerg" and s.bases <= 2 and lings >= flood_size(s.time, warren) and Signal.EARLY_POOL not in r.signals:
         add(Signal.LING_FLOOD, f"{lings} zerglings at {s.time:.0f}s")
-    elif s.race == "Zerg" and s.bases <= 2 and s.lings_away >= config.LINGS_AWAY and 140 <= s.time < 270 and Signal.EARLY_POOL not in r.signals:
+    elif (s.race == "Zerg" and s.bases <= 2 and s.lings_away >= (config.FLOOD_SIZE_WITH_WARREN if warren else config.LINGS_AWAY)
+          and 140 <= s.time < 270 and Signal.EARLY_POOL not in r.signals):
         add(Signal.LING_FLOOD, f"{s.lings_away} zerglings on their way at {s.time:.0f}s")
 
     # --- one base --------------------------------------------------------------------
@@ -239,6 +244,11 @@ def read_build(s: EnemySnapshot) -> BuildRead:
             continue
         add(sig, "read earlier")
     _respond(r, s.time)
+    # Our first nexus is due at 1:10, while the scout walks through their main. By 1:08 it has seen a gateway or
+    # barracks in nearly every normal game. If not, the 400 minerals wait until the tour is over: with hidden
+    # gateways the proxy read came 3 seconds after we had placed the nexus.
+    if s.race != "Zerg" and 55 <= s.time < config.FIRST_LOOK_BY and production_at_home(s) == 0:
+        r.response.hold_expansion = True
     return r
 
 

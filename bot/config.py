@@ -82,8 +82,8 @@ SCOUT_HOME_AFTER_HALLUCINATION = 210  # ...or once a hallucinated phoenix has ta
 SCOUT_PROXY_FROM = 70
 SCOUT_PROXY_UNTIL = 170
 SCOUT_PROXY_AGAIN = (150, 200)    # or a bit later, when one base still shows a single production building
-SCOUT_PROXY_REACH = 62            # ground steps from our natural
-SCOUT_PROXY_SECONDS = 45
+SCOUT_PROXY_REACH = 50            # ground steps from our natural: on the ladder they stood 29 to 43 away
+SCOUT_PROXY_SECONDS = 60          # by then the round has shown 89% of the ground 24 to 46 steps away
 HALLUCINATION_ENERGY = 75         # Liquipedia, no research needed (checked 2026-12-20)
 GUARDIAN_SHIELD_ENERGY = 75
 GUARDIAN_SHIELD_RADIUS = 4.5
@@ -258,12 +258,14 @@ GATES_BEFORE_WALL = 2             # these gateways go into the main; the one at 
 THIRD_GAS_TIME = 200              # minerals, not gas, are what the first units are short of
 EARLY_GAS_BANK = 250              # until 5:00 no new gas above this, and in a rush its probes go to minerals
 ONE_BASE_FROM = 130               # no second base by now: a rush is likely
+FIRST_LOOK_BY = 82                # our nexus waits until then if we have not seen any production of theirs
 ONE_BASE_WAIT_FOR_LOOK = 165          # until then a slow expander gets the benefit of the doubt
 # An early pool: gateways and zealots first, then back to stalkers.
 EARLY_POOL_UNTIL = 240
 # (before this time, this many zerglings seen in the last minute are a flood). The flood we lost to twice on the
 # ladder had 8 at 2:52, 14 at 3:15 and 22 at 3:30.
 FLOOD_SIZES = ((190, 8), (210, 10), (240, 14), (300, 20))
+FLOOD_SIZE_WITH_WARREN = 14
 LING_FLOOD_UNTIL = 330            # over by then, one way or the other
 TWO_GATES_BY = 75                 # a second gateway or barracks this early, or a third by the time below, is for an attack
 THREE_GATES_BY = 125
