@@ -268,17 +268,6 @@ RAIDERS_ON_THE_WAY = 20.0         # the same for a road with raiders on it
 GUARD_BONUS = 5.0                 # and this much more if our army stands there, with at least...
 GUARD_UNITS = 3                   # ...this many units
 
-# Probes leave before a big group arrives that our units at that base can't stop (ProbeSafety._overrun).
-LEAVE_EARLY = _flag("BULWARK_LEAVE_EARLY", True)
-OVERRUN_FROM = 5 * 60.0           # before that, army and probes stand together (bot/rush.py)
-OVERRUN_UNITS = 8                 # this many of them...
-OVERRUN_SECONDS = 4.0             # ...will be at the mineral line this soon...
-OVERRUN_REACH = 7.0               # ...which begins this far from the nexus...
-OVERRUN_WATCH = 0.7               # ...at least half of them came closer in this time...
-OVERRUN_CLOSER = 0.7              # ...by this many cells...
-OVERRUN_HOME = 22.0               # ...and our army within this distance of the nexus...
-OVERRUN_RATIO = 0.4               # ...is weaker than this share of theirs. Stalkers against zerglings are twice as good as that says
-
 # Nobody changes bases past raiders. Whoever has to go walks around them, or waits at a quiet spot (bot/safe_way.py).
 SAFE_WAYS = _flag("BULWARK_SAFE_WAYS", True)
 ROAD_MARGIN = 1.5                 # a road is under fire this much further from a raider than it can shoot...
@@ -311,6 +300,14 @@ PROBE_FIGHT_LOOK = 16.0           # patches this close can lead a probe to an en
 PROBE_FIGHT_HURT = 11.0           # a probe with less than this steps out, whoever they are...
 PROBE_FIGHT_FRESH = 0.6           # ...and nobody does with more than this share of its hit points
 PROBE_FIGHT_REST = 12.0           # seconds until it works again if the raiders stay
+PROBE_BUNCH = PROBE_FIGHT and _flag("BULWARK_PROBE_BUNCH", True)    # against a swarm they bunch up at a patch, and nobody steps out
+BUNCH_TOUCH = 1.5                 # they begin to hit when the first zergling is this close...
+BUNCH_FIRST = 4                   # ...to this many probes...
+BUNCH_NEAR = 5.0                  # ...or when one has been this close to a probe...
+BUNCH_WAIT = 3.0                  # ...for this many seconds
+BUNCH_BACK = 8.0                  # with more frames than this until the next hit they step back into the bunch
+BUNCH_LEASH = 7.0                 # no zergling this close to their patch: they meet at the one closest to them
+BUNCH_OVER = 2.0                  # seconds without a fight: the next one is a new one
 
 # The probes of a base attack one or two raiders together where that is cheaper than mining on or leaving.
 PROBES_STAND = _flag("BULWARK_PROBES_STAND", True)
@@ -334,15 +331,18 @@ STAND_PAUSE = 30.0                # ...and don't try again at that base for this
 STAND_PAUSE_FAST = 60.0           # ...or this long if the raiders can outrun them...
 STAND_CATCH = 0.95                # ...which is: they have a gun and are faster than this share of a probe's speed
 STAND_WALK_BACK = 3.0             # seconds until they mine again
-STAND_SWARM = _flag("BULWARK_STAND_SWARM", True)      # against this many zerglings or zealots...
-SWARM_FROM = 5                    # ...all probes of the base fight, or none (swarm_fight)
-# (probes for each zergling, probes that a zergling kills before it dies), from 31 staged raids
-SWARM_FIGHTS = ((1.0, 0.85), (1.25, 0.7), (1.6, 0.35), (2.0, 0.25), (2.5, 0.2))
+STAND_SWARM = _flag("BULWARK_STAND_SWARM", True)      # against a swarm nearly everyone fights to the end, or nobody (swarm_fight)
+SWARM_FROM = 5                    # this many zerglings or zealots are one
+SWARM_STRENGTH = 1.4              # what one fast zergling counts against one probe, bunched up (square law, 250 practice fights)
+SWARM_PROBES = 2.5                # send this many for each of them, if there are
 SWARM_WORTH = 25.0                # what a dead zergling is worth to us
 SWARM_GUN = 1.5                   # a raider with a gun among them counts this much more
 SWARM_SECONDS = 14.0              # such a fight takes about this long...
 SWARM_LONGEST = 25.0              # ...and is given up if it would take longer than this at the speed they really die
-SWARM_NEAR = 16.0                 # probes further than this from them stay at work
+SWARM_SEEN = 7.0                  # on their way here and only this much further off than raiders that are here: bunch up now...
+SWARM_EARLY = 0.65                # ...if they are at most this many for each probe...
+SWARM_WAIT = 4.0                  # ...and go back to work if they are not here after this many seconds
+STAND_FROM = 14.0                 # from 6:00 on only probes this close to the nexus go: the others work at another base
 STAND_BUSY = 10.0                 # an army unit with other enemies this close won't come to help the probes
 STAND_ALL_WITHIN = 12.0           # enemies this close to the raiders join the fight
 

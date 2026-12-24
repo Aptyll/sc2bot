@@ -31,6 +31,8 @@ from bot.probe_safety import (
     stand_fight,
     stay_away_cost,
     stay_cost,
+    swarm_fight,
+    walks_to,
     weapon_dps,
 )
 from bot.safe_way import Way
@@ -216,6 +218,95 @@ def test_the_fight_model_knows_what_we_measured():
                                 (fight(150, 1, 18.7, melee, 2), 0.0, 12.1), (fight(35, 0, 10.1, melee, 8), 2.0, 11.4)):
         assert abs(raid[0] - lost) < 1.6 and abs(raid[1] - seconds) < 2.5
     assert fight(150, 1, 18.7, melee, 4)[0] == math.inf       # 4 Zealots won all six of those fights
+
+
+def test_the_fight_model_knows_what_we_measured_against_swarms():
+    # Practice fights with fast zerglings, half of them hunting single probes: (probes, zerglings, probes lost on average).
+    for probes, zerglings, lost in ((12, 7, 2.5), (12, 9, 7.5), (16, 7, 2.1), (16, 10, 5.9), (16, 13, 12.0),
+                                    (22, 7, 1.2), (22, 10, 3.2), (22, 13, 5.8), (22, 16, 10.0)):
+        assert abs(swarm_fight(probes, zerglings) - lost) < 2
+    assert swarm_fight(16, 16) == 16                          # they lose, and all die
+
+
+def zerglings(n, first=900, **more):
+    plain = dict(type_id=UnitTypeId.ZERGLING, health=35.0, shield=0.0, armor=0.0, ground_range=0.1, movement_speed=2.95,
+                 attack_upgrade_level=0, armor_upgrade_level=0, _weapons=[weapon(5, 0.497)])
+    return [SimpleNamespace(tag=first + i, **plain | more) for i in range(n)]
+
+
+def test_against_a_swarm_nearly_everyone_fights_or_nobody():
+    safety = Scripted({MAIN: 16, NATURAL: 16})
+    assert safety._stand_plan(zerglings(10), 16, config.STAND_GAP)[0] == 16
+    assert safety._stand_plan(zerglings(5), 16, config.STAND_GAP)[0] == 13
+    assert safety._stand_plan(zerglings(14), 16, config.STAND_GAP)[0] == 0
+    # The same with the switch off: as few as the numbers for small raids ask for.
+    config.STAND_SWARM = False
+    try:
+        assert 0 < safety._stand_plan(zerglings(10), 16, config.STAND_GAP)[0] < 16
+    finally:
+        config.STAND_SWARM = True
+
+
+def test_zerglings_with_upgrades_count_more():
+    safety = Scripted({MAIN: 16})
+    assert math.isclose(safety._zerglings(zerglings(10)), 10)
+    assert 11 < safety._zerglings(zerglings(10, armor_upgrade_level=1)) < 12
+    assert 12 < safety._zerglings(zerglings(10, armor_upgrade_level=1, attack_upgrade_level=1)) < 13
+    assert safety._stand_plan(zerglings(11, armor_upgrade_level=2, attack_upgrade_level=1), 16, config.STAND_GAP)[0] == 0
+
+
+def test_probes_meet_before_a_swarm_arrives():
+    safety = Scripted({MAIN: 16, NATURAL: 16})
+    coming = {MAIN: zerglings(8)}
+    safety._coming = lambda line, nexus: coming.get(nexus.tag, [])
+    safety._beatable = lambda close: close
+    safety.go_on(1.0)
+    assert safety.stand.base == MAIN and safety.stand.waits and safety.stand.probes == 16
+    safety.raid, safety._in_reach = {MAIN: (0.0, 0.0)}, lambda line, near, margin: coming[MAIN] if line.nexus[0] == 0 else []
+    safety.go_on(3.5)                                         # the time they waited does not count
+    assert safety.stand is not None and not safety.stand.waits and safety.stood == 1
+    safety._in_reach = lambda line, near, margin: []          # they dance around us
+    safety.go_on(config.SWARM_WAIT - 1)
+    assert safety.stand.waits
+    safety.go_on(2.0)
+    assert safety.stand is None and safety.stood == 1
+
+
+def test_probes_do_not_wait_for_a_swarm_that_walks_past_or_is_too_big():
+    safety = Scripted({MAIN: 16, NATURAL: 16})
+    coming = {MAIN: zerglings(8)}
+    safety._coming = lambda line, nexus: coming.get(nexus.tag, [])
+    safety._beatable = lambda close: close
+    safety.go_on(config.SWARM_WAIT + 1)
+    assert safety.stand is None and safety.stood == 1
+    safety.go_on(config.STAND_PAUSE - 2)
+    assert safety.stand is None and safety.stood == 1
+    safety = Scripted({MAIN: 16, NATURAL: 16})
+    coming[MAIN] = zerglings(12)
+    safety._coming, safety._beatable = lambda line, nexus: coming.get(nexus.tag, []), lambda close: close
+    safety.go_on(1.0)
+    assert safety.stand is None
+
+
+def test_who_walks_our_way():
+    there = Point2((30, 10))
+    assert walks_to(Thing(1, 10, 10, facing=0.3), there) and walks_to(Thing(1, 10, 10, facing=2 * math.pi - 0.3), there)
+    assert not walks_to(Thing(1, 10, 10, facing=math.pi), there) and not walks_to(Thing(1, 10, 10, facing=1.6), there)
+
+
+def test_a_fight_against_a_swarm_goes_on_to_the_end():
+    safety = Scripted({MAIN: 22, NATURAL: 16})
+    foes = zerglings(10)
+    safety.raid, safety.alone = {MAIN: (80.0, 20.0)}, foes
+    safety.go_on(1.0)
+    assert safety.stand.base == MAIN and safety.stand.probes == 22
+    safety.crews[MAIN] = 7                                    # it goes badly: 7 probes left against 6...
+    for u in foes[6:]:
+        u.health = 1.0
+    safety.go_on(1.0)
+    assert safety.stand is not None and safety.stand.probes == 7
+    safety.go_on(25.0)                                        # ...until nobody hits anything any more
+    assert safety.stand is None
 
 
 def test_quiet_seconds_only_count_while_there_are_probes_to_kill():

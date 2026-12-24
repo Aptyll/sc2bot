@@ -1789,25 +1789,29 @@ class Army:
             if not early or not self.rush.small_jobs():
                 self._release_defenders()
             return
+        swarm = stand is not None and stand.swarm          # nobody steps out: who leaves the bunch dies first
         defenders = bot.workers.tags_in(self.worker_defenders)
         if defenders.amount < wanted:
+            home = None if early or stand is None else bot.townhalls.find_by_tag(stand.base)
             for w in self.rush.free_probes().tags_not_in(self.worker_defenders).sorted_by_distance_to(targets.center):
-                if defenders.amount >= wanted or not early and w.distance_to(targets.center) > config.SWARM_NEAR:
+                if defenders.amount >= wanted:
                     break
-                if self.probe_fight.in_danger(w, targets):
+                if home is not None and w.distance_to(home) > config.STAND_FROM:
+                    continue                               # it works at another base
+                if not swarm and self.probe_fight.in_danger(w, targets):
                     continue
                 self.worker_defenders.add(w.tag)
                 bot.reserved_workers.add(w.tag)
                 defenders = bot.workers.tags_in(self.worker_defenders)
         for w in defenders:
-            if not self.probe_fight.in_danger(w, targets):
+            if swarm or not self.probe_fight.in_danger(w, targets):
                 continue
             if config.PROBE_FIGHT:
                 self.worker_defenders.discard(w.tag)
                 self.probe_fight.step_out(w, targets)      # it keeps away until they are gone
             else:
                 self._release(w)                           # back to mining
-        self.probe_fight.attack(bot.workers.tags_in(self.worker_defenders), targets)
+        self.probe_fight.attack(bot.workers.tags_in(self.worker_defenders), targets, swarm)
 
     def _probes_to_win(self, enemies: Units, army: Units) -> int:
         """How many probes to pull so that they and the army beat these melee units; 0 if they should keep mining.
