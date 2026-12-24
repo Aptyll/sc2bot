@@ -74,6 +74,14 @@ def group_size(available: int, at_home: int) -> int:
     return max(0, min(available, at_home - keep))
 
 
+def pack_size(available: int, fighters_home: int, fighters_out: int) -> int:
+    """How many of the `available` strikers may follow a strike that is out. The home share counts from everyone who
+    fights, home and away: taken from those at home alone, every pack left with three quarters of what was still there,
+    down to six Sentries (4 to 6 units at home while 46 were out, 2026-12-24)."""
+    keep = max(config.STRIKE_HOME_MIN, round(config.STRIKE_HOME_SHARE * (fighters_home + fighters_out)))
+    return max(0, min(available, fighters_home - keep))
+
+
 def too_far_ahead(distance: dict[int, float], spread: float) -> set[int]:
     """Units more than `spread` closer to the target than the last quarter of the group: they wait."""
     if not distance:
@@ -110,6 +118,8 @@ class Strike:
         self._lost = 0.0
         self._unit_value: dict[int, float] = {}
         self._joining: set[int] = set()        # reinforcements still on the way
+        self._joining_since = 0.0
+        self._raid = 0.0                       # value of the enemies at our bases
         self._next_reinforce = 0.0
         self._bases_hit = 0
         self._logged = -99.0
@@ -173,6 +183,7 @@ class Strike:
             cost = self.bot.calculate_unit_value(u.type_id)
             self._unit_value[u.tag] = cost.minerals + cost.vespene
         self._joining &= group.tags
+        self._raid = self.army.value([e for e in threats if e.type_id not in WORKERS])
         if self.phase is not Phase.RETREAT:
             reason = self._home_in_trouble(threats)
             if reason:
@@ -260,7 +271,8 @@ class Strike:
 
     def _attack(self, group: Units) -> None:
         bot, army = self.bot, self.army
-        self._reinforce(group)
+        if self._reinforce(group):
+            group = self.units()
         core = group.tags_not_in(self._joining) or group
         body = army._body(core)
         middle = _middle(body)
@@ -271,7 +283,8 @@ class Strike:
             core = group.tags_not_in(self._joining)
         for tag in list(self._joining):
             u = group.find_by_tag(tag)
-            if u is None or u.distance_to(middle) < 10:
+            late = config.PACKS and bot.time - self._joining_since > config.PACK_JOIN_SECONDS    # stuck: it must not stop the next pack
+            if u is None or u.distance_to(middle) < 10 or late:
                 self._joining.discard(tag)
 
         ratio, contact = self._odds(body, middle)
@@ -343,20 +356,28 @@ class Strike:
             return
         army._fall_back(group, army.enemy_fighters(), rally, bot.already_pending_upgrade(Up.BLINKTECH) == 1)
 
-    def _reinforce(self, group: Units) -> None:
-        """Keep the pressure up: new units walk over together, never one by one."""
-        bot = self.bot
+    def _reinforce(self, group: Units) -> bool:
+        """Keep the pressure up: new units walk over together, never one by one. True when a pack has left."""
+        bot, army = self.bot, self.army
         if self.level < 2 or self._joining or bot.time < self._next_reinforce:
-            return
+            return False
         self._next_reinforce = bot.time + 5
+        if config.PACKS and self._raid > config.PACK_MAX_RAID:
+            return False    # their raid is worth an answer first
         pack = self._spare(config.STRIKE_PACK, from_one_post=True)
+        if config.PACKS and pack:
+            fighters = army.units().of_type(self._striker_types())
+            n = pack_size(len(pack), fighters.tags_not_in(army.detached).amount, group.amount)
+            pack = pack[:n] if n >= config.STRIKE_PACK else []
         if not pack:
-            return
+            return False
         for u in pack:
-            self.army.detached[u.tag] = ROLE
+            army.detached[u.tag] = ROLE
             self._joining.add(u.tag)
-        self._start_value += self.army.value(pack)
+        self._joining_since = bot.time
+        self._start_value += army.value(pack)
         log.info("[%s] strike: %d more units on the way to the %d there", bot.time_formatted, len(pack), group.amount)
+        return config.PACKS
 
     # --------------------------------------------------------------- judging --
     def _odds(self, body: list[Unit], middle: Point2) -> tuple[float, bool]:

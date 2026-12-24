@@ -1,5 +1,8 @@
+import math
+from types import SimpleNamespace
+
 from bot import config
-from bot.regroup import meeting_base, passes, reinforcements, worth_waiting
+from bot.regroup import Packs, meeting_base, passes, reinforcements, worth_waiting
 
 
 def test_new_units_are_limited_by_gateways_money_and_supply():
@@ -42,3 +45,37 @@ def test_does_not_walk_past_the_enemy():
 
 def test_a_slightly_safer_base_is_not_worth_a_long_walk():
     assert meeting_base([(50, 90), (50, 140)], ENEMY, (50, 85)) == 0
+
+
+class Group(list):
+    """Stand-in for python-sc2's Units: (tag, position) pairs."""
+    tags = property(lambda self: {t for t, _ in self})
+    amount = property(len)
+
+    def tags_in(self, tags):
+        return Group(u for u in self if u[0] in tags)
+
+    def tags_not_in(self, tags):
+        return Group(u for u in self if u[0] not in tags)
+
+    def closer_than(self, d, p):
+        return Group(u for u in self if math.dist(u[1], p) < d)
+
+
+def test_new_units_follow_an_attack_in_packs():
+    packs = Packs(SimpleNamespace(bot=SimpleNamespace(time_formatted="10:00")))
+    front = [(i, (100, 100)) for i in range(20)]
+    out, late = packs.split(Group(front), (10, 10))
+    assert out.amount == 20 and not late                    # everyone who is there when it leaves
+    new = [(100 + i, (10, 12)) for i in range(config.ATTACK_PACK - 1)]
+    out, late = packs.split(Group(front + new), (10, 10))
+    assert out.amount == 20 and late.amount == len(new)     # too few: they wait
+    walking = [(200, (60, 60))]
+    out, late = packs.split(Group(front + new + walking), (10, 10))
+    assert late.amount == len(new) + 1                      # the one still on its way does not count
+    new.append((300, (11, 10)))
+    out, late = packs.split(Group(front + new + walking), (10, 10))
+    assert out.amount == 20 + config.ATTACK_PACK and late.tags == {200}
+    packs.end()
+    out, late = packs.split(Group(front + new + walking), (10, 10))
+    assert not late                                         # the next attack starts with everyone again

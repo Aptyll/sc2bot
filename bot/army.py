@@ -39,7 +39,7 @@ from bot.build_read import WORKERS
 from bot.combat import Side, Stance, battery_hp, choose_point, decide, probes_needed, sentry_cap, strength_ratio
 from bot.engage import DIVE_TARGETS, Engage
 from bot.posts import VISION_ROLES, Posts, RoverDuty
-from bot.regroup import Regroup
+from bot.regroup import Packs, Regroup
 from bot.split import gathered
 from bot.strike import Strike
 from bot.warpin import WarpIn
@@ -135,6 +135,7 @@ class Army:
         self._muster_until = -99.0        # an attack waits for everyone until then, at the latest
         self.posts = Posts(self)          # two halves at our two outermost bases
         self.regroup = Regroup(self)      # after a lost fight: gather first, then go back together
+        self.packs = Packs(self)         # new units follow an attack in groups
         self.warpin = WarpIn(self)
         self._home_fight_at = -99.0       # last time a real group of enemies was at our bases
         self._going_to: Point2 | None = None    # home under attack: where the whole army goes
@@ -478,6 +479,8 @@ class Army:
         if self.posts.run(army, threats):
             self._observers(army, rally)
             return
+        if self.mode is not Mode.ATTACK:
+            self.packs.end()
         if self.mode is Mode.ATTACK:
             target = self._attack_target()
             if self._mustering(army, rally):
@@ -487,11 +490,18 @@ class Army:
                     self._formation(army, rally)
                 self._observers(army, rally)
                 return
+            late = None
+            if config.PACKS:
+                army, late = self.packs.split(army, rally)
             if self._should_retreat(army):
                 log.info("[%s] attack called off, back to defense", bot.time_formatted)
                 self.mode = Mode.DEFEND
                 self._attack_cooldown_until = bot.time + 90
                 target = rally
+            if late and threats:
+                self._micro(late, threats.closest_to(rally).position, rally)
+            elif late:
+                self._formation(late, rally)
         elif threats:
             early = bot.time < config.GATHER_FROM and self.army_supply() < config.GATHER_MIN_SUPPLY
             if early or not config.GATHER:

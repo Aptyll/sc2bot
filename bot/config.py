@@ -138,6 +138,10 @@ FIGHTERS_PER_SENTRY = 6           # one sentry per this many other army units
 FAST_WARP = _flag("BULWARK_FAST_WARP", True)    # new units: the pylon they reach the army from first (bot/warpin.py)
 FIGHTERS_FIRST = _flag("BULWARK_FIGHTERS_FIRST", True)    # attacked at home or rebuilding: at most one sentry per FIGHTERS_PER_SENTRY others
 FIGHTERS_FIRST_SECONDS = 30.0     # ...until this long after the last enemies were at our bases
+PACKS = _flag("BULWARK_PACKS", True)    # new units follow an attack in groups (regroup.Packs, Strike._reinforce)
+ATTACK_PACK = 8                   # behind a whole-army attack: at least this many together
+PACK_MAX_RAID = 300.0             # no pack leaves while more than this attacks our bases
+PACK_JOIN_SECONDS = 40.0          # a pack that is not there by then no longer holds up the next one
 # Regroup (bot/regroup.py): after a lost fight new units gather first instead of walking in one by one. Ratios as above.
 REGROUP = _flag("BULWARK_REGROUP", True)
 REGROUP_FROM = 5 * 60             # before this every unit helps at once (bot/early_positions.py)
