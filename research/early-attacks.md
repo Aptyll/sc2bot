@@ -182,5 +182,10 @@ from. Until 6:30, army worth lost / killed:
 | Reaper, 18 Marines (Persephone) | 600 / 3,000 | 600 / 3,500 |
 | Adept, 5 Zealots and 3 Stalkers (Ley Lines) | 200 / 1,775 | 0 / 3,525 |
 
+**The rush defence did the same.** It gathers everybody in the mineral line when our units near a base are weaker than the attackers, and counted
+only those within 25 cells of it. So with the army at the natural one Zergling in the main was stronger than nobody, and all 14 units ran to it.
+Now it stays out when all of ours, wherever they stand, are 3 times as strong (`BULWARK_RUSH_CRUSH`). Two Zerglings, then 28 on Magannatha: 2
+probes lost, before 9 and 10.
+
 One game each, so this only says that nothing got worse. Tried and left out: squads for bigger raids as after 6:30 (up to 14% of our army): 9
 Stalkers met 16 Zerglings and lost one, where all 15 of ours together lost none.
