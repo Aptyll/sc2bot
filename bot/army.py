@@ -57,6 +57,7 @@ from bot.recall import Recall
 from bot.regroup import Packs, Regroup, main_group
 from bot.rush import RushDefense
 from bot.shots import loaded
+from bot.spies import Spies
 from bot.split import gathered
 from bot.strike import Strike, lead_needed, should_press
 from bot.warpin import WarpIn
@@ -179,6 +180,7 @@ class Army:
         self.recall = Recall(self)       # a nexus brings a group home at once
         self.cliffs = Cliffs(self)       # their army is below a cliff: wait, or all go round the same way
         self.worms = Worms(self)         # nydus worms at our bases: shot before they open
+        self.spies = Spies(self)         # overlords that watch our bases: shot while nothing else is going on
         self.march = March(bot)          # an attack on its way walks past buildings
         self._leaving_until = -99.0      # an attack was just called off: everyone is on the way home...
         self._called_home = False        # ...because our bases are attacked
@@ -541,9 +543,12 @@ class Army:
     def play_safe(self) -> None:
         """Something in here failed. It would fail again at every step and the army would stand still, so the newest parts
         are off for the rest of this game."""
-        if self.judge.enabled or self.answer.enabled or self.regroup.on or self.recall.on or self.cliffs.on:
-            log.error("[%s] fight choices, regroup, recall and cliffs off, the old rules from here on", self.bot.time_formatted)
+        if (self.judge.enabled or self.answer.enabled or self.regroup.on or self.recall.on or self.cliffs.on or self.worms.on
+                or self.spies.on):
+            log.error("[%s] fight choices, regroup, recall, cliffs, worms and spies off, the old rules from here on",
+                      self.bot.time_formatted)
             self.judge.enabled = self.answer.enabled = self.regroup.on = self.recall.on = self.cliffs.on = False
+            self.worms.on = self.spies.on = False
 
     # ---------------------------------------------------------------- step --
     async def step(self) -> None:
@@ -570,6 +575,7 @@ class Army:
         self._walk_home()
         self._hunters()
         self.worms.step()
+        self.spies.step(not no_lookouts and not threats)
         for_the_army = self._home_guard(threats)
         fighters = self.enemy_fighters()
         self.recall.step()
