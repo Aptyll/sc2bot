@@ -110,7 +110,7 @@ Quick full games of the joined version against the built-in AI, one each:
 - Against a Stargate opponent (Pylon) it switched to stalkers, archons and 2 immortals at 4:26 and won at 14:54 with 39,715
   killed for 6,800 lost.
 
-One game each against copies of three Protoss bots that beat us on the ladder (tools/ghost.py, seed 1). A copy has their
+One game each against copies of six Protoss bots that beat us on the ladder (tools/ghost.py, seed 1). A copy has their
 units, buildings and timing but no micro, no spells and no upgrades, so this only says that nothing is broken:
 
 | Copy of | Result | Killed | Lost | Immortals at 8:00 / 10:00 |
@@ -118,10 +118,22 @@ units, buildings and timing but no micro, no spells and no upgrades, so this onl
 | Seraph | won, 13:11 | 20,475 | 4,200 | 2 / 5 |
 | Slenderina | won, 13:23 | 20,300 | 4,675 | 5 / 10 |
 | LiquidP | ahead at 14:00 | 23,600 | 8,000 | 2 / 7 |
+| Vesper | won, 11:11 | 21,250 | 3,075 | 3 / 8 |
+| Blinkstep | won, 14:13 | 22,200 | 3,575 | 2 / 7 |
+| NexusPrime | won, 13:36 | 26,125 | 6,100 | 3 / 6 |
+
+NexusPrime had beaten the old army a few hours earlier (match 5228722, 23:06): 44 stalkers against 6 to 14 immortals, more
+army than them until 19:00, and still 44,800 lost for 31,000 killed.
 
 Those games also showed templar that stood around for up to two minutes before they became an archon: the army's formation
 gave them a new order every second. Now nobody else commands a pair that is joining (against every race). Seconds until two
 templar joined at home, one try each: 6 apart 55 before and 3 now, 20 apart 13 and 4, 45 apart 19 and 9.
+
+The fight decisions (bot/judge.py) overrated us against immortals because they didn't know the barrier, 100 damage taken
+before the shields. 31 ladder fights against Protoss staged with the old and the new army, 62 in all, everyone made to stay:
+three were called "go in" and lost badly, one of them 3,300 against 5 immortals and a stalker with 3,150 lost for 925
+killed. With the barrier counted none is, and the score at the start agrees a little better with the result (correlation
+0.79 instead of 0.77, and 0.88 instead of 0.83 against four or more immortals).
 
 ## Tried and dropped
 
