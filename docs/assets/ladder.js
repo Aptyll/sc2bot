@@ -35,7 +35,7 @@
       [`${d.wins} of ${d.wins + d.losses + d.ties}`, "ranked games won against other bots"],
       [`${d.rank} of ${d.bots}`, "place in the bot league"],
       [`${won} of ${atlas.length}`, "test games won against the league's best bot, the last 3 in a row"],
-      ["0", "games played against the friend so far"]
+      ["0", "recorded games against the friend so far"]
     ]) {
       const s = el("div", null, "stat");
       s.append(el("b", value), el("span", label));
