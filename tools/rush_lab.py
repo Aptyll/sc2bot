@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+PROXY_DISTANCE = 40                             # cells from our natural, on the way to the enemy
 LADDER_MAPS = ["MagannathaAIE_v2", "UltraloveAIE_v2", "LeyLinesAIE_v3", "TorchesAIE_v4", "PersephoneAIE_v4",
                "IncorporealAIE_v4", "PylonAIE_v4"]
 
@@ -44,12 +45,12 @@ class Rush:
     upgrade: str | None = None
     queens: int = 0
     proxy: bool = False                         # production goes up near our natural
-    warpgate: bool = False
+    hunt_workers: bool = False                  # run past the army and kill probes
 
 
 RUSHES = {
     # Copies of ladder losses. Build times are from the replays.
-    "pool": Rush("Zerg", 14, [(17, "SPAWNINGPOOL")], [("ZERGLING", None)], 12, 6),                             # supavibe-random 4:41
+    "pool": Rush("Zerg", 14, [(17, "SPAWNINGPOOL")], [("ZERGLING", None)], 12, 6, hunt_workers=True),                             # supavibe-random 4:41
     "flood": Rush("Zerg", 22, [(57, "HATCHERY"), (64, "SPAWNINGPOOL"), (68, "EXTRACTOR")], [("ZERGLING", None)],
                   26, 10, gas=3, gas_until=140, upgrade="ZERGLINGMOVEMENTSPEED", queens=2),                    # Speedling-Flood 5:59
     "roach": Rush("Zerg", 20, [(46, "EXTRACTOR"), (49, "SPAWNINGPOOL"), (71, "HATCHERY"), (138, "ROACHWARREN")],
@@ -59,7 +60,7 @@ RUSHES = {
     # Standard rushes.
     "proxygate": Rush("Protoss", 17, [(20, "PYLON"), (44, "GATEWAY"), (50, "GATEWAY"), (100, "GATEWAY")], [("ZEALOT", None)], 3, 2,
                       proxy=True),
-    "proxyrax": Rush("Terran", 18, [(14, "SUPPLYDEPOT"), (42, "BARRACKS"), (50, "BARRACKS"), (90, "BARRACKS")], [("MARINE", None)], 5, 3,
+    "proxyrax": Rush("Terran", 18, [(14, "SUPPLYDEPOT"), (42, "BARRACKS"), (50, "BARRACKS"), (74, "BARRACKS"), (88, "BARRACKS"), (100, "BARRACKS")], [("MARINE", None)], 5, 3,
                      proxy=True),
     "hellions": Rush("Terran", 24, [(14, "SUPPLYDEPOT"), (40, "BARRACKS"), (46, "REFINERY"), (86, "FACTORY"), (90, "REFINERY"),
                                     (130, "FACTORY")], [("HELLION", None), ("MARINE", 4)], 4, 4, gas=3),
@@ -90,7 +91,7 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
     army_types = {U[n] for n, _ in spec.units}
     gas_types = {"EXTRACTOR", "REFINERY", "ASSIMILATOR"}
     production = {U.BARRACKS, U.FACTORY, U.GATEWAY}
-    shared = {"army": 0.0, "first_wave_at": None}
+    shared = {"army": 0.0, "first_wave_at": None, "path": None}
 
     class Rusher(BotAI):
         async def on_start(self) -> None:
@@ -100,15 +101,14 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             self.sent: set[int] = set()
             self.proxy_spot = None
             self.proxy_worker = None
-            if spec.proxy:
-                # 30 or so cells outside the natural that is closest to the enemy on foot, away from the straight attack path.
-                naturals = sorted(self.expansion_locations_list, key=lambda p: p.distance_to(self.enemy_start_locations[0]))
-                natural = naturals[1]
-                self.proxy_spot = natural.towards(self.game_info.map_center, 26)
 
         async def on_step(self, iteration: int) -> None:
             if not self.townhalls:
                 return
+            if spec.proxy and self.proxy_spot is None:
+                if shared["path"] is None:
+                    return
+                self.proxy_spot = Point2(shared["path"][min(PROXY_DISTANCE, len(shared["path"]) - 1)])
             shared["army"] = sum(self.calculate_unit_value(u.type_id).minerals + self.calculate_unit_value(u.type_id).vespene
                                  for u in self.units.of_type(army_types) if u.type_id != U.ZERGLING) + 25 * self.units(U.ZERGLING).amount
             self.make_workers()
@@ -119,8 +119,19 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             if iteration % 6 == 0:
                 self.mine()
             self.attack_waves(iteration)
+            if iteration % 56 == 0:
+                if spec.proxy and self.proxy_worker:
+                    b = self.units.find_by_tag(self.proxy_worker)
+                    print("PROXY", self.proxy_spot, b and (b.position, b.orders), [x.position for x in self.structures(U.PYLON)], flush=True)
+                print(f"RUSHER {self.time_formatted} step {self.done}/{len(spec.build)} minerals {self.minerals} supply"
+                      f" {self.supply_used}/{self.supply_cap} workers {self.supply_workers} army {self.units.of_type(army_types).amount}"
+                      f" buildings {[x.name for x in self.structures.of_type(production | {supply})]}", flush=True)
 
         def make_workers(self) -> None:
+            if self.done < len(spec.build) and spec.build[self.done][0] - 8 < self.time < spec.build[self.done][0] + 15:
+                cost = self.calculate_cost(U[spec.build[self.done][1]]).minerals
+                if self.minerals < cost + 50 and cost >= 150:
+                    return
             if self.supply_workers + self.already_pending(worker) >= spec.workers or self.supply_left < 1:
                 return
             if spec.race == "Zerg":
@@ -136,6 +147,11 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             return self.done < len(spec.build) and self.time >= spec.build[self.done][0] - 3
 
         async def follow_build(self) -> None:
+            if self.done and self.time - self.ordered_at > 15:
+                names = [n for _, n in spec.build[:self.done]]
+                last = U[names[-1]]
+                if self.structures(last).amount < names.count(names[-1]) and last != U.HATCHERY:
+                    self.done -= 1       # the builder never got there: order it again
             if self.done >= len(spec.build) or self.time < spec.build[self.done][0] - (12 if spec.proxy else 0):
                 return
             t = U[spec.build[self.done][1]]
@@ -143,7 +159,8 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                 self.proxy_worker = self.workers.random.tag
             builder = self.units.find_by_tag(self.proxy_worker) if self.proxy_worker else None
             away = spec.proxy and t in production | {U.PYLON}
-            if away and builder is not None and builder.distance_to(self.proxy_spot) > 8:
+            if away and builder is not None and builder.distance_to(self.proxy_spot) > 8 \
+                    and self.time - self.ordered_at > 14:
                 builder.move(self.proxy_spot)
             if not self.can_afford(t) or self.time < spec.build[self.done][0] or self.tech_requirement_progress(t) < 1:
                 return
@@ -153,29 +170,33 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                 w = self.select_build_worker(home)
                 if free and w is not None:
                     w.build_gas(free[0])
-                    self.done += 1
+                    self.done, self.ordered_at = self.done + 1, self.time
                 return
             if t == townhalls[spec.race]:
                 if await self.get_next_expansion() is not None:
                     await self.expand_now()
-                    self.done += 1
+                    self.done, self.ordered_at = self.done + 1, self.time
                 return
-            if t in {U.GATEWAY, U.CYBERNETICSCORE} and not self.structures(U.PYLON).ready:
-                return
+            if t in {U.GATEWAY, U.CYBERNETICSCORE}:
+                powered = self.structures(U.PYLON).ready
+                if not powered or (away and powered.closest_distance_to(self.proxy_spot) > 15):
+                    return
             if t == U.PYLON:
-                near = self.proxy_spot if spec.proxy else home.towards(self.game_info.map_center, 7)
+                near = self.proxy_spot if away else home.towards(self.game_info.map_center, 7)
             elif spec.race == "Protoss":
-                near = self.structures(U.PYLON).ready.first.position
+                near = self.structures(U.PYLON).ready.closest_to(self.proxy_spot or home).position
             else:
                 near = self.proxy_spot if away else home.towards(self.game_info.map_center, 9)
             spot = await self.find_placement(t, near, max_distance=16, placement_step=2 if spec.race != "Terran" else 3)
             w = builder if away and builder is not None else self.select_build_worker(spot or home)
             if spot is not None and w is not None and (not away or w.distance_to(spot) < 25):
                 w.build(t, spot)
-                self.done += 1
+                self.done, self.ordered_at = self.done + 1, self.time
 
         async def make_supply(self) -> None:
             if self.supply_cap >= 200 or self.time < 25:
+                return
+            if spec.proxy and spec.race == "Protoss" and not self.structures(U.PYLON):
                 return
             busy = self.structures.of_type(production).ready.amount + self.townhalls.ready.amount * 2
             if self.supply_left >= 2 + busy or self.already_pending(supply) >= (1 if self.time < 150 else 2) or not self.can_afford(supply):
@@ -244,6 +265,17 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             bases = self.enemy_structures.of_type({U.NEXUS})
             main = self.enemy_start_locations[0]
             for u in army.tags_in(self.sent):
+                if spec.hunt_workers:
+                    probes = self.enemy_units.of_type({U.PROBE}).closer_than(14, u)
+                    fighters = self.enemy_units.exclude_type({U.PROBE}).closer_than(2, u)
+                    if fighters or probes:
+                        if u.weapon_cooldown <= 0 and not u.is_attacking or u.is_idle:
+                            u.attack((fighters or probes).closest_to(u))
+                    elif u.distance_to(main) > 8:
+                        u.move(main)
+                    else:
+                        u.attack(main)
+                    continue
                 close = self.enemy_units.filter(lambda e: not e.is_flying and e.distance_to(u) < 9)
                 if close:
                     if u.type_id == U.HELLION:
@@ -268,6 +300,11 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
         lines: list = []
         final: dict = {}
         next_line = 120.0
+
+        async def on_start(self) -> None:
+            await super().on_start()
+            natural = self.natural or self.start_location
+            shared["path"] = self.army.posts.ground.path_to_enemy(natural)
 
         async def on_step(self, iteration: int) -> None:
             await super().on_step(iteration)
