@@ -2,12 +2,12 @@
 (function () {
   "use strict";
 
-  // GitHub knows the newest release. Without an answer, the sentence in the page stays.
+  // GitHub knows the newest release. Without an answer, no date is shown.
   fetch("https://api.github.com/repos/Aptyll/sc2bot/releases/latest")
     .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
     .then((release) => {
-      const day = new Date(release.published_at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
-      document.getElementById("newest").textContent = `This button always gives you the newest version, now from ${day}.`;
+      const day = new Date(release.published_at).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+      document.getElementById("newest").textContent = `, updated ${day}`;
     })
     .catch(() => {});
 

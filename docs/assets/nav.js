@@ -1,18 +1,18 @@
-// Everything the pages share: the navbar, the "Skip to content" link, the links to the parts of a long page, the
-// link to the next page and the page list in the footer. The pages come from one list.
+// Everything the pages share: the navbar, the "Skip to content" link, the links to the parts of a long page and
+// the link to the next page. The pages come from one list.
 // To add a page: add an entry here and include this script on the new page
-// (<header id="site-nav"></header>, <main>, <footer> and <script src="assets/nav.js"></script>).
+// (<header id="site-nav"></header>, <main> and <script src="assets/nav.js"></script>).
 (function () {
   "use strict";
 
-  // In reading order. "about" is the line on the link to the next page.
+  // In reading order.
   const pages = [
-    { href: "words.html", label: "The game", about: "StarCraft II in a minute, for people who never played it" },
-    { href: "strategy.html", label: "Strategy", about: "The plan, followed through one real match" },
-    { href: "notebook.html", label: "Notebook", about: "Clips from real matches, with what the bot sees drawn on top" },
-    { href: "ideas.html", label: "Ideas", about: "Every theory we tried, and what happened" },
-    { href: "results.html", label: "Results", about: "Its wins, its losses and what is still unproven" },
-    { href: "download.html", label: "Play", about: "Download the bot and play it on your own PC" }
+    { href: "words.html", label: "The game" },
+    { href: "strategy.html", label: "Strategy" },
+    { href: "notebook.html", label: "Notebook" },
+    { href: "ideas.html", label: "Ideas" },
+    { href: "results.html", label: "Results" },
+    { href: "download.html", label: "Play" }
   ];
   const repo = "https://github.com/Aptyll/sc2bot";
 
@@ -37,8 +37,7 @@
     }
     const bar = document.createElement("div");
     bar.className = "navbar wrap";
-    const brand = link("index.html", "", "brand");
-    brand.innerHTML = '<img src="assets/icon.svg" alt="" width="26" height="26">Bulwark <span>a StarCraft II bot</span>';
+    const brand = link("index.html", "Bulwark", "brand");
     const list = document.createElement("nav");
     list.setAttribute("aria-label", "Pages");
     for (const p of pages) if (p.label !== "Play") list.appendChild(link(p.href, p.label));
@@ -52,7 +51,7 @@
   const next = pages[place];
   if (main && next) {
     const a = link(next.href, "", "next");
-    for (const [tag, text] of [["span", "Next"], ["b", next.label], ["span", next.about]]) {
+    for (const [tag, text] of [["span", "Next"], ["b", next.label]]) {
       const part = document.createElement(tag);
       part.textContent = text;
       a.append(part, " ");
@@ -77,13 +76,4 @@
     intro.appendChild(list);
     if (location.hash) { const t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
   });
-
-  const foot = document.querySelector("body > footer .wrap");
-  if (foot) {
-    const list = document.createElement("nav");
-    list.setAttribute("aria-label", "All pages");
-    list.appendChild(link("index.html", "Home"));
-    for (const p of pages) list.appendChild(link(p.href, p.label));
-    foot.prepend(list);
-  }
 })();
