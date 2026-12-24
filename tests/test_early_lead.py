@@ -31,11 +31,11 @@ class _Units(list):
         return _Units(u for u in self if keep(u))
 
 
-def _army(stalkers, sentries=0, shield=80, time=360.0, estimate=1000.0, fresh=True, located=True, proxy=False):
+def _army(stalkers, sentries=0, shield=80, time=360.0, estimate=1000.0, fresh=True, located=True, proxy=False, holding=False):
     """Just enough of a game for Strike to decide whether it may leave early."""
     units = _Units(NS(tag=i, type_id=U.STALKER if i < stalkers else U.SENTRY, shield=shield, shield_max=80,
                       distance_to=lambda _: 0.0) for i in range(stalkers + sentries))
-    bot = NS(time=time, time_formatted="06:00", state=NS(upgrades=set()), pvp=None, pvt=None,
+    bot = NS(time=time, time_formatted="06:00", state=NS(upgrades=set()), pvp=None, pvt=None, macro=NS(holding=lambda: holding),
              scouting=NS(army_info_fresh=lambda: fresh, army_located=lambda: located, army_estimate=lambda: estimate, army_seen=lambda: estimate,
                          first_seen={}))
     return Strike(NS(bot=bot, units=lambda: units, detached={}, posts=NS(active=False), rally_point=lambda: None,
@@ -68,6 +68,10 @@ def test_their_army_counts_as_it_will_be_when_we_get_there(monkeypatch):
 
 def test_hidden_gateways_next_to_us_come_first():
     assert not _army(stalkers=11, proxy=True)._ahead_early()
+
+
+def test_stays_while_an_attack_from_two_bases_is_on_its_way():
+    assert not _army(stalkers=15, holding=True)._ahead_early()
 
 
 def test_stays_against_a_normal_army():

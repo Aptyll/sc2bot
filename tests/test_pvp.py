@@ -3,7 +3,10 @@ from collections import Counter
 from types import SimpleNamespace
 
 import pytest
+from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId as U
+from sc2.position import Point2
+from sc2.units import Units
 
 from bot import config, pvp
 from bot.army import Army
@@ -250,7 +253,7 @@ def next_unit(minerals, gas, stalkers=8, zealots=9):
         gate=SimpleNamespace(wants_sentry=lambda sentries: False),
         scouting=SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(mix={"stalker": 0.8, "zealot": 0.1, "sentry": 0.1}))),
         can_spend=lambda t: minerals - 125 >= 275 and gas - 50 >= 100,
-        macro=SimpleNamespace(under_threat=lambda: False, losing_early=lambda: False, gas_for_blink=False))
+        macro=SimpleNamespace(under_threat=lambda: False, losing_early=lambda: False, holding=lambda: False, gas_for_blink=False))
     return army.desired_type()
 
 
@@ -425,3 +428,182 @@ def test_the_last_places_in_the_main_are_for_tech(type_id, free, have, units, ke
     assert m._keep_for_tech(type_id) is kept
     m.count = lambda t: 2 if t == U.GATEWAY else 0
     assert not m._keep_for_tech(type_id)                    # the first gateways go first
+
+
+@pytest.mark.parametrize("time, held, read, bases, ours, theirs, seen, holding", [
+    (180, False, True, 2, 900, 900, True, False),           # an early second gateway is read as an attack too: our own opening first
+    (245, False, True, 2, 2000, 1000, True, True),          # four gateways: before 5:00 we have seen too little to be sure
+    (245, False, True, 3, 1100, 1500, True, False),         # they took a third base
+    (310, True, True, 2, 3000, 2000, True, True),           # ours is 1.5 times theirs, 1.7 times is enough
+    (310, True, True, 2, 3500, 2000, True, False),
+    (310, True, True, 2, 3500, 2000, False, True),          # but nobody looked lately
+    (310, False, True, 2, 3500, 2000, False, False),        # it was called off after a look: only a bigger army starts it again
+    (310, False, True, 2, 2900, 2000, False, True),
+    (245, False, False, 2, 1000, 1500, True, False),        # nothing read: armies are too small to compare
+    (270, False, False, 2, 1500, 1500, True, True),         # as big as ours on two bases
+    (270, False, False, 2, 1700, 1500, True, False),
+    (270, True, False, 2, 1700, 1500, True, True),
+    (270, True, False, 2, 2000, 1500, True, False),
+    (406, True, True, 2, 2000, 3000, True, False),          # it did not come
+])
+def test_everything_into_units_when_an_attack_from_two_bases_is_coming(time, held, read, bases, ours, theirs, seen, holding):
+    assert pvp.hold(time, held, read, bases, ours, theirs, seen) is holding
+
+
+@pytest.mark.parametrize("over_there, killed, holding", [
+    (False, 0, True),        # five of theirs in front of our base are all we know of: no look at their army
+    (True, 0, False),        # that is all they have at home
+    (False, 1500, False)])   # these five are what is left of it
+def test_the_first_few_in_front_of_our_base_dont_end_the_alarm(over_there, killed, holding):
+    bot = SimpleNamespace(
+        pvp=plan({U.STALKER: 9}), time=326.0, time_formatted="05:26", townhalls=SimpleNamespace(ready=SimpleNamespace(amount=2)),
+        state=SimpleNamespace(game_loop=7300, score=SimpleNamespace(killed_value_units=killed)),
+        army=SimpleNamespace(units=lambda: 2991.0, value=lambda army: army),
+        scouting=SimpleNamespace(read=SimpleNamespace(has=lambda signal: True), base_count=lambda: 2, army_estimate=lambda: 1518.0,
+                                 army_located=lambda: True, army_over_there=lambda: over_there))
+    m = Macro.__new__(Macro)
+    m.bot, m._held, m._held_since, m.held_for = bot, True, 210.0, 5.0
+    assert m.holding() is holding
+    assert m.held_for == (5.0 if holding else 121.0)
+
+
+@pytest.mark.parametrize("immortals, air, time, council, blink", [
+    (0, False, 230, True, True), (1, False, 260, False, True), (2, False, 300, False, False), (0, False, 400, False, False), (0, True, 230, False, False)])
+def test_blink_waits_for_the_first_immortals(immortals, air, time, council, blink):
+    macro = Macro.__new__(Macro)
+    macro.bot = SimpleNamespace(pvp=SimpleNamespace(air=air), time=time)
+    macro.immortals = lambda: immortals
+    assert macro.blink_waits(research=False) is council
+    assert macro.blink_waits() is blink
+
+
+@pytest.mark.parametrize("holding, theirs", [(False, 700.0), (True, 4000.0)])
+def test_the_first_few_in_sight_may_be_the_front_of_their_army(holding, theirs):
+    army = Army.__new__(Army)
+    army.bot = SimpleNamespace(scouting=SimpleNamespace(could_be_at=lambda where, seconds: 700.0, army_estimate=lambda: 4000.0),
+                               macro=SimpleNamespace(holding=lambda: holding))
+    assert army._behind(None) == theirs
+
+
+def group(*types, flying=False):
+    return Units([SimpleNamespace(tag=i, type_id=t, is_flying=flying) for i, t in enumerate(types)], None)
+
+
+@pytest.mark.parametrize("real, left", [(False, [U.STALKER]), (True, [U.PHOENIX, U.STALKER])])
+def test_nobody_leaves_his_place_for_a_phoenix_that_may_be_fake(real, left):
+    army = Army.__new__(Army)
+    army.bot = SimpleNamespace(scouting=SimpleNamespace(doubts=SimpleNamespace(over=real)))
+    assert [u.type_id for u in army._without_onlookers(group(U.PHOENIX, U.STALKER))] == left
+
+
+def test_only_those_who_shoot_up_go_after_flyers():
+    army, stay = Army.__new__(Army), []
+    army.defense_point = lambda: "the opening"
+    army.stay = lambda units, where, group: stay.append(([u.type_id for u in units], where))
+    ours, oracle, stalker = group(U.STALKER, U.ZEALOT, U.SENTRY, U.IMMORTAL), group(U.ORACLE, flying=True), group(U.STALKER)
+    assert [u.type_id for u in army._shooters_only(ours, oracle)] == [U.STALKER, U.SENTRY]
+    assert stay == [([U.ZEALOT, U.IMMORTAL], "the opening")]
+    assert army._shooters_only(ours, [*oracle, *stalker]) is ours and len(stay) == 1       # somebody comes on foot: everyone
+
+
+@pytest.mark.parametrize("immortals, holding, first", [
+    (0, False, U.IMMORTAL), (1, False, U.OBSERVER), (1, True, U.IMMORTAL), (config.PVP_HOLD_IMMORTALS, True, U.OBSERVER)])
+def test_the_second_immortal_comes_before_the_observer_when_an_attack_is_coming(immortals, holding, first):
+    m, trained = Macro.__new__(Macro), []
+    robo = SimpleNamespace(is_idle=True, is_powered=True, train=trained.append)
+    m.bot = SimpleNamespace(
+        pvp=SimpleNamespace(immortals=10), pvt=None, pvz=None, time_formatted="4:50", already_pending=lambda t: 0,
+        structures=lambda t: SimpleNamespace(ready=SimpleNamespace(idle=[robo])),
+        scouting=SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(need_detection=False))),
+        units=lambda types: SimpleNamespace(amount=0, filter=lambda keep: SimpleNamespace(amount=0)),
+        can_afford=lambda t: True, can_spend=lambda t: True)
+    m.second_observer_due = m.prism_for_attack = m.prism_for_probes = lambda: False
+    m._free_a_robo = m.eyes_first = lambda: None
+    m._no_gas_for, m.robo_unit_wanted, m.immortals, m.holding = lambda t: False, lambda: U.IMMORTAL, lambda: immortals, lambda: holding
+    m.train_robo()
+    assert trained == [first]
+
+
+class Soldier(SimpleNamespace):
+    """At (x, 0). Reaches 6 cells, notes the last order."""
+    def __init__(self, type_id, x, tag=1):
+        super().__init__(type_id=type_id, position=Point2((x, 0)), tag=tag, is_flying=type_id in (U.PHOENIX, U.ORACLE), order=None)
+
+    def distance_to(self, other):
+        return self.position.distance_to(getattr(other, "position", other))
+
+    def target_in_range(self, other):
+        return self.distance_to(other) <= 6
+
+    def attack(self, where):
+        self.order = where.position if isinstance(where, Soldier) else where
+
+
+class Crowd(list):
+    """Just enough of python-sc2's Units."""
+    def filter(self, keep):
+        return Crowd(u for u in self if keep(u))
+
+    def closer_than(self, distance, to):
+        return self.filter(lambda u: u.distance_to(to) < distance)
+
+    def closest_to(self, to):
+        return min(self, key=lambda u: u.distance_to(to))
+
+    def closest_distance_to(self, to):
+        return self.closest_to(to).distance_to(to)
+
+
+def early(ours, theirs):
+    army = Army.__new__(Army)
+    army.bot = SimpleNamespace(pvp=object(), time=300.0)
+    army.judge = SimpleNamespace(on=False, targets=lambda group: [e.position for e in theirs])
+    army.engage, army.march = SimpleNamespace(dive=lambda *a: None), SimpleNamespace(passes=lambda u, goal: False)
+    army.forts, army._upon_us_at = lambda: [], -99.0
+    army._each = lambda group, control, target: [control(u) for u in group]
+    return army, Crowd(ours), Crowd(theirs)
+
+
+@pytest.mark.parametrize("theirs, fight", [
+    ([(U.STALKER, 10)], True), ([(U.STALKER, 20)], False), ([(U.PHOENIX, 3)], False), ([(U.PROBE, 3)], False), ([(U.PROBE, 3), (U.STALKER, 8)], True)])
+def test_a_probe_or_a_phoenix_that_looks_at_us_is_no_fight(theirs, fight):
+    army, ours, foes = early([Soldier(U.STALKER, x) for x in range(4)], [Soldier(*e) for e in theirs])
+    assert army._stand_and_shoot(ours, foes, Point2((0, 0))) is fight
+
+
+def test_an_army_that_is_too_big_is_not_followed_from_the_place_where_we_wait():
+    place = Point2((0, 0))
+    army, ours, foes = early([Soldier(U.ZEALOT, 2), Soldier(U.ZEALOT, 15)], [Soldier(U.STALKER, 19), Soldier(U.STALKER, 40)])
+    army._close_in(ours, foes, place, place, False, follow=False, tether=place)
+    assert ours[0].order == place and ours[1].order == foes[0].position      # near nobody: stays. In reach of one: fights it
+    foes[0].position = Point2((23, 0))                                       # 23 from our place, a step away from the second one
+    army._close_in(ours, foes, place, place, False, follow=False, tether=place)
+    assert ours[1].order == place
+    army._close_in(ours, foes, place, place, False)                          # clearly stronger: everybody goes for the closest
+    assert ours[0].order == foes[0].position
+
+
+@pytest.mark.parametrize("closest, upon", [(11, True), (15, False), (17, False)])
+def test_we_step_up_to_them_near_our_place_only(closest, upon):
+    army, ours, foes = early([Soldier(U.STALKER, x) for x in (0, 1)], [Soldier(U.STALKER, closest)])
+    assert army._upon_us(ours, foes, closest) is upon
+    foes[0].position = Point2((config.PVP_TETHER + 1, 0))                    # they step back
+    assert not army._upon_us(ours, foes, config.PVP_TETHER + 1)
+
+
+@pytest.mark.parametrize("minerals, seconds, progress, gateways, cancelled", [
+    (300, 9, 0.2, True, True), (300, 4, 0.2, True, False), (300, 9, 0.5, True, False), (config.PVP_HOLD_BANK, 9, 0.2, True, False),
+    (300, 9, 0.2, False, False)])           # only the size of their army speaks for an attack
+def test_a_third_nexus_that_was_just_begun_is_cancelled_when_an_attack_is_coming(minerals, seconds, progress, gateways, cancelled):
+    m, orders = Macro.__new__(Macro), []
+
+    class Nexus(SimpleNamespace):
+        def __call__(self, ability):
+            orders.append(ability)
+
+    m._held, m._held_since = True, 250.0
+    m.bot = SimpleNamespace(time=250.0 + seconds, time_formatted="4:20", minerals=minerals, workers=Crowd(),
+                            scouting=SimpleNamespace(read=SimpleNamespace(has=lambda signal: gateways)),
+                            townhalls=SimpleNamespace(not_ready=[Nexus(build_progress=progress)]))
+    m._drop_third()
+    assert orders == ([AbilityId.CANCEL_BUILDINPROGRESS] if cancelled else [])

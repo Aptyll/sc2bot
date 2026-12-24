@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import numpy as np
+from sc2.ids.buff_id import BuffId
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 
@@ -65,7 +66,7 @@ class Sighting:
 @dataclass
 class ComingArmy:
     """An enemy group on its way to one of our bases."""
-    base: Point2        # the base of ours it is closest to
+    base: Point2        # the base of ours it gets to first
     center: Point2
     value: float
     last_seen: float
@@ -112,19 +113,19 @@ class PhoenixDoubts:
     like a real one: health, shields, energy, everything.
 
     A real one lives on. So it counts once we have seen the same one for longer than a hallucination lasts, and all of them
-    count once we know of a Stargate or have seen three at a time."""
+    count once we know of a Stargate, have seen three at a time or one of ours was lifted."""
 
     def __init__(self) -> None:
         self._since: dict[int, float] = {}      # Phoenix -> when we first saw it
         self._real: set[int] = set()
         self.over = not config.FAKE_PHOENIXES   # they do have Phoenixes
 
-    def look(self, now: float, tags: set[int], stargate: bool) -> None:
+    def look(self, now: float, tags: set[int], proof: bool) -> None:
         many = len(tags) > config.FAKE_PHOENIXES_UP_TO
         for tag in tags:
             if many or now - self._since.setdefault(tag, now) > config.HALLUCINATION_DURATION + 1:
                 self._real.add(tag)
-        self.over = self.over or stargate or bool(self._real)
+        self.over = self.over or proof or bool(self._real)
 
     def ran_out(self, tag: int, now: float) -> bool:
         """It was never seen for that long, so by now it is gone if it was a fake one."""
@@ -268,7 +269,9 @@ class Scouting:
     def _remember_units(self) -> None:
         """All of them, also those that shoot at us from ground we can't see: the game shows where they stand."""
         now = self.bot.time
-        self.doubts.look(now, {u.tag for u in self.bot.enemy_units if u.type_id == U.PHOENIX}, U.STARGATE in self.first_seen)
+        phoenixes = {u.tag for u in self.bot.enemy_units if u.type_id == U.PHOENIX}
+        lifted = bool(phoenixes) and not self.doubts.over and any(u.has_buff(BuffId.GRAVITONBEAM) for u in self.bot.units)
+        self.doubts.look(now, phoenixes, lifted or U.STARGATE in self.first_seen)
         for u in self.bot.enemy_units:
             if u.type_id == U.PHOENIX and not self.doubts.over:
                 continue
@@ -417,6 +420,14 @@ class Scouting:
         lately = self.bot.time - seconds
         return sum(s.value for s in self.army_book.values() if s.last_seen >= lately) >= config.PRESS_LOCATED * known
 
+    def army_over_there(self) -> bool:
+        """Was most of the army we know of on their half of the map when we saw it last? The first few in front of our base say
+        nothing about how many come behind them."""
+        ours, theirs = self.bot.start_location, self.enemy_main_guess
+        known = sum(s.value for s in self.army_book.values())
+        there = sum(s.value for s in self.army_book.values() if s.position.distance_to(theirs) < s.position.distance_to(ours))
+        return known > 0 and there >= 0.5 * known
+
     def army_info_fresh(self) -> bool:
         """Have we looked at their army, main or natural lately? If not, an empty book means nothing."""
         now = self.bot.time
@@ -522,6 +533,8 @@ class Scouting:
             center = Point2(tuple(float(c) for c in where[together[anchor]].mean(axis=0)))
             base = min(bases, key=center.distance_to)
             if self._comes_closer(group, total, center, base) and not self.is_air_squad(s for _, s in group):
+                if config.FIRST_ON_FOOT and len(bases) > 1 and flying_share(s for _, s in group) < 0.5:
+                    base = self.bot.army.posts.first_on_foot(bases, center) or base
                 return ComingArmy(base, center, total, max(s.last_seen for _, s in group))
             near = [unit for unit, close in zip(near, together[anchor]) if not close]
         return None

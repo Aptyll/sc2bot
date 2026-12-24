@@ -458,6 +458,7 @@ HALLUCINATION_DURATION = 43.0     # measured in our games: 42.8 s (log line "hal
 # attack and no part of their army (bot/scouting.py). A fake one at 3:44 cost us 1:40 on the first robotics facility.
 FAKE_PHOENIXES = _flag("BULWARK_FAKE_PHOENIXES", True)
 FAKE_PHOENIXES_UP_TO = 2          # this many in sight at once can be two sentries' work, more are real
+NOT_AFTER_SCOUTS = _flag("BULWARK_NOT_AFTER_SCOUTS", True)     # ...and nobody leaves his place for one that may be fake
 SENTRY_ENERGY_REGEN = 0.7875      # energy per game second (standard caster regen)
 HALLUCINATION_MIN_GAP = 8.0       # never two casts closer than this
 # (game time, sentries wanted): 3 with energy by ~7:00 for the enemy-side scouts, then 2 more (Noah, 2026-12-22:
@@ -516,6 +517,9 @@ DEFENSE_CLUSTER_DISTANCE = 5.5    # from nexus centre towards the enemy
 THREAT_RADIUS = 20.0              # enemy units this close to our buildings are a threat
 SHELL_REACH = 12.0                # Colossi, Tempests, Brood Lords and Ravagers this close to a building are shooting at it
 ENGAGE_RATIO_AWAY = 1.15          # fight away from home only when this much stronger
+EARLY_BEHIND = _number("BULWARK_EARLY_BEHIND", 30)     # ...than all that could be there by now, seen in the last so many seconds
+                                  # (before JUDGE_FROM). 0: than those in sight
+NOT_AFTER_FLYERS = _flag("BULWARK_NOT_AFTER_FLYERS", True)     # units that can't shoot up don't follow flyers (before JUDGE_FROM)
 RETREAT_RATIO = 0.8               # leave a fight away from home below this ratio
 ATTACK_SUPPLY = 185               # push out only when (nearly) maxed...
 ATTACK_ARMY_RATIO = 2.0           # ...or with this big an army lead on known enemy units
@@ -823,6 +827,7 @@ INCOMING_VALUE = 300.0            # smaller groups are a raid...
 INCOMING_SHARE = 0.1              # ...and so are groups worth less than this share of our army
 INCOMING_MEMORY = 20.0            # seconds since we saw it
 INCOMING_CLOSE = 30.0             # this close it counts even when it stands still
+FIRST_ON_FOOT = _flag("BULWARK_FIRST_ON_FOOT", True)       # it is coming for the base it walks to first, not for the nearest as the crow flies
 AIR_SQUADS = _flag("BULWARK_AIR_SQUADS", True)      # flyers on their own are a raid and not the front of an army that walks
 AIR_SQUAD_SHARE = 0.7             # this much of the group's value flies...
 AIR_FORCE_SHARE = 0.5             # ...and less than this of their whole army. Else the flyers are their army
@@ -1125,7 +1130,13 @@ HUNTERS_FROM = 6 * 60
 # Against Protoss (bot/pvp.py): stalkers and a steady stream of immortals, later archons and charging zealots,
 # instead of 45 stalkers. Measured in staged fights and full games: research/pvp-army.md.
 PVP_ARMY = _flag("BULWARK_PVP_ARMY", True)
-PVP_ROBO_TIME = 230               # at 3:20 we were 3 stalkers short at 5:00 and held a copy of Seraph's attack at 4:35 worse
+# The robotics facility comes before the Twilight Council, which waits for the first immortal, and Blink for the second. In staged fights
+# without upgrades, 4,250 against 4,250 at 5:00 to 6:00, two immortals in the place of four stalkers and two zealots turn an even fight
+# into one that leaves a third of our army standing. The money is the same: at 3:20 on top of the Twilight Council it had cost us
+# three stalkers at 5:00, and a copy of Seraph's attack at 4:35 was held worse.
+PVP_ROBO_FIRST = _flag("BULWARK_PVP_ROBO_FIRST", True)
+PVP_ROBO_TIME = 200 if PVP_ROBO_FIRST else 230
+PVP_BLINK_AT_LATEST = 6 * 60 + 30  # immortals or not
 PVP_SECOND_ROBO_TIME = _number("BULWARK_PVP_ROBO2", 6 * 60 + 30)    # and with a third base; at 5:00 it cost 5 stalkers at 6:00,
                                   # at 7:30 its first unit came when we were nearly full
 PVP_IMMORTALS = 10                # keep this many; supply for the next ones stays free
@@ -1152,6 +1163,31 @@ PVP_STAND = _flag("BULWARK_PVP_STAND", True)
 PVP_STAND_FRONT = 0.5
 PVP_STAND_ZEALOTS = 0.25
 PVP_STAND_REACH = 12.0
+PVP_TETHER = _number("BULWARK_PVP_TETHER", 16)     # an army that is too big for us is not followed further than this from where we wait
+PVP_UPON_US = 12.0                # ...and we step up to it once half of ours have it this close
+# An attack from two bases is on its way: four gateways before 5:30, or an army about as big as ours while they have two bases. All money
+# goes into units and what makes them. Our own bot as such an attacker, 34 to 38 probes and with our unit control, won two of four
+# practice games. We had spent 1,900 of our 6,500 between 3:40 and 6:10 on a third nexus, Blink, a forge and 12 probes more than two
+# bases need, and had no immortal. Their army says more than their gateways: in 14 of 22 ladder games it came that close to ours between 4:15
+# and 6:45, and 10 of them attacked before 7:10. In the other 8 only smaller armies than ours came, in three games.
+PVP_HOLD = _flag("BULWARK_PVP_HOLD", True)
+PVP_HOLD_FROM = 3 * 60 + 30       # an early second gateway is read as an attack too; our second base stands by then
+PVP_HOLD_COUNT_FROM = 4 * 60 + 15  # armies are too small to compare before that
+PVP_HOLD_UNTIL = 6 * 60 + 45      # it has not come by then: back to the normal plan...
+PVP_HOLD_ENOUGH = 1.5             # ...or our army is worth this many times theirs, from PVP_HOLD_SURE on...
+PVP_HOLD_EVEN = 1.1               # ...or this many times, when nothing but the size of their army speaks for an attack
+PVP_HOLD_KEEP = 0.2               # and so much more to stop once we have started
+PVP_HOLD_SURE = 5 * 60            # before that we have seen too little of it
+PVP_HOLD_BEATEN = 1000            # their first few in front of our base are no look at their army, unless we have killed this much
+PVP_HOLD_PROBES = 42              # two bases with three geysers are full
+PVP_HOLD_GATES = 4                # then the robotics facility, then as many gateways as we can feed
+PVP_HOLD_BANK = 800               # money that has nowhere else to go still buys the third nexus
+PVP_HOLD_DROP = 0.35              # a third nexus not further than this is cancelled: 300 of its 400 come back
+PVP_HOLD_LOOK = 8.0               # ...but not in the first seconds: a scout may see their third base
+PVP_HOLD_IMMORTALS = 3            # so many before the observer: its 15 s in the robotics facility are the second immortal
+PVP_HOLD_IDLE_BANK = 100          # a gateway that waits for gas makes a zealot with this much beside what we save for
+PVP_HOLD_THIRD_AGAIN = 40.0       # look for their third base every so many seconds: one that is begun ends the alarm
+PVP_HOLD_THIRD_FROM = 4 * 60 + 5  # and once before PVP_HOLD_COUNT_FROM: it may be begun by then, and there is no alarm at all
 PVP_SAVE_AHEAD = 0.75             # save for the next immortal once the current one is this far along
 PVP_GAS_COMING = 100              # gas per minute: with less than this nothing waits for the next immortal
 PVP_PRISM_FROM_IMMORTALS = 8      # the probe-carrying warp prism waits for this many: it took the place of the 5th

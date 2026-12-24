@@ -14,7 +14,8 @@ to armored units.
 
 | Time | Before | Now |
 | --- | --- | --- |
-| 3:50 | robotics facility at 5:30 | robotics facility (gateways first while an attack is expected) |
+| 3:20 | robotics facility at 5:30 | robotics facility, before the Twilight Council (gateways first while an early rush is expected) |
+| about 4:55 | Blink from about 3:40 | the first immortal is out; the council starts with it, Blink with the second immortal |
 | from 5:00 | stalkers | stalkers, and one immortal after the other with chrono boost: 3 to 4 by 7:00, about 8 by 9:00, 10 at most |
 | 6:30 | charge at 9:00 | charge, done at about 8:15, before the first big fights |
 | 6:30 | one robotics facility | a second one, with three bases |
@@ -120,6 +121,8 @@ Seraph's attack at 4:35 we stood there with 925 instead of 1,625 at 5:00 and wer
 for each version, and they started in different corners, so it is a hint and no proof. 3:50 keeps the army of 5:00 nearly
 as it was.
 
+**Later the same day it went back to 3:20**, but in place of the council and Blink, which used to be paid for at the same time. That keeps the army of 5:00 as big as with 3:50: [An attack from two bases](#an-attack-from-two-bases-by-somebody-who-fights-like-a-person).
+
 - In games between two of our versions it came at 5:13 to 6:00 all the same, until hallucinated phoenixes stopped counting
   as an attack ([early-scouting.md](early-scouting.md#fake-phoenixes)). Now it is 4:08 and 4:26.
 - Two robotics facilities before 6:00 left us 5 to 6 stalkers short at 6:00. One with chrono boost makes an immortal
@@ -169,6 +172,80 @@ control (0.81 killed per lost instead of 0.94, 1 to 3 rounds each) and no better
 
 `tools/ladder_attacks.json` has five more early Protoss attacks from the ladder: Minomega, NexusPrime, LiquidP-2, ProbePils and
 Seraph-2. The version before this change held all of them in full games, so it copes when it sees them coming.
+
+## An attack from two bases by somebody who fights like a person
+
+Copies of ladder attacks only attack-move, and the bot beat all of them. So our own bot became the attacker: 34 to 38 probes, two
+bases, a pylon in front of our second base, everything it has goes, and it fights with our own unit control. Three kinds: six gateways
+leaving at 4:35, four gateways and a robotics facility leaving at 5:15, six gateways and Blink leaving at 5:30. The version before this
+change (PR 131) lost two of four such games. It had read the attack at about 4:05 every time and went on as planned: between 3:40 and
+6:10 it spent 3,475 of 6,500 on its army, the attacker 4,800 of 6,075.
+
+What helped, one after the other:
+
+1. **All money into units is not enough.** No third nexus, no Blink, no upgrades and no probes past 42 while the attack is on its way:
+   650 more army at 6:00, one lost game held, but one that was held lost.
+2. **Immortals decide it.** Fights at equal cost (4,250) without upgrades, both sides with our control, share of the army left at the
+   end, ours minus theirs, five fights each against 18 stalkers, 8 zealots, 2 sentries:
+
+   | Ours | Left |
+   | --- | --- |
+   | the same army | -0.01 |
+   | the same army, our sentries without energy for Guardian Shield | -0.07 |
+   | one immortal in place of stalkers and zealots of the same price | +0.11 (four of five won) |
+   | two immortals (14 stalkers, 6 zealots, 2 sentries beside them) | **+0.31** (five of five won) |
+   | three immortals | **+0.36** (five of five won) |
+   | four immortals | **+0.41** (five of five won) |
+
+   So the robotics facility now comes before the Twilight Council (3:20 instead of 3:50), the council after the first immortal has been
+   begun and Blink after the second. The first immortal is out at about 4:50 instead of 5:40, the second at 5:20, the third at 6:00, and
+   Blink a minute later than before. It costs nothing at 5:00: the money is the same (`BULWARK_PVP_ROBO_FIRST=0`). While such an attack
+   is on its way the observer waits for the third immortal: in one lost game it was built 15 seconds after the first one, and the second
+   immortal came out in the middle of the fight.
+3. **The size of their army says more than their gateways.** In one game we never saw the fourth gateway, and nothing happened. In our 22
+   ladder games against Protoss their army came close to ours (within a tenth) between 4:15 and 6:45 in 14, and 10 of those attacked before
+   7:10. In the other eight only smaller armies came. So that counts as an attack too while they have two bases. The alarm ends at 6:45, with
+   their third base, or when a look at their army shows that ours is worth 1.7 times as much (1.3 when only the size spoke for it).
+4. **Our army left its place before every bad fight**, and arrived one unit after the other:
+   - On Torches and Persephone the main lies behind a cliff that faces the enemy. The bot took the base nearest to the attackers as the
+     crow flies for their goal, so all units left the opening of the second base for the main. Now it is the base they walk to first
+     (all races, `BULWARK_FIRST_ON_FOOT=0`).
+   - It counted only the enemies in sight, and walked out 30 cells to "beat" the first stalkers of 4,400. Now everybody seen in the last
+     half minute who could be there counts (all races, before 6:30, `BULWARK_EARLY_BEHIND=0`), and their whole army during such an alarm.
+   - 13 units went out for the pylon in front of our base and met all of them 10 seconds before the attack. Not during such an alarm.
+   - It followed them when they stepped back, once up to 33 cells from our second base, while four new stalkers stood at home. Now nobody
+     fights further than 16 cells from where the army waits (`BULWARK_PVP_TETHER=0`).
+   - One Phoenix or one probe that came to look was enough to pull everybody out. That fault was live since PR 124: "stand and shoot when
+     they have no zealots" also made the army walk to the closest enemy, and a lone Phoenix has no zealots with it. Now only soldiers on
+     the ground count for that rule, and it follows nobody. A Phoenix that may be a hallucination starts no fight at all, and units that
+     can't shoot up stay where they are when only flyers come (`BULWARK_NOT_AFTER_SCOUTS=0`, `BULWARK_NOT_AFTER_FLYERS=0`).
+5. **No attack of our own while theirs is on its way.** In a copy of Minomega's ladder attack 20 units left for the enemy base at 5:26:
+   the first five of theirs were all we had seen, so we seemed twice as strong. The rest met the attack alone, 3,375 lost for 1,400. Now
+   nobody leaves during such an alarm, and a few units in front of our base no longer count as a look at their army.
+6. **The price is a false alarm.** In a quiet game between two of our versions it lasted from 4:15 to 6:45: at 8:00 we had 47 probes and two
+   bases against 64 and three, and the bigger army (8,200 against 7,200). At 11:00 that game was even. So the scouts now look for their
+   third base first, every 40 seconds (in the next two quiet games the alarm ended after 4 and 25 seconds), and our own third nexus is only
+   cancelled when we have seen the gateways for such an attack, not for the size of their army alone. In another quiet game the scout turned
+   around at the first shot, 21 cells short of their third base: the alarm lasted 65 seconds, ours was begun 110 seconds after theirs, and
+   at 9:00 we had 9% less army. Scouts now fly through fire to such a place (a hallucination lives 43 seconds anyway), and the first one
+   looks at 4:05, just before the size of their army can start the alarm. Three quiet games with that: no alarm at all in one, 28 and 33
+   seconds in the others, our third nexus 40 to 65 seconds after theirs.
+
+One game each, our army against theirs at 7:00, and what we had killed and lost by then:
+
+| Attack | Map | Before (PR 131) | Now |
+| --- | --- | --- | --- |
+| four gateways and robotics, 5:15 | Pylon | **100 v 4,442**, 2,625 / 5,750, lost at 7:43 | 3,096 v 623, 6,375 / 3,525 |
+| six gateways and Blink, 5:30 | Torches | **1,466 v 2,255**, 3,825 / 5,000, all but lost at 9:00 | 3,012 v 2,005, 4,375 / 3,225 |
+| six gateways, 4:35 | Ley Lines | 2,996 v 752, 6,800 / 2,425 | 2,678 v 866, 6,575 / 4,225; 2,928 v 1,050, 6,150 / 4,300; 2,725 v 677, 6,950 / 2,925 |
+| six gateways, 4:35 | Persephone | 1,824 v 2,638, 4,225 / 3,300, held | 2,832 v 2,965, 3,875 / 4,400 |
+| six gateways, 4:35 | Incorporeal | not played | 2,834 v 918, 6,375 / 3,800 |
+
+Six gateways alone were no problem before either. Two of our versions in between lost such a game, and that led to the last rules of
+point 4. Single games differ a lot from one to the next, so this shows that the two attacks that beat us no longer do, and no more.
+
+Two quiet games against the version before (Magannatha and Ultralove) were level in probes and army at 8:00 and at 12:00. In between this
+one had up to 10% less army and its fourth base a minute later: its third nexus comes about 45 seconds later.
 
 ## Whole games against the bot without it
 

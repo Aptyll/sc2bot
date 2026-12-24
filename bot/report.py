@@ -12,6 +12,8 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from bot import config
+
 if TYPE_CHECKING:
     from bot.main import BulwarkBot
 
@@ -80,6 +82,8 @@ class Report:
             self._once("drop")
         if bot.unblock.times:
             self._once("unblock")
+        if bot.macro.held_for and bot.time > config.PVP_HOLD_UNTIL:       # it can't start again
+            self._once(f"held-{bot.macro.held_for:.0f}s")
         if self._checkpoints and bot.time >= self._checkpoints[0]:
             self._add(f"t{self._checkpoints.pop(0) // 60:02d}_{self._standing()}")
         if self._counters and bot.time >= self._counters[0]:

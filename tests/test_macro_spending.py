@@ -550,7 +550,7 @@ def test_nothing_else_takes_the_gas_for_blink():
     assert m.may_buy(U.PHOENIX)
 
 
-def next_unit(minerals, vespene, sentries=3, gas_for_blink=False, zealot_cap=None, flyers=False):
+def next_unit(minerals, vespene, sentries=3, gas_for_blink=False, zealot_cap=None, flyers=False, holding=False):
     """Army.desired_type() with 12 stalkers and few zealots, three sentries wanted by now."""
     from sc2.units import Units
 
@@ -567,7 +567,7 @@ def next_unit(minerals, vespene, sentries=3, gas_for_blink=False, zealot_cap=Non
         scouting=SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(mix={"stalker": 0.8, "zealot": 0.1, "sentry": 0.1}))),
         structures=lambda t: SimpleNamespace(ready=[1]), already_pending=lambda t: 0,
         can_spend=lambda t: vespene - held >= (100 if t == U.SENTRY else 50),
-        macro=SimpleNamespace(under_threat=lambda: False, losing_early=lambda: False, gas_for_blink=gas_for_blink))
+        macro=SimpleNamespace(under_threat=lambda: False, losing_early=lambda: False, holding=lambda: holding, gas_for_blink=gas_for_blink))
     return a.desired_type()
 
 
@@ -590,6 +590,8 @@ def test_no_gateway_waits_for_gas_on_a_bank_not_even_early_on():
     assert next_unit(445, 76, sentries=2, zealot_cap=0) == U.ZEALOT  # five warpgates stood idle here from 5:12 to 5:58
     assert next_unit(200, 76, sentries=2, zealot_cap=0) == U.SENTRY  # nothing to spare: few zealots early on
     assert next_unit(445, 120, sentries=2, zealot_cap=0) == U.SENTRY
+    # An attack from two bases is coming: 100 beside what we save for is enough.
+    assert next_unit(260, 120, gas_for_blink=True) == U.STALKER and next_unit(260, 120, gas_for_blink=True, holding=True) == U.ZEALOT
 
 
 def probes_ordered(minerals, soon=0, waiting=0, supply_left=10, probes=42):
