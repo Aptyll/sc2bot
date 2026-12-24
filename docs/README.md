@@ -6,7 +6,7 @@ Static site for GitHub Pages. No build step.
 
 | File | Page |
 | --- | --- |
-| `index.html` | What this is, the story with the rating chart, how it plays, how it was made |
+| `index.html` | The story with the rating chart, how it plays, a full game, how it was made |
 | `results.html` | Ladder record, the ten best bots, what a loss looks like, what is unproven |
 | `ideas.html` | Theories about the game and what happened, from `data/ideas.js` |
 | `strategy.html` | The plan in pictures. Update it when the design changes |
@@ -16,7 +16,7 @@ Static site for GitHub Pages. No build step.
 
 `project.html` only redirects old links to `results.html`.
 
-Style: show it, then say it in a few words. Noah asked twice for less text: anything longer goes behind a tap (`data/glossary.js`). A picture or clip first, one number, and any caveat that changes how to read it.
+Style: show it, then say it in a few words. Noah asked twice for less text: anything longer goes behind a tap (`data/glossary.js`). A picture or clip first, one number, and any caveat that changes how to read it. If a picture, number or heading already says it, leave the sentence out.
 
 Ladder numbers come from `data/ladder.js`. Refresh them with `python tools/ladder_status.py --write`.
 

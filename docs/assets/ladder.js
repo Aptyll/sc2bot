@@ -32,10 +32,10 @@
   each("stats", (box) => {
     const atlas = against("Atlas"), won = atlas.filter((m) => m.result === "WIN").length;
     for (const [value, label] of [
-      [`${d.wins} of ${d.wins + d.losses + d.ties}`, "ranked games won against other bots"],
-      [`${d.rank} of ${d.bots}`, "place in the bot league"],
-      [`${won} of ${atlas.length}`, "test games won against the league's best bot, the last 3 in a row"],
-      ["0", "recorded games against the friend"]
+      [`${d.wins} of ${d.wins + d.losses + d.ties}`, "ranked games won"],
+      [`${d.rank} of ${d.bots}`, "place in the league"],
+      [`${won} of ${atlas.length}`, "test games won against the best bot"],
+      ["0", "games recorded with the friend"]
     ]) {
       const s = el("div", null, "stat");
       s.append(el("b", value), el("span", label));
@@ -129,7 +129,7 @@
   each("note", (p) => {
     const when = new Date(d.updated).toLocaleString("en-US", { dateStyle: "long", timeStyle: "short" });   // the reader's own time
     p.append(`As of ${when}. `);
-    const a = el("a", "Today's numbers on AI Arena");
+    const a = el("a", "AI Arena");
     a.href = d.botUrl;
     p.append(a);
   });
