@@ -77,9 +77,12 @@ def mirrored_base(our_main: Point2, our_base: Point2, their_main: Point2, bases:
     return None
 
 
-def estimate_army(known: list[float]) -> float:
-    """Their army's value from the units we know of. A bit is always out of sight, and more is on the way."""
-    return config.ARMY_UNSEEN_FACTOR * sum(known) + config.ARMY_UNSEEN
+def estimate_army(known: list[tuple[float, float]]) -> float:
+    """Their army's value from the (value, seconds since seen) of the units we know of. A bit is always out of sight,
+    and more was made since we looked."""
+    total = sum(v for v, _ in known)
+    age = sum(v * a for v, a in known) / total if total else 0.0
+    return config.ARMY_UNSEEN_FACTOR * total + config.ARMY_UNSEEN + config.ARMY_GROWTH * age / 60
 
 
 class Scouting:
@@ -289,7 +292,14 @@ class Scouting:
         Checked against ladder replays (research/finishing.md): this follows their real army closely, up and down.
         The biggest army ever seen does not go down when it dies, and a guess from the clock knows nothing about it.
         """
-        return estimate_army([s.value for s in self.army_book.values()])
+        now = self.bot.time
+        return estimate_army([(s.value, now - s.last_seen) for s in self.army_book.values()])
+
+    def army_located(self) -> bool:
+        """Did we see a good part of the army we know of a moment ago? If not, it can be anywhere, also on its way to us."""
+        known = sum(s.value for s in self.army_book.values())
+        lately = self.bot.time - config.PRESS_LOCATED_SECONDS
+        return sum(s.value for s in self.army_book.values() if s.last_seen >= lately) >= config.PRESS_LOCATED * known
 
     def army_info_fresh(self) -> bool:
         """Have we looked at their army, main or natural lately? If not, an empty book means nothing."""

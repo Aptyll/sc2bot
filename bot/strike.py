@@ -81,7 +81,7 @@ def group_size(available: int, at_home: int, press: bool = False) -> int:
 def should_press(ours: float, theirs: float, supply: float, minerals: float) -> bool:
     """(Nearly) full with a bigger army than theirs, or full with a bank that rebuilds ours. Waiting only helps them:
     they keep growing and we can't."""
-    if supply < config.ATTACK_SUPPLY:
+    if supply < config.PRESS_SUPPLY:
         return False
     return ours >= (config.PRESS_BANK_LEAD if minerals >= config.PRESS_BANK else config.PRESS_LEAD) * theirs
 

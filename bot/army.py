@@ -104,6 +104,7 @@ class Army:
         self._attack_cooldown_until = 0.0
         self.waiting_production = 0
         self._closeout = False
+        self._raid_at = -99.0             # last time enemy units were at our bases
         self._collapsed = False           # closing out because they have next to no army left
         self._hunt_target: dict[int, Point2] = {}
         self.outmatched_at = -999.0  # last time an attack on our bases was bigger than our army
@@ -445,9 +446,12 @@ class Army:
         self._pickets(everyone_home)
         self._vision_duty(everyone_home)
         self._hunters()
+        for_the_army = self._home_guard(threats)
         fighters = self.enemy_fighters()
         self._remember_enemies(fighters)
-        self.strike.step(threats)
+        self.strike.step(for_the_army)
+        if self.mode is Mode.ATTACK:
+            threats = for_the_army
         army = self.units().tags_not_in(self.detached)
         self._leash = None
         bot.economy.unsafe_bases = {n.tag for n in bot.townhalls.ready.tags_in(bot.economy.unsafe_bases)
@@ -528,6 +532,58 @@ class Army:
                              bot.time_formatted, spot.x, spot.y)
                 return spot
         return None
+
+    # ----------------------------------------------------------- home guard --
+    def _home_guard(self, threats: Units) -> Units:
+        """The army is away and something hits our bases: send back enough to beat it, and let the rest go on.
+
+        On the ladder six attacks in a row were called off for raids of at most half our army, most of them with 2 to 7
+        times their army on our side. Returns the threats the rest of the army still has to care about.
+        """
+        bot = self.bot
+        guard = {t for t, r in self.detached.items() if r == "homeguard"}
+        raid = [e for e in threats if e.type_id not in WORKERS]
+        away = self.mode is Mode.ATTACK or self.strike.attacking
+        if raid:
+            self._raid_at = bot.time
+        if not config.LEAD or (not guard and not (away and raid)):
+            return threats
+        if not away or (not raid and bot.time - self._raid_at > config.GUARD_STAY):
+            for t in guard:
+                self.detached.pop(t, None)
+            return threats
+        everyone = self.units()
+        ours = {u.tag: u for u in everyone}
+        if raid:
+            spot = max(raid, key=lambda e: sum(o.distance_to(e) < 10 for o in raid)).position
+            near = [u for u in everyone if u.tag in guard or (u.tag not in self.detached and u.distance_to(spot) < 25)]
+            need = guard_need(self.value(raid), self.value(near), self.value(everyone))
+            if need is None:
+                for t in guard:
+                    self.detached.pop(t, None)
+                return threats          # too big for a guard: the old rules bring everyone home
+            candidates = everyone.filter(lambda u: u.tag not in guard and self.detached.get(u.tag) in (None, "strike")
+                                         and u.type_id in {U.STALKER, U.ZEALOT, U.IMMORTAL, U.ARCHON})
+            added = 0
+            for u in sorted(candidates, key=lambda u: u.distance_to(spot)):
+                if need <= 0:
+                    break
+                if u in near:
+                    continue
+                self.detached[u.tag] = "homeguard"
+                guard.add(u.tag)
+                need -= self.value([u])
+                added += 1
+            if added:
+                log.info("[%s] home guard: %d units against a raid worth %.0f at (%.0f, %.0f), the rest goes on",
+                         bot.time_formatted, len(guard), self.value(raid), spot.x, spot.y)
+        else:
+            spot = self.rally_point()
+        group = everyone.tags_in({t for t in guard if t in ours})
+        if group:
+            self._micro(group, spot, self.rally_point(), away=True)
+        tags = {e.tag for e in raid}
+        return threats.filter(lambda e: e.tag not in tags)
 
     # ------------------------------------------------------------- closeout --
     def closing_out(self) -> bool:
@@ -655,8 +711,8 @@ class Army:
     def has_lead(self, our_value: float) -> bool:
         """Nearly full and ahead (or rich) by what we know of them: time to go with everyone (bot/strike.py)."""
         sc = self.bot.scouting
-        return (config.LEAD and sc.army_info_fresh()
-                and should_press(our_value, sc.army_estimate(), self.bot.supply_used + self.held_supply(), self.bot.minerals))
+        return (config.LEAD and sc.army_info_fresh() and sc.army_located()
+                and should_press(our_value, sc.army_estimate(), self.bot.supply_used, self.bot.minerals))
 
     def _mustering(self, army: Units, where: Point2) -> bool:
         """Gather before an attack leaves. The army may stand in two halves with lookouts all over the map: sent off
@@ -1428,6 +1484,14 @@ class Army:
         fighters = self.enemy_fighters()
         safe = pylons.filter(lambda p: not fighters.closer_than(10 if config.GATHER else 8, p))
         return (safe or pylons).closest_to(rally)
+
+
+def guard_need(raid: float, there: float, army: float) -> float | None:
+    """Value of units to add to the ones already `there` to beat a raid. None: that takes too much of the army."""
+    if raid < config.GUARD_FROM:
+        return 0.0
+    need = config.GUARD_RATIO * raid
+    return None if need > config.GUARD_MAX_SHARE * army else need - there
 
 
 def _can_hit(enemy: Unit, ours: Unit, margin: float) -> bool:

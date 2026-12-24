@@ -1,15 +1,16 @@
 """Pressing a lead: when to attack with everyone, and how many stay home."""
 
 from bot import config
+from bot.army import guard_need
 from bot.scouting import estimate_army
 from bot.strike import group_size, should_press
 
-FULL = config.ATTACK_SUPPLY
+FULL = config.PRESS_SUPPLY
 
 
 def test_goes_when_full_and_ahead():
     # Blinkstep, 2026-12-23, at 9:10: 9,000 against 5,975, of which we knew 5,250. The bot stayed home.
-    assert should_press(ours=9000, theirs=estimate_army([5250]), supply=189, minerals=95)
+    assert should_press(ours=9000, theirs=estimate_army([(5250, 10)]), supply=189, minerals=95)
 
 
 def test_waits_while_still_growing():
@@ -26,7 +27,7 @@ def test_a_bank_makes_an_even_trade_good():
 
 
 def test_estimate_follows_deaths():
-    before, after = estimate_army([175] * 40), estimate_army([175] * 10)
+    before, after = estimate_army([(175, 0)] * 40), estimate_army([(175, 0)] * 10)
     assert after < before / 2
     assert estimate_army([]) == config.ARMY_UNSEEN      # we never assume they have nothing
 
@@ -35,3 +36,15 @@ def test_pressing_leaves_only_a_few_home():
     assert group_size(available=50, at_home=55, press=True) == 50
     assert group_size(available=55, at_home=55, press=True) == 55 - max(config.PRESS_HOME_MIN, 3)
     assert group_size(available=55, at_home=55) < 45
+
+
+def test_an_old_look_counts_for_less():
+    # PaperCuts copy at 8:12: we knew of 3,200 but had seen only 775 of it in the last minute. 5,500 were on their way.
+    assert estimate_army([(3200, 120)]) > estimate_army([(3200, 5)]) + 1500
+
+
+def test_a_raid_gets_a_guard_and_a_real_attack_everyone():
+    assert guard_need(raid=200, there=0, army=9000) == 0
+    assert guard_need(raid=1500, there=0, army=9000) == 1500 * config.GUARD_RATIO
+    assert guard_need(raid=1500, there=3000, army=9000) < 0
+    assert guard_need(raid=4000, there=0, army=9000) is None
