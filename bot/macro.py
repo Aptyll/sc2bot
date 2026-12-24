@@ -25,6 +25,7 @@ from scipy.spatial.distance import cdist
 
 from bot import config
 from bot.build_read import WORKERS
+from bot.front import front_of, pylon_places
 from bot.geometry import away_from_minerals
 from bot.per_step import per_step
 from bot.power import can_start
@@ -54,6 +55,8 @@ PREVIOUS_LEVEL = {
 }
 
 
+# Terran flyers that make phoenixes worth their gas before the first colossi. Medivacs don't: stalkers shoot them.
+PHOENIX_PREY = {U.BANSHEE, U.LIBERATOR, U.LIBERATORAG}
 # Not with a small army (Macro.small_army).
 LUXURIES = {U.FORGE, U.STARGATE, U.FLEETBEACON, U.ROBOTICSBAY, U.TEMPLARARCHIVE}
 
@@ -294,6 +297,9 @@ class Macro:
         targets: list[Unit] = []
         if self.first_eyes_pending():
             targets += [r for r in bot.structures(U.ROBOTICSFACILITY).ready if not r.is_idle]
+        if bot.pvt is not None and bot.pvt.first and not self.losing_early():
+            targets += [r for r in bot.structures(U.ROBOTICSFACILITY).ready
+                        if r.orders and "COLOSSUS" in r.orders[0].ability.id.name]
         if self.under_threat():
             targets += [g for g in bot.structures({U.WARPGATE, U.GATEWAY}).ready if not g.is_idle or g.type_id == U.WARPGATE]
         targets += [s for s in bot.structures(U.TWILIGHTCOUNCIL).ready
@@ -392,7 +398,8 @@ class Macro:
         bot = self.bot
         many = (config.CHARGE_FOR_ZEALOTS and bot.time > config.PVP_CHARGE_TIME
                 and bot.units(U.ZEALOT).amount >= config.CHARGE_ZEALOTS)
-        return many or bot.time > self.charge_time()
+        soon_many = bot.pvt is not None and bot.pvt.first > 0 and bot.army.army_supply() >= config.PVT_CHARGE_ARMY
+        return many or soon_many or bot.time > self.charge_time()
 
     def blink_wanted(self) -> bool:
         """Blink not started yet, and enough army standing to spend 300/250 on it."""
@@ -479,25 +486,47 @@ class Macro:
     def colossi(self) -> float:
         return self.bot.units(U.COLOSSUS).amount + self.bot.already_pending(U.COLOSSUS)
 
+    def bay_in(self) -> float | None:
+        """Seconds until a Robotics Bay stands: 0 when one does, None when none is being built."""
+        bays = self.bot.structures(U.ROBOTICSBAY)
+        if not bays:
+            return None
+        return 0.0 if bays.ready else (1 - max(b.build_progress for b in bays)) * config.BAY_SECONDS
+
+    def time_for_splash(self) -> bool:
+        """Against Terran, while units come first: they are stronger on paper, but nobody fights us or is on the way. Then bay,
+        lance and the next facility are bought all the same. More stalkers instead of them lost to marines every time."""
+        bot = self.bot
+        return (config.PVT_SPLASH and bot.pvt is not None and bot.pvt.first > 0 and not self.rebuilding()
+                and not bot.army.in_combat and bot.scouting.incoming_army() is None)
+
     def robo_due(self) -> U | Up | None:
         """Against Terran and Zerg, what the money goes into first: the bay once it is time, the lance once there are colossi,
         and the next unit when a robotics facility is free or will be in a moment. Behind the gateways the stalkers took all
         the gas, and the first colossus was out at 10:14."""
         bot = self.bot
         plan = bot.pvt or bot.pvz
-        if plan is None or self.losing_early() or bot.army.army_supply() < config.PVT_ROBO_ARMY:
+        enough = config.PVT_ROBO_ARMY if bot.pvt is None else config.PVT_TECH_ARMY
+        if plan is None or self.losing_early() or bot.army.army_supply() < enough:
             return None
-        if not self.units_first():
+        if not self.units_first() or self.time_for_splash():
+            if bot.pvt is not None and bot.pvt.first and self.count(U.ROBOTICSBAY) and self.count(U.ROBOTICSFACILITY) < bot.pvt.robos:
+                return U.ROBOTICSFACILITY
             bay = bot.structures(U.ROBOTICSBAY)
             if (plan.bay and plan.colossi and not self.count(U.ROBOTICSBAY) and not self.small_army()
                     and bot.structures(U.ROBOTICSFACILITY).ready and not self._no_gas_for(U.ROBOTICSBAY)):
                 return U.ROBOTICSBAY
-            if bot.pvt is not None and can_start(bay) and self.colossi() and self.upgrade_state(Up.EXTENDEDTHERMALLANCE) == 0:
+            if (bot.pvt is not None and can_start(bay) and self.upgrade_state(Up.EXTENDEDTHERMALLANCE) == 0
+                    and self.enough_for_lance()):
                 return Up.EXTENDEDTHERMALLANCE
         unit = self.robo_unit_wanted()
         if unit is None or bot.supply_left < bot.calculate_supply_cost(unit) or self._no_gas_for(unit):
             return None
         return unit if self._robo_free(config.PVT_SAVE_AHEAD) else None
+
+    def enough_for_lance(self) -> bool:
+        plan = self.bot.pvt
+        return plan is None or self.colossi() >= min(config.PVT_LANCE_COLOSSI, plan.first or 1)
 
     def _colossi_first(self) -> bool:
         """Against Terran storm waits for a few colossi, or for gas that nothing else uses. The tech for both costs 1,300."""
@@ -549,6 +578,8 @@ class Macro:
                 robo.train(U.WARPPRISM)
             else:
                 unit = self.robo_unit_wanted()
+                if unit is U.COLOSSUS and self.bay_in() != 0:
+                    return  # the bay stands in a few seconds
                 if unit is not None and bot.can_spend(unit):
                     robo.train(unit)
                     log.info("[%s] robotics facility starts a %s", bot.time_formatted, unit.name)
@@ -558,7 +589,10 @@ class Macro:
         from bot.build_read import Signal
         from bot.recon import GUARD_TARGETS
 
-        sc = self.bot.scouting
+        sc, plan = self.bot.scouting, self.bot.pvt
+        if (plan is not None and plan.first and self.colossi() < config.PVT_PHOENIXES_AFTER and self.bot.time < config.PVT_PHOENIXES_BY
+                and not any(t in sc.first_seen for t in PHOENIX_PREY)):
+            return config.PVT_PHOENIXES_BY       # stargate and two phoenixes cost the gas of the first two colossi
         seen_air = any(t in sc.first_seen for t in GUARD_TARGETS - {U.OVERLORD, U.OVERSEER})
         if sc.read.has(Signal.AIR) or seen_air:
             return 240
@@ -628,7 +662,7 @@ class Macro:
         if bot.pvz is not None:
             return U.COLOSSUS if bot.structures(U.ROBOTICSBAY).ready and self.colossi() < bot.pvz.colossi else None
         if bot.pvt is not None:
-            return bot.pvt.next_unit(self.colossi(), self.immortals(), bool(bot.structures(U.ROBOTICSBAY).ready))
+            return bot.pvt.next_unit(self.colossi(), self.immortals(), self.bay_in())
         immortals_early = bot.midgame.immortals if bot.midgame_tech and bot.time > config.IMMORTALS_FROM else 0
         if not self.spare(275, config.SPARE_GAS):
             immortals_early = 0
@@ -712,7 +746,8 @@ class Macro:
         if bot.pvz is not None and not (self.colossi() >= config.PVZ_COLOSSI_FIRST and self.spare(0, config.SPARE_GAS)):
             return      # two or three colossi did as well without the longer range in staged fights: only from spare gas
         for bay in can_start(bot.structures(U.ROBOTICSBAY)):
-            if self.upgrade_state(Up.EXTENDEDTHERMALLANCE) == 0 and self.may_buy(Up.EXTENDEDTHERMALLANCE) and not self.units_first():
+            if (self.upgrade_state(Up.EXTENDEDTHERMALLANCE) == 0 and self.may_buy(Up.EXTENDEDTHERMALLANCE)
+                    and self.enough_for_lance() and (not self.units_first() or self.time_for_splash())):
                 bay.research(Up.EXTENDEDTHERMALLANCE)
 
     # ----------------------------------------------------------- structures --
@@ -914,7 +949,7 @@ class Macro:
             self.saving_for = unit
             return False
         due = self.robo_due()       # the same against Terran
-        if due is U.ROBOTICSBAY and bot.can_afford(due):
+        if due in (U.ROBOTICSBAY, U.ROBOTICSFACILITY) and bot.can_afford(due):
             if await self.build_near_pylon(due):
                 return True
         elif due is not None:
@@ -1339,7 +1374,32 @@ class Macro:
             return False
         return await self._pylon_at_base(min(nexuses, key=lambda n: bot.structures(U.PYLON).closer_than(12, n).amount))
 
+    @per_step
+    def _fronts(self) -> list[tuple[float, float]]:
+        """Where the army waits and fights at our bases outside the main: nothing of ours is built in its way (bot/front.py)."""
+        bot = self.bot
+        if not config.CLEAR_FRONT:
+            return []
+        ground = bot.army.posts.ground
+        return [p for nexus in bot.townhalls if nexus.distance_to(bot.start_location) > 5
+                for p in front_of(ground.path_to_enemy(nexus.position))]
+
+    async def _pylon_beside_front(self, nexus: Unit) -> bool:
+        """Beside the way out of this base, where a gateway or two fit next to it if possible."""
+        bot = self.bot
+        resources = [r.position for r in (bot.mineral_field + bot.vespene_geyser).closer_than(10, nexus)]
+        places = [Point2(p) for p in pylon_places(nexus.position, resources, self._fronts(), config.CLEAR_FRONT_PYLON)
+                  if not self._spot_taken(p)]
+        room = self._room()
+        places.sort(key=lambda p: -min(10, sum(q.distance_to(p) < 6.5 for q in self._roomy_near(p, 6, room))))
+        for spot in (await self._placeable(U.PYLON, places))[:5]:
+            if await self._order_at(U.PYLON, (spot.x, spot.y)):
+                return True
+        return False
+
     async def _pylon_at_base(self, nexus: Unit) -> bool:
+        if config.CLEAR_FRONT and await self._pylon_beside_front(nexus):
+            return True
         minerals = self.bot.mineral_field.closer_than(10, nexus)
         # At most 6.96 from the nexus, or units warp in there three times slower (bot/warpin.py). 6 leaves room for rounding.
         distance = 6 if config.FAST_WARP else 7
@@ -1630,7 +1690,9 @@ class Macro:
                 return True
         self._next_outside_search = bot.time + 5
         rich = config.BANK_GATEWAYS and bot.supply_used >= 180 and bot.minerals >= config.BANK_GATEWAYS_PYLON
-        if (type_id != U.GATEWAY or rich) and bot.time >= self._next_new_spot:
+        # Until 200 supply we need the pylon anyway, and beside the fronts there is less room than there used to be in them.
+        needed = config.CLEAR_FRONT and self.supply_made() < 200
+        if (type_id != U.GATEWAY or rich or needed) and bot.time >= self._next_new_spot:
             return await self.open_spot_at_a_base()
         return False
 
@@ -1651,6 +1713,8 @@ class Macro:
             spots.sort(key=lambda p: -p.distance_to(enemy))  # behind the nexus, not in front of it
             beside = [Point2((int(spot.x) + dx, int(spot.y) + dy)) for spot in spots[:8]
                       for dx, dy in ((5, 0), (-4, 0), (0, 5), (0, -4))]  # just outside the clear ring _room asks for
+            fronts = self._fronts()
+            beside = [p for p in beside if all(p.distance_to(f) >= config.CLEAR_FRONT_PYLON for f in fronts)]
             for spot in await self._placeable(U.PYLON, beside):
                 if await self._order_at(U.PYLON, (int(spot.x), int(spot.y))):
                     return True
@@ -1673,7 +1737,7 @@ class Macro:
 
     def _roomy_near(self, where: Point2, reach: int, room: np.ndarray) -> list[Point2]:
         """Middles for a 3x3 building near here with room all around (see _room), off the mining lanes, the bases,
-        the natural's choke and the ramp."""
+        the natural's choke, the ramp and the ground our army fights on."""
         bot = self.bot
         x0, y0 = max(0, int(where.x) - reach), max(0, int(where.y) - reach)
         xs, ys = np.nonzero(room[y0:int(where.y) + reach + 1, x0:int(where.x) + reach + 1].T)
@@ -1683,6 +1747,7 @@ class Macro:
             (5, bot.wall.line if bot.wall is not None else []),
             (7, bot.expansion_locations_list),      # a nexus stands here, or will
             (6, [r.position for r in bot.mineral_field] + [r.position for r in bot.vespene_geyser]),
+            (config.CLEAR_FRONT_BUILDING, self._fronts()),
         ]
         for distance, points in keep_off:
             if len(points) and len(spots):

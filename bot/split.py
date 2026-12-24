@@ -6,6 +6,7 @@ open (Noah, 2026-12-22). Now:
 - Nothing going on and we have the bigger army: half of it at each of the two outermost bases, from SPLIT_FROM on,
   with SPLIT_MIN_BASES bases and at least SPLIT_MIN_GROUP units per half.
 - No army lead: everyone together, but between those two bases instead of at the newest one, so both are close.
+- Their army stands or walks where it could be at one post before the other half is there: everyone waits at that post.
 - A raid that one half clearly beats: only that half goes, the other keeps its post.
 - Anything bigger: both halves join and Army._defend() decides, as for an undivided army.
 
@@ -25,6 +26,7 @@ from scipy.sparse.csgraph import dijkstra
 from bot.wall import Cell, nearest_walkable
 
 Pos = tuple[float, float]
+OUR_SPEED = 4.0     # cells a second, a group of stalkers around corners. Zealots without Charge are slower (3.15)
 STEPS = [(1, 0, 1.0), (-1, 0, 1.0), (0, 1, 1.0), (0, -1, 1.0),
          (1, 1, 1.4142), (1, -1, 1.4142), (-1, 1, 1.4142), (-1, -1, 1.4142)]
 
@@ -234,6 +236,21 @@ def local_answer(ratios: list[float | None], already_local: bool, start: float, 
     """
     bar = stay if already_local else start
     return all(r is None or r >= bar for r in ratios)
+
+
+def reached_first(their_walks: list[float], their_speed: float, seen_ago: float, between: float, spare: float,
+                  at: int | None = None, keep: float = 0.0) -> int | None:
+    """Which post their army can be at before the half from the other post is there too. None: they are far enough away.
+
+    their_walks: from where we last saw them to each post. between: from one post to the other. spare: seconds we want to be
+    there before them. at: where everyone waits already; the other post must be `keep` seconds closer for them before we
+    move, or an army that stands between two bases would make ours walk to and fro.
+    """
+    arrive = [walk / their_speed - seen_ago for walk in their_walks]
+    first = min(range(len(arrive)), key=arrive.__getitem__)
+    if arrive[first] >= between / OUR_SPEED + spare:
+        return None
+    return at if at is not None and arrive[at] < arrive[first] + keep else first
 
 
 def gathered(units: list[Pos], where: Pos, radius: float, share: float) -> bool:

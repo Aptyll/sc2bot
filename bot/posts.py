@@ -21,7 +21,7 @@ from bot import config
 from bot.combat import Stance, strength_ratio
 from bot.rovers import escape, pick_waypoint, waypoints
 from bot.shots import loaded
-from bot.split import Ground, divide, local_answer, match_posts, outer_bases
+from bot.split import Ground, divide, local_answer, match_posts, outer_bases, reached_first
 from bot.wall_planner import _walk_grid
 
 if TYPE_CHECKING:
@@ -52,6 +52,8 @@ class Posts:
         self._middle: Point2 | None = None
         self.local = False                   # a raid is being handled by one half
         self._together_until = -99.0
+        self.exposed: Point2 | None = None   # the post their army could reach before the other half: everyone waits there
+        self._watched_at = -99.0
         self.joins = 0                       # times a big attack brought both halves together
         self.raids = 0                       # times one half was enough
 
@@ -98,7 +100,11 @@ class Posts:
                 and len(outer) == 2 and self.bases >= config.SPLIT_MIN_BASES)
         lead = config.SPLIT_KEEP_LEAD if self.active else config.SPLIT_LEAD
         on = home and army.amount >= floor and self.army.value(army) >= lead * self.enemy_estimate()
-        if home and not on:
+        spots = [self._post(b) for b in outer] if home else []
+        exposed = self._watch([s[0] for s in spots], army) if home and config.TOGETHER else None
+        if exposed is not None:
+            on, self.middle = False, exposed
+        elif home and not on:
             self.middle = self._between(outer)
         if on != self.active:
             log.info("[%s] army split %s (%d units, %d bases)", bot.time_formatted, "on" if on else "off",
@@ -107,7 +113,6 @@ class Posts:
         if not on:
             self.group, self.posts, self.local = {}, [], False
             return
-        spots = [self._post(b) for b in outer]
         posts = [s[0] for s in spots]
         if self.posts and match_posts(self.posts, posts):
             self.group = {t: 1 - g for t, g in self.group.items()}
@@ -117,6 +122,57 @@ class Posts:
         tags = army.tags
         current = {t: g for t, g in self.group.items() if t in tags}
         self.group = divide([(u.tag, u.type_id.name, u.position) for u in army], posts, current)
+
+    def _watch(self, posts: list[Point2], army: Units) -> Point2 | None:
+        """The post their army could reach before our other half does: everyone waits there. Looked at once a second."""
+        now, before = self.bot.time, self.exposed
+        at = None if before is None else min((0, 1), key=lambda i: posts[i].distance_to(before))
+        if at is not None and posts[at].distance_to(before) > 8:
+            at = None                       # that base is no longer one of the two
+        if now - self._watched_at < 1.0:
+            return None if at is None else posts[at]
+        self._watched_at = now
+        first = self._reached_first(posts, army, at)
+        self.exposed = None if first is None else posts[first]
+        return self.exposed
+
+    def _reached_first(self, posts: list[Point2], army: Units, at: int | None) -> int | None:
+        found = self._their_army(config.TOGETHER_SHARE * self.army.value(army))
+        if found is None:
+            return None
+        center, value, ago = found
+        between, a = self.ground.walks(posts[0], [posts[1], center])
+        b, = self.ground.walks(posts[1], [center])
+        spare = config.TOGETHER_SPARE + (config.TOGETHER_KEEP if at is not None else 0.0)
+        first = reached_first([a, b], self._their_pace(center), ago, between, spare, at, config.TOGETHER_SWITCH)
+        if first is not None and first != at:
+            log.info("[%s] their army (%.0f) at (%.0f, %.0f) is %.0f and %.0f from our posts, %.0f apart: everyone to (%.0f, %.0f)",
+                     self.bot.time_formatted, value, *center, a, b, between, *posts[first])
+        return first
+
+    def _their_army(self, enough: float) -> tuple[Point2, float, float] | None:
+        """(where, value, seconds they may have walked on from there) of an enemy army worth at least `enough`."""
+        scouting, now = self.bot.scouting, self.bot.time
+        coming = scouting.incoming_army()
+        if coming is not None:
+            # Often only the front of it is in sight. Two practice pushes arrived while we still believed in the place
+            # where we had seen the rest half a minute earlier.
+            value = scouting.could_be_at(coming.center, config.TOGETHER_MEMORY)
+            if value >= enough:
+                return coming.center, value, now - coming.last_seen
+        cluster = scouting.enemy_army_cluster(max_age=config.TOGETHER_MEMORY)
+        if cluster is None or cluster[1] < enough:
+            return None
+        center, value, seen = cluster
+        # At home they stay until we see them elsewhere. Seen on the way, they walked on while we did not look.
+        return center, value, now - seen if scouting.away_from_their_bases(center) else 0.0
+
+    def _their_pace(self, center: Point2) -> float:
+        """Cells a second of the typical unit there."""
+        data = self.bot.game_data.units
+        speeds = sorted(1.4 * data[s.type_id.value]._proto.movement_speed for s in self.bot.scouting.units.values()
+                        if s.position.distance_to(center) < 12 and s.type_id.value in data)
+        return max(2.0, speeds[len(speeds) // 2]) if speeds else 3.15
 
     def enemy_estimate(self) -> float:
         """Value of their army: what we saw in the last minute, most of the biggest we ever saw, or what is

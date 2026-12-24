@@ -281,7 +281,7 @@ def test_the_bay_does_not_research_the_range_of_colossi_we_never_build():
     m.upgrade_state, m.may_buy, m.units_first = lambda up: 0, lambda up: True, lambda: False
     bay = SimpleNamespace(is_powered=True, done=[])
     bay.research = bay.done.append
-    m.bot = SimpleNamespace(pvp=plan(GROUND_ARMY), pvz=None,
+    m.bot = SimpleNamespace(pvp=plan(GROUND_ARMY), pvz=None, pvt=None,
                             structures=lambda t: SimpleNamespace(ready=SimpleNamespace(idle=[bay])))
     m.robo_research()
     assert not bay.done

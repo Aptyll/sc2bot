@@ -1,6 +1,7 @@
 """What we build against Terran on top of the stalkers."""
 
 from collections import Counter
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -20,30 +21,48 @@ def _plan(time=540, bases=3, army=90, calm=True, units=BIO, had=None):
     return plan(time, bases, army, calm, units, had)
 
 
-def test_immortals_until_the_bay_stands_then_by_turns():
-    p = _plan()
-    assert p.next_unit(0, 0, bay_ready=False) is U.IMMORTAL
-    order, have = [], Counter({U.IMMORTAL: 1})
-    for _ in range(6):
-        unit = p.next_unit(have[U.COLOSSUS], have[U.IMMORTAL], bay_ready=True)
+MECH = Counter({U.MARINE: 8, U.SIEGETANK: 6, U.CYCLONE: 4, U.MARAUDER: 4})
+
+
+def _order(units, n=7):
+    p, order, have = _plan(units=units), [], Counter({U.IMMORTAL: 1})
+    for _ in range(n):
+        unit = p.next_unit(have[U.COLOSSUS], have[U.IMMORTAL], bay_in=0)
         order.append(unit)
         have[unit] += 1
-    assert order[:2] == [U.COLOSSUS, U.COLOSSUS] and order.count(U.COLOSSUS) == 4
+    return "".join(u.name[0] for u in order)
+
+
+def test_an_immortal_while_the_bay_is_built_then_four_colossi_then_by_turns():
+    p = _plan()
+    assert p.next_unit(0, 0, bay_in=None) is U.IMMORTAL
+    assert p.next_unit(0, 0, bay_in=30) is U.IMMORTAL
+    assert p.next_unit(0, 1, bay_in=20) is U.COLOSSUS       # nothing else is begun in the last seconds
+    assert _order(BIO) == "CCCCIII"
+
+
+def test_immortals_get_their_turns_at_once_against_tanks_and_marauders():
+    assert _order(MECH) == "CCICICI"
+    assert _plan(units=MECH).next_unit(0, 1, bay_in=5) is U.IMMORTAL
+
+
+def test_two_tanks_seen_early_are_no_armored_army():
+    assert _plan(units=Counter({U.SIEGETANK: 2, U.MARAUDER: 3, U.MARINE: 2})).first == config.PVT_COLOSSI_FIRST
 
 
 def test_stops_at_the_wanted_numbers():
     p = _plan()
-    assert p.next_unit(config.PVT_COLOSSI, config.PVT_IMMORTALS, True) is None
-    assert p.next_unit(config.PVT_COLOSSI, 0, True) is U.IMMORTAL
-    assert p.next_unit(config.PVT_COLOSSI - 1, config.PVT_IMMORTALS, True) is U.COLOSSUS
+    assert p.next_unit(config.PVT_COLOSSI, config.PVT_IMMORTALS, 0) is None
+    assert p.next_unit(config.PVT_COLOSSI, 0, 0) is U.IMMORTAL
+    assert p.next_unit(config.PVT_COLOSSI - 1, config.PVT_IMMORTALS, 0) is U.COLOSSUS
 
 
-def test_the_stalkers_come_first():
-    early = _plan(time=390, bases=2, army=30)
-    assert early.robos == 1 and not early.bay
-    assert _plan(time=420, bases=3, army=46).bay
-    assert _plan(time=420, bases=3, army=46).robos == 1
-    assert _plan(time=490, bases=3, army=84).robos == 2
+def test_the_bay_comes_right_after_the_robotics_facility():
+    assert _plan(time=255, bases=2, army=14).robos == 1
+    early = _plan(time=305, bases=2, army=22)
+    assert early.bay and early.robos == 1
+    assert not _plan(time=305, bases=2, army=12).bay
+    assert _plan(time=380, bases=3, army=36).robos == 2
     assert not _plan(calm=False).bay
 
 
@@ -54,14 +73,14 @@ def test_what_was_started_stays_wanted_after_a_lost_fight():
 
 def test_many_vikings_mean_no_more_colossi():
     p = _plan(units=BIO + Counter({U.VIKINGFIGHTER: 11}))
-    assert p.colossi == 0 and p.next_unit(2, 1, True) is U.IMMORTAL
+    assert p.colossi == 0 and p.next_unit(2, 1, 0) is U.IMMORTAL
 
 
 def test_an_army_that_flies_gets_stalkers():
     ships = Counter({U.BATTLECRUISER: 6, U.MARINE: 10})
     assert air_share(ships) > config.PVT_AIR_SHARE
     p = _plan(units=ships)
-    assert p.air and p.next_unit(0, config.PVT_IMMORTALS_VS_AIR, True) is None
+    assert p.air and p.next_unit(0, config.PVT_IMMORTALS_VS_AIR, 0) is None
     assert air_share(Counter({U.BANSHEE: 2, U.MARINE: 4})) < config.PVT_AIR_SHARE      # two flyers decide nothing
     assert air_share(BIO) == 0
 
@@ -97,7 +116,7 @@ class _Buildings(list):
 
 
 def robotics(progress=None, colossi=0, bay=True, gas=300, gas_income=700, supply_left=20, army=60, losing_early=False,
-             lance=0.0, small_army=False, powered=True, units=BIO):
+             lance=0.0, small_army=False, powered=True, units=BIO, robos=1):
     """A Macro against Terran with one robotics facility: idle, or this far with its unit."""
     robo = SimpleNamespace(is_idle=progress is None, is_powered=powered,
                            orders=[] if progress is None else [SimpleNamespace(progress=progress)])
@@ -107,7 +126,7 @@ def robotics(progress=None, colossi=0, bay=True, gas=300, gas_income=700, supply
     m.colossi, m.immortals, m.small_army = lambda: colossi, lambda: colossi, lambda: small_army
     m.count = lambda t: len(buildings[t])
     m.bot = SimpleNamespace(
-        pvp=None, pvz=None, pvt=_plan(units=units), supply_left=supply_left, vespene=gas, structures=buildings.get,
+        pvp=None, pvz=None, pvt=replace(_plan(units=units), robos=robos), supply_left=supply_left, vespene=gas, structures=buildings.get,
         army=SimpleNamespace(army_supply=lambda: army),
         state=SimpleNamespace(score=SimpleNamespace(collection_rate_vespene=gas_income)),
         calculate_cost=lambda t: SimpleNamespace(minerals=275, vespene=100),
@@ -130,6 +149,11 @@ def test_the_bay_comes_before_more_units():
     assert robotics(bay=False, units=vikings).robo_due() is U.IMMORTAL      # they would shoot every colossus
 
 
+def test_the_second_facility_comes_right_after_the_bay():
+    assert robotics(robos=2).robo_due() is U.ROBOTICSFACILITY
+    assert robotics(robos=2, bay=False).robo_due() is U.ROBOTICSBAY
+
+
 def test_storm_waits_for_colossi_or_spare_gas():
     assert robotics()._colossi_first()
     assert not robotics(colossi=config.PVT_COLOSSI_BEFORE_STORM)._colossi_first()
@@ -137,9 +161,33 @@ def test_storm_waits_for_colossi_or_spare_gas():
     assert not robotics(units=BIO + Counter({U.VIKINGFIGHTER: 11}))._colossi_first()
 
 
-def test_the_lance_comes_with_the_first_colossus():
-    assert robotics(colossi=1).robo_due() is Up.EXTENDEDTHERMALLANCE
-    assert robotics(colossi=1, lance=0.5).robo_due() is U.COLOSSUS
+def test_the_lance_comes_with_the_second_colossus():
+    assert robotics(colossi=1).robo_due() is U.COLOSSUS
+    assert robotics(colossi=2).robo_due() is Up.EXTENDEDTHERMALLANCE
+    assert robotics(colossi=2, lance=0.5).robo_due() is U.COLOSSUS
+    assert robotics(colossi=1, units=MECH).robo_due() is Up.EXTENDEDTHERMALLANCE
+
+
+@pytest.mark.parametrize("quiet", [True, False])
+def test_stronger_marines_on_paper_dont_stop_the_bay(quiet):
+    # They were stronger on paper from 6:00 on in every practice game, and the bay came at 7:08 to 7:42.
+    m = robotics(bay=False)
+    m.units_first, m.rebuilding = lambda: True, lambda: False
+    m.bot.army.in_combat = not quiet
+    m.bot.scouting = SimpleNamespace(incoming_army=lambda: None)
+    assert m.robo_due() is (U.ROBOTICSBAY if quiet else U.IMMORTAL)
+
+
+@pytest.mark.parametrize("colossi, seen, units, time", [
+    (0, {U.MEDIVAC}, BIO, config.PVT_PHOENIXES_BY),
+    (2, {U.MEDIVAC}, BIO, 240),
+    (0, {U.BANSHEE}, BIO, 240),
+    (0, {U.MEDIVAC}, MECH, 240)])
+def test_the_phoenix_guards_wait_for_the_second_colossus(colossi, seen, units, time):
+    m = robotics(colossi=colossi, units=units)
+    m.bot.time = 300
+    m.bot.scouting = SimpleNamespace(first_seen=seen, read=SimpleNamespace(has=lambda signal: False))
+    assert m.stargate_time() == time
 
 
 @pytest.mark.parametrize("why", [{"losing_early": True}, {"army": 10}, {"supply_left": 3}, {"gas": 20, "gas_income": 0}])
