@@ -52,12 +52,14 @@ class TwoGates:
         self.waited = False         # our second base did wait in this game
         self.paid = False           # the money for it lay there
         self.met = False            # their army came while it was being built, and we took the money back
+        self.down = False           # the army has left the ramp for good
 
     @property
     def on(self) -> bool:
         """Our second base waits. Not in a rush that is even earlier: bot/rush.py knows better then."""
         bot = self.bot
-        now = bot.scouting.read.response.gates_first and self.macro.bases < 2 and not bot.army.rush.imminent
+        now = (bot.scouting.read.response.gates_first and self.macro.bases < 2 and not bot.army.rush.imminent
+               and bot.time < config.TWO_GATES_UNTIL)
         self.waited = self.waited or now
         return now
 
@@ -66,8 +68,14 @@ class TwoGates:
         """The army waits on top of our ramp until they have a second base too, also when ours is finished before.
 
         This used to end at 5:30. At that second, in a practice game, 2,400 of ours walked down to 3,200 that stood at our natural, and
-        25 seconds later 300 were left."""
-        return self.on or self.waited and self.bot.scouting.read.response.gates_first and not self.bot.army.rush.imminent
+        25 seconds later 300 were left. So from TWO_GATES_UNTIL on it ends once we are as strong as they are."""
+        if self.on:
+            return True
+        if not self.waited or self.down or not self.bot.scouting.read.response.gates_first or self.bot.army.rush.imminent:
+            return False
+        army = self.bot.army
+        self.down = self.bot.time >= config.TWO_GATES_UNTIL and army.value(army.units()) >= self.bot.scouting.army_estimate()
+        return not self.down
 
     @per_step
     def over(self) -> bool:
@@ -114,9 +122,18 @@ class TwoGates:
         left = (1 - max(g.build_progress for g in gates)) * config.GATEWAY_SECONDS
         return self.bot.minerals + config.TWO_GATES_INCOME * left >= 300
 
-    def few_probes(self) -> bool:
-        """No more probes than one base needs, until our second one is nearly finished."""
-        return self.on or self.above and any(n.build_progress < config.TWO_GATES_PROBES_UNTIL for n in self.bot.townhalls.not_ready)
+    def most_probes(self) -> int:
+        """What one base needs, until our second one is nearly finished. Then a few more while they are stronger, but none for a base that the
+        army has given up.
+
+        In a practice game all of our probes were in the main from 4:57 on, 32 of them, and eight more followed. Between 4:00 and 6:00 we
+        spent 750 on probes and made no stalker at all: a probe is bought from the first 50 minerals, a stalker waits for 125."""
+        bot, army = self.bot, self.bot.army
+        if self.on or self.above and any(n.build_progress < config.TWO_GATES_PROBES_UNTIL for n in bot.townhalls.not_ready):
+            return config.TWO_GATES_PROBES
+        if not self.above or army.value(army.units()) >= bot.scouting.army_estimate():
+            return config.MAX_WORKERS
+        return config.TWO_GATES_PROBES if bot.economy.unsafe_bases else config.TWO_GATES_PROBES_WEAKER
 
     def sentry_due(self) -> bool:
         """Gas lies there while the minerals go into our second nexus. A sentry takes 100 of it and only 50 minerals, its shield helps on the
@@ -139,17 +156,21 @@ class TwoGates:
         stronger, or only a few come to our second base when that is finished.
 
         In a practice game 2,675 of ours went for 1,800 that stood below the cliff of our main. They walked 30 cells around it, got there in
-        ones and twos, 2,500 were waiting, and 1,425 of ours died for 725."""
-        army = self.bot.army
+        ones and twos, 2,500 were waiting, and 1,425 of ours died for 725. In two other ones the first few came into sight in front of our
+        second base, we went to its entrance, met all of them there, and lost 3,000 of 3,475 and 1,750 of 2,925."""
+        bot, army, sc = self.bot, self.bot.army, self.bot.scouting
         ours, here = army.value(army.units()), army.value(known)
-        few = self.bot.townhalls.ready.amount >= 2 and here < config.TWO_GATES_FEW * ours
-        if not known or few or ours >= config.TWO_GATES_GO_DOWN * max(self.bot.scouting.army_estimate(), here):
+        if ours >= config.TWO_GATES_GO_DOWN * max(sc.army_estimate(), here):
+            return known
+        second = [n for n in bot.townhalls.ready if n.distance_to(bot.start_location) > 5]
+        # The others may be right behind them, unless we have just seen them somewhere else.
+        if second and here < config.TWO_GATES_FEW * ours and sc.army_located() and sc.army_over_there():
             return known
         top = army.rally_point()
         up = known.filter(lambda e: e.is_flying or e.position.distance_to(top) < config.TWO_GATES_REACH or self._in_main(e.position))
         below = [e.position for e in known if e not in up]
-        self.bot.economy.unsafe_bases |= {n.tag for n in self.bot.townhalls.ready if n.distance_to(self.bot.start_location) > 5
-                                          and any(n.distance_to(p) < config.TWO_GATES_LEFT_ALONE for p in below)}
+        bot.economy.unsafe_bases |= {n.tag for n in second if any(n.distance_to(p) < config.TWO_GATES_LEFT_ALONE for p in below)
+                                     or sc.could_be_at(n.position, config.TWO_GATES_STILL_THERE) >= config.TWO_GATES_FEW * ours}
         return up
 
     def _in_main(self, p: Point2) -> bool:

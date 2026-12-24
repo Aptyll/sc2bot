@@ -258,6 +258,11 @@ How it plays:
 - The flood is over 12 s after the last zergling was there: stalkers shoot down the pylon in the gap (4 of them take 7 s). The other
   pylons go after 6:30, once we have 24 supply and 500 minerals to spare. Through the two cells they leave every unit of ours
   gets out, about two in a second (measured with immortals, archons and colossi on five maps).
+- It opens sooner when somebody of ours has to get out (`BULWARK_GATE_LET_OUT`). With a base of ours outside, it goes as soon as we beat
+  what we know of twice over, also while the scouting still reads a flood, and it is not shut in the first place. When our first attack
+  is due, the way out comes first. Before, nobody opened it while an attack was out, because the attack takes every unit that has no
+  other job: now twelve probes do it if no unit is near. While it is shut no new probes are sent to a base outside. All this came
+  from one practice game in which 20 probes stood behind it for two and a half minutes (`research/human-zergs.md`).
 
 What did not help, or was wrong:
 
@@ -366,6 +371,32 @@ They had 32 to 37 probes at 6:30 in all of them. Now no cannon is finished and n
 - The game shows whether an enemy's cannon has power (`is_powered`), so a cannon whose pylon is dead is left standing.
 - False alarms: none of 22 Protoss opponents on the ladder had a forge before 2:23, or a building beside us before 5:00.
 - Not tried on us so far: cannons in our main from a corner that nobody sees, and a rush that goes on with shield batteries and void rays.
+
+## One Bunker beside our natural
+
+BenBotBC, one of the ten best bots of the ladder, beat us in a test match (5231591, 12-24). An SCV of his waited beside our natural
+from 1:10 and began a Bunker there at 1:21, six seconds after our nexus. Nobody saw it. At 1:36 the bot read "their main is too empty"
+(one Barracks, no gas, no second base) as hidden barracks and cancelled the nexus. The next one stood at 5:42 instead of 2:26.
+
+A practice Terran that does the same (`tools/rush_lab.py --rushes bunker`) kept the live version on one base until after 4:15 in three
+of three games, with one Marine. Same maps, one game each, at 5:30:
+
+| | Probes | Army | Collected |
+|---|---|---|---|
+| Before | 28, 28, 27 | 1,772, 1,873, 2,291 | 6,633, 6,550, 6,565 |
+| Now (`bot/bunker_watch.py`) | 44, 46, 42 | 2,500, 2,375, 2,748 | 8,755, 9,010, 8,501 |
+
+- **It is no hidden army.** A Bunker beside us and a barracks at their home: that is where the money went. The nexus stays.
+- **Somebody looks.** The probe that placed the nexus stays while an SCV waits there, or while a Terran's main looks empty at that
+  time, until 1:50 at the latest. It saw the Bunker in the second it was begun.
+- **The builder, not the Bunker.** Four probes kill the SCV, then what stands of the Bunker. It was gone 16 to 20 s after it was begun
+  each time, for no or one probe. A Bunker under construction gains more hit points than four probes take from it.
+- **A finished one** is killed by the first four units instead of the first seven. That did not come up in these games.
+- Two Barracks and three attempts by 2:41 (`--rushes bunkers`, three maps): one Bunker was finished, at 3:09 on Ultralove, and dead at 3:33.
+  38 to 40 probes and two bases at 5:00, one probe lost in each.
+
+Not tried: an SCV that fights back, or several at once. None of 22 recorded games of human Terrans had an early Bunker beside the
+Protoss' second base, five of them had hidden production.
 
 ## Enemy buildings beside ours after 8:00
 

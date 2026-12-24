@@ -25,7 +25,7 @@ def read(starts, time=70, bases=1, race="Protoss"):
     ([33, 52], 130, 2, False),          # they have taken their second base
     ([33, 90], 95, 1, False),           # the second gateway of a normal opening
     ([33], 60, 1, False),
-    ([33, 52], config.TWO_GATES_UNTIL + 1, 1, False)])
+    ([33, 52], config.TWO_GATES_ABOVE_UNTIL + 1, 1, False)])
 def test_two_early_gateways_and_no_second_base(starts, time, bases, first):
     assert read(starts, time, bases).response.gates_first is first
     assert not read(starts, time, bases, race="Terran").response.gates_first
@@ -78,9 +78,10 @@ class Nexus(SimpleNamespace):
 
 
 def game(gates=(1.0,), minerals=0, vespene=0, time=210, on=True, imminent=False, worth=1500.0, estimate=1500.0, here=0.0, near=99.0, coming=None,
-         immortals=1, nexus=None, units=(), saving_for=None, immortal_due=None, had=1):
+         immortals=1, nexus=None, units=(), saving_for=None, immortal_due=None, had=1, seen=0.0, ago=0, elsewhere=True):
     """Our side of it: these gateways are built so far, our army is worth this much, theirs about that much. nexus: how far our second one is.
-    had: the most bases we had at one time."""
+    had: the most bases we had at one time. seen: what we saw of them so many seconds ago that can be at our second base by now.
+    elsewhere: a moment ago most of them stood on their half of the map."""
     army = SimpleNamespace(rush=SimpleNamespace(imminent=imminent, near_ratio=near), units=lambda: Crowd(units or [worth]),
                            threats=lambda: [here], value=lambda group: worth if units else sum(group), pending=lambda t: 0,
                            rally_point=lambda: Point2((50, 50)))
@@ -92,7 +93,9 @@ def game(gates=(1.0,), minerals=0, vespene=0, time=210, on=True, imminent=False,
         layout=SimpleNamespace(main={(40, 40)}), townhalls=halls, start_location=MAIN, economy=SimpleNamespace(unsafe_bases=set()),
         structures=lambda t: Buildings(SimpleNamespace(build_progress=g) for g in gates),
         scouting=SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(gates_first=on)), army_estimate=lambda: estimate,
-                                 incoming_army=lambda: coming and SimpleNamespace(value=coming)))
+                                 incoming_army=lambda: coming and SimpleNamespace(value=coming),
+                                 could_be_at=lambda where, seconds: seen if where == NATURAL and ago <= seconds else 0.0,
+                                 army_located=lambda: elsewhere is not None, army_over_there=lambda: bool(elsewhere)))
     macro = SimpleNamespace(bot=bot, bases=len(halls), most_bases=max(had, halls.ready.amount), count=lambda t: len(gates), immortals=lambda: immortals,
                             saving_for=saving_for, immortal_due=lambda: immortal_due)
     plan = TwoGates(macro)
@@ -158,8 +161,13 @@ def test_our_second_nexus_is_cancelled_when_their_army_comes(options, cancelled)
 
 
 def test_no_more_probes_than_one_base_needs_until_the_second_one_is_nearly_finished():
-    assert game().few_probes() and game(nexus=0.3).few_probes()
-    assert not game(nexus=0.7).few_probes() and not game(nexus=0.3, on=False).few_probes() and not game(nexus=1).few_probes()
+    for options, most in (({}, config.TWO_GATES_PROBES), ({"nexus": 0.3}, config.TWO_GATES_PROBES), ({"nexus": 0.7}, config.MAX_WORKERS),
+                          ({"nexus": 0.3, "on": False}, config.MAX_WORKERS), ({"nexus": 1}, config.MAX_WORKERS),
+                          ({"nexus": 0.7, "worth": 1200.0}, config.TWO_GATES_PROBES_WEAKER)):      # they are stronger
+        assert game(**options).most_probes() == most
+    besieged = game(nexus=1, worth=1200.0)
+    besieged.bot.economy.unsafe_bases = {2}                 # none for a base that they stand in front of
+    assert besieged.most_probes() == config.TWO_GATES_PROBES
 
 
 def test_the_army_stays_on_the_ramp_when_our_second_base_is_finished_before_theirs():
@@ -169,6 +177,32 @@ def test_the_army_stays_on_the_ramp_when_our_second_base_is_finished_before_thei
     for threat, ours, given_up in ((few, few, set()), (many, [], {2}), (elsewhere, [], set())):
         plan = game(nexus=1, worth=1500.0)
         assert plan.who_comes_up(threat) == ours and plan.bot.economy.unsafe_bases == given_up      # its probes mine in the main then
+
+
+def test_the_first_few_of_many_are_not_met_below_our_ramp():
+    few = Crowd([enemy(50, 70, 600.0)])
+    for elsewhere, ours, given_up in ((True, few, set()), (False, [], {2}), (None, [], {2})):       # None: we have not seen the others lately
+        plan = game(nexus=1, worth=1500.0, elsewhere=elsewhere)
+        assert plan.who_comes_up(few) == ours and plan.bot.economy.unsafe_bases == given_up
+    strong = game(nexus=1, worth=2100.0, estimate=1500.0, elsewhere=False)
+    assert strong.who_comes_up(few) == few and not strong.bot.economy.unsafe_bases
+
+
+def test_no_probes_go_where_many_of_them_stood_a_moment_ago():
+    for ago, given_up in ((10, {2}), (20, set())):
+        plan = game(nexus=1, worth=1500.0, seen=900.0, ago=ago, elsewhere=False)
+        assert plan.who_comes_up(Crowd()) == [] and plan.bot.economy.unsafe_bases == given_up
+
+
+def test_late_in_the_game_the_army_goes_down_once_it_is_as_strong_as_theirs():
+    late = config.TWO_GATES_UNTIL + 5
+    plan = game(nexus=1, time=late, worth=2000.0, estimate=3000.0)
+    assert plan.above and not game(time=late).on
+    plan.bot.scouting.army_estimate = lambda: 1900.0
+    assert not plan.above
+    plan.bot.scouting.army_estimate = lambda: 3000.0
+    assert not plan.above                       # and stays there
+    assert game(nexus=1, time=late - 60, worth=2000.0, estimate=1900.0).above
 
 
 @pytest.mark.parametrize("options, due", [

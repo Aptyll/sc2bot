@@ -32,6 +32,7 @@ class Signal(Enum):
     WORKER_RUSH = "worker_rush"
     LING_FLOOD = "ling_flood"          # every larva becomes a zergling: 20-30 of them from about 3:35
     CANNONS = "cannon_rush"            # a Protoss forge before anything else, or a cannon next to us
+    BUNKER = "bunker"                  # a Bunker next to us, but their barracks stands at home: our second base goes on
 
 
 PRODUCTION = {U.GATEWAY, U.WARPGATE, U.BARRACKS, U.FACTORY, U.STARPORT, U.STARGATE, U.ROBOTICSFACILITY}
@@ -142,15 +143,14 @@ def flood_size(time: float, warren: bool = False, sizes: tuple = config.FLOOD_SI
 def flood_from_three(s: EnemySnapshot) -> str | None:
     """Why we think that a Zerg with three or more bases floods us with zerglings right now, or None.
 
-    No bot on the ladder does that, people do (research/human-zergs.md)."""
+    No bot on the ladder does that, people do (research/human-zergs.md). Eight of them on their way say nothing here: in 25 recorded
+    games they ran around between 3:15 and 5:00, and a flood followed in 6."""
     if not config.FLOOD_THIRD or s.race != "Zerg" or s.bases < 3 or s.time < config.FLOOD_THIRD_FROM:
         return None
     warren = U.ROACHWARREN in s.structures
     lings = s.units.get(U.ZERGLING, 0)
     if lings >= flood_size(s.time, warren, config.FLOOD_SIZES_THIRD):
         return f"{lings} zerglings at {s.time:.0f}s from {s.bases} bases"
-    if s.lings_away >= (config.FLOOD_SIZE_WITH_WARREN if warren else config.LINGS_AWAY) and s.time < config.FLOOD_SIZES_THIRD[-1][0]:
-        return f"{s.lings_away} zerglings on their way at {s.time:.0f}s"
     return None
 
 
@@ -165,13 +165,27 @@ def looks_empty(s: EnemySnapshot) -> bool:
             and _count(s.structures, GAS) == 0)
 
 
+def money_in_a_bunker(s: EnemySnapshot) -> bool:
+    """One barracks at home, and a Bunker of theirs seen somewhere: that is where the money went, no barracks is hidden."""
+    return config.BUNKER_WATCH and U.BUNKER in s.first_seen and production_at_home(s) >= 1
+
+
+def lone_bunker(s: EnemySnapshot) -> bool:
+    """A Bunker beside us with their barracks at home: one Marine every 18 seconds, no hidden army.
+
+    BenBotBC built one beside our natural at 1:21 (test match of 2026-12-24). Read as hidden barracks, it cancelled our nexus, and
+    the next one stood at 5:42 instead of 2:26."""
+    return (money_in_a_bunker(s) and s.time < 300 and s.structures_near_us.get(U.BUNKER, 0) > 0
+            and not _count(s.structures_near_us, PRODUCTION))
+
+
 def money_missing(s: EnemySnapshot) -> bool:
     """Their main is too empty, and we looked at enough of it late enough to be sure.
 
     Every Terran and Protoss on the ladder had a barracks or gateway by 1:03. By 1:35 they had gas, a second
     base or more production, except the ones that had built it somewhere else.
     """
-    if s.race == "Zerg" or s.bases > 1:
+    if s.race == "Zerg" or s.bases > 1 or money_in_a_bunker(s):
         return False
     if production_at_home(s) == 0 and s.time >= 70 and s.main_share_since(62) >= 0.85:
         return True
@@ -224,7 +238,11 @@ def read_build(s: EnemySnapshot) -> BuildRead:
     if cannons:
         add(Signal.CANNONS, cannons)
     pylons = set() if cannons else {U.PYLON, U.PHOTONCANNON}
-    proxied = _count(s.structures_near_us, PRODUCTION | {U.BUNKER, U.HATCHERY} | pylons)
+    bunker = lone_bunker(s)
+    if bunker:
+        add(Signal.BUNKER, "a bunker beside us, their barracks at home")
+    bunkers = set() if bunker else {U.BUNKER}
+    proxied = _count(s.structures_near_us, PRODUCTION | {U.HATCHERY} | pylons | bunkers)
     # Where the money of an empty main went. A pylon beside us alone does not say that.
     explained = cannons and cannons != PYLON_BESIDE_US
     if proxied and s.time < 300:  # later on, "near us" is more likely just their far-away base
@@ -325,7 +343,7 @@ def read_build(s: EnemySnapshot) -> BuildRead:
             continue
         add(sig, "read earlier")
     _respond(r, s.time)
-    r.response.gates_first = (config.TWO_GATES and s.race == "Protoss" and s.bases <= 1 and s.time < config.TWO_GATES_UNTIL
+    r.response.gates_first = (config.TWO_GATES and s.race == "Protoss" and s.bases <= 1 and s.time < config.TWO_GATES_ABOVE_UNTIL
                               and len(fighting) >= 2 and fighting[1] <= config.TWO_GATES_BY)
     # Our first nexus is due at 1:10, while the scout walks through their main. By 1:08 it has seen a gateway or
     # barracks in nearly every normal game. If not, the 400 minerals wait until the tour is over: with hidden

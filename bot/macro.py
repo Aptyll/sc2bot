@@ -340,9 +340,8 @@ class Macro:
         elif (config.PROBES_FROM_BANK and bot.time < config.PROBES_FROM_BANK_UNTIL and self.bases >= 2
               and bot.minerals >= config.PROBES_FROM_BANK_MINERALS):
             wanted = min(config.MAX_WORKERS, wanted + config.PROBES_FROM_BANK_EXTRA)
-        if self.two_gates.few_probes():
-            wanted = min(wanted, config.TWO_GATES_PROBES)
-        elif self.holding():
+        wanted = min(wanted, self.two_gates.most_probes())
+        if self.holding():
             wanted = min(wanted, config.PVP_HOLD_PROBES)
         elif self.push_expected() and bot.townhalls.amount == 2:
             wanted = min(wanted, config.PVT_PUSH_PROBES)
@@ -1729,7 +1728,7 @@ class Macro:
                 if await self._order_at(U.PYLON, spot):
                     return True
         # The main is full (or has no plan): behind the nexus with the fewest pylons.
-        nexuses = others or bot.townhalls
+        nexuses = others or bot.townhalls.tags_not_in(bot.economy.unsafe_bases) or bot.townhalls
         if not nexuses:
             return False
         return await self._pylon_at_base(min(nexuses, key=lambda n: bot.structures(U.PYLON).closer_than(12, n).amount))
@@ -1775,8 +1774,8 @@ class Macro:
         if bot.time < 300 and bot.gas_buildings and bot.vespene > config.EARLY_GAS_BANK and not self.colossi_early():
             return False  # minerals are what the first units are short of
         for nexus in self.gas_bases():
-            if nexus.tag in bot.economy.closed | bot.economy.raided:
-                continue      # enemies in its mineral line
+            if nexus.tag in bot.economy.closed | bot.economy.raided | bot.economy.unsafe_bases:
+                continue      # enemies in its mineral line, or in front of it and stronger than we are
             for geyser in bot.vespene_geyser.closer_than(10, nexus):
                 # An enemy gas building on our geyser: the order fails every time, and nothing after it gets built.
                 if (bot.gas_buildings.closer_than(1, geyser) or bot.enemy_structures.closer_than(1, geyser)

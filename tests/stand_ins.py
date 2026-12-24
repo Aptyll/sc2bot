@@ -7,4 +7,7 @@ NO_DROPS = SimpleNamespace(coming=lambda: [], landings=lambda: [], inside=lambda
                            is_drop=lambda group: False, brings=lambda e: False, goal=lambda group: None, on_unit_destroyed=lambda tag: None)
 
 # bot/two_gates.py in a game against somebody who doesn't start two gateways early.
-NO_TWO_GATES = SimpleNamespace(on=False, above=False, waited=False, over=lambda: False, few_probes=lambda: False, sentry_due=lambda: False)
+NO_TWO_GATES = SimpleNamespace(on=False, above=False, waited=False, over=lambda: False, most_probes=lambda: 99, sentry_due=lambda: False)
+
+# bot/gate.py while our natural is open.
+OPEN_GATE = SimpleNamespace(cut_off=lambda: set(), shut=False)

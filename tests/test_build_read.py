@@ -156,8 +156,7 @@ def test_people_flood_from_three_bases():
     assert not flood(185, 14)                              # so early they are for our scout and our first units
     assert not flood(310, 40)                              # and this late their normal army
     assert not flood(240, 24, bases=2)                     # that one has its own rule
-    assert flood(250, 0, lings_away=8) and not flood(250, 0, lings_away=6)
-    assert not flood(250, 0, lings_away=10, structures=Counter({U.ROACHWARREN: 1}))
+    assert not flood(289, 9, lings_away=8)                 # a few that run around: 19 of 25 times nothing followed
 
 
 def test_a_flood_from_three_bases_ends_by_itself():
@@ -254,6 +253,35 @@ def test_a_fresh_natural_is_dropped_when_the_money_is_missing_at_their_home():
 def test_hidden_production_is_a_proxy_and_does_not_make_their_main_look_normal():
     s = snap(time=150, bases=1, structures=Counter({U.COMMANDCENTER: 1, U.BARRACKS: 2}), structures_near_us=Counter({U.BARRACKS: 2}))
     assert read_build(s).has(Signal.PROXY)
+
+
+def bunker(near=(U.BUNKER,), home=(U.BARRACKS,), alive=True):
+    """1:36 of the test match against BenBotBC: one barracks, no gas, no second base, and a Bunker beside our natural."""
+    beside = Counter(near) if alive else Counter()
+    return read_build(snap(time=96, bases=1, main_share_since=looked(0.9), natural_seen_at=90, first_seen={k: 82 for k in near},
+                           structures=Counter({U.COMMANDCENTER: 1}) + Counter(home) + beside, structures_near_us=beside))
+
+
+@pytest.mark.skipif(not (config.BUNKER_WATCH and config.HOLD_NATURAL), reason="switched off")
+def test_a_lone_bunker_is_no_hidden_army():
+    r = bunker()
+    assert r.has(Signal.BUNKER) and not r.has(Signal.PROXY)
+    assert not r.response.hold_natural and not r.response.drop_natural
+    killed = bunker(alive=False)
+    assert not killed.has(Signal.BUNKER) and not killed.has(Signal.PROXY)      # their main looks as empty as before, but we know why
+
+
+@pytest.mark.skipif(not (config.BUNKER_WATCH and config.HOLD_NATURAL), reason="switched off")
+def test_a_bunker_with_hidden_barracks_is_a_rush():
+    for r in (bunker(home=()), bunker(near=(U.BUNKER, U.BARRACKS))):
+        assert r.has(Signal.PROXY) and not r.has(Signal.BUNKER)
+        assert r.response.drop_natural
+
+
+def test_the_bunker_read_can_be_switched_off(monkeypatch):
+    monkeypatch.setattr(config, "BUNKER_WATCH", False)
+    r = bunker()
+    assert r.has(Signal.PROXY) and not r.has(Signal.BUNKER)
 
 
 def test_early_roaches_give_away_a_warren_we_never_saw():

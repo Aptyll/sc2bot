@@ -58,7 +58,7 @@ def gas_order(ours=(), theirs=(), time=400.0, gas=0, colossi_early=False):
     macro.bot = SimpleNamespace(
         time=time, vespene=gas, can_afford=lambda what: True, worker_en_route_to_build=lambda what: 0,
         vespene_geyser=Things(GEYSERS), gas_buildings=Things(ours), enemy_structures=Things(theirs),
-        economy=SimpleNamespace(pick_worker=lambda where: probe, closed=set(), raided=set()))
+        economy=SimpleNamespace(pick_worker=lambda where: probe, closed=set(), raided=set(), unsafe_bases=set()))
     done = asyncio.run(macro.assimilators())
     assert done == bool(sent)
     return sent[0] if sent else None

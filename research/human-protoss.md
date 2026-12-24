@@ -44,35 +44,41 @@ Two of the ladder's ten best bots play it harder. negativeZero and Deimos stay o
 - Our second base comes as soon as we see theirs, else from 2:30 on once 250 minerals lie there. That was at about 2:40 in ten practice games and at 3:34 in two: one base
   brings in a little more than two gateways and a robotics facility use up. If their army shows up while it is being built, we cancel it and 300 of the 400 minerals
   come back.
-- The army waits on top of our ramp, until 6:45 as long as we know of only one base of theirs. Nobody goes further than 10 cells from there unless we are 1.35 times as
-  strong or only a few of them stand at our second base. That base may fall, and its probes mine in the main meanwhile.
+- The army waits on top of our ramp as long as we know of only one base of theirs, from 6:45 on until it is as strong as theirs. Nobody goes further than 10 cells from
+  there unless we are 1.35 times as strong, or only a few of them stand at our second base and we have just seen the others at their home. That base may fall, and its
+  probes mine in the main meanwhile.
+- 28 probes at most while they are stronger, none for a base that the army has given up.
 - Up to two sentries from gas that would lie there. Their hallucinated Phoenix looks for a second base.
 
-One practice game for each row, against our own bot playing that build (our unit control, 22 probes, about 1,500 worth of units at 4:00 and 2,800 at 5:00, so as much as
-the best of those 64). "Before" is the version of PR 152:
+One practice game for each map, against our own bot playing that build with 22 probes (our unit control, about 1,500 worth of units at 4:00 and 2,800 at 5:00, so as much
+as the best of those 64). "Before" is the version of PR 152:
 
-| Opponent | Before | Now |
+| Opponent | Before | Now, killed for lost by 7:20 |
 | --- | --- | --- |
-| one base, comes at 3:55, four maps | two of four lost, with 17 and 20 probes dead | all four held, killed for lost 6,725 for 975 (won at 7:05), 4,925 for 2,275, 3,750 for 850 and 2,525 for 2,350, at most 3 probes lost |
-| one base, comes at 4:45 | held | held, 5,400 for 4,275, then 40 probes against 22 |
+| two gateways and a robotics facility, comes at 3:55, four maps | two of four lost, with 17 and 20 probes dead | 6,725 for 975 (won at 7:05), 5,450 for 2,550. On the two other maps he stands in front of our second base with 5,200 against our 3,600 to 4,250, and nobody attacks |
+| two gateways, comes at 4:45, three maps | | 4,775 for 1,600 (won), 4,425 for 2,225 (won), 4,700 for 3,200 (1,388 against 85 left) |
+| the same with 1,250 worth of units, comes at 3:50, three maps | | 2,850 for 725 to 850 |
 | four gateways hidden near our base, four gateways at home (tools/rush_lab.py) | held | held, at most 1 probe lost |
 
-**The price** in games where nobody attacks: he starts two gateways, takes his second base at about 3:45 and has 44 probes at 6:00. Our army, average of two or three
+So the ladder's best version of this attack no longer kills us, but it can still keep us out of our second base.
+
+**The price** in games where nobody attacks: he starts two gateways, takes his second base at about 3:45 and has 44 probes at 6:00. Our army, average of two to four
 games:
 
 | | 6:00 | 7:00 | 8:00 |
 | --- | ---: | ---: | ---: |
 | without the rule | 4,800 | 6,400 | 6,550 |
-| with it | 3,550 | 4,750 | 6,200 |
-| his (our own bot, same number of probes) | 3,450 | 5,100 | 6,650 |
+| with it | 3,500 | 4,800 | 6,050 |
+| his (our own bot, same number of probes) | 3,450 | 5,150 | 6,850 |
 | the best tenth of the human players above | 2,275 | 2,950 | 3,975 |
 
 What went wrong on the way, so that nobody tries it again:
 
-- Going down from the ramp too early, twice. 2,675 of ours left it for 1,800 that stood below the cliff, walked 30 cells around it in ones and twos, and lost 1,425 for
-  725. In another game the rule ended at 5:30, 2,400 of ours walked into 3,200 at our second base, and 300 were left after 25 seconds.
+- Going down from the ramp too early. 2,675 of ours left it for 1,800 that stood below the cliff, walked 30 cells around it in ones and twos, and lost 1,425 for 725. When
+  the rule ended at 5:30, 2,400 of ours walked into 3,200 at our second base, and 300 were left after 25 seconds. The same at 6:45 with 1,900 against 4,150. And twice the
+  first few in sight looked like a raid, with everybody else right behind them.
 - The second base only once our army is as big as our guess of theirs. That guess is 1.3 to 1.75 times too high this early, and the base came at 5:05 to 5:36.
 - The second base after the first immortal (3:30 to 3:45). Safe too, but 350 to 480 minerals lay there from 2:50 on, and in quiet games the army at 8:00 was 500 to 900
   smaller than with the base at 2:40.
-- New probes for a second base that is under attack. They were made there and sent there, and ten died one by one. No base that the army has given up for the moment gets
-  probes now, in any game.
+- Probes for a second base that is under attack. Made there and sent there, ten died one by one. Made in the main, 40 of them stood around 8 mineral patches: 750 of the
+  2,700 we spent between 4:00 and 6:00, and not one stalker in that time.
