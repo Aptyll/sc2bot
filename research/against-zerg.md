@@ -137,8 +137,9 @@ out of 4, killing 3.4 per 1 lost. With 2 or 5 phoenixes or 3 archons instead of 
 zerglings with 20 mutalisks 4 times out of 4. What mutalisks cost us in full games is probes.
 
 A person doesn't fight with them. `muta_harass` in `tools/zerg_lab.py` flies like one: from 8 mutalisks on (7:12) from mineral line to
-mineral line, around the stalkers it saw in the last 12 seconds, away as soon as they come, home to heal below 45% health. Four games,
-all won (10:29 to 13:00). Three cost 2 or 3 probes, the one on Persephone 59, a few of them to zerglings.
+mineral line, around the stalkers it saw in the last 12 seconds, away as soon as they come, home to heal below 45% health. Four games:
+three won by 11:11 with 2 or 3 probes lost. The one on Persephone cost 59, a few of them to zerglings, and was far ahead but not over
+when the practice game's time ran out at 13:00.
 
 Three things went wrong there. While half of our army was attacking, 11 mutalisks came to the natural and a few hydralisks to the third
 base, and all 19 to 26 units at home went to the hydralisks for half a minute, because a squad for the mutalisks (`bot/answer.py`) had to be
@@ -164,8 +165,8 @@ Three moments of that game played on for 60 seconds, the mutalisks thinking for 
 | 11:04, half of it out, a few hydralisks at our third base | 26 | 9, 20, 11 | 2 | 7, 9, 5 |
 
 The runs of "now" are four versions of it while it was being built, a few rules apart. The same game from the start: 17 mutalisks came at
-8:02, 19 stalkers waited for them, and at 8:30 three were left. Won at 11:47 instead of 13:00, with 4 probes lost instead of 59. One game,
-and a person flies better than our practice Zerg.
+8:02, 19 stalkers waited for them, and at 8:30 three were left. Won at 11:47 with 4 probes lost. One game, and a person flies better than
+our practice Zerg.
 
 **Lurkers** that walk at us lose: 37 stalkers beat 6 of them with 18 hydralisks, 8 roaches and 40 zerglings 4 times out of 4, and so do 27
 stalkers with 3 colossi. Dug in they are about even at the same cost (0.9 to 1.1 killed per 1 lost), with an observer there. The fight
