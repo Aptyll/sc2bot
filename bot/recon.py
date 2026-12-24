@@ -23,6 +23,7 @@ import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+import numpy as np
 from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
@@ -65,6 +66,8 @@ class Recon:
         self.last_hp: dict[int, float] = {}
         self.hurt_until: dict[int, float] = {}
         self.poi_seen: dict[tuple[int, int], float] = {}
+        self._main_looks: tuple[Point2, list[Point2]] | None = None  # their main, and where to look at it from
+        self._next_freshness = 540.0
         self.last_cast = -math.inf
         self.casts = 0
         self.lifetimes: list[float] = []
@@ -101,17 +104,22 @@ class Recon:
         self.hurt_until.pop(tag, None)
         self.guard_route.pop(tag, None)
 
+    def _give_roles(self, scouts: Units) -> None:
+        """New hallucinations look at the enemy's side ('recon'). With one already doing that, the next one watches
+        the counterattack routes, but only from the 4th sentry on: with three, every second scout was a watcher and
+        their main went unseen for up to 100 s at a time."""
+        for ph in scouts:
+            if ph.tag in self.born:
+                continue
+            self.born[ph.tag] = self.bot.time
+            others = [self.role.get(t) for t in scouts.tags if t != ph.tag]
+            spare = not config.MAIN_LOOKS or self.bot.units(U.SENTRY).amount >= config.WATCH_FROM_SENTRIES
+            self.role[ph.tag] = "watch" if spare and "recon" in others and "watch" not in others else "recon"
+
     def step(self) -> None:
         scouts = self.hallucinations()
         now = self.bot.time
-        for ph in scouts:
-            if ph.tag not in self.born:
-                self.born[ph.tag] = now
-                # With a recon scout already up, the next one watches the counterattack routes.
-                others = [t for t in scouts.tags if t != ph.tag]
-                recon_up = any(self.role.get(t) == "recon" for t in others)
-                watch_up = any(self.role.get(t) == "watch" for t in others)
-                self.role[ph.tag] = "watch" if recon_up and not watch_up else "recon"
+        self._give_roles(scouts)
         # Hallucinations that time out may not raise a death event: notice them by absence.
         for tag in [t for t in self.born if t not in scouts.tags]:
             life = now - self.born.pop(tag)
@@ -134,9 +142,10 @@ class Recon:
         """From 9:00, once a second: is every known enemy base seen within 60 s and their army within 30 s?
         (What bot/strike.py needs before it launches.)"""
         bot = self.bot
-        if bot.time < 540 or bot.state.game_loop % 22:
-            return
         now = bot.time
+        if now < self._next_freshness:
+            return
+        self._next_freshness = now + 0.95  # by the clock: at normal game speed steps skip loops
         halls = [s for s in bot.scouting.structures.values() if s.type_id in TOWNHALLS_SET]
         self.fresh_samples += 1
         if halls and all(now - s.last_seen <= 60 for s in halls):
@@ -195,6 +204,17 @@ class Recon:
         stalker pickets and the army, so a hallucination's 43 s are spent only over there (Noah, 2026-12-22)."""
         return p.distance_to(self.bot.scouting.enemy_main_guess) <= p.distance_to(self.bot.start_location)
 
+    def main_looks(self) -> list[Point2]:
+        """Places that show all of their main between them. The townhall alone shows the near edge: more than half
+        of the building ground lies further than 10 cells from it, and that is where the tech stands."""
+        main = self.bot.scouting.enemy_main_guess
+        if not config.MAIN_LOOKS:
+            return [main]
+        if self._main_looks is None or self._main_looks[0] != main:
+            cells = self.bot.scouting.scout.main_cells(main)
+            self._main_looks = (main, spread(cells, config.SCOUT_MAIN_LOOKS, config.SCOUT_MAIN_LOOK_SIGHT) or [main])
+        return self._main_looks[1]
+
     def points_of_interest(self) -> list[tuple[Point2, str, float]]:
         """(place, kind, weight) for every place worth looking at, all on the enemy half of the map.
         Higher weight = look more often."""
@@ -223,7 +243,7 @@ class Recon:
         for sight in sc.units.values():
             if sight.type_id in SIEGE_TYPES and self.enemy_side(sight.position):
                 pois.append((sight.position, "siege", 1.4))
-        pois.append((main, "main", 1.0))
+        pois += [(p, "main", config.SCOUT_MAIN_WEIGHT if config.MAIN_LOOKS else 1.0) for p in self.main_looks()]
         return [poi for poi in pois if self.enemy_side(poi[0])]
 
     def watch_points(self) -> list[tuple[Point2, str, float]]:
@@ -272,8 +292,6 @@ class Recon:
         bot = self.bot
         out: list[tuple[Point2, float]] = []
         for e in bot.enemy_units:
-            if e.is_snapshot:
-                continue
             if e.can_attack_air:
                 out.append((e.position, e.air_range + e.radius))
         for e in bot.enemy_structures:
@@ -388,12 +406,12 @@ class Recon:
         if not bases:
             return
         intruders = bot.enemy_units.filter(
-            lambda e: (e.is_flying or e.type_id in GUARD_TARGETS) and not e.is_snapshot
+            lambda e: (e.is_flying or e.type_id in GUARD_TARGETS)
             and bases.closest_distance_to(e) < config.GUARD_ALERT_RADIUS
         )
         # Ground units dropped into a mineral line: the army comes over.
         dropped = bot.enemy_units.filter(
-            lambda e: not e.is_flying and e.can_attack_ground and not e.is_snapshot
+            lambda e: not e.is_flying and e.can_attack_ground
             and bases.closest_distance_to(e) < 9 and e.type_id not in {U.SCV, U.DRONE, U.PROBE}
         )
         if dropped:
@@ -443,7 +461,7 @@ class Recon:
         """Enough phoenixes for the anti-air around the target (our cannons nearby help)."""
         bot = self.bot
         enemy_aa = bot.enemy_units.filter(
-            lambda e: e.can_attack_air and not e.is_snapshot and e.distance_to(target) < 9
+            lambda e: e.can_attack_air and e.distance_to(target) < 9
         )
         ours = bot.army.value(guards)
         support = bot.structures(U.PHOTONCANNON).ready.closer_than(9, target).amount
@@ -458,6 +476,23 @@ class Recon:
                      bot.time_formatted, where.x, where.y)
         self.alert = where
         self.alert_until = bot.time + 8
+
+
+def spread(cells: list[tuple[int, int]], count: int, sight: float) -> list[Point2]:
+    """Up to `count` of these cells that see as many of the others as possible, the best one first."""
+    if not cells:
+        return []
+    c = np.array(cells, dtype=float) + 0.5
+    spots = c[::4]
+    sees = np.hypot(spots[:, None, 0] - c[None, :, 0], spots[:, None, 1] - c[None, :, 1]) <= sight
+    left = np.ones(len(c), dtype=bool)
+    out: list[Point2] = []
+    while len(out) < count and left.sum() > 0.03 * len(c):
+        gain = (sees & left).sum(axis=1)
+        best = int(np.argmax(gain))
+        out.append(Point2((float(spots[best][0]), float(spots[best][1]))))
+        left &= ~sees[best]
+    return out
 
 
 def _segment_distance(a: Point2, b: Point2, p: Point2) -> float:

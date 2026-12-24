@@ -26,6 +26,7 @@ from bot.base_spots import repair_base_spots
 from bot.build_read import WORKERS
 from bot.compat import harden_game_data
 from bot.defense import StaticDefense
+from bot.dodge import Dodge
 from bot.early_positions import EarlyPositions
 from bot.economy import Economy
 from bot.hunters import Hunters
@@ -67,9 +68,12 @@ class BulwarkBot(BotAI):
         self.army = Army(self)
         self.macro = Macro(self)
         self.third_base = ThirdBaseTaker(self)
+        self.dodge = Dodge(self)
         self.timeline: list[dict] = []
         self.errors: dict[str, int] = {}
         self._next_stats = 60.0
+        self.new_second = False   # see _tick()
+        self._second = -1
         self.wall = None          # bot/wall.py WallPlan for our natural, computed at game start
         self.natural = None
         self.layout = None        # bot/layout.py Layout of our main, computed at game start
@@ -111,9 +115,25 @@ class BulwarkBot(BotAI):
             self.early.on_start()
         except Exception:
             log.exception("early positions failed; the army uses its plain rally point")
+        try:
+            t0 = time.perf_counter()
+            self.scouting.scout.on_start()  # needs our natural, to find theirs
+            log.info("probe scout planned (%.0f ms)", (time.perf_counter() - t0) * 1000)
+        except Exception:
+            log.exception("planning the probe scout failed; no early scouting")
         log.info("Bulwark starting on %s vs %s", self.game_info.map_name, self.enemy_race)
 
+    def _tick(self) -> None:
+        """new_second is True about once a second, for things that are too slow for every step.
+
+        Don't check `game_loop % n == 0` for that: at normal game speed steps skip loops, and once the loop number is odd
+        it can stay odd for minutes.
+        """
+        second = self.state.game_loop // 22
+        self.new_second, self._second = second != self._second, second
+
     async def on_step(self, iteration: int) -> None:
+        self._tick()
         self._my_worker_tags = set(self.workers.tags)
         self.scouting.update_memory()
         await self._run("midgame", self._plan_midgame)
@@ -137,6 +157,7 @@ class BulwarkBot(BotAI):
         await self._run("macro", self.macro.step)          # probes, pylons, buildings, upgrades, chrono
         await self._run("defense", self.defense.step)      # cannons and batteries
         await self._run("production", self.army.produce)   # spend the rest on gateway units
+        await self._run("dodge", self.dodge.step)          # last: gets units out of storms and shots, whatever they were told
         if self.time >= self._next_stats:
             self._next_stats += 60
             self.timeline.append(self.stats())
@@ -148,7 +169,7 @@ class BulwarkBot(BotAI):
 
     def _plan_midgame(self) -> None:
         """Decide the extra tech about once a second."""
-        if not self.midgame_tech or self.state.game_loop % 22 >= self.client.game_step:
+        if not self.midgame_tech or not self.new_second:
             return
         seen = self.scouting.snapshot()
         self.evidence.update(seen.units)
