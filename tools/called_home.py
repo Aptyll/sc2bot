@@ -1,4 +1,4 @@
-"""Most of the army is out on a strike, their army hits a base of ours: how do the two halves of our army fare?
+"""Our army is in two places when theirs hits a base of ours: how do the two parts fare?
 
     python tools/called_home.py --out new.jsonl
     BULWARK_RECALL=0 BULWARK_REGROUP=0 python tools/called_home.py --out old.jsonl
@@ -6,8 +6,8 @@
 
 Takes real attacks on our bases from tools/data/ladder_fights.json.gz: the same units on the same spots, but only as many
 of ours as make 1.0, 1.3 or 1.6 times their value. 60% of our units stand at a base 45 to 80 cells away, as a strike that
-has just been called home. From there Army.step() of this checkout runs everything. The enemy attack-moves from nexus to
-nexus and sieges its tanks. Both sides have all upgrades, no new units come. A round takes up to 75 game seconds.
+has just been called home. With --halves they stand at another base of ours, 30 to 60 cells from the one that is hit.
+From there Army.step() of this checkout runs everything. The enemy attack-moves from nexus to nexus and sieges its tanks. Both sides have all upgrades, no new units come. A round takes up to 75 game seconds.
 Two game clients run per map.
 """
 
@@ -64,9 +64,9 @@ def cost(bot: BotAI, units) -> float:
 
 
 class Ours(BulwarkBot):
-    def __init__(self, fights: list[tuple[int, dict]]) -> None:
+    def __init__(self, fights: list[tuple[int, dict]], halves: bool = False) -> None:
         super().__init__()
-        self.todo = fights
+        self.todo, self.halves = fights, halves
         self.phase = "clean"
 
     @property
@@ -120,8 +120,13 @@ class Ours(BulwarkBot):
         hit = min((s for s in spots if s.distance_to(self.start_location) < s.distance_to(self.enemy_start)), key=front.distance_to)
         near = sorted(spots, key=self.start_location.distance_to)[:3]      # main, natural, third
         self.bases = list({(round(b.x, 1), round(b.y, 1)): b for b in [*near, hit, min(spots, key=home.distance_to)]}.values())
-        far = [s for s in spots if 45 <= s.distance_to(hit) <= 80 and s.distance_to(front) > 35] or spots
-        out = min(far, key=self.enemy_start.distance_to)
+        if self.halves:
+            ours = [s for s in spots if s.distance_to(self.start_location) < s.distance_to(self.enemy_start) and s != hit]
+            out = min(ours, key=lambda s: abs(s.distance_to(hit) - 42) + 2 * max(0.0, 40 - s.distance_to(front)))
+            self.bases = list({(round(b.x, 1), round(b.y, 1)): b for b in [*self.bases, out]}.values())
+        else:
+            far = [s for s in spots if 45 <= s.distance_to(hit) <= 80 and s.distance_to(front) > 35] or spots
+            out = min(far, key=self.enemy_start.distance_to)
         rng = random.Random(self.number)
         # Between even and 1.6 times their value: with much more than that any plan wins, with less none does.
         price = lambda t: (c := self.calculate_unit_value(t)).minerals + c.vespene
@@ -166,10 +171,12 @@ class Ours(BulwarkBot):
             return
         self.army = army = Army(self)
         self.scouting.units.clear()
-        army.detached = {u.tag: "strike" for u in ours if u.distance_to(self.out) < 20}
-        army.strike.called_home()
+        away = ours.closer_than(20, self.out)
+        if not self.halves:
+            army.detached = {u.tag: "strike" for u in away}
+            army.strike.called_home()
         self.had, self.met, self.at, self.phase = cost(self, ours), Shared.value, self.time, "fight"
-        self.row = {"away": round(cost(self, ours.tags_in(army.detached)))}
+        self.row = {"away": round(cost(self, away))}
         self.row |= {k: [round(c) for c in getattr(self, k)] for k in ("hit", "front", "out")}
 
     async def _fight(self) -> None:
@@ -251,10 +258,10 @@ def compare(files: list[str]) -> None:
                   f"{sum(g > 300 for g in gain)}, worse in {sum(g < -300 for g in gain)}")
 
 
-def play_map(name: str, ids: list[int]) -> None:
+def play_map(name: str, ids: list[int], halves: bool) -> None:
     fights = json.load(gzip.open(DATA, "rt"))
     try:
-        run_game(maps.get(name), [Bot(Race.Protoss, Ours([(i, fights[i]) for i in ids])), Bot(Race.Protoss, Theirs())],
+        run_game(maps.get(name), [Bot(Race.Protoss, Ours([(i, fights[i]) for i in ids], halves)), Bot(Race.Protoss, Theirs())],
                  realtime=False, random_seed=7)
     except AssertionError:
         pass    # python-sc2 trips over the second client closing first; the fights are done by then
@@ -266,6 +273,7 @@ def main() -> int:
     ap.add_argument("--every", type=int, default=1)
     ap.add_argument("--out", default="called_home.jsonl")
     ap.add_argument("--parallel", type=int, default=3)
+    ap.add_argument("--halves", action="store_true", help="the others stand at another base of ours, not out on a strike")
     ap.add_argument("--set", nargs="*", default=[], metavar="NAME=NUMBER", help="override bot/config.py numbers")
     ap.add_argument("--compare", nargs="+", metavar="FILE")
     ap.add_argument("--map", help=argparse.SUPPRESS)
@@ -281,7 +289,7 @@ def main() -> int:
         setattr(config, name, float(value))
     if args.map:
         logging.basicConfig(level=logging.INFO, format="%(message)s")
-        play_map(args.map, args.fights)
+        play_map(args.map, args.fights, args.halves)
         return 0
     fights = json.load(gzip.open(DATA, "rt"))
     ids = args.fights or choose(fights)[::args.every]
@@ -295,7 +303,8 @@ def main() -> int:
         return 0
 
     def run(job) -> None:
-        cmd = [sys.executable, __file__, "--map", job[0], "--fights", *map(str, job[1])] + (["--set", *args.set] if args.set else [])
+        cmd = [sys.executable, __file__, "--map", job[0], "--fights", *map(str, job[1])]
+        cmd += ["--halves"] * args.halves + (["--set", *args.set] if args.set else [])
         done = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=1800)
         rows = [line[7:] for line in done.stdout.splitlines() if line.startswith("CALLED ")]
         with open(args.out, "a") as f:
