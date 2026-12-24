@@ -8,8 +8,8 @@ from sc2.position import Point2
 
 from bot import config
 from bot.combat import Side
-from bot.rush import (ZEALOT, group_up, mostly_melee, on_its_way_to_build, on_our_half, on_our_side, out_of_reach,
-                      probes_to_win, ratio_at_proxy, worth_cancelling)
+from bot.rush import (ZEALOT, group_up, mostly_melee, on_its_way_to_build, on_our_half, on_our_side, only_an_opening,
+                      out_of_reach, probes_to_win, ratio_at_proxy, worth_cancelling)
 
 
 def test_zerglings_and_zealots_are_melee_rushes():
@@ -60,7 +60,8 @@ def zealots(n: int) -> Side:
 
 def test_units_from_gateways_come_out_one_at_a_time():
     """Three zealots and four gateways are not seven zealots: the group goes on instead of turning around."""
-    assert ratio_at_proxy(zealots(7), zealots(3), 4) > config.CLEAR_START
+    assert ratio_at_proxy(zealots(9), zealots(3), 4) > config.CLEAR_START
+    assert config.CLEAR_STOP < ratio_at_proxy(zealots(7), zealots(3), 4) < config.CLEAR_START    # stays, but would not go
     assert ratio_at_proxy(zealots(7), zealots(7), 0) == 1.0
     assert ratio_at_proxy(zealots(7), zealots(7), 4) < config.CLEAR_STOP
     assert ratio_at_proxy(zealots(2), Side(), 4) < config.CLEAR_STOP      # two units don't walk into four gateways
@@ -70,6 +71,16 @@ def test_only_a_dying_building_is_cancelled():
     assert worth_cancelling(0.5, 100, 2000)
     assert not worth_cancelling(0.5, 900, 2000)
     assert not worth_cancelling(0.02, 110, 2000)   # just placed
+
+
+def test_an_early_pool_is_over_once_its_zerglings_are_beaten():
+    clear, supply = config.POOL_OVER_RATIO + 0.1, config.POOL_OVER_SUPPLY
+    assert only_an_opening(clear, supply, expanded=True, before=False)
+    assert not only_an_opening(clear, supply, expanded=False, before=False)      # no second base seen: a bit more army first
+    assert only_an_opening(clear, config.POOL_OVER_SUPPLY_BLIND, expanded=False, before=False)
+    assert not only_an_opening(config.POOL_OVER_RATIO - 0.1, 20, expanded=True, before=False)
+    assert only_an_opening(config.POOL_OVER_RATIO - 0.1, 2, expanded=False, before=True)    # one more zergling: no way back
+    assert not only_an_opening(config.POOL_OVER_UNTIL_RATIO - 0.1, 20, expanded=True, before=True)
 
 
 def test_the_army_waits_where_no_cannon_reaches():
