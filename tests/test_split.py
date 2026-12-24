@@ -10,7 +10,7 @@ from bot import config
 from bot.posts import Posts
 from bot.rovers import escape, pick_waypoint, waypoints
 from bot.scouting import ComingArmy, Scouting, Sighting
-from bot.split import Ground, divide, gathered, local_answer, match_posts, outer_bases, waiting_place
+from bot.split import Ground, arrival, divide, gathered, local_answer, match_posts, outer_bases, waiting_place
 
 OURS, ENEMY = (5, 5), (75, 75)
 
@@ -117,31 +117,41 @@ def test_gathered_needs_nearly_everyone():
 
 
 def test_everyone_waits_where_both_posts_are_equally_in_reach():
-    # Marines walk 60 cells in 19 s. The other half needs 17 s for the 68 cells between the posts, and 6 s to spare.
-    assert waiting_place([90, 120], 3.15, 0, 68, 6) is None
-    assert waiting_place([90, 90], 3.15, 10, 68, 6) == 34           # seen 10 s ago: they may have walked 30 cells since
-    assert waiting_place([20, 80], 3.15, 0, 68, 6) == 0             # they go to the first post
-    assert waiting_place([80, 20], 3.15, 0, 68, 6) == 68
-    assert waiting_place([40, 41], 3.15, 0, 37, 6) == pytest.approx(18, abs=1)      # a push that can still go either way
-    x = waiting_place([40, 60], 3.15, 0, 68, 6)
-    assert 40 / 3.15 - x / 4 == pytest.approx(60 / 3.15 - (68 - x) / 4)     # the same time left to both
-    assert waiting_place([60, 90], 3.15, 0, 20, 6) is None          # posts side by side: both halves are always there in time
-    assert waiting_place([math.inf, math.inf], 3.15, 0, 68, 6) is None
+    # The other half needs 17 s for the 68 cells between the posts, and 6 s to spare.
+    assert waiting_place(29, 38, 68, 6) is None
+    assert waiting_place(18, 18, 68, 6) == 34
+    assert waiting_place(6, 25, 68, 6) == 0             # they go to the first post
+    assert waiting_place(25, 6, 68, 6) == 68
+    assert waiting_place(12.7, 13, 37, 6) == pytest.approx(18, abs=1)       # a push that can still go either way
+    x = waiting_place(13, 19, 68, 6)
+    assert 13 - x / 4 == pytest.approx(19 - (68 - x) / 4)       # the same time left to both
+    assert waiting_place(19, 29, 20, 6) is None         # posts side by side: both halves are always there in time
+    assert waiting_place(math.inf, math.inf, 68, 6) is None
+    assert waiting_place(5, math.inf, 68, 6) == 0       # there is no way for them to the second one
 
 
-def _posts(their_army, seen_at, at_home=False, our_value=7000.0, now=500.0):
+def test_an_army_is_there_when_enough_of_it_is():
+    # Three groups: 30 cells away in sight, 60 cells away 10 s ago, and tanks that are slower.
+    walks, speeds, ages, values = [30, 60, 60], [3, 3, 2], [0, 10, 0], [1000, 4000, 2000]
+    assert arrival(walks, speeds, ages, values, 1000) == 10
+    assert arrival(walks, speeds, ages, values, 1001) == 10     # the big group may have walked half of the way since
+    assert arrival(walks, speeds, ages, values, 5001) == 30
+    assert arrival(walks, speeds, ages, values, 7001) == math.inf
+    assert arrival([math.inf, 9], [3, 3], [5, 0], [500, 500], 600) == math.inf      # no way for the first one
+    assert arrival([10], [3], [60], [500], 500) == 0
+
+
+def _posts(their_army, seen_at, at_home=False, our_value=7000.0, now=500.0, unit=U.IMMORTAL):
     """Two posts 60 cells apart on open ground, and what the scouts know about their army: (place, value)."""
     posts = Posts.__new__(Posts)
     posts._ground, posts._way_key = open_ground(), None
     posts.exposed, posts._watched_at, posts._exposed_at = None, -99.0, -99.0
-    cluster = None if their_army is None else (Point2(their_army[0]), their_army[1], seen_at)
-    marine = SimpleNamespace(type_id=U.MARINE, position=cluster[0] if cluster else None)
-    posts.bot = SimpleNamespace(
-        time=now, time_formatted="8:20",
-        game_data=SimpleNamespace(units={U.MARINE.value: SimpleNamespace(_proto=SimpleNamespace(movement_speed=2.25))}),
-        scouting=SimpleNamespace(enemy_army_cluster=lambda max_age: cluster if cluster and now - seen_at <= max_age else None,
-                                 away_from_their_bases=lambda where: not at_home, units={1: marine} if cluster else {},
-                                 incoming_army=lambda: None))
+    s = Scouting.__new__(Scouting)
+    s.units = {} if their_army is None else {1: Sighting(unit, Point2(their_army[0]), seen_at, their_army[1])}
+    s.away_from_their_bases, s.incoming_army = lambda where: not at_home, lambda: None
+    posts.bot = s.bot = SimpleNamespace(
+        time=now, time_formatted="8:20", scouting=s, is_visible=lambda where: False,
+        game_data=SimpleNamespace(units={unit.value: SimpleNamespace(_proto=SimpleNamespace(movement_speed=2.25))}))
     posts.army = SimpleNamespace(value=lambda units: our_value)
     return posts
 
@@ -164,6 +174,24 @@ def test_where_everyone_waits(their_army, seen_at, at_home, y):
     assert place is None if y is None else place.distance_to(Point2((10, y))) < 2
 
 
+def test_marines_come_faster_with_stimpack():
+    where = _posts(((79, 40), 4500), 499, unit=U.MARINE)._watch([HERE, THERE], [])
+    assert where.distance_to(Point2((10, 40))) < 2
+
+
+def test_a_few_that_stay_in_sight_dont_keep_the_others_where_they_were():
+    p = _posts(((79, 40), 4000), 475)
+    p.bot.scouting.units[2] = Sighting(U.IMMORTAL, Point2((79, 40)), 500, 500.0)
+    assert p._watch([HERE, THERE], []).distance_to(Point2((10, 40))) < 2
+
+
+def test_an_army_that_left_its_base_may_be_on_its_way():
+    p = _posts(((79, 40), 4500), 475, at_home=True)
+    assert p._watch([HERE, THERE], []) is None
+    p.bot.is_visible, p._watched_at = lambda where: True, -99.0         # we look at the place, and nobody is there
+    assert p._watch([HERE, THERE], []) is not None
+
+
 def test_the_front_of_an_army_counts_for_all_of_it():
     # Seen at home 30 s ago, and now a few of them walk towards the second post.
     p = _posts(((90, 40), 4500), 470, at_home=True)
@@ -179,19 +207,19 @@ def test_the_front_of_an_army_counts_for_all_of_it():
 def test_who_could_have_walked_here():
     s = Scouting.__new__(Scouting)
     s.bot = SimpleNamespace(time=500.0, game_data=SimpleNamespace(
-        units={U.MARINE.value: SimpleNamespace(_proto=SimpleNamespace(movement_speed=2.25))}))
+        units={U.IMMORTAL.value: SimpleNamespace(_proto=SimpleNamespace(movement_speed=2.25))}))
     s.units = {i: Sighting(type_id, Point2((x, 50)), seen, value) for i, (type_id, x, seen, value) in enumerate([
-        (U.MARINE, 45, 500, 1.0),       # here
-        (U.MARINE, 90, 500, 10.0),      # 40 away, in sight
-        (U.MARINE, 90, 480, 100.0),     # 40 away 20 s ago: may have come
-        (U.MARINE, 90, 450, 1000.0),    # too long ago
+        (U.IMMORTAL, 45, 500, 1.0),       # here
+        (U.IMMORTAL, 90, 500, 10.0),      # 40 away, in sight
+        (U.IMMORTAL, 90, 480, 100.0),     # 40 away 20 s ago: may have come
+        (U.IMMORTAL, 90, 450, 1000.0),    # too long ago
         (U.SCV, 50, 500, 10000.0)])}
     assert s.could_be_at(Point2((50, 50)), 40) == 101
 
 
 def test_the_army_moves_along_with_theirs():
     def look(at, value=4500):
-        p.bot.scouting.enemy_army_cluster = lambda max_age: at and (Point2(at), value, p.bot.time)
+        p.bot.scouting.units = {1: Sighting(U.IMMORTAL, Point2(at), p.bot.time, value)} if at else {}
         p.bot.time += 1
         return p._watch([HERE, THERE], [])
 

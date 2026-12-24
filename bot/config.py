@@ -374,6 +374,8 @@ HALLUCINATION_ENERGY = 75         # Liquipedia, no research needed (checked 2026
 GUARDIAN_SHIELD_ENERGY = 75
 GUARDIAN_SHIELD_RADIUS = 4.5
 GUARDIAN_SHIELD_MIN_RANGED = 3    # ranged enemies nearby before a shield is worth it
+GUARDIAN_SHIELD_AHEAD = _number("BULWARK_SHIELD_AHEAD", 3.5)   # cast it when they are this far from having us in range: it was 1.5,
+                                  # and with stimmed marines the first shields were up 3 to 4 s after the first shots
 SENTRY_FOLLOW_DISTANCE = 2.5      # sentries stand this far behind the middle of the stalkers
 # Hallucinated phoenix rotation (bot/recon.py). Sentries cast as soon as one has the energy, staggered so
 # the casts spread out instead of all firing together, aiming at one phoenix in the air at all times.
@@ -494,6 +496,28 @@ REGROUP_FAR = 45.0
 REGROUP_MOVE_ON = 17.0            # ...and decide again when they get this close
 REGROUP_EVACUATE = 22.0           # probes leave a base we don't hold when they are this close to it
 REGROUP_COUNT_RADIUS = 40.0       # their army: all fighters seen in the last 40 s this close to where the main group is
+# A Terran army comes to our bases: take up a wide arc before they are here (bot/lineup.py). Only against Terran: in 24 pairs of
+# staged fights the arc of bot/engage.py killed more for its losses against them, and less against Zerg and Protoss.
+LINE_UP = _flag("BULWARK_LINE_UP", True)
+LINE_UP_FROM = 5 * 60             # before that a few units hold the natural (bot/early_positions.py)
+LINE_UP_UNITS = 8                 # of ours
+LINE_UP_VALUE = 600.0             # this much is an army...
+LINE_UP_SHARE = 0.25              # ...if it is also worth this share of ours
+LINE_UP_SEEN = 45.0               # who stands this close to us counts
+LINE_UP_FAR = _number("BULWARK_LINE_UP_FAR", 24.0)     # we take our places when the first one is this close: 5 s for stimmed marines
+LINE_UP_EVERY = 0.7               # seconds between two looks where they come from
+LINE_UP_RANGE = _number("BULWARK_LINE_UP_RANGE", 6.0)  # from the edge of their group to our front row once they are here
+LINE_UP_SPACING = 1.4             # between two units...
+LINE_UP_SENTRIES = 6.0            # ...and two sentries: a shield reaches 4.5
+LINE_UP_ANGLE = 60.0              # degrees to each side
+LINE_UP_ROWS = 8
+LINE_UP_IN_REACH = _number("BULWARK_LINE_UP_IN_REACH", 0.35)     # over when this share of our shooters has somebody in reach...
+LINE_UP_HIT = 1.5                 # ...or this long after the first hit...
+LINE_UP_BASE = 9.0                # ...or when they are this close to a nexus...
+LINE_UP_WAIT = 10.0               # ...or after this long, if they don't come closer
+LINE_UP_AGAIN = 15.0              # the next time after this long without an army near
+WIDE_FRONT = _flag("BULWARK_WIDE_FRONT", True)  # against Terran a stalker with nobody in range goes for the one closest to itself
+
 # Cliffs (bot/cliffs.py): their army is close, but a cliff is in between and the way round is long.
 CLIFFS = _flag("BULWARK_CLIFFS", True)
 CLIFF_FROM = 6 * 60
@@ -727,6 +751,7 @@ TOGETHER_HOLD = 8.0               # stay together this long after the last sign 
 TOGETHER_MEMORY = 40.0            # seconds since we saw their army; until then it may have walked on
 TOGETHER_REMEMBER = 120.0         # with the front of an army in sight, who else may be there: everyone seen this recently
 TOGETHER_SHARE = 0.4              # a group worth this much of our army is their army
+STIMPACK_FROM = 6 * 60            # Marines and Marauders can come half as fast again from here on
 
 # Rovers (bot/rovers.py): stalkers that keep walking the middle of the map for vision.
 ROVERS = os.environ.get("BULWARK_ROVERS", "1") == "1"

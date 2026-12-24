@@ -48,6 +48,7 @@ from bot.combat import Beating, Side, Stance, battery_hp, choose_point, decide, 
 from bot.engage import DIVE_TARGETS, Engage
 from bot.judge import Judge
 from bot.lance import best_line, colossus
+from bot.lineup import LineUp
 from bot.march import WALKERS, March
 from bot.per_step import per_step
 from bot.posts import VISION_ROLES, Posts, RoverDuty
@@ -184,6 +185,7 @@ class Army:
         self.warpin = WarpIn(self)
         self.recall = Recall(self)       # a nexus brings a group home at once
         self.cliffs = Cliffs(self)       # their army is below a cliff: wait, or all go round the same way
+        self.line_up = LineUp(self)      # they are coming: take up a wide arc before they are here
         self.worms = Worms(self)         # nydus worms at our bases: shot before they open
         self.spies = Spies(self)         # overlords that watch our bases: shot while nothing else is going on
         self.march = March(bot)          # an attack on its way walks past buildings
@@ -1313,6 +1315,9 @@ class Army:
         bot = self.bot
         enemies = self.enemy_fighters()
         blink = bot.already_pending_upgrade(Up.BLINKTECH) == 1
+        if (self.mode is Mode.DEFEND and name == "army" and not away and not pull_back and cliff is None
+                and not self.regroup.active and self.line_up.run(army)):
+            return
         idle_home = target == rally and not self.in_combat and not away
         if idle_home:
             self._formation(army, rally)
@@ -1570,6 +1575,10 @@ class Army:
         if slot is not None and not in_range and (self.engage.forming or u.distance_to(slot) > 1.5):
             u.move(slot)
             return
+        if config.WIDE_FRONT and soldiers and bot.macro.enemy_race() is Race.Terran:
+            # The same target for everybody is a column: 35 units ran at one marine, and 50 of theirs shot at the first few.
+            u.attack(soldiers.closest_to(u).position)
+            return
         u.attack(target)
 
     def _makers_first(self, near: Units) -> Units:
@@ -1682,9 +1691,7 @@ class Army:
             if u.distance_to(home) > 3:
                 u.move(home)
             return
-        if u.energy >= config.GUARDIAN_SHIELD_ENERGY and self._wants_shield(u, army, fighters, near):
-            u(AbilityId.GUARDIANSHIELD_GUARDIANSHIELD)
-            self._shield_cast_at = bot.time
+        if self.cast_shield(u, army, fighters, near):
             return
         # The main body: stragglers and fresh warp-ins far away must not pull the spot away from it.
         body = fighters.closer_than(12, fighters.closest_to(fighters.center))
@@ -1700,6 +1707,20 @@ class Army:
         if u.distance_to(spot) > 1:
             u.move(spot)
 
+    def cast_shield(self, u: Unit, army: Units, fighters: Units, near: Units) -> bool:
+        if u.energy < config.GUARDIAN_SHIELD_ENERGY or not self._wants_shield(u, army, fighters, near):
+            return False
+        u(AbilityId.GUARDIANSHIELD_GUARDIANSHIELD)
+        self._shield_cast_at = self.bot.time
+        return True
+
+    def shoot(self, u: Unit, in_range: Units, near: Units) -> None:
+        """Its weapon is ready and these are in range."""
+        if u.type_id is U.STALKER:
+            u.attack(self._stalker_target(u, in_range))
+        else:
+            self._robo_unit(u, near, u.position)
+
     def _wants_shield(self, u: Unit, army: Units, fighters: Units, near: Units) -> bool:
         """Ranged enemies are about to hit units this sentry would cover, and no other shield is up here."""
         ranged = near.filter(lambda e: max(e.ground_range, e.air_range) > 2)
@@ -1710,7 +1731,7 @@ class Army:
         if any(s.has_buff(BuffId.GUARDIANSHIELD) for s in army.of_type(U.SENTRY).closer_than(5, u)):
             return False
         covered = fighters.closer_than(config.GUARDIAN_SHIELD_RADIUS, u)
-        return covered.amount >= 2 and any(ranged.filter(lambda e: _can_hit(e, f, 1.5)) for f in covered)
+        return covered.amount >= 2 and any(ranged.filter(lambda e: _can_hit(e, f, config.GUARDIAN_SHIELD_AHEAD)) for f in covered)
 
     def _observers(self, army: Units, target: Point2) -> None:
         obs = self.bot.units(U.OBSERVER)

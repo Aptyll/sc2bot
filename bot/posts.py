@@ -21,7 +21,7 @@ from bot import config
 from bot.combat import Stance, strength_ratio
 from bot.rovers import escape, pick_waypoint, waypoints
 from bot.shots import loaded
-from bot.split import Ground, divide, local_answer, match_posts, outer_bases, waiting_place
+from bot.split import Ground, arrival, divide, local_answer, match_posts, outer_bases, waiting_place
 from bot.wall_planner import _walk_grid
 
 if TYPE_CHECKING:
@@ -142,27 +142,32 @@ class Posts:
         return self.exposed
 
     def _waiting_place(self, posts: list[Point2], army: Units) -> Point2 | None:
-        found = self._their_army(config.TOGETHER_SHARE * self.army.value(army))
-        if found is None:
+        enough = config.TOGETHER_SHARE * self.army.value(army)
+        theirs = self._their_army(enough)
+        if sum(value for _, value, _, _ in theirs) < enough:
             return None
-        center, value, ago = found
-        between, a = self.ground.walks(posts[0], [posts[1], center])
-        b, = self.ground.walks(posts[1], [center])
-        far = waiting_place([a, b], self._their_pace(center), ago, between, config.TOGETHER_SPARE)
+        places, values, speeds, ages = zip(*theirs)
+        between, *walks = self.ground.walks(posts[0], [posts[1], *places])
+        times = [arrival(w, speeds, ages, values, enough) for w in (walks, self.ground.walks(posts[1], list(places)))]
+        far = waiting_place(*times, between, config.TOGETHER_SPARE)
         if far is None:
             return None
         if self.exposed is None:
-            log.info("[%s] their army (%.0f) at (%.0f, %.0f) is %.0f and %.0f from our posts (%.0f, %.0f) and (%.0f, %.0f), %.0f apart",
-                     self.bot.time_formatted, value, *center, a, b, *posts[0], *posts[1], between)
+            log.info("[%s] their army could be at our posts (%.0f, %.0f) and (%.0f, %.0f) in %.0f and %.0f s, they are %.0f apart",
+                     self.bot.time_formatted, *posts[0], *posts[1], *times, between)
         if far < config.TOGETHER_STEP:
             return posts[0]
         if between - far < config.TOGETHER_STEP:
             return posts[1]
         way = self._way(posts[0], posts[1])
-        return Point2(way[round(far / between * (len(way) - 1))]) if way else posts[0 if a < b else 1]
+        return Point2(way[round(far / between * (len(way) - 1))]) if way else posts[0 if times[0] < times[1] else 1]
 
-    def _their_army(self, enough: float) -> tuple[Point2, float, float] | None:
-        """(where, value, seconds they may have walked on from there) of an enemy army worth at least `enough`."""
+    def _their_army(self, enough: float) -> list[tuple[Point2, float, float, float]]:
+        """(where, value, speed, seconds it may have been walking since) of every enemy fighter that counts.
+
+        The place and the time of the last sighting of a group are not enough: in a practice game a few Medivacs still stood
+        in sight while 60 others had been walking towards us for 8 seconds, and they met half of our army.
+        """
         scouting, now = self.bot.scouting, self.bot.time
         coming = scouting.incoming_army()
         if coming is not None:
@@ -170,20 +175,14 @@ class Posts:
             # where we had seen the rest half a minute earlier.
             value = scouting.could_be_at(coming.center, config.TOGETHER_REMEMBER)
             if value >= enough:
-                return coming.center, value, now - coming.last_seen
-        cluster = scouting.enemy_army_cluster(max_age=config.TOGETHER_MEMORY)
-        if cluster is None or cluster[1] < enough:
-            return None
-        center, value, seen = cluster
-        # At home they stay until we see them elsewhere. Seen on the way, they walked on while we did not look.
-        return center, value, now - seen if scouting.away_from_their_bases(center) else 0.0
+                return [(coming.center, value, self._their_pace(coming.center), now - coming.last_seen)]
+        return scouting.whereabouts(config.TOGETHER_MEMORY)
 
     def _their_pace(self, center: Point2) -> float:
         """Cells a second of the typical unit there."""
-        data = self.bot.game_data.units
-        speeds = sorted(1.4 * data[s.type_id.value]._proto.movement_speed for s in self.bot.scouting.units.values()
-                        if s.position.distance_to(center) < 12 and s.type_id.value in data)
-        return max(2.0, speeds[len(speeds) // 2]) if speeds else 3.15
+        scouting = self.bot.scouting
+        speeds = sorted(scouting.pace(s.type_id) for s in scouting.units.values() if s.position.distance_to(center) < 12)
+        return speeds[len(speeds) // 2] if speeds else 3.15
 
     def enemy_estimate(self) -> float:
         """Value of their army: what we saw in the last minute, most of the biggest we ever saw, or what is
