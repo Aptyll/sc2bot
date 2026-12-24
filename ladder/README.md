@@ -38,7 +38,8 @@ team chat messages like `Tag:v_1762e9b` (`bot/report.py`; other bots do the same
 | Tag | Meaning |
 | --- | --- |
 | `v_1762e9b` | The commit that played |
-| `err_army_1029` | That part of the bot (the names in `BulwarkBot.on_step`) failed at 10:29 for the first time. After an error in `army`, fight choices, regroup, recall and cliffs stay off for the rest of the game (`Army.play_safe`) |
+| `err_army_1029` | That part of the bot (the names in `BulwarkBot.on_step`) failed at 10:29 for the first time. After three errors in `army`, fight choices, regroup, recall and cliffs stay off for the rest of the game (`Army.play_safe`), after six everyone gets a plain attack order |
+| `err_army_strike_1029` | A part inside the army's step failed (the names in `Army.step`; `macro_...` and `economy_...` are the same for the economy). The rest goes on without it (`bot/parts.py`). After three errors its units join the army for 20 seconds |
 | `read_early_pool_0057` | What the scouts made of the opening (`Signal` in `bot/build_read.py`), and when for the first time |
 | `cliff_1422` | The army waited for an army behind a cliff (`bot/cliffs.py`), and when for the first time |
 | `runby_1103` | The first Zealot raid at full supply (`bot/runby.py`) left at 11:03 |

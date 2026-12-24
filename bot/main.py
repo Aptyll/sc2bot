@@ -9,7 +9,6 @@ bases (bot/strike.py).
 from __future__ import annotations
 
 import gc
-import inspect
 import json
 import logging
 import os
@@ -42,6 +41,7 @@ from bot.prism import PrismLogistics
 from bot import pvp, pvt
 from bot.nova import Nova
 from bot.orders import settle
+from bot.parts import asking, part
 from bot.probe_safety import ProbeSafety
 from bot.pvz import THEIR_FLYERS, Situation, ZergPlan, ZergWatch, air_share, make_zerg_plan, roach_share
 from bot.recon import GUARD_TARGETS, Recon
@@ -317,18 +317,19 @@ class BulwarkBot(BotAI):
         self.pvt = plan
 
     async def _run(self, name: str, fn) -> None:
-        try:
-            result = fn()
-            if inspect.isawaitable(result):
-                await result
-        except Exception:
-            self.errors[name] = self.errors.get(name, 0) + 1
-            if self.errors[name] <= 3 or self.errors[name] % 500 == 0:
-                log.exception("[%s] error in %s (count %d)", self.time_formatted, name, self.errors[name])
-            if name == "army" and self.errors[name] >= config.ARMY_ERRORS:
-                self.army.play_safe()
-            if os.environ.get("BULWARK_STRICT"):
-                raise
+        before = self.errors.get(name, 0)
+        await asking(self, name, fn)
+        if name == "army" and self.errors.get(name, 0) > before:
+            part(self, "army_trouble", self.army.in_trouble, self.errors[name])
+
+    def failed(self, name: str) -> int:
+        """For whoever just caught an error in that part (bot/parts.py). Returns how often it has failed in this game."""
+        self.errors[name] = self.errors.get(name, 0) + 1
+        if self.errors[name] <= 3 or self.errors[name] % 500 == 0:
+            log.exception("[%s] error in %s (count %d)", self.time_formatted, name, self.errors[name])
+        if os.environ.get("BULWARK_STRICT"):
+            raise
+        return self.errors[name]
 
     def can_spend(self, type_id) -> bool:
         """Affordable and still leaves the money macro is saving for (a nexus, gateway or tech)."""

@@ -28,6 +28,9 @@ LAST_ORDER_COUNTS = _flag("BULWARK_LAST_ORDER", True)
 
 # Errors in the army's step before its newest parts are off for the rest of the game. A single one costs one look, 0.09 s.
 ARMY_ERRORS = 3
+# The army's step is made of parts that run on their own (bot/parts.py). One with units of its own that fails that often...
+PART_REST = 20.0                  # ...rests for so many seconds, and its units join the army again
+PLAIN_ATTACK_SUPPLY = 100         # when even the rest of the step fails: from this army supply on everyone attacks, before that they defend
 
 # ---------------------------------------------------------------- economy ---
 
