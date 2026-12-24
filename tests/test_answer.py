@@ -10,6 +10,7 @@ from sc2.units import Units
 from bot import config
 from bot.answer import Answer, _Memory, pick_main, split_groups, squad_budget, squad_size, touching_share
 from bot.army import Army, Mode
+from bot.locusts import last_few
 from tests.stand_ins import NO_DROPS
 
 STALKER = 175.0
@@ -55,11 +56,24 @@ def test_share_of_the_army_in_contact():
 
 
 class FakeUnit:
-    def __init__(self, tag, x, y):
-        self.tag, self.position = tag, Point2((x, y))
+    def __init__(self, tag, x, y, type_id=U.ROACH):
+        self.tag, self.position, self.type_id = tag, Point2((x, y)), type_id
 
     def distance_to(self, p):
         return self.position.distance_to(p)
+
+
+def test_locusts_are_worth_what_they_do_and_call_nobody_home_from_an_attack():
+    locusts = [FakeUnit(i, 50 + i % 4, 50, U.LOCUSTMP) for i in range(20)]
+    bot = SimpleNamespace(time=600.0, buried=SimpleNamespace(spots={}))
+    army = SimpleNamespace(bot=bot, value=lambda units: sum(u.type_id is not U.LOCUSTMP for u in units) * STALKER, _seen={},
+                           posts=SimpleNamespace(behind=lambda group: 0.0), airwatch=SimpleNamespace(prey=frozenset()), drops=NO_DROPS)
+    answer = Answer(army)
+    assert answer._worth([locusts]) == [20 * config.LOCUST_WORTH]
+    assert squad_size([STALKER] * 45, 20 * config.LOCUST_WORTH, budget=45 * STALKER) == 29       # it was one
+    assert not answer._same_army([], None, locusts, 20 * config.LOCUST_WORTH)                    # all of them are in sight
+    assert answer.total([*locusts, FakeUnit(99, 80, 50)]) == STALKER
+    assert last_few(locusts[:3]) and not last_few(locusts[:4]) and not last_few([*locusts[:2], FakeUnit(99, 80, 50)])
 
 
 def test_the_first_unit_of_an_army_counts_with_the_army_behind_it():

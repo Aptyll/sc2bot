@@ -29,7 +29,7 @@ from sc2.position import Point2
 from sc2.unit import Unit
 from sc2.units import Units
 
-from bot import config
+from bot import config, locusts
 from bot.build_read import WORKERS
 from bot.cannon_watch import CannonWatch
 from bot.combat import Side, strength_ratio
@@ -301,13 +301,14 @@ class RushDefense:
     def known_enemies(self) -> list[Unit]:
         """Fighters seen in the last config.RUSH_MEMORY seconds, wherever they were."""
         now = self.bot.time
-        return [u for u, at in self.army._seen.values() if now - at < config.RUSH_MEMORY and u.type_id not in STAY_HOME]
+        return [u for u, at in self.army._seen.values()
+                if now - at < (locusts.LIVE if u.type_id in locusts.LOCUSTS else config.RUSH_MEMORY) and u.type_id not in STAY_HOME]
 
     def _worth(self, units: list[Unit]) -> dict[U, float]:
         out: dict[U, float] = {}
         for u in units:
             cost = self.bot.calculate_unit_value(u.type_id)
-            out[u.type_id] = out.get(u.type_id, 0.0) + cost.minerals + cost.vespene
+            out[u.type_id] = out.get(u.type_id, 0.0) + cost.minerals + cost.vespene + locusts.worth([u])
         return out
 
     def flood_read(self) -> bool:

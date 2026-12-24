@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import itertools
 import json
+import math
 import os
 import random
 import subprocess
@@ -54,6 +55,9 @@ class Style:
     lords: int = 0                               # nobody leaves home before there are this many brood lords
     lookout: bool = False                        # it sees our attack leave: from then on every larva becomes army, not only once we are there
     raids: int = 0                               # so many groups of 12 zerglings run into other bases while their army attacks or ours is away
+    careful: bool = False                        # attacks the base with the fewest of ours, only if that looks won, and leaves before a fight it would lose
+    hosts: int = 0                               # so many swarm hosts that shell the base with the fewest of ours every 43 seconds and are gone before we come
+    salvos: list = field(default_factory=list)   # (from second, hosts): the same from nowhere, by the debug interface: the hosts appear, shoot and are gone
 
 
 STYLES = {
@@ -186,11 +190,25 @@ STYLES = {
 }
 # The good human once more, but everywhere at once: groups of 12 zerglings run into other bases while its army attacks, or as soon as ours has left.
 STYLES["pincer"] = replace(STYLES["macro_max"], lings=[(110, 6), (240, 12), (300, 24), (400, 36), (480, 48)], raids=3, lookout=True)
+# And it never takes a bad fight away from home: its army goes where ours isn't, and leaves again when ours comes.
+STYLES["patient"] = replace(STYLES["pincer"], waves=[(420, 2500)], careful=True)
+# Swarm hosts, a well known way to beat Protoss: they send locusts at the emptiest base from 20 away, every 43 seconds, and are never there
+# when somebody comes to look. The rest of the army stays home until it is big.
+STYLES["hosts"] = Style(
+    build=[(47, "HATCHERY"), (54, "EXTRACTOR"), (62, "SPAWNINGPOOL"), (140, "HATCHERY"), (165, "EXTRACTOR"), (185, "LAIR"), (200, "EXTRACTOR"), (225, "ROACHWARREN"), (246, "INFESTATIONPIT"),
+           (250, "EXTRACTOR"), (270, "EVOLUTIONCHAMBER"), (290, "EXTRACTOR"), (345, "HYDRALISKDEN"), (360, "HATCHERY"), (400, "EXTRACTOR"), (450, "EXTRACTOR")],
+    drones=[(0, 13), (120, 22), (150, 28), (180, 34), (240, 46), (300, 55), (360, 64), (420, 70), (600, 78)],
+    lings=[(110, 6), (240, 12), (300, 16)],
+    mix=[(0, {"ZERGLING": 1}), (300, {"ROACH": 0.8, "ZERGLING": 0.2}), (400, {"ROACH": 0.5, "HYDRALISK": 0.45, "RAVAGER": 0.05})],
+    upgrades=[(120, "ZERGLINGMOVEMENTSPEED"), (290, "ZERGMISSILEWEAPONSLEVEL1"), (370, "GLIALRECONSTITUTION"), (430, "EVOLVEGROOVEDSPINES"), (480, "ZERGMISSILEWEAPONSLEVEL2")],
+    queens=[(0, 2), (170, 4), (240, 5), (300, 6)], waves=[(500, 6000)], army_from=330, hosts=12)
+# Only the locusts, as an exam for the defence: a salvo every 43 seconds, whatever we do. Prints what each of them cost us.
+STYLES["salvos"] = replace(STYLES["macro_max"], waves=[(0, 1e9)], salvos=[(360, 8), (480, 12), (600, 16)])
 # The army of roach_hydra stays home until 8:20 and then comes out of worms in our main, while ours stands at the outer bases.
 STYLES["nydus_late"] = replace(STYLES["roach_hydra"], build=sorted([*STYLES["roach_hydra"].build, (430, "NYDUSNETWORK")]), waves=[(640, 4500)], nydus=500)
 EARLY_DRONES = [(0, 14), (20, 15), (45, 17), (90, 19), (120, 20)]   # every normal opening; a pool before 0:30 has its own numbers
 COST = {"ZERGLING": 25, "BANELING": 50, "ROACH": 100, "RAVAGER": 200, "HYDRALISK": 150, "MUTALISK": 200, "CORRUPTOR": 250, "LURKERMP": 300,
-        "LURKERMPBURROWED": 300, "BROODLORD": 550}
+        "LURKERMPBURROWED": 300, "BROODLORD": 550, "SWARMHOSTMP": 175}
 
 
 def between(points: list, t: float) -> float:
@@ -445,6 +463,150 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
                     else:
                         z.move(g["goal"])
 
+    class Hosts:
+        """Swarm hosts: walk to a place 20 away from the base with the fewest of ours, let their locusts out, go away again. Locusts live 18
+        seconds and there are new ones every 43. They go for the nexus, or for us if we stand there."""
+
+        AWAY, COOLDOWN = 20.0, 43.0
+
+        def __init__(self, bot: BotAI):
+            self.bot = bot
+            self.ready_at: dict[int, float] = {}
+            self.goal: Point2 | None = None
+            self.spot: Point2 | None = None
+            self.salvos = 0
+            self.lost = 0
+            self.next = 0.0
+            self.cast_at: float | None = None
+            self.hit: dict[Point2, float] = {}
+
+        def danger(self, at: Point2, reach: float) -> float:
+            return self.bot.raiders.danger(at, reach)
+
+        def places(self, base: Point2, ways: tuple = (18, 20, 22)) -> list[Point2]:
+            """Ground this far from a base where hosts can stand."""
+            out = []
+            for k in range(24):
+                for far in ways:
+                    p = Point2((base.x + far * math.cos(k * math.pi / 12), base.y + far * math.sin(k * math.pi / 12)))
+                    if self.bot.game_info.playable_area.x < p.x < self.bot.game_info.playable_area.right and self.bot.game_info.playable_area.y < p.y < self.bot.game_info.playable_area.top \
+                            and self.bot.in_pathing_grid(p):
+                        out.append(p)
+            return out
+
+        async def choose(self, center: Point2) -> None:
+            bot = self.bot
+            home = bot.townhalls.closest_to(bot.enemy_start_locations[0]).position
+            best = None
+            for n in bot.enemy_structures(U.NEXUS):
+                spots = [p for p in self.places(n.position) if self.danger(p, 15) < 200]
+                if not spots:
+                    continue
+                walks = await bot.client.query_pathings([[center, p] for p in spots])
+                near = [(d, p) for d, p in zip(walks, spots) if d > 0]
+                if not near:
+                    continue
+                d, p = min(near, key=lambda x: x[0] + 0.02 * self.danger(x[1], 24))
+                cost = d + 0.02 * self.danger(n.position, 16) + 0.3 * n.position.distance_to(home)
+                if best is None or cost < best[0]:
+                    best = (cost, n.position, p)
+            self.goal, self.spot = (best[1], best[2]) if best else (None, None)
+
+        async def from_nowhere(self) -> None:
+            bot, now = self.bot, self.bot.time
+            hosts = bot.units(U.SWARMHOSTMP)
+            if hosts and self.cast_at is not None and now > self.cast_at + 1.2:
+                await bot.client.debug_kill_unit(hosts.tags)
+            elif hosts and self.cast_at is None and self.goal is not None:
+                for h in hosts:
+                    h(AbilityId.EFFECT_SPAWNLOCUSTS, h.position.towards(self.goal, 5))
+                self.cast_at = now
+            elif not hosts and now >= max(self.next, style.salvos[0][0]) and bot.enemy_structures(U.NEXUS):
+                bases = [n.position for n in bot.enemy_structures(U.NEXUS) if n.build_progress > 0.99]
+                base = min(bases, key=lambda b: self.danger(b, 20) - 5 * (now - self.hit.get(b, 0)), default=None)
+                spots = [p for p in self.places(base, (22, 24, 26)) if self.danger(p, 12) < 1] if base else []
+                walks = await bot.client.query_pathings([[p, base.towards(p, 4)] for p in spots]) if spots else []
+                near = [(d, p) for d, p in zip(walks, spots) if 0 < d < 36]
+                self.next = now + (self.COOLDOWN if near else 3)
+                if near:
+                    d, spot = min(near, key=lambda x: x[0] - 0.4 * x[1].distance_to(bot.enemy_start_locations[0]))
+                    n = latest(style.salvos, now, 0)
+                    self.goal, self.cast_at, self.hit[base] = base, None, now
+                    self.salvos += 1
+                    theirs["salvo"] = (now, base, self.salvos, n)
+                    await bot.client.debug_create_unit([[U.SWARMHOSTMP, n, spot, bot.player_id]])
+                    print(f"SALVO {self.salvos} at {now:.0f} s: {n} hosts at {spot.rounded}, {d:.0f} on foot from the base at {base.rounded}, {self.danger(base, 16):.0f} of ours there", flush=True)
+
+        async def run(self, iteration: int) -> None:
+            bot, now = self.bot, self.bot.time
+            hosts = bot.units(U.SWARMHOSTMP)
+            for u in bot.units(U.LOCUSTMPFLYING):
+                foe = bot.enemy_units.filter(lambda e: not e.is_flying and e.type_id != U.OBSERVER)
+                goal = self.goal or bot.enemy_start_locations[0]
+                at = foe.closest_to(u).position if foe and foe.closest_distance_to(u) < 7 else goal
+                if u.distance_to(at) < 6.5:
+                    u(AbilityId.EFFECT_LOCUSTSWOOP, at)
+                elif not u.is_moving:
+                    u.move(at)
+            for u in bot.units(U.LOCUSTMP):
+                near = bot.enemy_units.filter(lambda e: not e.is_flying and e.type_id != U.OBSERVER).closer_than(6, u)
+                nexus = bot.enemy_structures(U.NEXUS)
+                if not near and nexus and u.is_idle:
+                    u.attack(nexus.closest_to(u))
+                elif u.is_idle:
+                    u.attack(near.closest_to(u).position if near else self.goal or bot.enemy_start_locations[0])
+            if style.salvos:
+                await self.from_nowhere()
+                return
+            if not hosts or iteration % 4:
+                return
+            for tag in [t for t in self.ready_at if hosts.find_by_tag(t) is None]:
+                del self.ready_at[tag]
+                self.lost += 1
+                print(f"HOST lost at {now:.0f} s, {hosts.amount} left", flush=True)
+            for h in hosts:
+                self.ready_at.setdefault(h.tag, now)
+            center = hosts.center
+            home = bot.townhalls.closest_to(bot.enemy_start_locations[0]).position.towards(bot.start_location, 3)
+            body = min(hosts, key=lambda h: sum(h.distance_to(o) for o in hosts)).position
+            loaded = [h for h in hosts if self.ready_at[h.tag] <= now + 9]
+            hunted = self.danger(body, 13) > 300
+            if hosts.amount < min(style.hosts, 6) and not self.salvos or len(loaded) < 0.6 * hosts.amount or hunted:
+                if hunted and loaded and self.ready_at[loaded[0].tag] <= now:       # caught: locusts first, then run
+                    for h in loaded:
+                        if self.ready_at[h.tag] <= now:
+                            self.goal = body
+                            h(AbilityId.EFFECT_SPAWNLOCUSTS, h.position.towards(bot.enemy_start_locations[0], 5))
+                            self.ready_at[h.tag] = now + self.COOLDOWN
+                    print(f"HOSTS {now:.0f} s: caught at {body.rounded} by {self.danger(body, 13):.0f}", flush=True)
+                    return
+                for h in hosts:
+                    if self.danger(h.position, 22) > 300 or not self.salvos or h.distance_to(home) > 60:
+                        if h.distance_to(home) > 6:
+                            h.move(home)
+                    elif h.is_moving:
+                        h.stop()
+                self.spot = None
+                return
+            if self.spot is None or self.danger(self.spot, 14) > 300 or iteration % 40 == 0:
+                await self.choose(body)
+            if self.spot is None:
+                for h in hosts:
+                    h.move(home)
+                return
+            there = [h for h in loaded if h.distance_to(self.spot) < 5 or h.distance_to(self.goal) < self.AWAY + 1]
+            if len(there) >= 0.8 * len(loaded) and all(self.ready_at[h.tag] <= now for h in there):
+                for h in there:
+                    h(AbilityId.EFFECT_SPAWNLOCUSTS, h.position.towards(self.goal, 5))
+                    self.ready_at[h.tag] = now + self.COOLDOWN
+                    h.move(home, queue=True)
+                self.salvos += 1
+                print(f"HOSTS {now:.0f} s: salvo {self.salvos}, {len(there)} of {hosts.amount} at {self.spot.rounded} on the base at {self.goal.rounded}, {self.danger(self.goal, 16):.0f} of ours there", flush=True)
+                return
+            for h in loaded:
+                if h not in there and (not h.is_moving or iteration % 20 == 0):
+                    h.move(self.spot)
+
     class Foe(BotAI):
         async def on_start(self) -> None:
             self.client.game_step = 4
@@ -463,6 +625,8 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
             self.worm_seen = self.helped = False
             self.flock = Flock(self)
             self.raiders = Raiders(self)
+            self.salvos = Hosts(self)
+            self.goal: Point2 | None = None         # the base a careful army goes for
             self.watchers: dict[int, str] = {}      # overlords above their bases
             self.sent_watchers = 0
             self.ordered_at = 0.0
@@ -503,6 +667,8 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
                 self.flock.fly()
             if style.raids:
                 self.raiders.run()
+            if style.hosts or style.salvos:
+                await self.salvos.run(iteration)
             if not await self.nydus(iteration):
                 self.fight(iteration)
             if self.free_units:
@@ -743,6 +909,7 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
             pool = bool(self.structures(U.SPAWNINGPOOL).ready)
             lings = self.units(U.ZERGLING).amount + 2 * self.already_pending(U.ZERGLING)
             drones = self.supply_workers + self.already_pending(U.DRONE)
+            hosts = self.units(U.SWARMHOSTMP).amount + self.already_pending(U.SWARMHOSTMP)
             wanted = max(between(style.drones, t), between(EARLY_DRONES, t) if t < style.drones[1][0] else 0)
             attacked = (self.enemy_units.exclude_type({U.PROBE, U.OBSERVER}).filter(lambda e: self.townhalls.closest_distance_to(e) < 22).amount >= 6
                         or style.lookout and theirs["coming"])
@@ -759,6 +926,9 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
                 if pool and lings < latest(style.lings, t, 0) and self.afford(U.ZERGLING):
                     one.train(U.ZERGLING)
                     lings += 2
+                elif hosts < style.hosts and self.structures(U.INFESTATIONPIT).ready and self.supply_left >= 3 and self.afford(U.SWARMHOSTMP):
+                    one.train(U.SWARMHOSTMP)
+                    hosts += 1
                 elif drones < wanted and not attacked:
                     if not self.afford(U.DRONE):
                         return
@@ -798,6 +968,8 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
                 army = army.exclude_type(U.MUTALISK)
             if style.lurkers:
                 army = army.exclude_type({U.LURKERMP, U.LURKERMPBURROWED})
+            if style.hosts or style.salvos:
+                army = army.exclude_type(U.SWARMHOSTMP)
             if style.raids:
                 army = army.tags_not_in(self.raiders.tags)
                 if t > 300:      # the zerglings at home wait for their run
@@ -817,6 +989,9 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
             if not self.attacking:
                 worth = self.value(army)
                 ready = self.units(U.BROODLORD).amount >= style.lords if style.lords else worth >= latest(style.waves, t, 1e9) or self.supply_used >= 194 and t > 420
+                if style.careful and ready:
+                    self.goal, guards = self.weakest_base()
+                    ready = self.goal is not None and worth > guards * (0.8 if self.supply_used >= 194 else 1.0)
                 if t >= self.cooldown_until and ready:
                     self.attacking, self.wave_value = True, worth
                     self.group = set(army.tags)
@@ -834,13 +1009,19 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
                 body = group.closer_than(16, group.center) if group else group
                 foes = enemies.closer_than(14, group.center) if group else enemies
                 beaten = here < 0.3 * self.wave_value and foes.amount >= 5
+                if style.careful and group:
+                    # A person looks at both armies before the fight and walks away from a bad one, also in the middle of it.
+                    against = self.raiders.danger(group.center, 18)
+                    beaten |= against > 1.15 * here and self.townhalls.closest_distance_to(group.center) > 25
                 if not group or beaten:
+                    if style.careful:
+                        print(f"ARMY {t:.0f} s: goes home, {here:.0f} left", flush=True)
                     self.attacking = False
                     self.group = set()
-                    self.cooldown_until = t + 25
+                    self.cooldown_until = t + (12 if style.careful else 25)
                 else:
                     bases = self.enemy_structures(U.NEXUS)
-                    target = bases.closest_to(rally).position if bases else self.enemy_start_locations[0]
+                    target = bases.closest_to(self.goal if style.careful and self.goal else rally).position if bases else self.enemy_start_locations[0]
                     if not bases and group.closest_distance_to(target) < 6 and self.enemy_structures:
                         target = self.enemy_structures.closest_to(group.center).position
                     spread = body.amount < 0.6 * group.amount and not foes
@@ -859,6 +1040,13 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
                         u.attack(near.position)
                 elif u.distance_to(rally) > 9 and (u.is_idle or iteration % 30 == 0):
                     u.move(rally)
+
+        def weakest_base(self) -> tuple[Point2 | None, float]:
+            """Their base with the smallest army around it, and what that army is worth."""
+            home = self.townhalls.closest_to(self.enemy_start_locations[0]).position
+            bases = [n.position for n in self.enemy_structures(U.NEXUS)]
+            best = min(bases, key=lambda b: self.raiders.danger(b, 25) + 10 * b.distance_to(home), default=None)
+            return best, self.raiders.danger(best, 25) if best else 0.0
 
         async def nydus(self, iteration: int) -> bool:
             """Everyone into the network and out of a worm in their main, up to four worms. True while this gives the orders."""
@@ -923,6 +1111,8 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
 
     class Reporter(BulwarkBot):
         lines: list = []
+        salvo: dict | None = None
+        salvos: list = []
         final: dict = {}
         ended = False
         next_line = 60.0
@@ -944,11 +1134,35 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
                 self.next_line += 30
                 Reporter.lines.append(now)
                 print("LINE", json.dumps(now), flush=True)
+            self.salvo_report(now)
             dead = self.workers.amount <= 3 and now["army"] < 1000
             won = theirs["drones"] <= 5 and theirs["army"] < 1000 and self.time > 240
             if self.time >= limit or dead or won:
                 Reporter.ended = True
                 await self.client.leave()
+
+        def salvo_report(self, now: dict) -> None:
+            """What a salvo of locusts cost us in the 24 seconds after it was fired."""
+            fired = theirs.get("salvo")
+            if fired and (self.salvo is None or self.salvo["n"] != fired[2]):
+                self.salvo = {"n": fired[2], "at": fired[0], "base": fired[1], "hosts": fired[3], "probes": now["probes_lost"], "army": now["lost"], "low": 1.0, "most": 0,
+                              "buildings": {b.tag: b.type_id.name for b in self.structures}, "there": 0, "done": False}
+            s = self.salvo
+            if not s or s["done"]:
+                return
+            nexus = self.townhalls.closer_than(2, s["base"])
+            s["low"] = min(s["low"], nexus.first.health_percentage * 0.5 + nexus.first.shield_percentage * 0.5 if nexus else 0.0)
+            locusts = self.enemy_units({U.LOCUSTMP, U.LOCUSTMPFLYING}).closer_than(20, s["base"])
+            s["most"] = max(s["most"], locusts.amount)
+            if locusts:
+                s["there"] = max(s["there"], round(self.army.value(self.army.units().closer_than(14, locusts.center))))
+            if self.time >= s["at"] + 24:
+                s["done"] = True
+                gone = [name for tag, name in s["buildings"].items() if tag not in self.structures.tags]
+                row = {"n": s["n"], "t": round(s["at"]), "hosts": s["hosts"], "seen": s["most"], "ours_there": s["there"], "nexus_left": round(s["low"], 2),
+                       "probes": now["probes_lost"] - s["probes"], "army_lost": now["lost"] - s["army"], "buildings": gone}
+                Reporter.salvos.append(row)
+                print("COST", json.dumps(row), flush=True)
 
     try:
         run_game(maps.get(map_name), [Bot(Race.Protoss, Reporter()), Bot(Race.Zerg, Foe())], realtime=False,
@@ -964,7 +1178,7 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
         result = "won"
     else:
         result = "open"
-    return {"style": style_name, "map": map_name, "seed": seed, "result": result, "ahead": ours - them, **f, "waves": theirs["waves"], "lines": Reporter.lines}
+    return {"style": style_name, "map": map_name, "seed": seed, "result": result, "ahead": ours - them, **f, "waves": theirs["waves"], "salvos": Reporter.salvos, "lines": Reporter.lines}
 
 
 # -------------------------------------------------------------------- batches --
