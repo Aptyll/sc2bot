@@ -125,15 +125,16 @@ they walked then and go for probes when they did then:
 |---|---|---|---|---|
 | Zerg, 11:17 | 23 | 11 | 2,919 | 3,454 |
 | Zerg, 12:47 | 28 | 3 | 1,343 | 1,626 |
-| Terran (yenniku), 5:12 | 10 | FILL312 | 2,910 | MINED312 |
+| Terran (yenniku), 5:12 | 10 | 9 | 2,910 | 2,725 |
 | Terran (yenniku), 10:05 | 17 | 2 | 4,151 | 4,252 |
 | Terran (yenniku), 12:36 | 31 | 3 | 3,094 | 3,394 |
-| Protoss, 7:52 | 7 | FILL472 | 1,702 | MINED472 |
+| Protoss, 7:52 | 7 | 10 | 1,702 | 1,625 |
 | Protoss, 15:56 | 13 | 1 | 2,420 | 2,779 |
 | Protoss, 19:21 | 23 | 8 | 1,790 | 1,862 |
 | Protoss (NexusPrime), 20:06 | 10 | 10 | 4,475 | 3,608 |
 
-The same version can lose 10 or 24 probes in the same raid, so single rows say little. All together they do.
+All nine together: 57 probes lost instead of 162, and 2% more mined. The same version can lose 10 or 24 probes in the same
+raid, so single rows say little.
 
 Still open: a dead end that the raiders walk into (NexusPrime, 20:06). The probes would have to leave before they arrive.
 
