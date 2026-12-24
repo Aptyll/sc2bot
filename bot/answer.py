@@ -80,10 +80,11 @@ def pick_main(values: Sequence[float], was_main: int | None, touching: Sequence[
 def squad_budget(ours: float, main: float) -> float:
     """How much of our army (in resources) may leave for the raids while the biggest group is still there.
 
-    Everything beyond a comfortable win over it, and always a small share: a handful of zerglings kills more in
-    probes than the one stalker less costs in the main fight.
+    Only what goes beyond a comfortable win over it. A small share used to be free to go in any case: in an even fight of
+    19 against 23, one to three units left 13 times in 46 seconds for a single Stalker, right past their army. Probes run
+    from a raid by themselves (bot/probe_safety.py).
     """
-    return max(config.ANSWER_ALWAYS * ours, ours - config.ANSWER_RESERVE * main)
+    return max(0.0, ours - config.ANSWER_RESERVE * main)
 
 
 def touching_share(ours: np.ndarray, group: np.ndarray, distance: float) -> float:
@@ -106,7 +107,7 @@ def squad_size(worth: Sequence[float], group: float, budget: float) -> int:
     """
     total, enough, rich = 0.0, 0, 0
     for n, w in enumerate(worth, start=1):
-        if total > budget:
+        if total >= budget:
             break
         total += w
         if not enough and total >= config.ANSWER_SQUAD * group:
@@ -175,6 +176,24 @@ class Answer:
         group = Units(groups[main], self.bot)
         return Answered(rest, group.closest_to(home).position, group.closest_to(rest.center if rest else rally).position)
 
+    def _same_army(self, ours: Sequence[Unit], main: list[Unit], group: list[Unit], worth: float) -> bool:
+        """Not a raid but a part of their army: most of it is out of sight, it stands beside the big group, or the way
+        there leads past that. 4 of 19 units were once sent round the army that was beating us, to one Stalker behind it."""
+        if self.army.value(group) < config.ANSWER_IN_SIGHT * worth:
+            return True
+        a, b = _xy(main), _xy(group)
+        gap = float(np.hypot(a[:, None, 0] - b[None, :, 0], a[:, None, 1] - b[None, :, 1]).min())
+        if gap < config.ANSWER_BESIDE:
+            return True
+        if not ours:
+            return False
+        us, them, spot = (Point2.center([u.position for u in side]) for side in (ours, main, group))
+        return spot.distance_to(them) < config.ANSWER_PAST and us.distance_to(spot) > us.distance_to(them)
+
+    def total(self, foes: list[Unit]) -> float:
+        """What these are worth together, with those we saw near them a moment ago."""
+        return sum(self._worth([[foes[i] for i in g] for g in split_groups([e.position for e in foes], config.ANSWER_LINK)]))
+
     def _worth(self, groups: list[list[Unit]]) -> list[float]:
         """What each group is worth, with those we saw near it a moment ago: the first unit of an army looks like a raid.
 
@@ -205,7 +224,7 @@ class Answer:
         budget = squad_budget(army.value(ours), main_value)
         before, mem.squads = mem.squads, []
         for i in sorted(range(len(groups)), key=lambda k: values[k], reverse=True):
-            if i == main:
+            if i == main or main is not None and self._same_army(ours, groups[main], groups[i], values[i]):
                 continue
             center = Units(groups[i], self.bot).center
             air = all(e.is_flying for e in groups[i])
