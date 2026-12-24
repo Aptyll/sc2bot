@@ -35,6 +35,11 @@ _COLOR = tuple(v for row in range(3) for v in
                [(1 - _S) * g + (_S if col == row else 0) for col, g in enumerate((0.299, 0.587, 0.114))] + [0])
 
 
+def short(value: int) -> str:
+    """10625 -> 10.6k, so that neighbours never touch."""
+    return f"{value:,}" if value < 10000 else f"{value / 1000:.1f}k"
+
+
 def tally(scan: dict) -> list[dict]:
     """For every look, per player: supply, workers, army value, value lost so far."""
     kinds = scan["kinds"]
@@ -124,8 +129,8 @@ class Hud:
             d.text((flip(34), 91), self.races[p], font=font(27, "SemiBold"), fill=TEAM[p], anchor=near + "s")
             for n, (label, value, color) in enumerate((
                     ("Supply", f"{math.floor(r['supply'])}", WHITE), ("Workers", f"{r['workers']}", WHITE),
-                    ("Army", f"{r['army']:,}", WHITE), ("Lost", f"{r['lost']:,}", SOFT))):
-                x = flip((425, 540, 660, 775)[n])
+                    ("Army", short(r['army']), WHITE), ("Lost", short(r['lost']), SOFT))):
+                x = flip((400, 505, 630, 765)[n])
                 d.text((x, 56), value, font=font(42, "ExtraBold"), fill=color, anchor="ms")
                 d.text((x, 91), label, font=font(27, "SemiBold"), fill=SOFT, anchor="ms")
         return im
