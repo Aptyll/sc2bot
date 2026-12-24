@@ -256,6 +256,9 @@ class Macro:
             targets += [g for g in bot.structures({U.WARPGATE, U.GATEWAY}).ready if not g.is_idle or g.type_id == U.WARPGATE]
         targets += [s for s in bot.structures(U.TWILIGHTCOUNCIL).ready
                     if self._is_researching(s) and self.upgrade_state(Up.CHARGE) == 0]  # Blink
+        if config.PVP_CHRONO_IMMORTALS and bot.pvp is not None and not self.rebuilding():
+            targets += [r for r in bot.structures(U.ROBOTICSFACILITY).ready
+                        if r.orders and "IMMORTAL" in r.orders[0].ability.id.name]
         if bot.time < 240 or (config.CHRONO_PROBES_FIRST and not self.under_threat() and self.wants_probes()):
             targets += [n for n in bot.townhalls.ready if not n.is_idle]
         for t in (U.CYBERNETICSCORE, U.GATEWAY, U.FORGE, U.TWILIGHTCOUNCIL, U.TEMPLARARCHIVE):
@@ -305,9 +308,10 @@ class Macro:
             if self.upgrade_state(Up.BLINKTECH) == 0:
                 if self.may_buy(Up.BLINKTECH) and not self.losing_early():
                     bot.research(Up.BLINKTECH)
-            elif bot.time > config.CHARGE_TIME and self.upgrade_state(Up.CHARGE) == 0 and self.may_buy(Up.CHARGE):
+            elif bot.time > self.charge_time() and self.upgrade_state(Up.CHARGE) == 0 and self.may_buy(Up.CHARGE):
                 bot.research(Up.CHARGE)
-        if bot.structures(U.TEMPLARARCHIVE).ready and self.upgrade_state(Up.PSISTORMTECH) == 0:
+        # Against Protoss templar only become archons.
+        if bot.pvp is None and bot.structures(U.TEMPLARARCHIVE).ready and self.upgrade_state(Up.PSISTORMTECH) == 0:
             if self.may_buy(Up.PSISTORMTECH):
                 bot.research(Up.PSISTORMTECH)
         ordered: set[Up] = set()
@@ -324,6 +328,10 @@ class Macro:
                 if bot.research(up):
                     ordered.add(up)
                     break
+
+    def charge_time(self) -> float:
+        plan = self.bot.pvp
+        return config.PVP_CHARGE_TIME if plan is not None and not plan.air else config.CHARGE_TIME
 
     def blink_wanted(self) -> bool:
         """Blink not started yet, and enough army standing to spend 300/250 on it."""
@@ -369,19 +377,34 @@ class Macro:
         hunters = bot.midgame.hunters if ready else 0
         return config.PHOENIX_GUARDS + hunters
 
+    def immortals(self) -> float:
+        return self.bot.units(U.IMMORTAL).amount + self.bot.already_pending(U.IMMORTAL)
+
+    def immortal_due(self) -> bool:
+        """Against Protoss: a robotics facility is free, or will be in a moment. The money for the next immortal comes first."""
+        bot = self.bot
+        if bot.pvp is None or bot.supply_left < 4 or self.robo_unit_wanted() is not U.IMMORTAL or self.losing_early():
+            return False
+        return any(r.is_idle or r.orders[0].progress > config.PVP_SAVE_AHEAD for r in bot.structures(U.ROBOTICSFACILITY).ready)
+
     def train_robo(self) -> None:
         bot = self.bot
         resp = bot.scouting.read.response
         self._observers_wanted = 2 if resp.need_detection else 1
+        # Against Protoss an immortal comes before the observer, unless something cloaked is about or the money for the
+        # immortal isn't there yet. A few come before the prism.
+        observer_first = (bot.pvp is None or resp.need_detection or self.eyes_first() is U.OBSERVER or self.immortals() >= 1
+                          or not bot.can_afford(U.IMMORTAL))
+        prism_first = bot.pvp is None or self.immortals() >= min(config.PVP_PRISM_FROM_IMMORTALS, bot.pvp.immortals)
         for robo in bot.structures(U.ROBOTICSFACILITY).ready.idle:
             observers = bot.units({U.OBSERVER, U.OBSERVERSIEGEMODE}).amount + bot.already_pending(U.OBSERVER)
             prisms = bot.units({U.WARPPRISM, U.WARPPRISMPHASING}).filter(lambda u: not u.is_hallucination).amount
             prisms += bot.already_pending(U.WARPPRISM)
-            if observers < self._observers_wanted and bot.can_afford(U.OBSERVER):
+            if observers < self._observers_wanted and observer_first and bot.can_afford(U.OBSERVER):
                 robo.train(U.OBSERVER)
             elif self.eyes_first() is U.OBSERVER:
                 return  # its gas is a few seconds away: no warp prism before it
-            elif prisms < 1 and bot.time > 300 and bot.can_afford(U.WARPPRISM) and (
+            elif prisms < 1 and bot.time > 300 and prism_first and bot.can_afford(U.WARPPRISM) and (
                     not config.PRISM_FROM_BANK or bot.minerals - bot.reserve_minerals >= config.PRISM_BANK):
                 robo.train(U.WARPPRISM)
             else:
@@ -398,7 +421,7 @@ class Macro:
         seen_air = any(t in sc.first_seen for t in GUARD_TARGETS - {U.OVERLORD, U.OVERSEER})
         if sc.read.has(Signal.AIR) or seen_air:
             return 240
-        return config.STARGATE_TIME
+        return config.STARGATE_TIME if self.bot.pvp is None else config.PVP_STARGATE_TIME
 
     def train_stargate(self) -> None:
         """Keep the phoenix guards alive, and the hunting group when there is one."""
@@ -417,13 +440,15 @@ class Macro:
         the fallback while the robotics bay is building.
         """
         bot = self.bot
+        if bot.pvp is not None:
+            return U.IMMORTAL if self.immortals() < bot.pvp.immortals else None
         immortals_early = bot.midgame.immortals if bot.midgame_tech and bot.time > config.IMMORTALS_FROM else 0
         if not self.spare(275, config.SPARE_GAS):
             immortals_early = 0
         # While the army is being beaten an immortal is as good as two stalkers, and it doesn't take a gateway.
         late = config.LATE_TECH and bot.time >= config.LATE_TECH_TIME and (not self.under_threat() or self.units_first())
         colossi = bot.units(U.COLOSSUS).amount + bot.already_pending(U.COLOSSUS)
-        immortals = bot.units(U.IMMORTAL).amount + bot.already_pending(U.IMMORTAL)
+        immortals = self.immortals()
         if immortals < immortals_early:
             return U.IMMORTAL
         if not late:
@@ -635,6 +660,10 @@ class Macro:
                     and self.count(U.GATEWAY) < self.gateway_target()):
                 return await self.build_near_pylon(U.GATEWAY)
             return False
+        # A robotics facility against Protoss never waits: 45 stalkers and one immortal lost to 8 immortals every time.
+        if self.immortal_due():
+            self.saving_for = U.IMMORTAL
+            return False
         # Save for Blink: production used to eat the money and it finished as late as 10:00.
         if (self.blink_wanted() and not self.losing_early() and bot.structures(U.TWILIGHTCOUNCIL).ready
                 and not bot.can_afford(Up.BLINKTECH)):
@@ -673,6 +702,9 @@ class Macro:
         # (structure, how many we want now), highest priority first. The first unmet entry gets the
         # money: if we can't afford it yet we save for it instead of spending on something lower.
         wants: list[tuple[U, int]] = [(U.GATEWAY, gates if self.under_threat() else min(gates, 3))]
+        robos = bot.pvp.robos if bot.pvp is not None else 0
+        if robos and not self.losing_early():
+            wants.insert(1 if self.under_threat() else 0, (U.ROBOTICSFACILITY, 1))
         # Later upgrades need one too, so a dead one is replaced.
         twilight = self.blink_wanted() or (
             config.REPLACE_TECH and self.upgrade_state(Up.BLINKTECH) > 0 and not self.under_threat())
@@ -683,10 +715,14 @@ class Macro:
         if config.PHOENIX_GUARDS and t > self.stargate_time():
             wants.append((U.STARGATE, 1))
         if t > 330 or resp.need_detection:
-            wants.append((U.ROBOTICSFACILITY, 1))
+            wants.append((U.ROBOTICSFACILITY, max(1, robos)))
         if (bot.midgame.templar and t > config.TEMPLAR_TIME and self.bases >= 3 and not self.under_threat()
                 and self.upgrade_state(Up.BLINKTECH) > 0  # Blink first: stalkers are the core
                 and self.spare(0, config.SPARE_GAS, saved_for=U.TEMPLARARCHIVE)):
+            wants.append((U.TEMPLARARCHIVE, 1))
+        # Only from gas that piles up: stalkers and immortals come first.
+        if (bot.pvp is not None and bot.pvp.archons and self.bases >= 3 and not self.under_threat()
+                and self.upgrade_state(Up.BLINKTECH) > 0 and self.spare(0, config.SPARE_GAS)):
             wants.append((U.TEMPLARARCHIVE, 1))
         wants.append((U.GATEWAY, gates))
         if config.LATE_TECH and t > config.LATE_TECH_TIME and self.bases >= 3:
@@ -711,7 +747,8 @@ class Macro:
             # blink, charge and upgrades until 10:00 in a CheatInsane game.
             first_tech = (type_id in (U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY, U.ROBOTICSBAY, U.STARGATE,
                                       U.TEMPLARARCHIVE)
-                          and self.count(type_id) < (2 if type_id == U.FORGE else 1))
+                          and self.count(type_id) < (2 if type_id == U.FORGE else max(1, robos) if type_id == U.ROBOTICSFACILITY
+                                                     else 1))
             early_gate = type_id == U.GATEWAY and self.count(U.GATEWAY) < 2
             if bot.army.production_starved() and not early_gate and not (
                     first_tech and (type_id == U.TWILIGHTCOUNCIL or not self.under_threat())):

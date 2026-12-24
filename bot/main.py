@@ -16,7 +16,7 @@ import time
 from collections import Counter
 
 from sc2.bot_ai import BotAI
-from sc2.data import Result
+from sc2.data import Race, Result
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.ids.upgrade_id import UpgradeId
 from sc2.unit import Unit
@@ -34,6 +34,7 @@ from bot.hunters import Hunters
 from bot.macro import Macro
 from bot.midgame import Evidence, MidgamePlan, make_plan, tech_on
 from bot.prism import PrismLogistics
+from bot import pvp
 from bot.probe_safety import ProbeSafety
 from bot.recon import GUARD_TARGETS, Recon
 from bot.scouting import Scouting
@@ -58,6 +59,8 @@ class BulwarkBot(BotAI):
         self.templar = TemplarControl(self)
         self.evidence = Evidence()      # most of each enemy unit seen at once
         self.midgame = MidgamePlan()    # extra tech wanted on top of the stalker core
+        self.pvp: pvp.PvpPlan | None = None    # the army against Protoss; None against the other races
+        self._pvp_memory = pvp.Memory()
         self.economy = Economy(self)
         self.safety = ProbeSafety(self)
         self.prism = PrismLogistics(self)
@@ -183,7 +186,11 @@ class BulwarkBot(BotAI):
 
     def _plan_midgame(self) -> None:
         """Decide the extra tech about once a second."""
-        if not self.midgame_tech or not self.new_second:
+        if not self.new_second:
+            return
+        if config.PVP_ARMY and self.enemy_race is Race.Protoss:
+            self._plan_pvp()
+        if not self.midgame_tech:
             return
         seen = self.scouting.snapshot()
         self.evidence.update(seen.units)
@@ -192,6 +199,15 @@ class BulwarkBot(BotAI):
             log.info("[%s] mid-game tech: %d immortals, templar %s, %d phoenix hunters (%s)", self.time_formatted,
                      plan.immortals, "yes" if plan.templar else "no", plan.hunters, plan.why)
         self.midgame = plan
+
+    def _plan_pvp(self) -> None:
+        seen = self.scouting.snapshot()
+        self._pvp_memory.update(self.time, seen.units)
+        plan = pvp.plan(self.time, self.townhalls.amount, self._pvp_memory.peak(), seen.structures, self.pvp)
+        if plan != self.pvp:
+            log.info("[%s] army against Protoss: %d robos, %d immortals, %s%s", self.time_formatted, plan.robos, plan.immortals,
+                     ", ".join(f"{v:.0%} {k}s" for k, v in plan.mix.items()), " (they fly)" if plan.air else "")
+        self.pvp = plan
 
     async def _run(self, name: str, fn) -> None:
         try:
@@ -214,7 +230,9 @@ class BulwarkBot(BotAI):
         if self.macro.saving_for == type_id:
             return True
         cost = self.calculate_cost(type_id)
-        return self.minerals - cost.minerals >= self.reserve_minerals and self.vespene - cost.vespene >= self.reserve_vespene
+        # What costs no gas can't take any: with 80 gas held back for an immortal, 12 warpgates stood idle on 6,000 minerals.
+        gas_left = not cost.vespene or self.vespene - cost.vespene >= self.reserve_vespene
+        return self.minerals - cost.minerals >= self.reserve_minerals and gas_left
 
     def has_ability(self, ability) -> bool:
         """True if the connected game client knows this ability (older clients lack some)."""

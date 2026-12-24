@@ -179,6 +179,8 @@ class Strike:
         types = {U.STALKER, U.IMMORTAL, U.COLOSSUS}
         if Up.CHARGE in self.bot.state.upgrades:
             types.add(U.ZEALOT)     # without Charge they never reach anything
+        if self.bot.pvp is not None:
+            types.add(U.ARCHON)     # against Protoss they are the front line
         return types
 
     def _killed(self) -> float:

@@ -1,0 +1,172 @@
+from collections import Counter
+from types import SimpleNamespace
+
+import pytest
+from sc2.ids.unit_typeid import UnitTypeId as U
+
+from bot import config, pvp
+from bot.army import Army
+
+GROUND_ARMY = Counter({U.STALKER: 12, U.IMMORTAL: 4, U.ZEALOT: 6})
+AIR_ARMY = Counter({U.VOIDRAY: 5, U.CARRIER: 1, U.STALKER: 3})
+LATE = config.PVP_LATE_FROM
+
+
+def plan(units=None, structures=None, time=LATE, bases=4, had=None):
+    return pvp.plan(time, bases, Counter(units or {}), Counter(structures or {}), had)
+
+
+def test_robos_come_one_by_one():
+    assert plan(time=100, bases=2).robos == 0
+    assert plan(time=config.PVP_ROBO_TIME, bases=2).robos == 1
+    assert plan(time=config.PVP_SECOND_ROBO_TIME, bases=2).robos == 1      # two bases can't feed two
+    assert plan(time=config.PVP_SECOND_ROBO_TIME, bases=3).robos == 2
+
+
+def test_zealots_and_archons_come_after_the_first_stalkers():
+    early, late = plan(GROUND_ARMY, time=config.PVP_LATE_FROM - 1), plan(GROUND_ARMY)
+    assert not early.mix and early.archons == 0 and early.immortals == config.PVP_IMMORTALS     # stalkers and immortals
+    assert late.archons == config.PVP_ARCHONS and late.mix["stalker"] >= late.mix["zealot"] > 0.3
+
+
+def test_nothing_seen_is_a_ground_army():
+    p = plan()
+    assert not p.air and p.immortals == config.PVP_IMMORTALS
+
+
+def test_one_stargate_or_a_few_flyers_change_nothing():
+    assert not plan(GROUND_ARMY, {U.STARGATE: 1}).air
+    assert not plan({U.ORACLE: 1, U.VOIDRAY: 1}).air            # almost nothing seen yet
+    assert not plan(GROUND_ARMY + Counter({U.PHOENIX: 2})).air
+
+
+def test_an_air_army_brings_the_stalkers_back():
+    p = plan(AIR_ARMY, {U.STARGATE: 2, U.FLEETBEACON: 1})
+    assert p.air and p.immortals <= 2 and p.mix["stalker"] > p.mix["zealot"]
+
+
+def test_a_plan_sticks_until_the_picture_clearly_changes():
+    mixed = Counter({U.VOIDRAY: 3, U.STALKER: 10, U.IMMORTAL: 3})
+    share = pvp.air_share(mixed, Counter())
+    assert config.PVP_AIR_LEAVE < share < config.PVP_AIR_SHARE
+    ground, air = plan(GROUND_ARMY), plan(AIR_ARMY)
+    assert not plan(mixed, had=ground).air
+    assert plan(mixed, had=air).air
+    assert not plan(GROUND_ARMY, had=air).air
+
+
+def test_memory_keeps_the_biggest_look_for_a_while():
+    m = pvp.Memory()
+    m.update(100, Counter({U.STALKER: 8}))
+    m.update(102, Counter({U.STALKER: 5, U.IMMORTAL: 1}))       # same look: the most of each
+    m.update(130, Counter({U.STALKER: 2}))
+    assert m.peak() == Counter({U.STALKER: 8, U.IMMORTAL: 1})
+    m.update(130 + config.PVP_MEMORY_SECONDS, Counter({U.ZEALOT: 3}))
+    assert m.peak()[U.STALKER] <= 2 and m.peak()[U.ZEALOT] == 3
+
+
+class Group(list):
+    """As much of python-sc2's Units as these tests need."""
+
+    @property
+    def amount(self):
+        return len(self)
+
+
+def fake_macro(immortals):
+    return SimpleNamespace(immortals=lambda: immortals, robo_supply=lambda: 0, probe_supply=lambda: 0)
+
+
+@pytest.mark.parametrize("have, robos, used, room", [
+    (10, 2, 196, True),        # all there: nothing to keep free
+    (6, 2, 196, False),
+    (6, 2, 180, True),
+    (0, 2, 190, True),         # only the next one of each robo
+    (0, 2, 192, False),
+    (0, 1, 194, True),
+])
+def test_supply_stays_free_for_the_next_immortals(have, robos, used, room):
+    army = Army.__new__(Army)
+    army.bot = SimpleNamespace(supply_used=used, midgame=SimpleNamespace(templar=False),
+                               structures=lambda t: SimpleNamespace(ready=Group([1] * robos if t is U.ROBOTICSFACILITY else [])),
+                               pvp=plan(GROUND_ARMY), pvz=None, macro=fake_macro(have), vespene=0)
+    assert army._leaves_room(U.ZEALOT) is room
+
+
+def test_no_room_is_kept_without_a_plan_or_a_robo():
+    army = Army.__new__(Army)
+    army.bot = SimpleNamespace(supply_used=196, midgame=SimpleNamespace(templar=False), structures=lambda t: SimpleNamespace(ready=Group()),
+                               pvp=plan(GROUND_ARMY), pvz=None, macro=fake_macro(0), vespene=0)
+    assert army._leaves_room(U.ZEALOT)
+    army.bot.pvp = None
+    assert army._leaves_room(U.ZEALOT)
+
+
+def templar_army(templar, archons, gas, supply_left=20):
+    army = Army.__new__(Army)
+    counts = {U.HIGHTEMPLAR: templar, U.ARCHON: archons}
+    army.units = lambda: SimpleNamespace(of_type=lambda t: SimpleNamespace(amount=counts.get(t, 0)))
+    army.bot = SimpleNamespace(vespene=gas, reserve_vespene=0, supply_left=supply_left,
+                               structures=lambda t: SimpleNamespace(ready=[1]), already_pending=lambda t: 0,
+                               pvp=plan(GROUND_ARMY), midgame=SimpleNamespace(templar=False), macro=fake_macro(0))
+    return army
+
+
+@pytest.mark.parametrize("templar, archons, gas, supply_left, wanted", [
+    (0, 0, 290, 20, False),                     # not enough for a pair: half an archon is no use
+    (0, 0, 300, 20, True),
+    (0, 0, 300, 3, False),                      # no room for the second half
+    (1, 0, 150, 2, True),                       # the second half
+    (0, config.PVP_ARCHONS, 2000, 20, False),
+])
+def test_templar_are_bought_in_pairs(templar, archons, gas, supply_left, wanted):
+    assert templar_army(templar, archons, gas, supply_left).wants_templar() is wanted
+
+
+@pytest.mark.parametrize("templar, archons, gas, held", [
+    (0, 0, 100, 0), (0, 0, 200, 4),
+    (1, 0, 0, 2),                               # stalkers must not take the place of the second half
+    (0, config.PVP_ARCHONS, 2000, 0),
+])
+def test_supply_stays_free_for_archons(templar, archons, gas, held):
+    assert templar_army(templar, archons, gas).held_supply() == held
+
+
+@pytest.mark.parametrize("unit, minerals, gas, ok", [
+    (U.ZEALOT, 400, 80, True),                  # held back is gas for an immortal, and a zealot needs none
+    (U.ZEALOT, 370, 80, False),                 # its minerals stay held back
+    (U.STALKER, 900, 80, False),
+    (U.STALKER, 900, 150, True),
+])
+def test_held_back_gas_does_not_stop_zealots(unit, minerals, gas, ok):
+    from bot.main import BulwarkBot
+
+    cost = {U.ZEALOT: (100, 0), U.STALKER: (125, 50)}
+    bot = SimpleNamespace(
+        minerals=minerals, vespene=gas, reserve_minerals=275, reserve_vespene=100, macro=SimpleNamespace(saving_for=U.IMMORTAL),
+        can_afford=lambda t: minerals >= cost[t][0] and gas >= cost[t][1],
+        calculate_cost=lambda t: SimpleNamespace(minerals=cost[t][0], vespene=cost[t][1]))
+    assert BulwarkBot.can_spend(bot, unit) is ok
+
+
+def next_unit(minerals, gas, stalkers=8, zealots=9):
+    """The next gateway unit while 275 minerals and 100 gas are held back for an immortal."""
+    from sc2.units import Units
+
+    army = Army.__new__(Army)
+    kinds = [U.STALKER] * stalkers + [U.ZEALOT] * zealots + [U.SENTRY] * 3 + [U.IMMORTAL] * 6
+    army.units = lambda: Units([SimpleNamespace(type_id=t) for t in kinds], None)
+    army.army_supply, army.sentries_scheduled, army.wants_templar = lambda: 68, lambda: 3, lambda: False
+    army.rush, army.pending = SimpleNamespace(lings=False, imminent=False, weaker=False), lambda t: 0
+    army.bot = SimpleNamespace(
+        time=780, minerals=minerals, vespene=gas, reserve_minerals=275, reserve_vespene=100, midgame_tech=False,
+        pvp=plan(GROUND_ARMY, time=780), pvz=None, structures=lambda t: SimpleNamespace(ready=[1]), already_pending=lambda t: 0,
+        scouting=SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(mix={"stalker": 0.8, "zealot": 0.1, "sentry": 0.1}))),
+        can_spend=lambda t: minerals - 125 >= 275 and gas - 50 >= 100,
+        macro=SimpleNamespace(under_threat=lambda: False, losing_early=lambda: False, gas_for_blink=False))
+    return army.desired_type()
+
+
+def test_zealots_when_the_gas_is_held_back():
+    assert next_unit(6000, 200) == U.STALKER
+    assert next_unit(6000, 80) == U.ZEALOT
