@@ -114,6 +114,12 @@ class BulwarkBot(BotAI):
             self.early.on_start()
         except Exception:
             log.exception("early positions failed; the army uses its plain rally point")
+        try:
+            t0 = time.perf_counter()
+            self.scouting.scout.on_start()  # needs our natural, to find theirs
+            log.info("probe scout planned (%.0f ms)", (time.perf_counter() - t0) * 1000)
+        except Exception:
+            log.exception("planning the probe scout failed; no early scouting")
         log.info("Bulwark starting on %s vs %s", self.game_info.map_name, self.enemy_race)
 
     def _tick(self) -> None:

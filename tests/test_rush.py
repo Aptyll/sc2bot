@@ -1,0 +1,81 @@
+"""Decisions of the early rush defense (bot/rush.py) that need no running game."""
+
+from types import SimpleNamespace
+
+from sc2.ids.ability_id import AbilityId
+from sc2.ids.unit_typeid import UnitTypeId as U
+from sc2.position import Point2
+
+from bot import config
+from bot.combat import Side
+from bot.rush import (group_up, mostly_melee, on_its_way_to_build, on_our_half, on_our_side, out_of_reach,
+                      probes_to_win, worth_cancelling)
+
+
+def test_zerglings_and_zealots_are_melee_rushes():
+    assert mostly_melee({U.ZERGLING: 500})
+    assert mostly_melee({U.ZEALOT: 300, U.STALKER: 100})
+    assert not mostly_melee({U.ZERGLING: 100, U.ROACH: 300})
+    assert not mostly_melee({U.MARINE: 400})
+    assert not mostly_melee({})
+
+
+def test_workers_come_along_with_both_kinds():
+    assert mostly_melee({U.ZERGLING: 150, U.DRONE: 400})    # an early pool with its drones
+    assert mostly_melee({U.PROBE: 600})                     # a worker rush
+    assert not mostly_melee({U.MARINE: 150, U.SCV: 550})    # marines behind SCVs
+
+
+def test_the_group_does_not_form_and_break_up_around_one_number():
+    between = (config.RUSH_GROUP_BELOW + config.RUSH_GROUP_UNTIL) / 2
+    assert not group_up(between, before=False)
+    assert group_up(between, before=True)
+    assert group_up(config.RUSH_GROUP_BELOW - 0.1, before=False)
+    assert not group_up(config.RUSH_GROUP_UNTIL + 0.1, before=True)
+
+
+def test_only_as_many_probes_as_needed():
+    army, probe, enemy = Side(20.0, 320.0), Side(4.7, 40.0), Side(56.0, 450.0)
+    few = probes_to_win(army, probe, enemy, 30, 1.0)
+    many = probes_to_win(army, probe, enemy, 30, 1.4)
+    assert few is not None and many is not None and 0 < few < many
+    assert probes_to_win(army, probe, enemy, few - 1, 1.0) is None
+
+
+def test_no_probes_when_the_army_wins_alone():
+    assert probes_to_win(Side(100.0, 2000.0), Side(4.7, 40.0), Side(20.0, 200.0), 20, 1.6) == 0
+
+
+def test_proxies_and_hatcheries_next_to_us_are_on_our_side():
+    assert on_our_side(0, 120, hall=True)          # a hatchery on our natural
+    assert on_our_side(35, 90, hall=False)         # barracks on the way to our natural
+    assert not on_our_side(45, 110, hall=True)     # their third on a small map
+    assert not on_our_side(50, 60, hall=False)     # half way between us
+    assert not on_our_side(100, 5, hall=False)
+
+
+def test_only_a_dying_building_is_cancelled():
+    assert worth_cancelling(0.5, 100, 2000)
+    assert not worth_cancelling(0.5, 900, 2000)
+    assert not worth_cancelling(0.02, 110, 2000)   # just placed
+
+
+def test_the_army_waits_where_no_cannon_reaches():
+    natural, ramp, main = Point2((40, 40)), Point2((40, 60)), Point2((40, 80))
+    assert out_of_reach([natural, ramp, main], []) == natural
+    assert out_of_reach([natural, ramp, main], [Point2((44, 40))]) == ramp
+    assert out_of_reach([natural, ramp, main], [Point2((44, 40)), Point2((42, 66)), Point2((40, 78))]) == ramp
+
+
+def test_a_probe_with_a_building_order_is_left_alone():
+    def probe(*names):
+        return SimpleNamespace(orders=[SimpleNamespace(ability=SimpleNamespace(id=AbilityId[n])) for n in names])
+    assert on_its_way_to_build(probe("PROTOSSBUILD_NEXUS"))
+    assert not on_its_way_to_build(probe("HARVEST_GATHER"))
+    assert not on_its_way_to_build(probe())
+
+
+def test_an_army_on_its_way_is_on_our_half():
+    ours, theirs = [Point2((30, 30)), Point2((30, 55))], [Point2((150, 130)), Point2((150, 105))]
+    assert on_our_half(Point2((70, 60)), ours, theirs)
+    assert not on_our_half(Point2((140, 100)), ours, theirs)     # a stalker in front of their natural

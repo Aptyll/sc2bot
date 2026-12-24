@@ -14,6 +14,11 @@ from bot.build_read import Signal
 from bot.macro import FORGE_UPGRADES, Macro
 
 
+# What Army.rush says while nobody rushes us.
+NO_RUSH = SimpleNamespace(imminent=False, weaker=False, proxied=False, lings=False, units_first=lambda: None,
+                          contested=lambda spot, radius=0: False)
+
+
 def macro(minerals=0, time=900, workers=72):
     m = Macro.__new__(Macro)
     m._unfinished, m._shot_down, m.cancelled = {}, [], 0
@@ -22,6 +27,7 @@ def macro(minerals=0, time=900, workers=72):
     m.under_threat = lambda: False
     m.bot = SimpleNamespace(
         time=time, time_formatted="15:00", minerals=minerals, workers=SimpleNamespace(amount=workers),
+        army=SimpleNamespace(rush=NO_RUSH),
         scouting=SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(extra_gateways=0)), structures={}),
         structures=lambda t: SimpleNamespace(ready=SimpleNamespace(amount=12)))
     return m
@@ -149,7 +155,7 @@ def spender(minerals, saving=None, reserve=0, beaten=False, outmatched_at=-999.0
     costs = {U.PROBE: 50, U.PHOENIX: 150, U.NEXUS: 400}
     m.bot.can_afford = lambda t: m.bot.minerals >= costs[t]
     m.bot.can_spend = lambda t: m.bot.minerals - costs[t] >= reserve
-    m.bot.army = SimpleNamespace(beaten=beaten, outmatched_at=outmatched_at)
+    m.bot.army = SimpleNamespace(beaten=beaten, outmatched_at=outmatched_at, rush=NO_RUSH)
     m.bot.townhalls = SimpleNamespace(ready=[1])
     return m
 
@@ -328,7 +334,7 @@ def build(time, room_for, have, shields=1.0, minerals=2000, blink_gas=None):
     m.bot.supply_used, m.bot.supply_left, m.bot.townhalls = 150, 30, SimpleNamespace(amount=4)
     m.bot.can_afford = lambda t: t is not Up.BLINKTECH or blink_gas >= 150
     m.bot.calculate_cost = lambda t: SimpleNamespace(vespene=0 if t in (U.GATEWAY, U.FORGE) else 100)
-    m.bot.army = SimpleNamespace(production_starved=lambda: False)
+    m.bot.army = SimpleNamespace(production_starved=lambda: False, rush=NO_RUSH)
     m.bot.midgame = SimpleNamespace(templar=False)
     m.bot.units = lambda t: []
     r = m.bot.scouting.read.response
@@ -373,11 +379,11 @@ def next_unit(minerals, vespene, sentries=3, gas_for_blink=False):
     a = Army.__new__(Army)
     kinds = [U.STALKER] * 12 + [U.SENTRY] * sentries + [U.ZEALOT]
     a.units = lambda: Units([SimpleNamespace(type_id=t) for t in kinds], None)
-    a.army_supply, a.sentries_scheduled = lambda: 32, lambda: 3
+    a.army_supply, a.sentries_scheduled, a.rush, a._ordered_now = lambda: 32, lambda: 3, NO_RUSH, {}
     a.early_zealot_cap, a.wants_templar = lambda: None, lambda: False
     held = 150 if gas_for_blink else 0
     a.bot = SimpleNamespace(
-        time=430, minerals=minerals, vespene=vespene, reserve_minerals=held, midgame_tech=False,
+        time=430, minerals=minerals, vespene=vespene, reserve_minerals=held, midgame_tech=False, pvp=None, pvz=None,
         scouting=SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(mix={"stalker": 0.8, "zealot": 0.1, "sentry": 0.1}))),
         structures=lambda t: SimpleNamespace(ready=[1]), already_pending=lambda t: 0,
         can_spend=lambda t: vespene - held >= (100 if t == U.SENTRY else 50),
@@ -411,7 +417,7 @@ def test_a_geyser_for_the_units_when_gas_is_what_they_wait_for():
         m.bot.vespene, m.bot.supply_used, m.bot.supply_left, m.bot.can_afford = vespene, 60, 20, lambda t: True
         m.bot.structures = lambda t: SimpleNamespace(ready=SimpleNamespace(amount=12))
         m.bot.workers = SimpleNamespace(amount=32, filter=lambda f: [])
-        m.bot.army = SimpleNamespace(waiting_production=1)
+        m.bot.army = SimpleNamespace(waiting_production=1, rush=NO_RUSH)
         asyncio.run(m.build_structures())
         return len(tried)
     assert geysers(235, 4) == 1
@@ -492,6 +498,41 @@ def test_missing_probes_keep_their_place_in_the_supply():
     assert room(67) == 0                  # the usual coming and going
     assert room(49, beaten=True) == 0     # units first
     assert room(49, minerals=5000) == 0   # no need for more income
+
+
+def test_a_rush_that_is_stronger_puts_units_first_too():
+    m = spender(200)
+    assert not m.units_first()
+    m.bot.army.rush = SimpleNamespace(imminent=False, weaker=True)
+    assert m.units_first()
+
+
+def test_no_pylon_at_a_new_base_while_a_rush_is_there():
+    class Base:
+        tag, position, build_progress = 1, Point2((40, 40)), 1.0
+
+        def distance_to(self, other):
+            return self.position.distance_to(other)
+
+    def asked(**rush):
+        m = spender(200)
+        m.bot.army.rush = SimpleNamespace(**{"imminent": False, "weaker": False, "contested": lambda spot, r: False, **rush})
+        m.bot.can_afford = lambda t: True
+        m.bot.townhalls, m.bot.start_location = [Base()], Point2((100, 100))
+        m.bot.economy = SimpleNamespace(unsafe_bases=set())
+        m.bot.structures = lambda t: SimpleNamespace(closer_than=lambda r, n: [])
+        m._base_pylon_at, m.hot, placed = {}, lambda where: False, []
+
+        async def place(nexus):
+            placed.append(nexus.tag)
+            return True
+        m._pylon_at_base = place
+        asyncio.run(m.pylon_for_new_base())
+        return bool(placed)
+
+    assert asked()
+    assert not asked(imminent=True)
+    assert not asked(contested=lambda spot, r: True)
 
 
 def test_army_before_the_third_base_when_an_attack_is_being_prepared():
