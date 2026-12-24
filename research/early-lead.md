@@ -41,18 +41,22 @@ taken: a place never seen counted as the most urgent one. From 4:30 on a phoenix
 not been seen for 30 s: where it was last seen, in front of their natural, at the natural, then at their other bases. From
 5:00 to 7:30 on the ladder half of their army or more stood in front of the natural in 41% of 128 looks, on our half in 22%
 (our own units see it there), and mostly around the natural otherwise. It flies closer than before (7 instead of 10 away),
-because from the edge of its sight it counted half of them. The first phoenix (3:35) still goes for their main.
+because from the edge of its sight it counted half of them. A group worth less than a quarter of all we know of is not
+followed: one scout ran after a single zergling. The first phoenix (3:35) still goes for their main.
 
 How much of the time the bot knew enough, in test games against copies of ladder opponents (one game each, a check every
 15 s; Zerg copies were not played before the change):
 
 | Opponent | 5:00 to 6:45 before | after | 6:45 to 8:30 before | after |
 | --- | --- | --- | --- | --- |
-| Terran (v1) | 0% (5 games) | 86% | 86% | 100% |
-| Protoss (NexusPrime) | 43% | 57% | 100% | 100% |
+| Terran (v1) | 0% (5 games) | 86%, 0%, 0% | 86% | 100% (3 games) |
+| Protoss (NexusPrime) | 43% | 57% (2 games) | 100% | 100% |
 | Zerg (Enyo) | | 71% | | 67% |
-| Zerg (Murmur) | | 43% | | 33% |
+| Zerg (Murmur) | | 43% (3 games) | | 33%, 86%, 100% |
 | Zerg (WITHOUTNUMBER) | | 57% | | 75% |
+
+In the two Terran games without a look the copy's army stood at a third base we had not seen yet. On the ladder that was the
+case in 2% of the looks.
 
 ## What it did in real games played on
 
