@@ -10,7 +10,8 @@ defense: batteries early, cannons at every base, no all-ins.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from sc2.data import Race
@@ -27,6 +28,7 @@ from bot import config
 from bot.build_read import WORKERS
 from bot.front import front_of, pylon_places
 from bot.geometry import away_from_minerals
+from bot.parts import asking, part
 from bot.per_step import per_step
 from bot.power import can_start
 from bot.pvp import tech
@@ -126,24 +128,31 @@ class Macro:
     # ---------------------------------------------------------------- step --
     async def step(self) -> None:
         self.most_bases = max(self.most_bases, self.bot.townhalls.ready.amount)
-        self._time_the_losing()
-        self.balance_gas()
-        self.train_probes()
-        self.chrono()
-        self.upgrades()
-        self.note_upgrades()
-        self.morph_warpgates()
-        await self.research_warpgate()
-        self.train_robo()
-        self.train_stargate()
-        self.robo_research()
-        self.cancel_dying()
-        self.call_off_walker()
-        if self.units_first():
+        self._part("losing", self._time_the_losing)
+        self._part("gas", self.balance_gas)
+        self._part("train_probes", self.train_probes)
+        self._part("chrono", self.chrono)
+        self._part("upgrades", self.upgrades)
+        self._part("upgrades", self.note_upgrades)
+        self._part("warpgates", self.morph_warpgates)
+        await self._asking("warpgates", self.research_warpgate)
+        self._part("robotics", self.train_robo)
+        self._part("stargates", self.train_stargate)
+        self._part("robotics", self.robo_research)
+        self._part("cancel", self.cancel_dying)
+        self._part("walker", self.call_off_walker)
+        if self._part("units_first", self.units_first):
             self.units_first_seconds += self.bot.client.game_step / 22.4
         if self.bot.time - self._last_structure_order > 0.5:
             if await self.build_structures():
                 self._last_structure_order = self.bot.time
+
+    def _part(self, name: str, fn: Callable, *args: Any, otherwise: Any = None) -> Any:
+        """An error in one of these must not stop the others (bot/parts.py)."""
+        return part(self.bot, f"macro_{name}", fn, *args, otherwise=otherwise)
+
+    async def _asking(self, name: str, fn: Callable, *args: Any, otherwise: Any = None) -> Any:
+        return await asking(self.bot, f"macro_{name}", fn, *args, otherwise=otherwise)
 
     def balance_gas(self) -> None:
         """Move probes off gas when gas piles up and minerals are short, and back when it evens out."""
@@ -152,7 +161,7 @@ class Macro:
         # Gas sat at 600-1,000 through every CheatInsane mid-game while minerals were at zero:
         # those probes are worth more on minerals. Step down early, step back up only once gas runs low.
         early_pool = bot.scouting.read.response.rushed
-        rushed = early_pool and (bot.army.rush.imminent or bot.time < config.RUSH_LOW_GAS_UNTIL)
+        rushed = early_pool and (bot.army.rush.imminent or bot.time < config.RUSH_LOW_GAS_UNTIL) and not self.gas_is_free()
         # Against Firo's marines and SCVs 280 to 420 gas lay unused while every stalker waited for minerals.
         here = bot.army.rush.pressed if config.GAS_UNTIL_THEY_COME else self.under_threat()
         short = (bot.time < config.RUSH_GAS_UNTIL and (here or early_pool or bot.army.rush.imminent)
@@ -185,7 +194,7 @@ class Macro:
         bot = self.bot
         read = bot.scouting.read
         danger = any(read.has(s) for s in (Signal.TIMING_ATTACK, Signal.ONE_BASE, Signal.EARLY_POOL, Signal.PROXY))
-        if danger and bot.time < 7 * 60 and bot.army.army_supply() < 24:
+        if danger and bot.time < 7 * 60 and bot.army.army_supply() < 24 and not bot.army.rush.beaten:
             return True
         # Reads can miss (a CheatInsane ling flood read as "greedy"): being out-armied at home counts too.
         if bot.time - bot.army.outmatched_at < 45 and bot.time < 10 * 60:
@@ -836,7 +845,7 @@ class Macro:
         bot = self.bot
         rush = bot.army.rush
         if rush.imminent and not rush.air or bot.scouting.read.response.rushed and bot.time < config.RUSH_LOW_GAS_UNTIL:
-            return 1
+            return 2 if self.gas_is_free() else 1
         early = max((n for second, n in config.PVT_GASES if self.plan_time() >= second), default=0) if self.colossi_early() else 0
         if self.bases < 2 or bot.time < config.THIRD_GAS_TIME and not early:
             # The second one after the core: it used to be bought 12 s before, and 200 gas then lay unused at 2:30.
@@ -852,6 +861,12 @@ class Macro:
                 and bot.minerals > config.MORE_GAS_MINERALS and gas_short and all(g.is_ready for g in bot.gas_buildings)):
             target = max(target, self.live_gases() + 1)
         return min(config.MAX_GASES, target)
+
+    def gas_is_free(self) -> bool:
+        """One base with more probes than its minerals need, and the core is nearly there: two full geysers cost next to nothing."""
+        bot = self.bot
+        return (config.RUSH_FULL_GAS and self.bases < 2 and bot.economy.workers_total() >= config.RUSH_FULL_GAS_PROBES
+                and any(c.build_progress > 0.6 for c in bot.structures(U.CYBERNETICSCORE)))
 
     def live_gases(self) -> int:
         """Assimilators that still have gas under them. Without mid-game tech empty ones count too, as before."""
@@ -934,7 +949,7 @@ class Macro:
             return False
         if n == 1:
             cannons = bot.army.rush.cannons
-            if resp.hold_natural or cannons.rushed and not cannons.natural_is_free():
+            if (resp.hold_natural or cannons.rushed and not cannons.natural_is_free()) and not bot.army.rush.beaten:
                 return bot.time > 210 and army >= 8
             # Gateway -> nexus (~1:15) -> Cybernetics Core (~1:35). Nothing else can be bought while the first
             # gateway builds: core first left 450 minerals unused at 1:24 and the nexus 20 s later.
@@ -994,11 +1009,11 @@ class Macro:
         resp = bot.scouting.read.response
         t = bot.time
 
-        if await bot.gate.build():
+        if await self._asking("gate", bot.gate.build):
             return True
         if self._core_due() and bot.supply_left >= (4 if bot.army.rush.imminent else 1):
             pass  # the core before the next pylon: every unit waits for it
-        elif await self.pylons():
+        elif await self._asking("pylons", self.pylons):
             return True
         if not bot.structures(U.PYLON).ready:
             return False
@@ -1071,7 +1086,7 @@ class Macro:
             self.saving_for = self.robo_unit_wanted()
             return False
         if self.want_nexus():
-            spot, free = await self.next_base_spot()
+            spot, free = await self._asking("next_base", self.next_base_spot, otherwise=(None, False))
             if spot is not None and not (free and bot.can_afford(U.NEXUS)):
                 self.saving_for = U.NEXUS
                 if free or bot.unblock.soon:
@@ -1080,9 +1095,9 @@ class Macro:
             if spot is not None and self.expand(spot):
                 return True
             # Nowhere to put one right now: nothing else may wait for it, and no money is held back.
-        if await self.wall_pylon():
+        if await self._asking("wall", self.wall_pylon):
             return True
-        if await self.assimilators():
+        if await self._asking("assimilators", self.assimilators):
             return True
         core_ready = bool(bot.structures(U.CYBERNETICSCORE).ready)
         if not core_ready:
@@ -1171,7 +1186,7 @@ class Macro:
                 # without that the 2nd and 3rd gate waited until 3:30+ in CheatInsane games.
                 self.saving_for = type_id
                 return False
-            if await self.build_near_pylon(type_id):
+            if await self._asking("place", self.build_near_pylon, type_id):
                 return True
             if t < config.SKIP_FULL_FROM:
                 return False

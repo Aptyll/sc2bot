@@ -28,6 +28,9 @@ LAST_ORDER_COUNTS = _flag("BULWARK_LAST_ORDER", True)
 
 # Errors in the army's step before its newest parts are off for the rest of the game. A single one costs one look, 0.09 s.
 ARMY_ERRORS = 3
+# The army's step is made of parts that run on their own (bot/parts.py). One with units of its own that fails that often...
+PART_REST = 20.0                  # ...rests for so many seconds, and its units join the army again
+PLAIN_ATTACK_SUPPLY = 100         # when even the rest of the step fails: from this army supply on everyone attacks, before that they defend
 
 # ---------------------------------------------------------------- economy ---
 
@@ -891,6 +894,10 @@ RUSH_LOW_GAS_UNTIL = 165          # zealots cost no gas
 RUSH_GAS_UNTIL = 300              # with any rush read, one probe per geyser is enough above this much gas
 RUSH_GAS_BANK = 150
 RUSH_AIR_GAS = _flag("BULWARK_RUSH_AIR_GAS", True)   # ...but not when flyers come: only stalkers shoot up, for 50 gas each
+# On one base, from the core on, 16 probes on minerals earn as much as 21 (1,090 and 1,120 a minute in the same rush). The other
+# six bring 270 more gas a minute, and four gateways no longer wait for a stalker's 50 with 200 to 350 minerals in the bank.
+RUSH_FULL_GAS = _flag("BULWARK_RUSH_FULL_GAS", True)
+RUSH_FULL_GAS_PROBES = 20
 
 # Rush defense (bot/rush.py): before RUSH_UNTIL, while the enemy army we know of is a match for ours. Ratios are army
 # sizes by damage and hp, 1.0 is an even fight.
@@ -913,6 +920,12 @@ RUSH_STAND = 4.5                  # where: this far from the nexus centre toward
 RUSH_AHEAD_SUPPLY = 14            # with this army, and this much stronger than all we saw lately, the economy goes on
 RUSH_AHEAD_FLOOD = 24             # the same once a zergling flood is read
 RUSH_AHEAD_RATIO = 2.0
+# The attack came and we beat it: nobody at our bases for this long, nothing of theirs left on our side of the map, and our army
+# this much stronger than everybody we ever saw and didn't kill. Then the economy goes on: second base, chrono boost on probes.
+RUSH_BEATEN = _flag("BULWARK_RUSH_BEATEN", True)
+RUSH_BEATEN_QUIET = 10.0
+RUSH_BEATEN_SUPPLY = 10
+RUSH_BEATEN_RATIO = 2.5
 POOL_OVER = _flag("BULWARK_POOL_OVER", True)   # an early pool that was only an opening: our second base doesn't wait until 3:30
 POOL_OVER_FROM = 150              # not before this second...
 POOL_OVER_SUPPLY = 6              # ...with this much army once their second base is seen...

@@ -153,6 +153,8 @@ class RushDefense:
         self.near_ratio = 99.0                # and against those of them on our half of the map
         self._alive: dict[int, Unit] = {}     # every enemy fighter ever seen that we didn't see die
         self.pool_over = False                # an early pool was read, but it was only an opening
+        self.beaten = False                   # an early attack came, and what is left of it is no match for us
+        self._beaten_at = -999.0
         self.clearing: Point2 | None = None   # the enemy building on our side that a group is killing
         self._gone: set[int] = set()          # that group
         self.raid = Units([], self.bot)       # the attackers it leaves to the units at home
@@ -173,6 +175,7 @@ class RushDefense:
         self._proxy = self.foothold() if config.RUSH_DEFENSE and self.bot.time < config.CLEAR_UNTIL else None
         self.cannons.step()
         if not self.early:
+            self.beaten = False
             return
         self._watch_workers()
         bot, army = self.bot, self.army
@@ -186,6 +189,7 @@ class RushDefense:
             self._lings_at = bot.time
         self.roaches = brings_roaches(by_type)
         self.pool_over = bot.scouting.pool_over = self._pool_is_over()
+        self.beaten = self._is_beaten()
         if not known:
             self.ratio, self.near_ratio = None, 99.0
             return
@@ -307,11 +311,28 @@ class RushDefense:
 
         In practice games against an early pool we had four times their army at 3:45 and still put units first. The
         natural started at 4:34 instead of 4:04."""
-        if self.pool_over:
+        if self.pool_over or self.beaten:
             return True
         # Of a zergling flood only the first few have been seen when it is read.
         enough = config.RUSH_AHEAD_FLOOD if self.flood_read() else config.RUSH_AHEAD_SUPPLY
         return self.army.army_supply() >= enough and (self.ratio is None or self.ratio >= config.RUSH_AHEAD_RATIO)
+
+    def _is_beaten(self) -> bool:
+        """The early attack came and lost. Nobody is here any more, and those that got away are no match for our army.
+
+        Hidden gateways or an early pool stay in the scouting's read for minutes. In practice games we had 10 times what was left
+        of them at 4:15, and until 5:30 still put every mineral into units: one probe every 12 seconds, 38 of them at 6:30."""
+        bot = self.bot
+        if (not config.RUSH_BEATEN or self.under_attack_at < 0 or self._proxy is not None or self.flood_read()
+                or bot.time - self.under_attack_at < config.RUSH_BEATEN_QUIET or self.army.army_supply() < config.RUSH_BEATEN_SUPPLY):
+            return False
+        ratio = self._against(list(self._alive.values())) if self._alive else 99.0
+        if ratio < config.RUSH_BEATEN_RATIO:
+            return False
+        if not self.beaten and bot.time - self._beaten_at > 30:
+            log.info("[%s] rush: beaten, %d of them left, ratio %.1f: economy again", bot.time_formatted, len(self._alive), ratio)
+        self._beaten_at = bot.time
+        return True
 
     def _pool_is_over(self) -> bool:
         """Was their early pool only an opening? Then the read ends (bot/build_read.py) and our economy goes on.

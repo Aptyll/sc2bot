@@ -17,7 +17,7 @@ from bot.pvt import TerranPlan
 
 
 # What Army.rush says while nobody rushes us.
-NO_RUSH = SimpleNamespace(imminent=False, weaker=False, proxied=False, lings=False, pressed=False, units_first=lambda: None,
+NO_RUSH = SimpleNamespace(imminent=False, weaker=False, proxied=False, lings=False, pressed=False, beaten=False, units_first=lambda: None,
                           contested=lambda spot, radius=0: False, cannons=SimpleNamespace(rushed=False, only_a_pylon=False, goal=None))
 NO_FLYERS = SimpleNamespace(wanted=lambda: False)
 
@@ -641,6 +641,42 @@ def test_probes_stay_on_gas_until_the_attack_is_here():
     assert wanted(pressed=False) == 3
     assert wanted(pressed=True) == 1
     assert wanted(pressed=True, air=True) == 3      # only stalkers shoot at Void Rays, and they cost gas
+
+
+def on_one_base(vespene, probes=22, core=1.0, bases=1):
+    """An early pool is read, and the zealots are not enough yet."""
+    m = macro(200, time=170, workers=probes)
+    m.count = lambda t: 1
+    m.bot.vespene, m.bot.supply_used, m.bot.scouting.read.response.rushed = vespene, 30, True
+    m.bot.townhalls = SimpleNamespace(amount=bases)
+    m.bot.structures = lambda t: [SimpleNamespace(build_progress=core)] if core is not None else []
+    m.bot.gas_buildings = [SimpleNamespace(is_ready=True, vespene_contents=900)]
+    m.bot.army.rush = SimpleNamespace(imminent=True, pressed=False, air=False)
+    m.bot.economy.gas_workers_wanted = 1
+    return m
+
+
+def test_a_rush_on_one_base_gets_its_gas_once_the_core_is_nearly_there():
+    def gas(vespene, **state):
+        m = on_one_base(vespene, **state)
+        m.balance_gas()
+        return m.bot.economy.gas_workers_wanted, m.gas_target()
+    assert gas(20) == (3, 2)                    # stalkers wait for it, and the minerals have more probes than they need
+    assert gas(20, core=0.3) == (1, 1)          # only zealots so far
+    assert gas(20, core=None) == (1, 1)
+    assert gas(20, probes=16) == (1, 1)         # every probe counts on minerals
+    assert gas(config.RUSH_GAS_BANK + 10) == (1, 2)
+
+
+def test_the_economy_goes_on_once_a_rush_is_beaten():
+    def threat(beaten):
+        m = macro(200, time=260)
+        m.rebuilding = m.units_first = lambda: False
+        m.bot.scouting.read.has = lambda s: s is Signal.PROXY      # it stays read for minutes
+        m.bot.army = SimpleNamespace(rush=SimpleNamespace(beaten=beaten, weaker=False), army_supply=lambda: 14, outmatched_at=-999.0)
+        return Macro.under_threat(m)
+    assert threat(beaten=False)
+    assert not threat(beaten=True)
 
 
 def test_a_geyser_for_the_units_when_gas_is_what_they_wait_for():
