@@ -711,10 +711,11 @@ SPLIT_REJOIN_SECONDS = 8.0        # stay together this long after a big attack i
 # Two posts can be 70 cells apart on foot, 17 seconds. Practice pushes of marines met 10 to 16 of our 40 units first, and the rest
 # in small groups. When everybody happened to stand there already, the same push lost 3,650 for 2,300 of ours.
 TOGETHER = _flag("BULWARK_TOGETHER", True)
-TOGETHER_SPARE = 6.0              # seconds the other half should be there before them...
-TOGETHER_KEEP = 4.0               # ...and this many more before we split again
-TOGETHER_SWITCH = 5.0             # the other post must be this many seconds closer for them before everyone moves there
+TOGETHER_SPARE = 6.0              # seconds the other half should be there before them
+TOGETHER_STEP = 6.0               # a new waiting place must be this far from the old one, or be one of the two posts
+TOGETHER_HOLD = 8.0               # stay together this long after the last sign of danger
 TOGETHER_MEMORY = 40.0            # seconds since we saw their army; until then it may have walked on
+TOGETHER_REMEMBER = 120.0         # with the front of an army in sight, who else may be there: everyone seen this recently
 TOGETHER_SHARE = 0.4              # a group worth this much of our army is their army
 
 # Rovers (bot/rovers.py): stalkers that keep walking the middle of the map for vision.

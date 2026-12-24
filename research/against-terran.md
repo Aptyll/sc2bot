@@ -54,7 +54,8 @@ between shots and walks out of storms.
 
 The built-in AI and the copies of ladder opponents only attack-move. `tools/bio_lab.py` is a practice Terran with 55 Marines,
 15 Marauders, 6 Medivacs and 2 tanks at 8:30, Stimpack, Combat Shield and +1, who steps between two shots and shoots colossi
-first. Pushes at 5:30 and 6:20 were beaten. The one at 8:20 to 9:00 beat us in eight of nine games, and the ninth was even.
+first. The push at 8:20 to 9:00 beat us in eight of nine games, and the ninth was even. The ones at 5:30 and 6:20 cost about as
+much as they brought.
 
 **Units.** The two armies of that moment, staged in the open at the same total cost, two rounds each. Share of the army that is
 left:
@@ -75,8 +76,20 @@ does the lance. Against an army that is mostly tanks, Marauders and Cyclones imm
 `BULWARK_PVT_SPLASH=0` brings the old numbers back.
 
 **Everyone in one place.** Our two outermost bases are up to 70 cells apart on foot, 17 s. The push met 10 to 16 of our 40 units,
-then the rest in small groups. Now everyone waits at the base their army can reach first, when it could be there before our
-other half (`BULWARK_TOGETHER`, all races).
+then the rest in small groups. Now everyone waits together while their army could be at one of the two bases before our other half
+(`BULWARK_TOGETHER`, all races): where we have the same time left to both. An army that can still go either way finds us in the
+middle, one that has chosen at the base it goes to. The first version went to the base they could reach first and only
+looked at where most of their army had been seen last. Two early pushes then met an army on its way to the wrong base, or split a
+moment before, because the bulk of the push was still remembered at home. Now the first few that walk towards us count
+for everyone who had the time to walk there since we last saw them.
+
+Army left at 9:20, ours / theirs, one game each:
+
+| Version | Push at 5:30 | Push at 6:20 | The same again |
+| --- | --- | --- | --- |
+| First version | 1,300 / 1,725 | 4,350 / 1,000 | not played |
+| Whoever could be there counts | 6,025 / 3,200 | 5,250 / 2,825 | 7,675 / 5,375 |
+| and wait where both bases are in reach | 4,150 / 275 | 7,925 / 4,600 | 7,050 / 5,050 |
 
 **Our own buildings in the way.** In one of those games all 44 units were there, but behind three gateways, a forge and three
 pylons of ours, and squeezed out through a gap of two cells: 1 to 8 of them could shoot in the first six seconds, 2,400 lost for
@@ -99,5 +112,7 @@ What this leaves out: one map, three games per version, and such games are not d
 "before" is clear, not the one between the steps. The opponent gets its army on a fixed schedule, however well we do, and never
 adds Vikings.
 
-Seen and not changed: at 8:30 an attack leaves with 26 units because they have four bases and we have three, although their army is as
-big as that group. In five of the last nine games it was on its way when the push came, and turned round.
+Seen on the way: at 8:30 an attack left with 26 units because they have four bases and we have three, although their army is as
+big as that group. In five of nine games it was on its way when the push came, and turned round. (That rule belongs to
+`bot/strike.py`, see `research/fight-choices.md`.) And the first contact stays our weak spot: in the first 12 seconds of these fights
+15 to 40% of our units near the enemy can shoot, against 36 to 61% of theirs.

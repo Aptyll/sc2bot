@@ -12,7 +12,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/prism.py` | **Warp prism worker transfers** to each new base. |
 | `bot/scouting.py` | Remembers every enemy unit/structure seen, finds their army (biggest recent group) and siege units near our bases. Says when an army is **coming**: a group that has walked towards us for some seconds, or stands right in front of a base, with its base, place and value (`incoming_army`). |
 | `bot/early_scout.py` | **The probe scout until 4:40:** leaves with the first pylon, tours their main without crossing the mining lanes, backs off before anything can hit it, and goes back in when a rush would show. A second probe searches our half of the map when their main looks too empty. See `research/early-scouting.md`. |
-| `bot/split.py`, `bot/posts.py` | **Army position between fights:** two halves at our two outermost bases when we are ahead, together between them when not, and all at one base when their army could be there before the other half (`BULWARK_TOGETHER=0`). |
+| `bot/split.py`, `bot/posts.py` | **Army position between fights:** two halves at our two outermost bases when we are ahead, together between them when not, and together where both are in reach when their army could be at one before our other half (`BULWARK_TOGETHER=0`). |
 | `bot/rovers.py` | **Roaming stalkers** for vision of the middle, left and right, with a blink escape. |
 | `bot/recon.py` | **Hallucinated phoenix rotation** (sentries cast as energy allows, staggered, so one scout is always up from ~7:00) and **two real phoenix guards** over our mineral lines and drop paths. |
 | `bot/midgame.py`, `bot/templar.py`, `bot/hunters.py` | **On against Terran only** (`BULWARK_TECH=auto` or `none` overrides): High Templar with Storm, Archons, extra immortals and a phoenix hunting group, chosen by scouting. Results per race: `research/mid-game-units.md`. |
@@ -98,8 +98,9 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
     stands at each of our two outermost bases, measured by walking distance from the enemy. A raid is handled by one half
     if it clearly wins; anything bigger, and siege units near our bases, brings both halves together at once, also when scouts only see it coming.
   - **We don't:** the whole army waits together between those two bases, instead of all at the newest one.
-  - **Their army is close:** when we saw it in the last 40 seconds and it could be at one of the two bases before the other half of
-    ours, everyone waits at that base.
+  - **Their army is close** and could be at one of the two bases before the other half of ours: everyone waits together, at the
+    base it goes to, or in between while it can still go to either. The first few units that walk towards us count for all of
+    their army that could have walked there since we last saw it (up to two minutes ago).
 - **Who a stalker shoots:** the enemy whose death saves us the most damage per shot it still takes, counting the shots of the other stalkers that are on their way. `BULWARK_FOCUS=0` brings back "the weakest first".
 - **Carriers and Brood Lords:** stalkers go straight for the ship, past what stands in front of it, and leave its Interceptors and
   Broodlings alone (archons too), unless they would have to walk around a cliff. Before, 4 Carriers beat 16 stalkers in staged fights
