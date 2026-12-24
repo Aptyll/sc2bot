@@ -258,15 +258,20 @@ class Judge:
         if not theirs or not group:
             return True
         unseen = self.unseen(where, theirs)
+        no_choice = at_home or any(e.type_id in ROOTED for e in theirs)     # tanks shell us from where they stand: waiting is no better
+        rest = [] if no_choice else self.behind(where, theirs + unseen)
+        unseen = unseen + rest
         f = self.forecast(list(group) + self.beside(name, list(group), where), theirs, config.JUDGE_SECONDS + 10,
                           unseen=unseen, hidden=self.hidden(where))
         fresh = now - at < config.JUDGE_FORGET and spot.distance_to(where) < 20
         go, stay, hard = config.JUDGE_GO_OUT, config.JUDGE_GO, config.JUDGE_HARD * self._hard(theirs + unseen)
-        if at_home or any(e.type_id in ROOTED for e in theirs):
-            go, stay = config.JUDGE_GO, config.JUDGE_STAY       # tanks shell us from where they stand: waiting is no better
-            hard = 0.0
+        if no_choice:
+            go, stay, hard = config.JUDGE_GO, config.JUDGE_STAY, 0.0
         score = f.score + config.JUDGE_DISTANCE * self._short_ranged(theirs + unseen) - hard
-        said = score >= (stay if said and fresh else go)
+        before, said = said, score >= (stay if said and fresh else go)
+        if rest and not said and (before or not fresh):
+            log.info("[%s] %s: not walking out to %d at (%.0f, %.0f), %d more may come behind them (%.0f in all), score %.1f",
+                     self.bot.time_formatted, name, len(theirs), where.x, where.y, len(unseen), f.theirs, score)
         self._worth[name] = (said, now, where)
         return said
 
@@ -352,6 +357,10 @@ class Judge:
         if (way is Way.CLOSE_IN and not g.fleet and now - g.met < config.JUDGE_FIRST_LOOK and not self._away(where)
                 and self._bio(theirs + unseen)):
             way = Way.FIGHT     # the first few of a push: the others are a second behind them
+        if way is Way.CLOSE_IN and not g.fleet and name == "army" and self.army.mode.value == "defend":
+            rest = self.behind(where, theirs + unseen)
+            if rest and self.forecast(ours, theirs, unseen=unseen + rest, hidden=hidden).score < close_in:
+                way = Way.FIGHT     # at our bases nobody runs at them before we know where the others are
         if before is not None and (way is Way.LEAVE) != (before is Way.LEAVE) and now - g.since < config.JUDGE_MIN_SECONDS:
             way = before
         if before is Way.JOIN and not followers and (config.JUDGE_JOINED or now - g.wrong_at < config.JUDGE_LEAVE_SECONDS):
@@ -621,6 +630,25 @@ class Judge:
         return [u for u, at in self._known()
                 if u.tag not in known and u.type_id not in ROOTED and now - at <= config.JUDGE_REMEMBER
                 and u.distance_to(where) < config.JUDGE_RADIUS + config.JUDGE_WALK * min(now - at, config.JUDGE_WALK_SECONDS)]
+
+    def may_be_here(self, where: Point2) -> float:
+        """What their army around `where` may be worth in a few seconds: our guess of all of it, without those we just saw too far away."""
+        scouting = self.bot.scouting
+        return config.JUDGE_GUESS * scouting.army_estimate() - scouting.elsewhere(where, config.JUDGE_ELSEWHERE, config.JUDGE_SOON)
+
+    def behind(self, where: Point2, known: list[Unit]) -> list[Unit]:
+        """The part of their army we know nothing about, which may come right behind these: units of theirs we do know, counted again.
+
+        Not at full supply: then nobody new arrives at our bases, and a few of theirs outside must not keep all of us at home."""
+        if not config.JUDGE_WHOLE_ARMY or self.bot.supply_used >= 180:
+            return []
+        missing = self.may_be_here(where) - sum(self._value(u) for u in known if not u.is_structure)
+        fighters = [u for u, _ in self._known() if u.type_id not in ROOTED]
+        out: list[Unit] = []
+        while fighters and missing > 0 and len(out) < config.JUDGE_STAND_INS:
+            out.append(fighters[len(out) % len(fighters)])
+            missing -= self._value(out[-1])
+        return out
 
     def closing_in(self, name: str, group: Units, near_home: bool = False) -> bool:
         """near_home: the group is defending, so it doesn't chase further than config.JUDGE_CHASE from our bases."""

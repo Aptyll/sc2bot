@@ -639,6 +639,13 @@ JUDGE_ENGAGED = 8.5               # the closest two units are this close: shooti
 JUDGE_GO = 0.0                    # take a fight from this score on...
 JUDGE_STAY = -0.5                 # ...and once in it, leave only below this
 JUDGE_GO_OUT = 0.4                # leave our bases to meet them only when clearly stronger: they come to us, and new units arrive at home
+# ...and stronger than their whole army as we guess it, unless we saw it elsewhere: the first few of a push stand in front of our
+# bases, the others come behind them in the dark. In three practice pushes we knew a third to a half of 5,400 to 6,250.
+JUDGE_WHOLE_ARMY = _flag("BULWARK_JUDGE_WHOLE_ARMY", True)
+JUDGE_GUESS = 0.9                 # our guess of their army is 1.1 times the real one (69 looks in practice games, 6:30 to 10:00)
+JUDGE_ELSEWHERE = 30.0            # whoever we saw this many seconds ago...
+JUDGE_SOON = 12.0                 # ...too far away to be here this many seconds from now is not coming
+JUDGE_STAND_INS = 80              # a fight against more than about 100 takes too long to play out in numbers
 JUDGE_CLOSE_IN = 0.4              # clearly stronger: everyone goes in, nobody steps back...
 JUDGE_CLOSE_IN_KEEP = 0.4         # ...until the score is this much lower: changing back and forth is worse than either
 JUDGE_DISTANCE = 0.6              # against short-ranged enemies (at least 40% of them) the bars to leave are this much lower
@@ -1465,6 +1472,18 @@ PVT_WAITS = _flag("BULWARK_PVT_WAITS", True)     # before JUDGE_FROM his army is
 PVT_TETHER = 11.0                 # ...we step up to those this close to it, until half of ours have somebody near...
 PVT_GO_OUT = 1.5                  # ...and go out only when this much stronger than all that could be behind the first few: they step back while they shoot
 OUTRANGE_NEAR = 30.0              # nobody waits for siege tanks and cyclones this close to our buildings
+# After JUDGE_FROM the same against everybody, when the judge says that it is not worth walking out to them. The army used to turn back to
+# the nexus then, and two seconds later, with one of them 15 from half of us, it walked out into the middle of all of them.
+WAIT_LATE = _flag("BULWARK_WAIT_LATE", True)
+WAIT_LATE_NEAR = 25.0             # we wait where we stood when they came, if that is this close to the base they come for
+UPON_US_MASS = _number("BULWARK_UPON_US_MASS", 0.4)       # we step up to them when this share of the army they may have here is near us. 0: the first two are enough
+BRACE = _flag("BULWARK_BRACE", True)     # until then our rows stand still and shoot...
+BRACE_NEAR = _number("BULWARK_BRACE_NEAR", 9.0)           # ...from when one of them is this close to one of ours...
+BRACE_SECONDS = 8.0               # ...but not for longer than this...
+BRACE_FADE = 4.0                  # ...unless nobody was that close for so long
+BRACE_LOOSE = 3.0                 # after that everybody fights as usual for this long: they step back, and we would run after them in ones and twos
+BRACE_LAST_SHOT = 2.0             # a hit this long after one of them was near comes from somebody who reaches further than we do
+BRACE_ROOM = 10.0                 # who is further than this from our place comes there first
 PVT_BLINK_AT_LATEST = 6 * 60 + 10     # Twilight Council and Blink wait for colossi and their longer range, but not longer than this
 PVT_FORGE_AFTER = 2 if PVT_EARLY else 0         # the forge waits until this many colossi are out or on their way...
 PVT_FORGE_AT_LATEST = 6 * 60                    # ...or until this second

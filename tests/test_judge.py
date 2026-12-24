@@ -116,6 +116,7 @@ class FakeBot:
         self.state = SimpleNamespace(upgrades=set(), score=SimpleNamespace(killed_value_units=0, killed_value_structures=0))
         self.game_info = SimpleNamespace(pathing_grid=SimpleNamespace(data_numpy=np.ones((150, 150))))
         self.units = SimpleNamespace(tags=set())
+        self.scouting = SimpleNamespace(army_estimate=lambda: 0.0, elsewhere=lambda *when: 0.0)
 
     def calculate_unit_value(self, _):
         return SimpleNamespace(minerals=125, vespene=50)
@@ -126,7 +127,7 @@ def judge_with(ours, theirs):
     bot.units.tags = {u.tag for u in ours}
     bot.units.of_type = lambda kinds: []                                  # no observer
     bot.buried = SimpleNamespace(spots={}, hidden=lambda: [])
-    army = SimpleNamespace(bot=bot, _seen={u.tag: (u, bot.time) for u in theirs},
+    army = SimpleNamespace(bot=bot, mode=SimpleNamespace(value="attack"), _seen={u.tag: (u, bot.time) for u in theirs},
                            hidden_enemies=lambda: [u for u in theirs if not u.can_be_attacked])
     return Judge(army), bot
 
@@ -418,6 +419,36 @@ def test_an_even_fight_is_not_worth_leaving_our_bases_for():
     judge, _ = judge_with(crowd(12, 30, 40, True), tanks)
     even = judge.forecast(crowd(12, 30, 40, True), tanks, 35).score
     assert judge.worth("army", crowd(12, 30, 40, True), where) == (even >= config.JUDGE_GO)
+
+
+def test_nobody_walks_out_to_the_first_few_of_a_push():
+    """Five are in sight, and as far as we know they have twenty. We used to leave our base for the five."""
+    where, whole = Point2((54, 40)), 20 * 175 / config.JUDGE_GUESS
+
+    def goes(at_home=False, supply=150, **scouting):
+        ours, head = crowd(16, 40, 40, True), crowd(5, 54, 40, False, 100)
+        judge, bot = judge_with(ours, head)
+        bot.supply_used = supply
+        vars(bot.scouting).update({"army_estimate": lambda: whole, **scouting})
+        return judge.worth("army", ours, where, at_home=at_home)
+
+    assert not goes()
+    assert goes(army_estimate=lambda: 0.0)
+    assert goes(elsewhere=lambda *when: 14 * 175)                                       # the others are at another base
+    assert goes(at_home=True)                                                           # nothing to wait for
+    assert goes(supply=190)
+
+
+def test_at_home_nobody_runs_at_the_first_few_of_a_push():
+    def way(mode, estimate=0.0):
+        ours, head = crowd(20, 40, 40, True), crowd(6, 54, 40, False, 100)
+        judge, bot = judge_with(ours, head)
+        judge.army.mode, bot.scouting.army_estimate = SimpleNamespace(value=mode), lambda: estimate
+        return judge.look("army", ours).way
+
+    assert way("defend") is Way.CLOSE_IN
+    assert way("defend", 25 * 175) is Way.FIGHT
+    assert way("attack", 25 * 175) is Way.CLOSE_IN          # out there it is their base that the others would have to come to
 
 
 def test_units_in_the_dark_count_with_the_health_we_know():

@@ -119,6 +119,8 @@ MADE = {U.INTERCEPTOR, U.BROODLING}
 # Walk up and shoot at our buildings from up to 12 away (tanks and lurkers: Judge.worth has its own rule for them).
 SHELLS = {U.COLOSSUS, U.TEMPEST, U.BROODLORD, U.RAVAGER}
 OUTRANGE = {U.SIEGETANK, U.SIEGETANKSIEGED, U.CYCLONE}      # hit a unit that waits from further away than stalkers shoot
+OUTRANGE_LATE = {U.LIBERATORAG, U.LURKERMPBURROWED, U.BROODLORD, U.TEMPEST, U.DISRUPTOR}
+HALVES = {"half 1": 0, "half 2": 1}         # names of the groups of stay()
 # Pickets watch a future base from this far off its centre: a unit standing where the nexus goes blocks it
 # (Ley Lines: every try at the 4th base failed with "location invalid" while a stalker stood 3 cells off).
 PICKET_OFFSET = 7
@@ -185,6 +187,9 @@ class Army:
         self.stance = Stance.HOLD
         self.strongpoint: Point2 | None = None    # where the army gathers during an attack
         self._stood: tuple[Point2, float] | None = None    # where everybody waited while nobody was near our bases, and when that was
+        self._contact: dict[str, tuple[float, float]] = {}      # for _brace(), by group: since when and until when one of them was near
+        self._loose: dict[str, float] = {}                 # until when the group doesn't stand still
+        self._health: dict[str, dict[int, float]] = {}     # health and shields a look ago
         self._leash: Point2 | None = None         # don't chase further than STRONGPOINT_REACH from here
         self._stance_at = -99.0
         self._point_at = -99.0
@@ -831,7 +836,7 @@ class Army:
                     army, spot, target, foes = answered.rest, answered.spot, answered.target, answered.group or known
                     if spot is None or not army:    # only raids, and squads deal with them: everybody else stays put
                         if army:
-                            self.stay(army, self.defense_point(), tethered=not self.answer.on)
+                            self.stay(army, self.defense_point(), tethered=self.stands_fast())
                         self._observers(army, rally)
                         return
                 close = bot.structures.closest_distance_to(spot) <= 8 or self._shelled(known)
@@ -842,8 +847,10 @@ class Army:
                     if self.judge.on and fallback is None and bot.townhalls:
                         # Wait at the base they are coming for, not at the newest one on the other side of the map.
                         # Nobody runs here: behind us are only probes.
-                        target = bot.townhalls.closest_to(spot).position.towards(spot, 3)
-                    if self._waits_early():
+                        base = bot.townhalls.closest_to(spot).position
+                        if not self._waits() or rally.distance_to(base) > config.WAIT_LATE_NEAR:
+                            target = base.towards(spot, 3)
+                    if self._waits():
                         tether = target
             else:
                 target, rally = self._defend(army, known, rally)
@@ -853,7 +860,7 @@ class Army:
                 rally = self.defense_point()
                 self._stood = rally, bot.time
                 target = rally
-                tether = rally if self._waits_early() else None
+                tether = rally if self._waits() else None
                 if army and self.judge.on:
                     if self.judge.closing_in("army", army, near_home=True):
                         # A step outside our bases, or out of sight for a moment, and we win this: go on.
@@ -1240,9 +1247,17 @@ class Army:
             return False
         return self.bot.pvp is not None or config.PVT_WAITS and self.bot.pvt is not None and not self._outranged()
 
+    def _waits(self) -> bool:
+        """The same after that against everybody. It counts once the judge said that it is not worth walking out to them."""
+        return config.WAIT_LATE and not self._outranged() if self.judge.on else self._waits_early()
+
+    def stands_fast(self) -> bool:
+        """While squads deal with a raid: do the others stay in their rows, or go for whoever comes within 12 of one of them?"""
+        return not self.answer.on or self._waits()
+
     def _outranged(self) -> bool:
-        ours, now = self.bot.structures, self.bot.time
-        return bool(ours) and any(u.type_id in OUTRANGE and now - at <= config.EARLY_BEHIND and ours.closest_distance_to(u.position) < config.OUTRANGE_NEAR
+        ours, now, kinds = self.bot.structures, self.bot.time, OUTRANGE | OUTRANGE_LATE if self.judge.on else OUTRANGE
+        return bool(ours) and any(u.type_id in kinds and now - at <= config.EARLY_BEHIND and ours.closest_distance_to(u.position) < config.OUTRANGE_NEAR
                                   for u, at in self._seen.values())
 
     def _reach(self) -> float:
@@ -1256,7 +1271,7 @@ class Army:
 
         With three bases we stand between the two outer ones. In a practice game everybody left an even fight there after five seconds and
         walked 13 cells along our front to the rally point, with ten Zealots behind them: 1,700 of ours for 600 of theirs."""
-        if not config.PVP_KEEP_PLACE or not self._waits_early():
+        if not config.PVP_KEEP_PLACE or not self._waits():
             return rally
         if self._stood is not None and self.bot.time - self._stood[1] < config.PVP_KEEP_PLACE:
             return self._stood[0]
@@ -1269,14 +1284,73 @@ class Army:
         Our 2,575 stayed close behind them, so this said yes until they were 30 cells away and died there, with four new stalkers at home."""
         if not config.UPON_US or not (self.judge.on or config.UPON_US_EARLY):
             return False
-        distance = config.UPON_US_DISTANCE
-        if out > 0 and self._waits_early():
+        distance, waits = config.UPON_US_DISTANCE, out > 0 and self._waits()
+        if waits:
             distance = config.PVP_UPON_US
             if out > config.PVP_TETHER:
                 return False
-        if touching_share(xy(army), xy(foes), distance) >= config.UPON_US_SHARE:
+        if touching_share(xy(army), xy(foes), distance) >= config.UPON_US_SHARE and (
+                not waits or not self.judge.on or self._many_are_here(army, foes, self._near(army, foes, distance))):
             self._upon_us_at = self.bot.time
         return self.bot.time - self._upon_us_at < config.UPON_US_SECONDS
+
+    def _near(self, army: Units, foes: Units, distance: float) -> list[Unit]:
+        """Those of them that are this close to one of ours."""
+        ours, theirs = xy(army), xy(foes)
+        if not len(ours) or not len(theirs):
+            return []
+        gaps = np.hypot(ours[:, None, 0] - theirs[None, :, 0], ours[:, None, 1] - theirs[None, :, 1]).min(axis=0)
+        return [e for e, gap in zip(foes, gaps) if gap < distance]
+
+    def _many_are_here(self, army: Units, foes: Units, near: list[Unit]) -> bool:
+        """Are these a good part of their army, or only the first few of it?"""
+        may_be = max(self.value(foes), self.judge.may_be_here(foes.closest_to(army.center).position))
+        return self.value(near) >= config.UPON_US_MASS * may_be
+
+    def _brace(self, name: str, army: Units, enemies: Units, where: Point2, blink: bool) -> bool:
+        """We wait for them, and only the first few are here: our rows stand still and shoot. False: each goes for those near it.
+
+        A Terran push stops out of our range, and its first few come closer. Thirteen Zealots ran at these one after the other and
+        died 14 cells in front of everybody else, before our Colossi had fired."""
+        bot, now = self.bot, self.bot.time
+        health = {u.tag: u.health + u.shield for u in army}
+        before, self._health[name] = self._health.get(name, {}), health
+        if not config.BRACE or not self.judge.on or not enemies or now < self._loose.get(name, 0.0):
+            return False
+        near = self._near(army, enemies, config.BRACE_NEAR)
+        since, last = self._contact.get(name, (now, -99.0))
+        if near:
+            since = since if now - last <= config.BRACE_FADE else now
+            self._contact[name] = since, now
+            fight = now - since > config.BRACE_SECONDS or self._many_are_here(army, enemies, near)
+        else:       # hit from where we can't answer, and not by the last shot of somebody who stepped back
+            fight = now - last > config.BRACE_LAST_SHOT and any(h < before.get(tag, 0.0) for tag, h in health.items())
+        if fight:
+            self._loose[name] = now + config.BRACE_LOOSE
+            return False
+        if not near:
+            self._formation(army, where, group=HALVES.get(name, -1))
+            return True
+
+        def stand(u: Unit) -> None:
+            if walks_away(bot, u, enemies, blink):
+                return
+            close = enemies.closer_than(12, u)
+            if u.type_id == U.SENTRY:
+                self._sentry(u, army, close, where)
+            elif u.type_id == U.HIGHTEMPLAR:
+                bot.templar.templar(u, army, close, where)
+            elif u.type_id == U.DISRUPTOR:
+                bot.nova.walk(u, army, enemies.closer_than(config.NOVA_SEES, u), where)
+            elif u.type_id in AIR_TYPES:
+                bot.air.fight(u, army, close, where)
+            elif u.distance_to(where) > config.BRACE_ROOM and not close:
+                u.move(where)
+            elif not (u.orders and u.orders[0].ability.exact_id == AbilityId.HOLDPOSITION_HOLD):
+                u.hold_position()
+
+        self._each(army, stand, where)
+        return True
 
     def _fight_at_home(self) -> Point2 | None:
         """Where to stand if the main army's fight is at one of our own bases, else None. Leaving a base we stand at gives
@@ -1653,9 +1727,9 @@ class Army:
             self._formation(army, rally)
             return
         reach = self._reach()
-        if tether is not None and target == rally and bot.pvt is not None and not any(
+        if tether is not None and target == rally and (bot.pvt is not None or self.judge.on) and not any(
                 e.distance_to(tether) < reach or u.target_in_range(e) for u in army for e in enemies.closer_than(12, u)):
-            self._formation(army, rally)       # in rows until they are here: on the way to the same point everybody would stand in a heap
+            self._formation(army, rally, group=HALVES.get(name, -1))     # in rows until they are here: on the way to the same point everybody would stand in a heap
             return
         defending = self.mode is Mode.DEFEND and self.strongpoint is not None and not away
         if defending and self.stance is Stance.FALL_BACK:
@@ -1672,6 +1746,8 @@ class Army:
         if hidden:
             enemies = enemies.tags_not_in({e.tag for e in hidden})
             army = army.filter(lambda u: not self._keep_away(u, hidden, enemies))
+        if tether is not None and target == tether and self._brace(name, army, enemies, tether, blink):
+            return
         if name == "army" and not away and self.mode is Mode.DEFEND and cliff is None and self.skirmish.on():
             others = self.skirmish.order(army, enemies, tether or rally, blink)
             if others is not None:
