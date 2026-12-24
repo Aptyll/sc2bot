@@ -135,3 +135,34 @@ def test_nothing_new_where_a_building_was_just_shot_down():
     m.bot.time += config.HOT_SPOT_SECONDS + 1
     m.cancel_dying()
     assert not m.hot(Point2((55, 50)))
+
+
+def pylon_wanted(cap, used, pending=0, nexus_progress=(), minerals=200):
+    m = macro(minerals, time=540)
+    built = []
+
+    async def build_pylon():
+        built.append(1)
+        return True
+
+    m.build_pylon = build_pylon
+    m.supply_at_risk = lambda: 0
+    halls = [SimpleNamespace(build_progress=p) for p in nexus_progress]
+    m.bot.townhalls = SimpleNamespace(
+        ready=SimpleNamespace(amount=3),
+        not_ready=SimpleNamespace(filter=lambda f: SimpleNamespace(amount=sum(map(f, halls)))))
+    m.bot.supply_cap, m.bot.supply_used, m.bot.supply_left = cap, used, cap - used
+    m.bot.already_pending = lambda t: pending
+    m.bot.structures = lambda t: SimpleNamespace(ready=SimpleNamespace(amount=8), __bool__=lambda s: True)
+    asyncio.run(m.pylons())
+    return bool(built)
+
+
+def test_pylons_stop_at_200_supply():
+    assert pylon_wanted(181, 175)
+    assert pylon_wanted(181, 175, nexus_progress=[0.3])        # that nexus is a minute away
+    assert not pylon_wanted(189, 180, nexus_progress=[0.8])    # 189 + 15
+    assert not pylon_wanted(189, 180, pending=2)               # 189 + 16
+    assert not pylon_wanted(204, 200)
+    assert pylon_wanted(204, 200, minerals=3000)               # spares, once money is no object
+    assert not pylon_wanted(235, 200, minerals=3000)

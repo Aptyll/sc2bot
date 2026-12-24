@@ -152,9 +152,10 @@ class Macro:
     def train_probes(self) -> None:
         bot = self.bot
         wanted = bot.economy.ideal_worker_count()
-        if self.rebuilding():
+        rich = config.REBUILD_ALL_BANK and bot.minerals >= config.REBUILD_PROBES_FROM and bot.time > 6 * 60
+        if self.rebuilding() and not rich:
             return
-        if self.under_threat():
+        if self.under_threat() and not rich:
             # Stop around 2-base saturation and build units; tighter while the army is tiny.
             wanted = min(wanted, 30 if bot.army.army_supply() < 10 else 38)
         have = bot.economy.workers_total() + bot.already_pending(U.PROBE) + len(bot.prism_cargo_workers())
@@ -293,7 +294,8 @@ class Macro:
             prisms += bot.already_pending(U.WARPPRISM)
             if observers < self._observers_wanted and bot.can_afford(U.OBSERVER):
                 robo.train(U.OBSERVER)
-            elif prisms < 1 and bot.time > 300 and bot.can_afford(U.WARPPRISM):
+            elif prisms < 1 and bot.time > 300 and bot.can_afford(U.WARPPRISM) and (
+                    not config.PRISM_FROM_BANK or bot.minerals - bot.reserve_minerals >= config.PRISM_BANK):
                 robo.train(U.WARPPRISM)
             else:
                 unit = self.robo_unit_wanted()
@@ -411,7 +413,7 @@ class Macro:
 
     def want_nexus(self) -> bool:
         bot = self.bot
-        if self.rebuilding():
+        if self.rebuilding() and not (config.REBUILD_ALL_BANK and bot.minerals >= config.REBUILD_BASES_FROM):
             return False
         resp = bot.scouting.read.response
         n = self.bases
@@ -547,9 +549,16 @@ class Macro:
 
     async def pylons(self) -> bool:
         bot = self.bot
-        if bot.supply_cap >= 200:
-            return False
         pending = bot.already_pending(U.PYLON)
+        if not config.SUPPLY_TO_THE_POINT:
+            if bot.supply_cap >= 200:
+                return False
+        else:
+            # A nexus that is nearly done brings 15 too. With money to burn a few spare pylons are welcome: some die.
+            nexuses = bot.townhalls.not_ready.filter(lambda n: n.build_progress > config.NEXUS_SUPPLY_SOON).amount
+            enough = 200 if bot.minerals < config.SPARE_PYLONS_BANK else config.SUPPLY_WITH_SPARES
+            if bot.supply_cap - self.supply_at_risk() + 8 * pending + 15 * nexuses >= enough:
+                return False
         if bot.supply_used < 14:
             return False
         if not bot.structures(U.PYLON) and not pending:

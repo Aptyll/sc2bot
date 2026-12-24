@@ -56,6 +56,19 @@ BANK_GAS_REFILL = 400
 # Only as many gateways as the income keeps busy, until money piles up. Off: not tested yet.
 GATEWAYS_BY_INCOME = _flag("BULWARK_GATES_BY_INCOME", False)
 INCOME_PER_GATEWAY = 520          # minerals a minute per gateway we keep busy, after probes, bases and pylons
+# Pylons up to 200 supply and no further. We used to reach 212 to 236 by 9:00: up to 4 pylons, while the army was small.
+SUPPLY_TO_THE_POINT = _flag("BULWARK_SUPPLY_POINT", True)
+NEXUS_SUPPLY_SOON = 0.7           # a nexus this far along finishes before a pylon started now
+SPARE_PYLONS_BANK = 1500
+SUPPLY_WITH_SPARES = 232
+# The warp prism that moves probes to new bases (250 minerals) waits until that money is to spare. It used to be bought
+# at 7:40, when 250 minerals are two of our 25 stalkers.
+PRISM_FROM_BANK = _flag("BULWARK_PRISM_LATE", True)
+PRISM_BANK = 600
+# With this much banked, dead probes and lost bases are replaced even while the army is being rebuilt.
+REBUILD_ALL_BANK = _flag("BULWARK_REBUILD_ALL", True)
+REBUILD_PROBES_FROM = 600
+REBUILD_BASES_FROM = 1200
 # A building that is about to die before it is finished is cancelled: 75% of the money comes back.
 CANCEL_DYING = _flag("BULWARK_CANCEL_DYING", True)
 CANCEL_SECONDS_LEFT = 1.0         # at the rate it lost health and shields...
