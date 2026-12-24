@@ -30,6 +30,7 @@ from bot.probe_safety import (
     stay_cost,
     weapon_dps,
 )
+from bot.safe_way import Way
 from bot.split import walk_distance
 
 MAIN, NATURAL, THIRD = 1, 2, 3
@@ -216,7 +217,8 @@ class Scripted(ProbeSafety):
         eco.patches_open = lambda: {t * 10 + i: t for t in crews if t not in eco.closed for i in range(8)}
         army = SimpleNamespace(rush=SimpleNamespace(grouped=False, _base=None), worker_defenders=set())
         super().__init__(SimpleNamespace(townhalls=halls, economy=eco, army=army, time=0.0, time_formatted="", workers=[],
-                                         state=SimpleNamespace(game_loop=0), client=SimpleNamespace(game_step=2)))
+                                         enemy_units=[], state=SimpleNamespace(game_loop=0),
+                                         client=SimpleNamespace(game_step=2)))
         self.crews, self.raid, self.alone = crews, {}, []
 
     def go_on(self, seconds):
@@ -343,10 +345,10 @@ class Road:
     """A road from the main (x=10) over the natural (50) to a third base (90), and one probe that walks where it is told.
     packed: so many probes at the first two bases that nobody wants to go there."""
 
-    def __init__(self, probe_at, goal, ground=None, order=AbilityId.HARVEST_GATHER, packed=False):
+    def __init__(self, probe_at, goal, ground=None, order=AbilityId.HARVEST_GATHER, target=0, packed=False):
         walk = np.ones((61, 120), dtype=bool) if ground is None else ground
         self.halls = Units([Thing(t, 40 * i + 10, 30, health=1000, shield=1000) for i, t in enumerate((MAIN, NATURAL, THIRD))])
-        self.probe = Worker(700, 0, order=order)
+        self.probe = Worker(700, 0, order=order, target=target)
         self.probe.position = Point2(probe_at)
         self.eco = SimpleNamespace(closed=set(), raided=set(), refill_gas_until=0.0, patches_at=lambda tag: 8, gas_of={},
                                    patch_of={700: goal * 10} if goal else {}, _base_of_patch={}, _minerals={},
@@ -363,8 +365,10 @@ class Road:
                 self.eco._minerals[h.tag * 10 + k] = Thing(h.tag * 10 + k, h.position.x, h.position.y)
         army = SimpleNamespace(rush=SimpleNamespace(grouped=False, _base=None), worker_defenders=set(), units=lambda: Units())
         bot = SimpleNamespace(townhalls=self.halls, economy=self.eco, army=army, time=100.0, time_formatted="", workers=[self.probe],
-                              units=[], reserved_workers=set(), state=SimpleNamespace(game_loop=0),
+                              units=[], reserved_workers=set(), state=SimpleNamespace(game_loop=0), enemy_units=[],
+                              start_location=Point2((10, 30)), is_visible=lambda pos: self.sight, expansion_locations_list=[],
                               client=SimpleNamespace(game_step=2))
+        self.sight = True
         self.safety = ps = ProbeSafety(bot)
         ps._walk, self.guns = walk, []
         ps._new_line = lambda nexus: ps._fields.__setitem__(nexus.tag, walk_distance(walk, nexus.position)) or Line(nexus=tuple(nexus.position))
@@ -376,6 +380,7 @@ class Road:
 
     def raiders(self, *spots, dps=60.0):
         self.guns = [(Thing(9 + i, *at, radius=0.75, ground_range=6, type_id=UnitTypeId.STALKER), 8.0, dps) for i, at in enumerate(spots)]
+        self.safety.bot.enemy_units = [u for u, _, _ in self.guns]
 
     def go_on(self, seconds):
         """The probe walks to where its last order sends it. Returns how close it came to a raider."""
@@ -412,10 +417,19 @@ def test_nobody_is_steered_without_need():
         road.raiders(spot, dps=dps)
         road.go_on(0.4)
         assert not road.safety.steered and not road.probe.sent
-    road = Road((52, 30), THIRD, order=AbilityId.PROTOSSBUILD_PYLON)
-    road.raiders((72, 30))
+
+
+def test_a_builder_turns_round_when_raiders_stand_on_its_way_or_where_it_would_build():
+    for where, spot, turns in (((90, 34), (72, 30), True), ((56, 34), (60, 30), True), ((90, 34), (30, 30), False)):
+        road = Road((52, 30), NATURAL, order=AbilityId.PROTOSSBUILD_PYLON, target=Point2(where))
+        road.raiders(spot)
+        road.go_on(0.4)
+        assert bool(road.probe.sent) == turns
+        assert not turns or road.probe.sent[-1][0] == "gather"
+    road = Road((52, 30), NATURAL, order=AbilityId.PROTOSSBUILD_PYLON, target=Point2((90, 34)))
+    road.raiders((72, 30), dps=20.0)          # two zerglings don't stop a building
     road.go_on(0.4)
-    assert not road.probe.sent                # on its way to build something
+    assert not road.probe.sent
 
 
 def test_with_no_way_past_them_it_waits_and_goes_back_to_work_when_they_are_gone():
@@ -435,6 +449,72 @@ def test_with_no_way_past_them_it_waits_and_goes_back_to_work_when_they_are_gone
     assert not road.safety.steered and road.probe.sent[-1][0] == "gather"
 
 
+def test_it_walks_like_a_mining_probe_as_long_as_a_mineral_field_lies_that_way():
+    """With move orders they got stuck between fighting units. Probes on their way to mine walk through them."""
+    road = Road((52, 30), THIRD, packed=True)
+    ps, bot = road.safety, road.safety.bot
+    bot.expansion_locations_list = [Point2((110, 30)), Point2((10, 6)), Point2((60, 58))]
+    bot.mineral_field = Units([Thing(801, 113, 30), Thing(802, 7, 6)])       # the last one is mined out
+    road.go_on(0.8)
+    assert len(ps._to_minerals) == 3
+    road.raiders((38, 30))
+    road.go_on(0.2)
+    plan, way = ps._ways_now({h.tag: h for h in road.halls}), Way(None, [(x, 30) for x in range(52, 80)], 7.0, 0.0, 30.0)
+
+    def beyond(*cells):
+        found = ps._field_beyond(plan, Way(None, list(cells), 7.0, 0.0, 30.0))
+        return None if found is None else found.tag
+
+    assert beyond(*way.cells) == 801
+    assert beyond(*[(52, y) for y in range(30, 55)]) is None                 # nothing there to mine
+    assert beyond(*[(x, 30) for x in range(52, 30, -1)]) is None             # that one is not quite that way
+    assert beyond(*[(52 - k, 30 - k // 2) for k in range(20)]) == 802
+    assert beyond(*way.cells[:4]) is None                                    # nearly there
+    road = Road((52, 30), THIRD, packed=True)
+    road.safety._to_minerals, road.safety._ways, road.safety.bot.mineral_field = ps._to_minerals, ps._ways, bot.mineral_field
+    ps = road.safety
+    road.raiders((38, 30))
+    road.safety.step()
+    ps._ways_now = lambda halls, wait=True: SimpleNamespace(way=lambda pos: way, next_stop=lambda w: w.cells[-1],
+                                                            same_way=lambda w, there: there[0] > 60)
+    road.probe.sent.clear()
+    ps.way_is_safe = lambda pos, to: False
+    road.go_on(0.6)
+    assert road.probe.sent[0] == ("gather", 801) and ps.steered[700].field == 801
+    orders = len(road.probe.sent)
+    road.go_on(0.6)
+    assert len(road.probe.sent) == orders      # once is enough
+    way.cells = way.cells[-4:]
+    road.go_on(0.2)
+    assert road.probe.sent[-1][0] == "move" and ps.steered[700].field is None
+
+
+def test_raiders_at_a_fallen_nexus_count_though_nobody_sees_them():
+    road = Road((52, 30), THIRD, packed=True)
+    road.raiders((72, 30))
+    road.go_on(0.4)
+    road.guns, road.safety.bot.enemy_units, road.sight = [], [], False       # it fell, and with it our view
+    road.go_on(1)
+    assert 700 in road.safety.steered and not road.safety.way_is_safe(Point2((10, 30)), THIRD)
+    road.sight = True                          # one of ours looks there: gone
+    road.go_on(4)
+    assert not road.safety.steered and road.safety.way_is_safe(Point2((10, 30)), THIRD)
+    road = Road((52, 30), THIRD, packed=True)
+    road.raiders((72, 30))
+    road.go_on(0.4)
+    road.guns, road.safety.bot.enemy_units, road.sight = [], [], False
+    road.go_on(config.ROAD_MEMORY + 1)         # and nobody waits forever for what may be long gone
+    assert road.safety.way_is_safe(Point2((10, 30)), THIRD)
+
+
+def test_a_probe_whose_base_fell_does_not_walk_into_its_killers():
+    road = Road((92, 30), None)
+    road.halls.remove(road.halls[2])
+    road.raiders((74, 30))
+    road.eco.patch_of |= {900 + n: t * 10 + n % 8 for t in (MAIN, NATURAL) for n in range(56 * t - 56, 56 * t)}
+    assert road.go_on(6) > 8 and 700 in road.safety.steered
+
+
 def test_probes_that_are_needed_elsewhere_are_let_go():
     road = Road((52, 30), THIRD, packed=True)
     road.raiders((72, 30))
@@ -451,7 +531,7 @@ def test_a_way_is_safe_as_long_as_nobody_can_shoot_at_it():
     road.safety.step()
     assert road.safety.way_is_safe(Point2((10, 30)), NATURAL) and not road.safety.way_is_safe(Point2((10, 30)), THIRD)
     road.raiders()
-    road.safety.step()
+    road.go_on(0.4)
     assert road.safety.way_is_safe(Point2((10, 30)), THIRD)
 
 
@@ -465,6 +545,9 @@ class Units(list):
 
     def closest_to(self, other):
         return min(self, key=lambda u: u.distance_to(other))
+
+    def sorted_by_distance_to(self, other):
+        return Units(sorted(self, key=lambda u: u.distance_to(other)))
 
     def closest_distance_to(self, other):
         return min(u.distance_to(other) for u in self)
@@ -534,7 +617,8 @@ def two_bases(workers, closed=(), blocked=()):
         opened = [p for p, n in eco.patches_open().items() if n != leave]
         return min(opened, key=lambda p: (eco._patch_counts().get(p, 0), p)) if opened else None
 
-    bot.safety = SimpleNamespace(shelter=shelter, way_is_safe=lambda pos, to: to not in blocked, steered={})
+    bot.safety = SimpleNamespace(shelter=shelter, way_is_safe=lambda pos, to: to not in blocked, steered={},
+                                 can_build=lambda start, where: NATURAL not in blocked or (start.x < 20) == (where.x < 20))
     return eco
 
 
@@ -602,6 +686,22 @@ def test_a_new_probe_takes_a_full_base_rather_than_a_walk_past_raiders():
     eco.patch_of = {t: p for t, p in patches.items() if t < 108}
     eco.step()
     assert eco.patch_of[200] in (11, 12, 13, 14)
+
+
+def test_builders_come_from_a_base_with_an_open_road():
+    near, far = Worker(100, 36, target=21), Worker(101, -4, target=11)
+    eco = two_bases([near, far])
+    eco.patch_of = {100: 21, 101: 11}
+    eco.step()
+    assert eco.pick_worker(Point2((18, 0))) is near
+    eco = two_bases([near, far], blocked={NATURAL})          # raiders between the two bases
+    eco.patch_of = {100: 21, 101: 11}
+    eco.step()
+    assert eco.pick_worker(Point2((18, 0))) is far
+    eco = two_bases([far], blocked={NATURAL})
+    eco.patch_of = {101: 11}
+    eco.step()
+    assert eco.pick_worker(Point2((36, 0))) is None          # nobody gets there
 
 
 def test_reserved_probes_are_never_moved():

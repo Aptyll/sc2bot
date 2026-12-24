@@ -116,7 +116,7 @@ class Economy:
     def pick_worker(self, near: Point2) -> Unit | None:
         """A mineral probe that is not carrying anything, closest to `near`.
 
-        Used for builders and scouts. Probes on gas or holding minerals are skipped.
+        Used for builders and scouts. Probes on gas or holding minerals are skipped. None if raiders stand on the way.
         """
         candidates = self.bot.workers.filter(
             lambda w: w.tag in self.patch_of
@@ -126,7 +126,13 @@ class Economy:
         )
         if not candidates:
             candidates = self.bot.workers.filter(lambda w: w.tag not in self.bot.reserved_workers)
-        return candidates.closest_to(near) if candidates else None
+        tried: set[int | None] = set()
+        for w in candidates.sorted_by_distance_to(near):
+            base = self.base_of(self.patch_of[w.tag]) if w.tag in self.patch_of else None
+            if base not in tried and self.bot.safety.can_build(w.position, near):
+                return w
+            tried.add(base)      # the others there have the same way
+        return None
 
     def ideal_worker_count(self) -> int:
         bot = self.bot

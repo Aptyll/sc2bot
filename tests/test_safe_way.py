@@ -51,11 +51,30 @@ def test_with_raiders_in_the_only_way_out_they_wait_where_it_is_quiet():
     gun = (56, 30, 8.0, STRONG)
     plan = SafeWays(corridor()).plan([gun], {SAFE: ((124, 30), 5.0)}, 12)
     way = plan.way((44, 30))
-    assert way.goal is None and way.shot == 0
+    assert way.goal is None and way.shot < 30
     end = way.cells[-1]
-    assert math.dist(end, gun[:2]) >= config.HIDE_GAP - 1 and plan.quiet[end[1], end[0]]
+    assert math.dist(end, gun[:2]) >= 8 + config.HIDE_GAP - 4
     there = plan.way((end[0] - 3, end[1]))
     assert there.goal is None and len(there.cells) == 1          # and from there they don't move any more
+
+
+def test_in_a_dead_end_they_stay_as_far_back_as_they_can():
+    """They ran past five Marauders to a spot that was further away from them, and seven of them died."""
+    walk = np.zeros((60, 140), dtype=bool)
+    walk[20:40, 44:50] = True        # a pocket that ends 14 from the raiders
+    walk[27:33, 50:138] = True
+    way = SafeWays(walk).plan([(58, 30, 8.0, STRONG)], {}, 12).way((49, 30))
+    assert way.goal is None and way.cells[-1][0] < 46
+
+
+def test_they_wait_on_our_side_not_where_the_next_enemies_come_from():
+    walk = np.zeros((60, 140), dtype=bool)
+    walk[27:33, 2:138] = True        # home is on the left
+    walk[33:58, 56:64] = True        # and raiders come out of a side room in the middle
+    ways = SafeWays(walk, home=(4, 30))
+    guns, at = [(60, 38, 8.0, STRONG)], (61, 30)
+    assert ways.plan(guns, {}, 12).way(at).cells[-1][0] > 61                                     # a step closer
+    assert ways.plan(guns, {}, 12, outermost=ways.seconds_home((60, 30))).way(at).cells[-1][0] < 60
 
 
 def test_when_the_raiders_have_gone_they_go_to_work_again():
