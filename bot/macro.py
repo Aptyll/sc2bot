@@ -1245,6 +1245,12 @@ class Macro:
                 w.stop()  # the nexus was paid for when the probe set out: this gives the 400 back
                 self._forget_base_try(w.order_target)
         second_base = self.two_gates.over() and self.want_nexus()
+        if not second_base and self._eyes_before_units():
+            if not bot.can_afford(U.ROBOTICSFACILITY):
+                self.saving_for = U.ROBOTICSFACILITY
+                return False
+            if await self.build_near_pylon(U.ROBOTICSFACILITY):
+                return True
         # Waiting on our ramp, the first immortal comes before two more stalkers: the robotics facility stood idle from 3:05 to 3:33.
         unit = self.immortal_due() if self.two_gates.above and not self.immortals() else None
         unit = unit or (bot.army.rush.units_first() if not second_base else None)
@@ -1465,10 +1471,14 @@ class Macro:
                 and bot.army.ground_supply() >= config.PVZ_GROUND_FIRST)
 
     def first_eyes_pending(self) -> bool:
-        """Invisible units are coming or here, and we have no observer yet."""
+        """Invisible units are coming or here, and we have no observer yet.
+
+        A Terran's cloaked Banshee can be here at 4:30, whatever else he does. In a test match two Reapers read as a rush, our
+        robotics facility waited until we saw the Banshee at 4:47, and the whole army died to units it could not see."""
         bot = self.bot
-        return (config.EARLY_DETECTION and bot.scouting.read.response.need_detection
-                and not bot.units({U.OBSERVER, U.OBSERVERSIEGEMODE}))
+        wanted = (bot.scouting.read.response.need_detection
+                  or bot.pvt is not None and config.PVT_EYES_FROM <= bot.time < config.PVT_EYES_UNTIL)
+        return config.EARLY_DETECTION and wanted and not bot.units({U.OBSERVER, U.OBSERVERSIEGEMODE})
 
     def eyes_first(self) -> U | None:
         """What to buy next, before everything but an answer to a rush, so that we can see invisible units.
@@ -1482,6 +1492,21 @@ class Macro:
         if self.count(U.ROBOTICSFACILITY) < 1:
             return U.ROBOTICSFACILITY
         return U.OBSERVER if can_start(bot.structures(U.ROBOTICSFACILITY)) else None
+
+    def _eyes_before_units(self) -> bool:
+        """Against a Terran who only raids us the robotics facility comes right after the second stalker, before an idle gateway.
+
+        That match played on from 2:55 against raiders that react to us, to 5:45: 850 lost instead of 1,830, and an army worth 1,140
+        instead of 550. A real rush sends no invisible units, there every unit counts."""
+        from bot.build_read import Signal
+
+        bot = self.bot
+        if (self.eyes_first() is not U.ROBOTICSFACILITY or bot.pvt is None or bot.army.army_supply() < config.PVT_EYES_ARMY
+                or self._no_gas_for(U.ROBOTICSFACILITY)):
+            return False
+        read = bot.scouting.read
+        rush = any(read.has(s) for s in (Signal.PROXY, Signal.WORKER_RUSH, Signal.EARLY_POOL, Signal.TIMING_ATTACK))
+        return not rush and (not read.has(Signal.ONE_BASE) or read.has(Signal.AIR))
 
     def _core_due(self) -> bool:
         """The first gateway is (almost) done and the core is next."""

@@ -11,6 +11,7 @@ from sc2.position import Point2
 
 from bot import config
 from bot.army import Army
+from bot.build_read import Signal
 from bot.lance import colossus, lance_gain
 from bot.macro import Macro
 from bot.pvt import TerranPlan, air_share, plan
@@ -392,6 +393,49 @@ def test_nearly_full_only_units_that_cost_gas():
         setattr(a.bot, name, value)
         assert a._leaves_room(U.ZEALOT), name
         setattr(a.bot, name, before)
+
+
+# ----------------------------------------------- the first observer, raided or not --
+def raided(time=180, army=4, facility=False, observer=False, signals=(), need=False, gas=60, gas_income=200, pvt=True):
+    """A Macro against a Terran whose Reapers are in our base, with two stalkers."""
+    m = robotics(time=time, army=army, gas=gas, gas_income=gas_income)
+    buildings = {U.ROBOTICSFACILITY: _Buildings([SimpleNamespace(is_idle=True, is_powered=True, orders=[])] * facility),
+                 U.CYBERNETICSCORE: _Buildings([1])}
+    m.bot.structures, m.count = buildings.get, lambda t: len(buildings[t])
+    m.bot.units = lambda types: [1] * observer if U.OBSERVER in types else []
+    m.bot.already_pending = lambda t: 0
+    m.bot.scouting.read = SimpleNamespace(has=lambda signal: signal in signals,
+                                          response=SimpleNamespace(rushed=Signal.EARLY_POOL in signals, need_detection=need))
+    if not pvt:
+        m.bot.pvt = None
+    return m
+
+
+def test_a_terran_can_have_a_cloaked_banshee_at_half_past_four_so_we_dont_wait_for_a_sign_of_it():
+    assert raided().eyes_first() is U.ROBOTICSFACILITY
+    assert raided(facility=True).eyes_first() is U.OBSERVER
+    assert raided(facility=True, observer=True).eyes_first() is None
+    assert raided(time=config.PVT_EYES_FROM - 1).eyes_first() is None
+    assert raided(time=config.PVT_EYES_UNTIL + 1).eyes_first() is None
+    assert raided(time=config.PVT_EYES_UNTIL + 1, need=True).eyes_first() is U.ROBOTICSFACILITY     # we have seen one
+    assert raided(pvt=False).eyes_first() is None
+    assert raided(pvt=False, need=True).eyes_first() is U.ROBOTICSFACILITY
+
+
+@pytest.mark.parametrize("case, before", [
+    ({}, True),
+    ({"army": 2}, False),                                       # the second stalker comes first
+    ({"facility": True}, False),
+    ({"pvt": False, "need": True}, False),
+    ({"gas": 60, "gas_income": 0}, False),                      # it would never be paid for, and the gateways would wait with it
+    ({"gas": 100, "gas_income": 0}, True),
+    ({"signals": (Signal.PROXY,)}, False),                      # a real rush: every unit counts
+    ({"signals": (Signal.WORKER_RUSH,)}, False),
+    ({"signals": (Signal.TIMING_ATTACK,)}, False),
+    ({"signals": (Signal.ONE_BASE,)}, False),
+    ({"signals": (Signal.ONE_BASE, Signal.AIR)}, True)])        # one base with a starport is how the banshee comes
+def test_the_facility_comes_before_the_next_unit_only_when_we_are_raided(case, before):
+    assert raided(**case)._eyes_before_units() is before
 
 
 # ----------------------------------------------- we wait for a push at our place --
