@@ -1,0 +1,249 @@
+"""The fight simulation (bot/fight_sim.py) and the choice it feeds (bot/judge.py)."""
+
+import asyncio
+from types import SimpleNamespace
+
+import numpy as np
+from sc2.ids.unit_typeid import UnitTypeId as U
+from sc2.position import Point2
+from sc2.units import Units
+
+from bot.army import Army
+from bot.fight_sim import Fighter, Forecast, simulate
+from bot.judge import Judge, Way
+from bot.main import BulwarkBot
+
+
+def squad(n, x, kind="stalker", y=20.0, **kw):
+    d = dict(hp=160.0, value=175.0, speed=4.1, range_ground=6.0, range_air=6.0, cooldown=1.34)
+    d.update(kw)
+    return [Fighter(kind=kind, x=x + (i // 8) * 1.3, y=y + (i % 8) * 1.3, **d) for i in range(n)]
+
+
+def damage(a, b):
+    return {"stalker": 13.0, "tank": 70.0, "ling": 5.0}[a.kind]
+
+
+def test_even_fight_is_even():
+    f = simulate(squad(12, 10), squad(12, 22), damage)
+    assert abs(f.score - 0.3) < 0.5
+
+
+def test_twice_the_army_wins_cheaply():
+    f = simulate(squad(24, 10), squad(12, 24), damage)
+    assert f.score > 1
+    assert f.killed > 0.9 * f.theirs
+    assert f.lost < 0.5 * f.ours
+
+
+def test_a_ramp_costs_the_side_that_has_to_walk_through_it():
+    grid = np.ones((60, 60), bool)
+    grid[:, 24:26] = False
+    grid[24:26, 24:26] = True      # two cells wide
+    tanks = dict(kind="tank", speed=0.0, range_ground=13.0, range_air=-1.0, cooldown=2.14, min_range=2.0, splash=1.0,
+                 splash_share=0.5, hp=175.0, value=275.0)
+    ours = squad(20, 8)
+    open_field = simulate(ours, squad(4, 34, y=22, **tanks), damage)
+    ramp = simulate(ours, squad(4, 34, y=22, **tanks), damage, grid)
+    assert ramp.lost > open_field.lost
+    assert ramp.score < open_field.score
+
+
+def test_flyers_nobody_can_shoot_are_not_a_fight_we_win():
+    ground_only = squad(10, 10, kind="ling", range_ground=0.1, range_air=-1.0, cooldown=0.5)
+    flyers = squad(4, 14, flying=True)
+    f = simulate(ground_only, flyers, damage)
+    assert f.killed == 0
+    assert f.score < 0
+
+
+def test_no_enemy_costs_nothing():
+    f = simulate(squad(5, 10), [], damage)
+    assert (f.lost, f.killed) == (0.0, 0.0)
+
+
+def test_score_grows_with_a_better_trade():
+    bad, good = Forecast(1000, 200, 2000, 2000, 10, 0.7), Forecast(200, 1000, 2000, 2000, 10, 1.4)
+    assert bad.score < 0 < good.score
+
+
+# ---------------------------------------------------------------- the choice, with made-up units --
+class FakeUnit:
+    is_mine = False
+    is_structure = is_flying = is_armored = False
+    is_ready = can_attack_ground = can_attack_air = can_be_attacked = True
+    ground_range = air_range = 6.0
+    movement_speed, radius, armor, shield = 2.95, 0.6, 1, 80
+
+    def __init__(self, tag, x, y, mine, hp=160):
+        self.tag, self.position, self.is_mine, self.is_enemy, self.health = tag, Point2((x, y)), mine, not mine, hp - 80
+        self.position_tuple = (x, y)
+        self.type_id = U.STALKER
+
+    def distance_to(self, p):
+        return self.position.distance_to(getattr(p, "position", p))
+
+    def calculate_damage_vs_target(self, other):
+        return 13.0, 1.87, 6.0
+
+
+class FakeBot:
+    def __init__(self):
+        self.time, self.time_formatted, self.supply_used, self.minerals = 600.0, "10:00", 150, 0
+        self.enemy_structures = []
+        self.state = SimpleNamespace(upgrades=set(), score=SimpleNamespace(killed_value_units=0, killed_value_structures=0))
+        self.game_info = SimpleNamespace(pathing_grid=SimpleNamespace(data_numpy=np.ones((150, 150))))
+        self.units = SimpleNamespace(tags=set())
+
+    def calculate_unit_value(self, _):
+        return SimpleNamespace(minerals=125, vespene=50)
+
+
+def judge_with(ours, theirs):
+    bot = FakeBot()
+    bot.units.tags = {u.tag for u in ours}
+    army = SimpleNamespace(bot=bot, _seen={u.tag: (u, bot.time) for u in theirs})
+    return Judge(army), bot
+
+
+def crowd(n, x, y, mine, first=0):
+    return [FakeUnit(first + i, x + (i // 6) * 1.3, y + (i % 6) * 1.3, mine) for i in range(n)]
+
+
+def test_goes_in_when_it_wins_and_leaves_when_it_loses():
+    many, few = crowd(24, 40, 40, True), crowd(10, 56, 40, False, 100)
+    judge, _ = judge_with(many, few)
+    assert judge.look("army", many).way is Way.CLOSE_IN
+    assert judge.groups["army"].where        # usable in an `if`
+    few, many = crowd(8, 40, 40, True), crowd(24, 52, 40, False, 100)
+    judge, bot = judge_with(few, many)
+    assert judge.look("army", few).way is Way.LEAVE
+    assert judge.avoid(Point2((46, 40)))        # and does not come back here right away
+    bot.time += 200
+    assert not judge.avoid(Point2((46, 40)))
+
+
+def test_an_even_fight_is_fought_at_a_distance():
+    ours = crowd(13, 40, 40, True)
+    judge, _ = judge_with(ours, crowd(15, 54, 40, False, 100))
+    assert judge.look("army", ours).way is Way.FIGHT
+    assert not judge.closing_in("army", ours)
+    assert judge.staying("army", ours)
+
+
+def test_short_ranged_enemies_are_fought_at_a_distance_when_others_make_us_leave():
+    ours = crowd(12, 40, 40, True)
+    same = crowd(15, 54, 40, False, 100)
+    judge, _ = judge_with(ours, same)
+    assert judge.look("army", ours).way is Way.LEAVE
+    for u in same:
+        u.ground_range = 4.0
+    judge, _ = judge_with(ours, same)
+    assert judge.look("army", ours).way is not Way.LEAVE
+
+
+def test_the_head_of_a_long_column_waits_for_the_rest():
+    head, tail = crowd(9, 60, 40, True), crowd(14, 14, 40, True, 50)
+    judge, bot = judge_with(head + tail, crowd(14, 72, 40, False, 100))
+    assert judge.look("army", head + tail).way is Way.JOIN
+    assert not judge.leaving("army", head + tail)
+    meet = judge.meeting_point("army", Units(head + tail, None))
+    assert 40 < meet.x < 58     # back towards the rest, not all the way
+    bot.time += 9               # but not forever
+    judge.army._seen = {tag: (u, bot.time) for tag, (u, _) in judge.army._seen.items()}
+    assert judge.look("army", head + tail).way is Way.LEAVE
+    assert judge.meeting_point("army", Units(head + tail, None)) is None
+    judge, _ = judge_with(head, crowd(14, 72, 40, False, 100))
+    assert judge.look("army", head).way is Way.LEAVE        # nobody to wait for
+
+
+def test_their_units_out_of_sight_count_if_they_could_be_here():
+    ours, head, rest = crowd(16, 40, 40, True), crowd(5, 54, 40, False, 100), crowd(20, 110, 40, False, 200)
+    judge, bot = judge_with(ours, head)
+    assert judge.look("army", ours).way is Way.CLOSE_IN
+    # Twenty more were 60 away 20 seconds ago: they had the time to come.
+    judge, bot = judge_with(ours, head)
+    judge.army._seen |= {u.tag: (u, bot.time - 20) for u in rest}
+    assert judge.look("army", ours).way is Way.LEAVE
+    assert not judge.worth("army", ours, Point2((54, 40)))
+    # We look at them right now, still 60 away: not in this fight. Or it was too long ago.
+    for age in (0, 130):
+        judge, bot = judge_with(ours, head)
+        judge.army._seen |= {u.tag: (u, bot.time - age) for u in rest}
+        assert judge.look("army", ours).way is Way.CLOSE_IN
+
+
+def test_units_in_the_dark_count_with_the_health_we_know():
+    ours, theirs = crowd(16, 40, 40, True), crowd(12, 54, 40, False, 100)
+    known = judge_with(ours, theirs)[0].look("army", ours).forecast
+    for u in theirs[2:]:
+        u.health = u.shield = 0
+    dark = judge_with(ours, theirs)[0].look("army", ours).forecast
+    assert abs(dark.score - known.score) < 0.1
+
+
+def test_invisible_units_are_not_a_fight():
+    ours, theirs = crowd(12, 40, 40, True), crowd(3, 48, 40, False, 100)
+    for u in theirs:
+        u.can_be_attacked = False
+    judge, _ = judge_with(ours, theirs)
+    assert judge.look("army", ours) is None
+
+
+def test_a_zergling_or_two_are_not_worth_a_decision():
+    ours, one = crowd(20, 40, 40, True), crowd(1, 52, 40, False, 100)
+    judge, _ = judge_with(ours, one)
+    assert judge.look("army", ours) is None
+
+
+def test_an_error_in_the_army_switches_the_new_parts_off():
+    class Failing(BulwarkBot):
+        time_formatted = "10:00"
+
+        def __init__(self):
+            self.errors, self.army = {}, Army.__new__(Army)
+            self.army.bot, self.army.judge, self.army.answer = self, SimpleNamespace(enabled=True), SimpleNamespace(enabled=True)
+
+    def broken():
+        raise ValueError
+
+    bot = Failing()
+    asyncio.run(bot._run("economy", broken))
+    assert bot.army.judge.enabled
+    asyncio.run(bot._run("army", broken))
+    assert not bot.army.judge.enabled and not bot.army.answer.enabled
+
+
+def test_nothing_to_decide_without_an_enemy_near():
+    ours = crowd(20, 40, 40, True)
+    judge, _ = judge_with(ours, crowd(10, 90, 40, False, 100))
+    assert judge.look("army", ours) is None
+    assert not judge.leaving("army", ours)
+
+
+def test_a_straggler_that_meets_them_alone_does_not_decide_for_everyone():
+    ours = crowd(20, 20, 20, True) + [FakeUnit(50, 100, 100, True)]
+    judge, _ = judge_with(ours, crowd(12, 106, 100, False, 100))
+    assert judge.look("strike", ours) is None
+    # The same enemies in front of the group itself: that is a decision.
+    judge, _ = judge_with(ours, crowd(12, 34, 20, False, 100))
+    assert judge.look("strike", ours) is not None
+
+
+def test_a_few_units_do_not_answer_for_the_whole_strike():
+    strike, late = crowd(20, 20, 20, True), [FakeUnit(50, 100, 100, True)]
+    judge, bot = judge_with(strike + late, crowd(12, 106, 100, False, 100))
+    for _ in range(3):
+        assert judge.look("strike", strike + late) is None
+        assert not judge.closing_in("strike", Units(late, None))      # the same step, only those with an enemy near
+        assert not judge.leaving("strike", Units(strike + late, None))
+        bot.time += 0.1
+
+
+def test_losing_units_to_something_it_cannot_see_it_leaves():
+    ours = crowd(12, 40, 40, True)
+    judge, bot = judge_with(ours, [])
+    judge.look("strike", ours)
+    bot.time += 3
+    bot.units.tags = {u.tag for u in ours[4:]}
+    assert judge.leaving("strike", ours[4:])
