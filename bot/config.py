@@ -112,6 +112,7 @@ COUNT_POOR_GATES = _flag("BULWARK_POOR_GATES", True)
 # upgrades): they ate the savings, and no unit was started for 22 s on average before each nexus from 6:40 to 10:00.
 ALL_WAIT_FOR_NEXUS = _flag("BULWARK_ALL_WAIT", True)
 PROBES_BEFORE_NEXUS = 50
+KEEP_SAVING = _flag("BULWARK_KEEP_SAVING", True)   # also in the half second after a pylon was ordered (Macro._go_on_saving)
 # While our army is being beaten (bot/combat.py Beating): units first, no nexus, tech, upgrades, gas or phoenixes.
 # In three ladder losses only 15 to 37% of our minerals went into units while the army died.
 UNITS_FIRST = _flag("BULWARK_UNITS_FIRST", True)
@@ -995,6 +996,12 @@ POOL_OVER_SUPPLY = 6              # ...with this much army once their second bas
 POOL_OVER_SUPPLY_BLIND = 8        # ...or this much without
 POOL_OVER_RATIO = 2.0             # ...that is this much stronger than every enemy fighter seen so far and not killed...
 POOL_OVER_UNTIL_RATIO = 1.4       # ...and until it is weaker than this
+# Sooner when our scout has seen the start of their second base and the few zerglings at their home: they need 35 s to us.
+POOL_AT_HOME = _flag("BULWARK_POOL_AT_HOME", True)
+POOL_AT_HOME_FROM = 125
+POOL_AT_HOME_SUPPLY = 4           # two zealots stand by then
+POOL_AT_HOME_MOST = 8             # zerglings
+POOL_AT_HOME_SCOUTS = 2           # of them on our half
 CLEAR_UNTIL = 8 * 60              # once clearly stronger, the army kills enemy buildings on our side of the map
 CLEAR_SUPPLY = 14                 # 4 or 5 units took 30 s for a hatchery, and zerglings were at the probes meanwhile
 CLEAR_START = 2.2                 # this much stronger to go, and to keep going

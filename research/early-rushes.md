@@ -85,6 +85,22 @@ attack, and with how much?
   and not killed, the read ends. In the practice copy (`zerg_lab.py`, `pool_macro`) the second base starts at 2:53 to 3:27 and
   we have 45 probes instead of 40 at 6:40, with the same army. `pool`, `pool8` and `flood` on two maps each: 6 of 6 held with 2
   or 3 probes lost. `BULWARK_POOL_OVER=0` switches it off.
+- **Sooner when their zerglings stay at home.** In 3 of 21 ladder games against Zerg the opponent opened like that and never came
+  early. Our second base still stood at 3:12 to 3:40 instead of 1:15, and we had 43 or 44 probes at 6:00 instead of 60. In one of them our
+  scout had seen the queen, all six zerglings in their main and the start of the second hatchery by 2:17. That is enough now, from
+  2:05 on with two of our units out: at most eight zerglings, no more than two of them on our half (`stays_home`,
+  `BULWARK_POOL_AT_HOME`). The copy of that game (`zerg_lab.py`, `pool_home`) on three maps, before and now. On Magannatha the
+  scout saw only three zerglings, and an older rule ended the read:
+
+  | | Magannatha | Persephone | Torches |
+  | --- | --- | --- | --- |
+  | Second base | 3:28, now 2:26 | 3:26, now 2:51 | 3:23, now 2:40 |
+  | Probes at 6:00 | 40, now 49 | 41, now 51 | 40, now 48 |
+  | Army at 4:30 | 1,775, now 1,172 | 1,850, now 1,150 | 1,750, now 1,125 |
+  | Army at 6:00 | 2,791, now 2,800 | 2,725, now 2,550 | 2,580, now 2,525 |
+  | Army at 7:00 | 3,825, now 4,000 | 4,049, now 4,250 | 4,105, now 4,202 |
+
+  The price is a smaller army from 3:30 to 5:00: six or seven units instead of nine or ten at 4:00.
 - **Clean up.** When we are 2.2 times as strong as what stands there, the whole army kills their buildings on our side of
   the map: what shoots first, then pylons, production, a hatchery on our natural. The group stays there while units at home
   and up to 8 probes can handle a raid, and it fights those it meets on its way. Each gateway counts as one more zealot that

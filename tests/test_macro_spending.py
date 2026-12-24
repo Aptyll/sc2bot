@@ -45,6 +45,26 @@ def macro(minerals=0, time=900, workers=72):
     return m
 
 
+def test_a_pylon_does_not_open_the_savings_to_the_gateways(monkeypatch):
+    """build_structures() orders the pylon before it comes to the nexus we save for, and is not asked again for half a second."""
+    abilities = {U.PYLON: "a pylon", U.NEXUS: "a nexus"}
+
+    def saving_after(ordered, saved=U.NEXUS):
+        m = macro(minerals=170)
+        m._saved_for, m.saving_for, m.gas_for_blink = saved, None, False
+        m.bot.game_data = SimpleNamespace(units={t.value: SimpleNamespace(creation_ability=SimpleNamespace(id=a)) for t, a in abilities.items()})
+        m._go_on_saving([SimpleNamespace(ability=abilities[ordered])], blink_gas=True)
+        assert m.gas_for_blink == (m.saving_for is Up.BLINKTECH)
+        return m.saving_for
+
+    assert saving_after(U.PYLON) is U.NEXUS
+    assert saving_after(U.NEXUS) is None                # bought
+    assert saving_after(U.PYLON, saved=None) is None
+    assert saving_after(U.PYLON, saved=Up.BLINKTECH) is Up.BLINKTECH
+    monkeypatch.setattr(config, "KEEP_SAVING", False)
+    assert saving_after(U.PYLON) is None
+
+
 def test_with_few_probes_the_plan_waits_for_them():
     def plan(time, workers):
         return macro(time=time, workers=workers).plan_time()
