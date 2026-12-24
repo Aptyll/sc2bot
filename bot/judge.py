@@ -125,6 +125,7 @@ class Judge:
         self.groups: dict[str, _Group] = {}
         self.hot: list[tuple[Point2, float]] = []      # places we had to leave, until when
         self._worth: dict[str, tuple[bool, float, Point2]] = {}
+        self._simulated_at = -99.0
         self.fights = 0
         self.left = 0
         self._walkable: np.ndarray | None = None
@@ -151,6 +152,7 @@ class Judge:
         """What a fight to the end would cost each side if both walk at each other from where they stand now.
         late: more of ours that are still far away. unseen: more of theirs that must be somewhere near. Both count as if
         they stood right behind the others."""
+        self._simulated_at = self.bot.time
         late, unseen = late or [], unseen or []
         front, their_front = (Point2.center([u.position for u in side]) for side in (ours, theirs))
         back = front.towards(their_front, -1) - front     # one step away from them
@@ -192,6 +194,12 @@ class Judge:
 
         return simulate(rows[0], rows[1], damage, self.walkable, seconds or config.JUDGE_SECONDS)
 
+    def _fresh(self, at: float) -> bool:
+        """Is an answer from this time still good enough? One simulated fight per step, or five groups ask in the same one:
+        a big fight takes 40 ms, and at normal speed the game goes on without us after 89."""
+        age = self.bot.time - at
+        return age < config.JUDGE_EVERY or (self._simulated_at == self.bot.time and age < config.JUDGE_EVERY + 0.5)
+
     def _line_up_behind(self, rows: list[Fighter], n: int, front: Point2, back: tuple[float, float]) -> None:
         """Put the last n of these behind the others, 8 in a line."""
         others = rows[:len(rows) - n]
@@ -207,7 +215,7 @@ class Judge:
         at_home: that is one of our own bases, so an even fight is good enough."""
         now = self.bot.time
         said, at, spot = self._worth.get(name, (False, -99.0, where))
-        if now - at < config.JUDGE_EVERY and spot.distance_to(where) < 8:
+        if self._fresh(at) and spot.distance_to(where) < 8:
             return said
         theirs = self.enemies(where)
         if not theirs or not group:
@@ -240,7 +248,7 @@ class Judge:
 
     def _look(self, name: str, g: _Group, group: list[Unit]) -> Verdict | None:
         now = self.bot.time
-        if g.verdict is not None and now - g.verdict.at < config.JUDGE_EVERY:
+        if g.verdict is not None and self._fresh(g.verdict.at):
             return g.verdict
         self._count(g, group)
         contact = self._contact(group)

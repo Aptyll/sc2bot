@@ -24,6 +24,7 @@ from sc2.position import Point2
 from bot import config
 from bot.build_read import PRODUCTION, TOWNHALLS, WORKERS, BuildRead, EnemySnapshot, Signal, harmless_pool, read_build
 from bot.early_scout import CircleScout, EarlyScout
+from bot.per_step import per_step
 
 if TYPE_CHECKING:
     from bot.main import BulwarkBot
@@ -250,6 +251,7 @@ class Scouting:
         except (KeyError, AttributeError):
             return 0.0
 
+    @per_step
     def snapshot(self) -> EnemySnapshot:
         bot = self.bot
         race = "Unknown"
@@ -346,6 +348,7 @@ class Scouting:
         """Rough value of enemy fighting units seen in the last minute."""
         return sum(s.value for s in self.units.values() if s.type_id not in WORKERS)
 
+    @per_step
     def army_estimate(self) -> float:
         """Value of their whole army right now: every unit we have seen and not seen die, plus what we usually miss.
 

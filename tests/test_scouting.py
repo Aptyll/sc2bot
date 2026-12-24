@@ -15,7 +15,8 @@ THEIRS, THEIR_NATURAL = Point2((140, 140)), Point2((130, 115))
 
 def scouting(time=150.0, race=Race.Terran, buildings=(), units=()):
     bot = SimpleNamespace(time=time, enemy_race=race, start_location=OURS, enemy_start_locations=[THEIRS], natural=OUR_NATURAL,
-                          expansion_locations_list=[OUR_NATURAL, THEIR_NATURAL], townhalls=[])
+                          expansion_locations_list=[OUR_NATURAL, THEIR_NATURAL], townhalls=[],
+                          state=SimpleNamespace(game_loop=int(22.4 * time)))
     memory = Scouting(bot)
     memory.on_start()
     for i, (kind, at) in enumerate(buildings):

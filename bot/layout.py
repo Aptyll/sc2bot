@@ -92,6 +92,8 @@ class Layout:
         gap between their pylons before the last pylon stands, and units then appear in it. A small
         closed corner is fine if no building of `exits` is planned next to it: nothing ever appears there.
         """
+        if not any((x + dx, y + dy) in self.main for x, y in new for dx in (-2, 0, 2) for dy in (-2, 0, 2)):
+            return False    # at another base (the search below takes 3 ms, and up to a hundred spots are tried there)
         inside = self.road[0] if self.road else next(iter(self.main))
         before, _ = self.ground.pockets(built, self.main, inside)
         after, _ = self.ground.pockets(built | new, self.main, inside)
