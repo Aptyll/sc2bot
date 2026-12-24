@@ -60,8 +60,8 @@ and bay, 450 for Stargate and Fleet Beacon. Share of our value left minus share 
   hydralisks, 23 at least half roaches, 16 flew for more than a third. Of 15 ladder opponents of ours, about ten were light.
 - Mostly roaches still get Void Rays, an army that flies gets no more colossi.
 
-Six quick full games with it, one for each style of `tools/zerg_lab.py`, every wave with 40% free units. For the first three, the
-bot of an hour before on the same maps:
+Nine quick full games with it against the six styles of `tools/zerg_lab.py`, every wave with 40% free units: eight won, one far ahead
+at 15:00. For the first three, the bot of an hour before on the same maps:
 
 | Practice Zerg | With colossi | Before |
 | --- | --- | --- |
@@ -71,13 +71,15 @@ bot of an hour before on the same maps:
 | Zerglings, then hydralisks, other map | won 10:31, 14,375 and 3,150 | |
 | Roaches, then hydralisks | won 11:14, 10,850 and 3,650 | |
 | Zerglings and mutalisks | won 12:55, 22,275 and 5,075, 25 probes lost | |
+| Zerglings and mutalisks again, spire seen late | ahead at 15:00, 31,475 and 10,900, 6 drones left | |
+| Zergling opening, other map | won 12:41, 15,125 and 6,500 | |
+| Roach timing attack | won 9:21, 7,800 and 450 (Void Rays, no colossus) | |
 
-One game each, and games with the same seed drift apart, so this shows that it works, not how much it gains. The first colossus is
+One or two games each, and games with the same seed drift apart, so this shows that it works, not how much it gains. The first colossus is
 out between 8:50 and 9:20: the robotics facility comes at about 5:45, but a bay has to wait while a flood is at the door.
-With mutalisks the bot paid for phoenix guards and colossi at once, right before the first flood. Now the guards come first. In a
-second mutalisk game with that rule the spire was seen only at 7:14, after the bay was bought. The bay then stood idle while a
-third of their army flew: 31,475 killed, 10,900 lost, their last 6 drones left at 15:00. **Mutalisks are the case where the colossus
-tech costs more than it gives.**
+In the first mutalisk game the bot paid for phoenix guards and colossi at once, right before the first flood. Now the guards come
+first. In the second one the spire was seen only at 7:14, after the bay was bought, and the bay stood idle while more than a third of
+their army flew. **Mutalisks are the case where the colossus tech costs more than it gives.**
 
 ## Full practice games
 
