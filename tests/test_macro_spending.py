@@ -322,3 +322,45 @@ def test_a_robotics_bay_we_paid_for_is_used():
     assert not m.wants_colossus()
     m.bot.structures = lambda t: [1] if t is U.ROBOTICSBAY else []
     assert m.wants_colossus()
+
+
+# --------------------------------------------------------------------------------- after losing many probes --
+def on_gas(probes, minerals, vespene, wanted=3, geysers=6, time=400):
+    """How many probes each geyser gets."""
+    m = macro(minerals, time=time)
+    m.under_threat = lambda: False
+    m.bot.vespene = vespene
+    m.bot.scouting.read.response.rushed = False
+    m.bot.gas_buildings = [SimpleNamespace(is_ready=True, vespene_contents=900)] * geysers
+    m.bot.economy = SimpleNamespace(gas_workers_wanted=wanted, workers_total=lambda: probes)
+    m.balance_gas()
+    return m.bot.economy.gas_workers_wanted
+
+
+def test_few_probes_mine_minerals_first():
+    assert on_gas(30, 75, 390) == 0       # yenniku at 6:32, a loss: 13 of 30 probes sat on gas
+    assert on_gas(30, 75, 150) == 1
+    assert on_gas(30, 75, 50) == 2
+    assert on_gas(30, 300, 390) == 3      # minerals are not what is missing
+    assert on_gas(30, 300, 390, wanted=0) == 0  # but not back and forth either
+
+
+def test_a_healthy_base_mines_gas_as_before():
+    assert on_gas(57, 75, 390) == 3
+    assert on_gas(57, 75, 500) == 2
+    assert on_gas(57, 75, 390, wanted=0) == 1  # enough probes again: first one, then the rest
+    assert on_gas(57, 75, 150, wanted=1) == 3
+    assert on_gas(30, 75, 390, time=200, geysers=6) == 3
+
+
+def test_missing_probes_keep_their_place_in_the_supply():
+    def room(have, minerals=300, beaten=False):
+        m = macro(minerals)
+        m.units_first = lambda: beaten
+        m.bot.economy = SimpleNamespace(ideal_worker_count=lambda: 70, workers_total=lambda: have)
+        m.bot.townhalls = SimpleNamespace(ready=SimpleNamespace(amount=4))
+        return m.probe_supply()
+    assert room(49) == 4
+    assert room(67) == 0                  # the usual coming and going
+    assert room(49, beaten=True) == 0     # units first
+    assert room(49, minerals=5000) == 0   # no need for more income

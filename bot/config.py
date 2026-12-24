@@ -89,6 +89,13 @@ WALK_AHEAD = _flag("BULWARK_WALK_AHEAD", True)
 PROBE_SPEED = 3.94                # per second (Liquipedia, checked 2026-12-20)
 WALK_DETOUR = 1.15                # the way on foot against the straight line
 WALK_INCOME_SHARE = 0.7           # of our income ends up in the bank while we save: probes and pylons go on
+# After losing many probes: minerals before gas, and new probes get a place in the supply before more gateway units.
+FEW_PROBES_MINE = _flag("BULWARK_FEW_PROBES_MINE", True)
+PROBES_PER_GEYSER = 7             # "few" is fewer than this for each geyser; a healthy base has 8 to 14
+FEW_PROBES_MINERALS = 200
+FEW_PROBES_GAS = (100, 300)       # one probe per geyser with this much gas banked, none with this much
+ROOM_FOR_PROBES = _flag("BULWARK_ROOM_FOR_PROBES", True)
+ROOM_FOR_PROBES_MISSING = 5
 LAST_PROBES = 8                   # with fewer probes than this, the money for one more is never spent on anything else
 # Pylons up to 200 supply and no further. We used to reach 212 to 236 by 9:00: up to 4 pylons, while the army was small.
 SUPPLY_TO_THE_POINT = _flag("BULWARK_SUPPLY_POINT", True)

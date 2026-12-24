@@ -120,12 +120,21 @@ class Macro:
         eco = bot.economy
         # Gas sat at 600-1,000 through every CheatInsane mid-game while minerals were at zero:
         # those probes are worth more on minerals. Step down early, step back up only once gas runs low.
-        if bot.scouting.read.response.rushed and bot.time < config.RUSH_LOW_GAS_UNTIL and bot.vespene > 100:
+        geysers = sum(1 for g in bot.gas_buildings if g.is_ready and g.vespene_contents > 0)
+        short = config.FEW_PROBES_MINERALS * (1 if eco.gas_workers_wanted > 1 else 2)  # no back and forth
+        if (config.FEW_PROBES_MINE and bot.time > config.REFILL_GAS_FROM and bot.minerals < short
+                and eco.workers_total() < config.PROBES_PER_GEYSER * geysers):
+            # In one ladder loss 13 of the last 30 probes stayed on gas: three minutes with 400 to 900 gas and no minerals.
+            some, plenty = config.FEW_PROBES_GAS
+            eco.gas_workers_wanted = 0 if bot.vespene > plenty else 1 if bot.vespene > some else 2
+        elif bot.scouting.read.response.rushed and bot.time < config.RUSH_LOW_GAS_UNTIL and bot.vespene > 100:
             eco.gas_workers_wanted = 1  # zealots cost no gas
         elif bot.minerals < 400 and bot.vespene > (config.EARLY_GAS_BANK if self.under_threat() else 450):
             eco.gas_workers_wanted = 1 if bot.vespene > 900 else 2
         elif bot.vespene < 200 and not (bot.scouting.read.response.rushed and bot.time < config.RUSH_LOW_GAS_UNTIL):
             eco.gas_workers_wanted = config.WORKERS_PER_GAS
+        elif eco.gas_workers_wanted == 0:
+            eco.gas_workers_wanted = 1  # enough probes again
 
     # --------------------------------------------------------------- probes --
     def under_threat(self) -> bool:
@@ -392,6 +401,18 @@ class Macro:
             return 0
         idle = self.bot.structures(U.ROBOTICSFACILITY).ready.idle.amount
         return int(idle * self.bot.calculate_supply_cost(unit))
+
+    def probe_supply(self) -> int:
+        """Supply that gateways leave free for probes when many are missing: one for each nexus.
+
+        In two of our long ladder losses raids killed 20 to 30 probes at full supply. Stalkers took every place that came
+        free, and the probes stayed gone for four and six minutes.
+        """
+        bot = self.bot
+        if not config.ROOM_FOR_PROBES or bot.minerals > config.SPARE_PYLONS_BANK or self.units_first():
+            return 0
+        missing = bot.economy.ideal_worker_count() - bot.economy.workers_total()
+        return bot.townhalls.ready.amount if missing >= config.ROOM_FOR_PROBES_MISSING else 0
 
     def robo_waits(self) -> bool:
         """Nearly full, so the money is better spent on an immortal or colossus than on two more stalkers."""
