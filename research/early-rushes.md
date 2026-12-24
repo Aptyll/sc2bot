@@ -258,6 +258,11 @@ How it plays:
 - The flood is over 12 s after the last zergling was there: stalkers shoot down the pylon in the gap (4 of them take 7 s). The other
   pylons go after 6:30, once we have 24 supply and 500 minerals to spare. Through the two cells they leave every unit of ours
   gets out, about two in a second (measured with immortals, archons and colossi on five maps).
+- It opens sooner when somebody of ours has to get out (`BULWARK_GATE_LET_OUT`). With a base of ours outside, it goes as soon as we beat
+  what we know of twice over, also while the scouting still reads a flood, and it is not shut in the first place. When our first attack
+  is due, the way out comes first. Before, nobody opened it while an attack was out, because the attack takes every unit that has no
+  other job: now twelve probes do it if no unit is near. While it is shut no new probes are sent to a base outside. All this came
+  from one practice game in which 20 probes stood behind it for two and a half minutes (`research/human-zergs.md`).
 
 What did not help, or was wrong:
 

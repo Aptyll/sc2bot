@@ -461,7 +461,7 @@ class ProbeSafety:
             self._log_open(tag, halls[tag])
         eco.closed = closed
         # Whoever is there stays, but nobody else goes there while it costs more than working at a full base does.
-        eco.raided = {t for t in halls.keys() - closed if self.lines[t].judged[0] > config.RAIDED_RATE}
+        eco.raided = {t for t in halls.keys() - closed if self.lines[t].judged[0] > config.RAIDED_RATE} | bot.gate.cut_off()
         for w in hurt:
             home = self._home.get(w.tag)
             if home not in closed | held and self.raiders.get(home):

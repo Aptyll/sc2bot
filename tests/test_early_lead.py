@@ -9,6 +9,7 @@ from sc2.position import Point2
 from bot import config
 from bot.scouting import estimate_army
 from bot.strike import Phase, Strike, early_lead
+from tests.stand_ins import OPEN_GATE
 
 
 class _Units(list):
@@ -35,7 +36,7 @@ def _army(stalkers, sentries=0, shield=80, time=360.0, estimate=1000.0, fresh=Tr
     """Just enough of a game for Strike to decide whether it may leave early."""
     units = _Units(NS(tag=i, type_id=U.STALKER if i < stalkers else U.SENTRY, shield=shield, shield_max=80,
                       distance_to=lambda _: 0.0) for i in range(stalkers + sentries))
-    bot = NS(time=time, time_formatted="06:00", state=NS(upgrades=set()), pvp=None, pvt=None, macro=NS(holding=lambda: holding),
+    bot = NS(time=time, time_formatted="06:00", state=NS(upgrades=set()), pvp=None, pvt=None, macro=NS(holding=lambda: holding), gate=OPEN_GATE,
              scouting=NS(army_info_fresh=lambda: fresh, army_located=lambda: located, army_estimate=lambda: estimate, army_seen=lambda: estimate,
                          first_seen={}))
     return Strike(NS(bot=bot, units=lambda: units, detached={}, posts=NS(active=False), rally_point=lambda: None,
@@ -56,6 +57,14 @@ def test_yenniku_at_6_50():
 
 def test_goes_when_far_ahead():
     assert _army(stalkers=15)._ahead_early()
+
+
+def test_the_entrance_opens_before_it_goes():
+    strike = _army(stalkers=15)
+    strike.bot.gate = NS(shut=True, asked_at=-99.0)
+    assert not strike._ahead_early() and strike.bot.gate.asked_at == 360.0
+    strike.bot.gate.shut = False
+    assert strike._ahead_early()
 
 
 def test_their_army_counts_as_it_will_be_when_we_get_there(monkeypatch):
