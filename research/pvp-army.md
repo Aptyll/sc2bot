@@ -84,6 +84,14 @@ as it was.
 Six games of new against old, with the robotics facility at 3:20 and small differences in the mix: 3 won (11:29, 11:51,
 12:38), 1 lost (12:30), 2 stopped undecided. Too few to say more than that nothing broke.
 
+## A leak one full game showed
+
+Against the built-in AI (Persephone, Macro) all 12 warpgates stood idle from 13:00 to 14:00, with 5,000 to 6,500 minerals
+in the bank since 11:00. The robotics facility was waiting for 100 gas for the next immortal, and money that is held back
+for something may not be spent. A zealot costs no gas, but with 80 gas in the bank and 100 held back it was refused as
+well. Now held-back gas only stops what needs gas (against every race), and against Protoss the gateways switch to zealots
+when more than 400 minerals are left over. LEAKRESULT
+
 ## Tried and dropped
 
 - Charging zealots with immortals and hardly any stalkers from the first minutes on: lost to the built-in AI at 12:29,
