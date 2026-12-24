@@ -40,8 +40,8 @@ def test_stops_at_the_wanted_numbers():
 def test_the_stalkers_come_first():
     early = _plan(time=390, bases=2, army=30)
     assert early.robos == 1 and not early.bay
-    assert _plan(time=420, bases=3, army=52).bay
-    assert _plan(time=420, bases=3, army=52).robos == 1
+    assert _plan(time=420, bases=3, army=46).bay
+    assert _plan(time=420, bases=3, army=46).robos == 1
     assert _plan(time=490, bases=3, army=84).robos == 2
     assert not _plan(calm=False).bay
 
@@ -95,16 +95,18 @@ class _Buildings(list):
     idle = property(lambda self: _Buildings(b for b in self if b.is_idle))
 
 
-def robotics(progress=None, colossi=0, bay=False, gas=300, gas_income=700, supply_left=20, army=60, losing_early=False,
-             lance=0.0):
+def robotics(progress=None, colossi=0, bay=True, gas=300, gas_income=700, supply_left=20, army=60, losing_early=False,
+             lance=0.0, small_army=False, powered=True, units=BIO):
     """A Macro against Terran with one robotics facility: idle, or this far with its unit."""
-    robo = SimpleNamespace(is_idle=progress is None, orders=[] if progress is None else [SimpleNamespace(progress=progress)])
+    robo = SimpleNamespace(is_idle=progress is None, is_powered=powered,
+                           orders=[] if progress is None else [SimpleNamespace(progress=progress)])
     buildings = {U.ROBOTICSFACILITY: _Buildings([robo]), U.ROBOTICSBAY: _Buildings([SimpleNamespace(is_idle=True)] * bay)}
     m = Macro.__new__(Macro)
     m.losing_early, m.units_first, m.upgrade_state = lambda: losing_early, lambda: False, lambda up: lance
-    m.colossi, m.immortals = lambda: colossi, lambda: colossi
+    m.colossi, m.immortals, m.small_army = lambda: colossi, lambda: colossi, lambda: small_army
+    m.count = lambda t: len(buildings[t])
     m.bot = SimpleNamespace(
-        pvp=None, pvz=None, pvt=_plan(), supply_left=supply_left, vespene=gas, structures=buildings.get,
+        pvp=None, pvz=None, pvt=_plan(units=units), supply_left=supply_left, vespene=gas, structures=buildings.get,
         army=SimpleNamespace(army_supply=lambda: army),
         state=SimpleNamespace(score=SimpleNamespace(collection_rate_vespene=gas_income)),
         calculate_cost=lambda t: SimpleNamespace(minerals=275, vespene=100),
@@ -113,15 +115,30 @@ def robotics(progress=None, colossi=0, bay=False, gas=300, gas_income=700, suppl
 
 
 def test_the_money_for_the_next_robotics_unit_comes_first():
-    assert robotics().robo_due() is U.IMMORTAL
-    assert robotics(bay=True).robo_due() is U.COLOSSUS
+    assert robotics().robo_due() is U.COLOSSUS
     assert robotics(progress=0.5).robo_due() is None
-    assert robotics(progress=0.9).robo_due() is U.IMMORTAL
+    assert robotics(progress=0.9).robo_due() is U.COLOSSUS
+    assert robotics(powered=False).robo_due() is None           # takes no order: nothing waits for it
+
+
+def test_the_bay_comes_before_more_units():
+    assert robotics(bay=False).robo_due() is U.ROBOTICSBAY
+    assert robotics(bay=False, progress=0.5).robo_due() is U.ROBOTICSBAY
+    assert robotics(bay=False, small_army=True).robo_due() is U.IMMORTAL
+    vikings = BIO + Counter({U.VIKINGFIGHTER: config.PVT_VIKINGS})
+    assert robotics(bay=False, units=vikings).robo_due() is U.IMMORTAL      # they would shoot every colossus
+
+
+def test_storm_waits_for_colossi_or_spare_gas():
+    assert robotics()._colossi_first()
+    assert not robotics(colossi=config.PVT_COLOSSI_BEFORE_STORM)._colossi_first()
+    assert not robotics(gas=config.PVT_STORM_GAS)._colossi_first()
+    assert not robotics(units=BIO + Counter({U.VIKINGFIGHTER: 11}))._colossi_first()
 
 
 def test_the_lance_comes_with_the_first_colossus():
-    assert robotics(bay=True, colossi=1).robo_due() is Up.EXTENDEDTHERMALLANCE
-    assert robotics(bay=True, colossi=1, lance=0.5).robo_due() is U.COLOSSUS
+    assert robotics(colossi=1).robo_due() is Up.EXTENDEDTHERMALLANCE
+    assert robotics(colossi=1, lance=0.5).robo_due() is U.COLOSSUS
 
 
 @pytest.mark.parametrize("why", [{"losing_early": True}, {"army": 10}, {"supply_left": 3}, {"gas": 20, "gas_income": 0}])

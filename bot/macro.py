@@ -411,9 +411,13 @@ class Macro:
             return False
         if self._no_gas_for(U.IMMORTAL):
             return False
-        # One without power takes no order: until it has a pylon again, nothing waits for it.
-        return any(r.is_powered and (r.is_idle or r.orders[0].progress > config.PVP_SAVE_AHEAD)
-                   for r in bot.structures(U.ROBOTICSFACILITY).ready)
+        return self._robo_free(config.PVP_SAVE_AHEAD)
+
+    def _robo_free(self, ahead: float) -> bool:
+        """Does a robotics facility take the next unit now, or in a moment? One without power takes no order: until it has a
+        pylon again, nothing waits for it."""
+        return any(r.is_powered and (r.is_idle or r.orders[0].progress > ahead)
+                   for r in self.bot.structures(U.ROBOTICSFACILITY).ready)
 
     def _no_gas_for(self, unit: U) -> bool:
         """Not enough and next to none coming. Waiting for it with every geyser empty, nothing would ever be built again,
@@ -426,19 +430,29 @@ class Macro:
         return self.bot.units(U.COLOSSUS).amount + self.bot.already_pending(U.COLOSSUS)
 
     def robo_due(self) -> U | Up | None:
-        """Against Terran: what the money goes into first because a robotics facility is free, or will be in a moment, or
-        because the bay stands idle while colossi walk around without the lance."""
+        """Against Terran, what the money goes into first: the bay once it is time, the lance once there are colossi, and the
+        next unit when a robotics facility is free or will be in a moment. Behind the gateways the stalkers took all the gas,
+        and the first colossus was out at 10:14."""
         bot = self.bot
         if bot.pvt is None or self.losing_early() or bot.army.army_supply() < config.PVT_ROBO_ARMY:
             return None
-        if (bot.structures(U.ROBOTICSBAY).ready.idle and self.colossi() and not self.units_first()
-                and self.upgrade_state(Up.EXTENDEDTHERMALLANCE) == 0):
-            return Up.EXTENDEDTHERMALLANCE
+        if not self.units_first():
+            bay = bot.structures(U.ROBOTICSBAY)
+            if (bot.pvt.bay and bot.pvt.colossi and not self.count(U.ROBOTICSBAY) and not self.small_army()
+                    and bot.structures(U.ROBOTICSFACILITY).ready and not self._no_gas_for(U.ROBOTICSBAY)):
+                return U.ROBOTICSBAY
+            if bay.ready.idle and self.colossi() and self.upgrade_state(Up.EXTENDEDTHERMALLANCE) == 0:
+                return Up.EXTENDEDTHERMALLANCE
         unit = self.robo_unit_wanted()
         if unit is None or bot.supply_left < bot.calculate_supply_cost(unit) or self._no_gas_for(unit):
             return None
-        free = any(r.is_idle or r.orders[0].progress > config.PVT_SAVE_AHEAD for r in bot.structures(U.ROBOTICSFACILITY).ready)
-        return unit if free else None
+        return unit if self._robo_free(config.PVT_SAVE_AHEAD) else None
+
+    def _colossi_first(self) -> bool:
+        """Against Terran storm waits for a few colossi, or for gas that nothing else uses. The tech for both costs 1,300."""
+        bot = self.bot
+        return (bot.pvt is not None and bot.pvt.colossi > 0 and self.colossi() < config.PVT_COLOSSI_BEFORE_STORM
+                and bot.vespene < config.PVT_STORM_GAS)
 
     def train_robo(self) -> None:
         bot = self.bot
@@ -581,6 +595,8 @@ class Macro:
     def wants_colossus(self) -> bool:
         if self.bot.pvz is not None:
             return False       # against Zerg the gas goes into flyers
+        if self.bot.pvt is not None:
+            return self.bot.pvt.colossi > 0
         # One splash tech at a time: storm takes the place of colossi. But a Robotics Bay that stands is paid for, and storm
         # is still minutes away then. Two ladder games against Terran had the bay and got neither colossi nor storm.
         return self.enemy_race() in (Race.Terran, Race.Zerg) and (
@@ -769,7 +785,10 @@ class Macro:
             self.saving_for = U.IMMORTAL
             return False
         due = self.robo_due()       # the same against Terran
-        if due is not None:
+        if due is U.ROBOTICSBAY and bot.can_afford(due):
+            if await self.build_near_pylon(due):
+                return True
+        elif due is not None:
             self.saving_for = due
             return False
         if self.units_first():
@@ -839,9 +858,8 @@ class Macro:
             wants.append((U.STARGATE, 1))
         if t > (330 if bot.pvz is None else config.PVZ_ROBO_TIME) or resp.need_detection:
             wants.append((U.ROBOTICSFACILITY, max(1, robos)))
-        if bot.pvt is not None and bot.pvt.bay and bot.structures(U.ROBOTICSFACILITY).ready:
-            wants.append((U.ROBOTICSBAY, 1))
         if (bot.midgame.templar and t > config.TEMPLAR_TIME and self.bases >= 3 and not self.under_threat()
+                and not self._colossi_first()
                 and self.upgrade_state(Up.BLINKTECH) > 0  # Blink first: stalkers are the core
                 and self.spare(0, config.SPARE_GAS, saved_for=U.TEMPLARARCHIVE)):
             wants.append((U.TEMPLARARCHIVE, 1))
