@@ -49,7 +49,8 @@ def test_as_many_as_the_flock_is_worth():
     assert team(stalkers, 11 * 200.0, 10_000.0) == 13
     assert team(stalkers, 5 * 200.0, 10_000.0) == 6
     assert team(stalkers, 20 * 200.0, 5_000.0) == 13             # never half of who is at home
-    assert team(stalkers[:4], 11 * 200.0, 10_000.0) == 4
+    assert team(stalkers[:5], 11 * 200.0, 10_000.0) == 5
+    assert team(stalkers[:1], 5 * 200.0, 10_000.0) == 0          # one alone would only be fed to them
     assert team([], 11 * 200.0, 10_000.0) == 0
 
 

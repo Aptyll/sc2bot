@@ -56,13 +56,15 @@ def next_line(lines: Sequence[tuple[float, float]], flock: tuple[float, float], 
 
 
 def team(worth: Sequence[float], flock: float, home: float) -> int:
-    """How many of these Stalkers it takes, the first ones first: as much as the flock is worth, but not half of who is at home."""
-    need, total = min(config.AIRWATCH_RATIO * flock, config.AIRWATCH_SHARE * home), 0.0
-    for n, w in enumerate(worth):
+    """How many of these Stalkers it takes, the first ones first: as much as the flock is worth, but not half of who is at home. None if
+    that is too few to do anything: the army is out, and one Stalker alone would only be fed to them."""
+    need, total, n = min(config.AIRWATCH_RATIO * flock, config.AIRWATCH_SHARE * home), 0.0, 0
+    for w in worth:
         if total + 0.5 * w > need:
-            return n
+            break
         total += w
-    return len(worth)
+        n += 1
+    return n if total >= config.AIRWATCH_LEAST * flock else 0
 
 
 # ------------------------------------------------------------------- bot --

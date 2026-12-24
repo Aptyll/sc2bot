@@ -1291,6 +1291,7 @@ AIRWATCH_NEAR = 16.0              # over a base: this close to its nexus
 AIRWATCH_STAY = 90.0              # the watch goes on for this many seconds after their last visit
 AIRWATCH_RATIO = 1.0              # Stalkers worth this many times the flock...
 AIRWATCH_SHARE = 0.45             # ...but never more than this share of who is at home
+AIRWATCH_LEAST = 0.35             # ...and nobody if that is less than this share of the flock
 AIRWATCH_FRONT = 1.3              # the others must be worth this many times the ground army at our bases, or the watch helps them...
 AIRWATCH_FRONT_RAIDED = 1.0       # ...and this many times while the flock is over a base
 AIRWATCH_REACH = 13.0             # they step up to a flock this close to the mineral line, and don't run after it any further
