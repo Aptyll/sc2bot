@@ -7,6 +7,7 @@ from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 
 from bot import config
+from bot.army import Army
 from bot.posts import Posts
 from bot.rovers import escape, pick_waypoint, waypoints
 from bot.scouting import ComingArmy, Scouting, Sighting
@@ -143,6 +144,16 @@ def test_everyone_stays_as_long_as_both_posts_are_in_reach():
     assert waiting_place(16, 16, 34, 6, margin=3, here=0) is None   # gone
 
 
+def test_nobody_walks_for_a_second_or_two():
+    """A Terran camped 5 cells from us, between the posts. With every step of his the best place was 11 or 13 cells from the first
+    post, which meant the post itself or 12 cells beside it: our army walked to and fro in front of him for a minute."""
+    assert waiting_place(3, 5.5, 34, 6, margin=3, here=0) == 12
+    assert waiting_place(3, 5.5, 34, 6, margin=3, here=0, gain=4) == 0
+    assert waiting_place(3, 5.5, 34, 6, margin=3, here=0, gain=2) == 12
+    assert waiting_place(3, 6, 34, 6, margin=3, here=12, gain=2) == 12
+    assert waiting_place(1, 9.5, 34, 6, margin=3, here=12, gain=2) == 0     # now they do go to the first one
+
+
 def test_an_army_is_there_when_enough_of_it_is():
     # Three groups: 30 cells away in sight, 60 cells away 10 s ago, and tanks that are slower.
     walks, speeds, ages, values = [30, 60, 60], [3, 3, 2], [0, 10, 0], [1000, 4000, 2000]
@@ -158,7 +169,7 @@ def _posts(their_army, seen_at, at_home=False, our_value=7000.0, now=500.0, unit
     """Two posts 60 cells apart on open ground, and what the scouts know about their army: (place, value)."""
     posts = Posts.__new__(Posts)
     posts._ground, posts._ground_open, posts._way_key = open_ground(), False, None
-    posts.exposed, posts._watched_at, posts._exposed_at = None, -99.0, -99.0
+    posts.exposed, posts._waited, posts._watched_at, posts._exposed_at = None, None, -99.0, -99.0
     s = Scouting.__new__(Scouting)
     s.units = {} if their_army is None else {1: Sighting(unit, Point2(their_army[0]), seen_at, their_army[1])}
     s.away_from_their_bases, s.incoming_army = lambda where: not at_home, lambda: None
@@ -255,6 +266,47 @@ def test_a_few_flyers_are_no_front_of_an_army_that_walks(walks, together):
     s.could_be_at = lambda where, max_age: 6000.0
     p.bot.game_data.units[U.BANSHEE.value] = p.bot.game_data.units[U.IMMORTAL.value]
     assert p._watch([HERE, THERE], []) == together
+
+
+def our_army(x, y, count=10):
+    return [SimpleNamespace(position=Point2((x + i % 3, y + i // 3))) for i in range(count)]
+
+
+@pytest.mark.parametrize("ours, their_army, stays", [
+    ((10, 40), (22, 30), True),         # they go for the first post, and are 5 s away from us: too late to walk
+    ((10, 40), (40, 12), False),        # 13 s: in time
+    ((10, 66), (22, 30), False)])       # we are not there yet: go where they go
+def test_nobody_leaves_his_place_when_they_are_almost_there(ours, their_army, stays, monkeypatch):
+    p = _posts((their_army, 4500), 500)
+    p._waited = Point2((10, 40))
+    where = p._watch([HERE, THERE], our_army(*ours))
+    assert (where == Point2((10, 40))) == stays and (where.y < 28) != stays
+    monkeypatch.setattr(config, "ONE_PLACE", False)
+    p.exposed, p._watched_at = None, -99.0
+    assert p._watch([HERE, THERE], our_army(*ours)).y < 28          # the old rule: always
+
+
+def test_everyone_waits_where_he_waited_before_we_saw_them():
+    p = _posts(((42, 37), 4500), 500)
+    p._waited = Point2((12, 41))
+    assert p._watch([HERE, THERE], our_army(12, 41)) == Point2((12, 41))        # 3 cells further would be a little better
+    p.exposed, p._waited, p._watched_at = None, None, -99.0                 # two halves until now
+    assert p._watch([HERE, THERE], our_army(12, 41)).distance_to(Point2((10, 38))) < 2
+
+
+def test_a_push_does_not_send_the_army_from_base_to_base(monkeypatch):
+    """The first few of a push seem to go for one base and then for the other. Posts knows how soon the others could be at both."""
+    army = Army.__new__(Army)
+    army.posts = SimpleNamespace(middle=Point2((62, 114)))
+    army.bot = SimpleNamespace(macro=SimpleNamespace(two_gates=SimpleNamespace(above=False)), natural=None,
+                               scouting=SimpleNamespace(incoming_army=lambda: ComingArmy(Point2((68, 126)), Point2((82, 101)), 600.0, 500.0)))
+    army.rally_point = lambda: Point2((48, 102))
+    assert army.defense_point() == Point2((62, 114))
+    army.posts.middle = None                                    # fewer than three bases
+    assert army.defense_point().distance_to(Point2((68, 126))) < 7
+    army.posts.middle = Point2((62, 114))
+    monkeypatch.setattr(config, "ONE_PLACE", False)
+    assert army.defense_point().distance_to(Point2((68, 126))) < 7
 
 
 def test_who_could_have_walked_here():

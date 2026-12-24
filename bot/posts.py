@@ -22,7 +22,7 @@ from bot import config
 from bot.combat import Stance, strength_ratio
 from bot.rovers import escape, pick_waypoint, waypoints
 from bot.shots import loaded
-from bot.split import Ground, arrival, divide, local_answer, match_posts, outer_bases, waiting_place
+from bot.split import Ground, arrival, divide, gathered, local_answer, match_posts, outer_bases, waiting_place
 from bot.wall_planner import _walk_grid
 
 if TYPE_CHECKING:
@@ -49,6 +49,7 @@ class Posts:
         self.facing: list[Point2] = []
         self.active = False
         self.middle: Point2 | None = None    # not split: where the whole army waits, between the two bases
+        self._waited: Point2 | None = None   # the same a step ago
         self._middle_key: tuple | None = None
         self._middle: Point2 | None = None
         self._way_key: tuple | None = None
@@ -125,7 +126,7 @@ class Posts:
 
     def refresh(self, army: Units) -> None:
         bot = self.bot
-        self.middle = None
+        self._waited, self.middle = self.middle, None
         floor = 2 * config.SPLIT_MIN_GROUP - (3 if self.active else 0)
         outer = self.outer()
         home = (config.SPLIT_ARMY and bot.time >= config.SPLIT_FROM and self.army.mode.value == "defend"
@@ -169,12 +170,19 @@ class Posts:
         where = self._waiting_place(posts, army)
         if where is not None:
             self._exposed_at = now
-            if self.exposed is None or where != self.exposed and (where in posts or where.distance_to(self.exposed) > config.TOGETHER_STEP):
+            stands = self._stands()
+            if stands is not None and where.distance_to(stands) <= config.TOGETHER_STEP and where not in posts:
+                where = stands
+            if where != self.exposed:
                 self.exposed = where
                 log.info("[%s] everyone to (%.0f, %.0f)", self.bot.time_formatted, *where)
         elif now - self._exposed_at > config.TOGETHER_HOLD:
             self.exposed = None
         return self.exposed
+
+    def _stands(self) -> Point2 | None:
+        """Where everyone waits already, if they are together."""
+        return self.exposed or (self._waited if config.ONE_PLACE else None)
 
     def _waiting_place(self, posts: list[Point2], army: Units) -> Point2 | None:
         enough = config.TOGETHER_SHARE * self.army.value(army)
@@ -182,15 +190,20 @@ class Posts:
         if not theirs or sum(value for _, value, _, _ in theirs) < enough:
             return None
         places, values, speeds, ages = zip(*theirs)
-        between, here, *walks = self.ground.walks(posts[0], [posts[1], self.exposed or posts[0], *places])
-        here = min(here, between) if self.exposed is not None else None
-        times = [arrival(w, speeds, ages, values, enough) for w in (walks, self.ground.walks(posts[1], list(places)))]
-        far = waiting_place(*times, between, config.TOGETHER_SPARE, config.TOGETHER_MARGIN, here)
-        if far is None or far == here:
-            return self.exposed if far is not None else None
+        stands, ground = self._stands(), self.ground
+        between, here, *walks = ground.walks(posts[0], [posts[1], stands or posts[0], *places])
+        times = [arrival(w, speeds, ages, values, enough) for w in (walks, ground.walks(posts[1], list(places)))]
+        gain = config.TOGETHER_GAIN if config.ONE_PLACE else 0.0
+        far = waiting_place(*times, between, config.TOGETHER_SPARE, config.TOGETHER_MARGIN, min(here, between) if stands is not None else None, gain)
+        if far is None:
+            return None
         if self.exposed is None:
             log.info("[%s] their army could be at our posts (%.0f, %.0f) and (%.0f, %.0f) in %.0f and %.0f s, they are %.0f apart",
                      self.bot.time_formatted, *posts[0], *posts[1], *times, between)
+        if stands is not None and (far == min(here, between) or config.ONE_PLACE and gathered(
+                [u.position for u in army], stands, config.TOGETHER_ROOM, 0.5) and arrival(
+                ground.walks(stands, list(places)), speeds, ages, values, enough) < config.TOGETHER_TOO_LATE):
+            return stands
         if min(far, between - far) < config.TOGETHER_SNAP:
             return posts[0 if far <= between - far else 1]      # room for an arc is there, not beside the nexus
         way = self._way(posts[0], posts[1])
