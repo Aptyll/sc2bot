@@ -12,6 +12,7 @@ from bot import config
 from bot.army import WARP_ABILITY, WARP_COOLDOWN, Army
 from bot.build_read import Signal
 from bot.macro import FORGE_UPGRADES, Macro
+from bot.pvt import TerranPlan
 
 
 # What Army.rush says while nobody rushes us.
@@ -360,6 +361,40 @@ def test_an_idle_robotics_facility_gets_its_supply():
     assert nearly_full(196, 1000, idle=0).robo_supply() == 0
     assert nearly_full(196, 1000, wanted=None).robo_supply() == 0
     assert nearly_full(196, 1000, powered=False).robo_supply() == 0     # it can't start anything
+
+
+def against_terran(supply, robos=1, colossi=0, immortals=2, phoenixes=2, first=False):
+    m = nearly_full(supply, 1000, idle=robos, wanted=U.COLOSSUS)
+    m.bot.pvt = TerranPlan(robos=2, bay=True, colossi=6, immortals=5)
+    m.bot.midgame = SimpleNamespace(hunters=3)
+    m.colossi, m.immortals, m.phoenixes = (lambda: colossi), (lambda: immortals), (lambda: phoenixes)
+    m.losing, m.rebuilding = (lambda: first), (lambda: False)
+    m.count = lambda t: 1
+    return m
+
+
+def test_against_terran_the_gateways_leave_room_for_the_plan():
+    assert against_terran(170).robo_supply() == 24                      # two colossi each, also for the facility still to come
+    assert against_terran(170, colossi=5, immortals=4).robo_supply() == 12       # no more than are missing
+    assert against_terran(170, colossi=6, immortals=5).robo_supply() == 0
+    assert against_terran(170, first=True).robo_supply() == 6           # just beaten: stalkers now
+    assert against_terran(170).phoenix_supply() == 6
+    assert against_terran(170, first=True).phoenix_supply() == 0
+    assert nearly_full(170, 1000).phoenix_supply() == 0                 # only against Terran
+
+
+def test_phoenixes_leave_the_last_supply_to_the_colossi():
+    assert not against_terran(180)._robo_needs_the_last_supply()
+    assert against_terran(193)._robo_needs_the_last_supply()
+    assert not against_terran(193, phoenixes=1)._robo_needs_the_last_supply()           # the two guards come first
+    assert not against_terran(193, robos=0)._robo_needs_the_last_supply()
+    assert not nearly_full(193, 1000)._robo_needs_the_last_supply()
+
+
+def test_no_money_is_kept_for_a_robotics_facility_that_does_not_stand():
+    m = against_terran(170, robos=0)
+    m.bot.minerals = 150
+    assert m.robo_supply() and not m.robo_waits()
 
 
 def test_an_idle_robotics_facility_gets_the_money_once_we_are_nearly_full():

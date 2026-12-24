@@ -60,6 +60,8 @@ BANK_GATEWAYS = _flag("BULWARK_BANK_GATEWAYS", True)
 BANK_GATEWAYS_FROM = 1000         # minerals banked before adding any...
 BANK_PER_GATEWAY = 400            # ...and one more for each of these
 BANK_GATEWAYS_MAX = 20
+BANK_GATEWAYS_PYLON = 2000        # with this much banked a gateway that fits nowhere gets a new pylon at one of our bases:
+                                  # with the main full it stayed at 12 for five minutes, on 8,000 to 20,000 minerals
 # And more gas, against every race: after the fight gas is what runs out first. While this many minerals are banked
 # and less than half as much gas, mineral probes fill up geysers that are short of one; from MORE_GAS_MINERALS on we also
 # take extra geysers.
@@ -143,6 +145,11 @@ GAS_FOR_UNITS = (50, 200)         # units first, with less gas than this and at 
 # The robotics facility's turn: supply for its next unit stays free, and from this supply on its money comes first.
 ROOM_FOR_ROBO = _flag("BULWARK_ROOM_FOR_ROBO", True)
 ROBO_FIRST_SUPPLY = 160
+# Against Terran the gateways fill the supply before the units that win those fights are out: at 10:00 we were full with one
+# to three of the six colossi we want, and as long as no army fights nothing changes. So from here on they leave room for
+# this many units per robotics facility, also one still to be built, and for the phoenixes.
+ROOM_FOR_PLAN = _flag("BULWARK_ROOM_FOR_PLAN", True)
+ROOM_PER_ROBO = 2
 PYLON_PER_BASE = _flag("BULWARK_PYLON_PER_BASE", True)    # one at every new base, for warping in there
 PYLON_AT_PROGRESS = 0.75          # ordered when the nexus is this far along: a pylon takes 18 s, a nexus 71 s
 CORE_BEFORE_GAS = _flag("BULWARK_CORE_BEFORE_GAS", True)  # the second geyser waits for the Cybernetics Core
@@ -531,7 +538,17 @@ JUDGE_DISTANCE = 0.6              # against short-ranged enemies (at least 40% o
 JUDGE_CLOSE_IN_SHORT = 0.6        # ...and the bar to go in this much higher: they come to us anyway
 JUDGE_AWAY = 0.4                  # further than JUDGE_HOME from our bases a fight goes this much worse than its score...
 JUDGE_HARD = 0.6                  # ...and against Immortals, tanks and the like (at least 30% of them) this much more
-JUDGE_RICH = 0.5                  # both bars are this much lower at (nearly) full supply with money in the bank
+JUDGE_RICH = 0.5                  # both bars are this much lower at (nearly) full supply with money in the bank...
+# ...and lower still when they can't replace what the fight costs, and we can: by log2(our bases / theirs), up to this much,
+# as far as our bank and gateways bring it back within a minute. In 68 ladder games there were 21 trades that cost us 1,500 or
+# more at full supply with 3,000 minerals banked. We were full again two minutes after 19 of them. The other two were in games
+# we lost (Voltron, 5 bases against 9, and Blinkstep, 5 against 5). So never when what is left of them would then be stronger
+# than us. Without this, attacks set out into a bigger army because of the bank (strike.lead_needed) and turned round when
+# they met it: seven times from 10:45 to 17:29 in a copy of a ladder opponent, while 24,000 minerals piled up.
+BANK_PAYS = _flag("BULWARK_BANK_PAYS", True)
+BANK_PAYS_MOST = 1.5
+BANK_PAYS_SECONDS = 30.0          # we count as full this long after we were: the fight itself takes us below
+GATEWAY_VALUE_A_MINUTE = 450      # about three units
 # Away from home, with far more than they have there: an even trade is good enough. The bar is this much above the score at
 # which everybody dies on both sides, so it moves only from about 1.4 times their army on (at twice their army by 0.5).
 JUDGE_LEAD = _flag("BULWARK_JUDGE_LEAD", True)

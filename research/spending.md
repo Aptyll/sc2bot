@@ -187,11 +187,46 @@ nine were won:
 | PaperCuts | tie 45:00 | won 17:45 | 29,050 / 11,800 |
 | Voltron | lost 35:29 | won 19:32 | 32,600 / 3,700 |
 
-Read this as "nothing stalls any more", not as nine wins. A copy only walks at us: no focus fire, no spells, no upgrades, tanks never
+Not nine wins to count on, and not stable either: played again an hour later, the copies of v1 and Voltron stood undecided at 20:00
+(next section). A copy only walks at us: no focus fire, no spells, no upgrades, tanks never
 siege, and it does not answer what we do. Copied ladder attacks that start between 5:20 and 8:40 are harder: four of seven were held,
 and the fight at home decided the other three, not the money. That was spent in all seven.
 
-**Tried and dropped: let a full bank pay for worse fights.** At 200 supply the bank grows by almost 2,000 minerals a minute, so with
-3,000 banked and 12 gateways a trade of one for two could be worth it. Letting the fight judge accept that made two copies shorter by 50 s
-(Voltron 18:40, v1 16:54), and a third (BigDaddy, won at 16:10 without it) was still open at 20:00. The judge already accepts about 0.7
-killed per lost when we are full and rich.
+## Full supply and a full bank
+
+At 200 supply the bank grows by almost 2,000 minerals a minute, and nothing changes until somebody dies. Copies of two Terran
+opponents (v1 and Voltron) stood undecided at 20:00 like that: we had 23,000 minerals, 12 to 20 gateways, and had lost next to
+nothing. Three reasons, three changes:
+
+| Reason | How big | Now | Switch |
+| --- | --- | --- | --- |
+| The gateways fill the supply before the units that win against Terran are out | Full at 9:00 with one colossus of the six we want, two to three immortals and 45 stalkers and zealots. The third to fifth phoenix took the last room, from 190 supply on | The gateways leave room for the next two units of each robotics facility and for the phoenixes. Right after a lost fight they fill it | `BULWARK_ROOM_FOR_PLAN` |
+| Attacks set out because of the bank and turn round when they meet the army | Seven times from 10:45 to 17:29 | A worse trade is good enough when we have more bases, see below | `BULWARK_BANK_PAYS` |
+| 12 gateways, because the main is full | They bring back 5,400 of army a minute, 20 bring back 9,000 | From 2,000 minerals at full supply, a gateway that fits nowhere gets a pylon at another base | `BULWARK_BANK_GATEWAYS` |
+
+**When does a bad trade pay?** 68 ladder games have 21 moments with full supply and 3,000 minerals banked in which 40 seconds
+cost us 1,500 or more. Two minutes later we were full again, or nearly, after 19 of them. The other two were in games we lost:
+
+| Game | Trade | Army before | Bases | What happened |
+| --- | --- | --- | --- | --- |
+| Voltron, 12:25 | 5,650 for 1,450 | 9,625 against 6,325 | 5 against 9 | They had 4,900 minerals banked and rebuilt too |
+| Blinkstep, 13:05 | 3,050 for 2,100, then everything | 10,350 against 11,050 | 5 against 5 | 10,000 minerals and 12 gateways made 11 units every 20 s, and their army killed those as they came |
+
+In the games we won, 11 of the 14 such trades were against somebody with next to nothing in the bank, the other three against
+less than half our army. A bank can't be scouted, bases can. So:
+
+- The bar goes down by log2(our bases / their bases), at most 1.5, and only as far as bank and gateways bring the losses back
+  within a minute. We know their number of bases well: right in 33 of 42 looks after 8:00, one short in 7.
+- Not at all when what is left of them after the fight would be stronger than what we have left and make in a minute.
+- The same allowance holds for calling off a running attack, or it would leave halfway (`Judge._going_wrong`, `bad_trade`).
+
+**Three quick games with all of it, no errors.** Copies of ladder opponents with 30% more units, one game each:
+
+| Opponent | Before | Now |
+| --- | --- | --- |
+| v1 (Terran) | undecided at 20:00 (won at 17:44 an hour earlier), one colossus and three immortals begun by 10:03 | won at 16:33, four colossi and three immortals by 10:03, then 12,750 killed for 4,500 in the minute after 13:00 |
+| Voltron (Terran) | undecided at 20:00, 14,300 killed (won at 19:32 an hour earlier) | still undecided at 20:00, but the last base was gone at 19:45: 33,400 killed for 6,675. Four attacks turned back until 13:28, at 15:36 it stayed in a fight it used to leave |
+| Prodoc (Protoss) | won at 12:10 | won at 11:43 |
+
+A copy never runs out of money, so the bases we destroy do nothing to it, and it does not come after us when a fight goes wrong. The
+ladder has to show whether these trades are as good against somebody who does.

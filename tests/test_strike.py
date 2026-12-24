@@ -44,6 +44,9 @@ def test_bad_trade_needs_real_losses():
     assert not bad_trade(lost=200, killed=0, start_value=4000)
     assert bad_trade(lost=1600, killed=500, start_value=4000)
     assert not bad_trade(lost=1600, killed=3000, start_value=4000)
+    assert bad_trade(lost=1600, killed=1000, start_value=4000)
+    assert not bad_trade(lost=1600, killed=1000, start_value=4000, pays=1.0)    # our bank replaces it, theirs can't
+    assert bad_trade(lost=1600, killed=700, start_value=4000, pays=1.0)
 
 
 def test_leaders_wait_for_the_slow_ones():

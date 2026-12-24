@@ -11,7 +11,7 @@ from sc2.units import Units
 from bot import config
 from bot.army import Army
 from bot.fight_sim import Fighter, Forecast, simulate
-from bot.judge import Judge, Way, fighter
+from bot.judge import Judge, Way, _Group, fighter
 from bot.main import BulwarkBot
 
 
@@ -218,6 +218,58 @@ def test_far_from_home_it_takes_better_odds():
         u.type_id = U.IMMORTAL
     assert way(60, few) is Way.LEAVE
     assert way(10, few) is Way.CLOSE_IN
+
+
+class Rich:
+    """Full supply and money in the bank, against an army of 8,000 in resources."""
+
+    def __init__(self, minerals=8000, bases=5, their_bases=2, gateways=20, supply=198, army=8000, their_army=8000):
+        self.ours = crowd(15, 40, 40, True)
+        self.judge, self.bot = judge_with(self.ours, crowd(16, 54, 40, False, 100))
+        self.bot.supply_used, self.bot.minerals, self.bot.vespene = supply, minerals, minerals
+        self.bot.townhalls = Halls(60)
+        self.bot.townhalls.ready = SimpleNamespace(amount=bases)
+        self.bot.structures = lambda _: SimpleNamespace(ready=SimpleNamespace(amount=gateways))
+        self.bot.scouting = SimpleNamespace(base_count=lambda: their_bases, army_estimate=lambda: their_army)
+        self.judge.army.units, self.judge.army.value = (lambda: self.ours), (lambda units: army)
+
+    def way(self, lost=6000, killed=3000, strength=0.9):
+        self.judge.forecast = lambda *a, **k: Forecast(lost, killed, 8000, 8000, 25, strength)
+        return self.judge.look("strike", self.ours).way
+
+
+def test_a_full_bank_pays_for_a_worse_trade_when_they_have_fewer_bases():
+    assert Rich().way() is Way.FIGHT
+    assert Rich(their_bases=5).way() is Way.LEAVE           # they replace it too
+    assert Rich(their_bases=9).way() is Way.LEAVE
+    assert Rich(supply=150).way() is Way.LEAVE              # the money buys more army without a fight
+    assert Rich(minerals=1500).way() is Way.LEAVE           # it pays for a third of the losses
+    assert Rich().way(6000, 300, 0.4) is Way.LEAVE          # a massacre
+
+
+def test_no_trade_after_which_they_could_finish_us():
+    """Blinkstep, ladder, 13:40: 10,000 minerals, 12 gateways, two equal armies. We lost ours, and then every new unit."""
+    assert Rich(gateways=4).way() is Way.LEAVE
+    assert Rich(their_army=14000).way() is Way.LEAVE
+    r = Rich(gateways=12)
+    even = Forecast(7900, 3150, 8000, 8000, 25, 0.9)
+    assert r.judge.bank_pays(7900) > 0
+    assert r.judge.bank_pays(7900, even) > 0
+    assert r.judge.bank_pays(7900, even, handicap=1.0) == 0
+
+
+def test_a_fight_the_bank_pays_for_is_not_called_off_halfway():
+    r = Rich()
+    g, f = _Group(lost=2500.0, trail=[(0.0, 0.0, 0.0), (12.0, 2500.0, 1000.0)]), Forecast(0, 0, 6000, 6000, 25, 1.0)
+    assert not r.judge._going_wrong(g, f)
+    r.bot.supply_used, r.bot.time = 150, r.bot.time + 10
+    assert not r.judge._going_wrong(g, f)                   # the fight itself takes us below full
+    r.bot.time += config.BANK_PAYS_SECONDS
+    assert r.judge._going_wrong(g, f)
+    r = Rich(minerals=100)
+    assert r.judge._going_wrong(g, f)
+    g.trail[-1] = (12.0, 2500.0, 200.0)
+    assert Rich().judge._going_wrong(g, f)
 
 
 def test_one_bad_look_does_not_turn_a_charge_round():

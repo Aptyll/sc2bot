@@ -37,3 +37,11 @@ def test_an_answer_of_none_is_kept_too():
     n = Nothing(at(1))
     assert n.answer() is None and n.answer() is None
     assert n.asked == 1
+
+
+def test_the_guess_of_their_army_is_worked_out_once():
+    """It is asked for many times per step. A method put in above it once took its @per_step away."""
+    from bot.scouting import Scouting
+
+    assert hasattr(Scouting.army_estimate, "__wrapped__")
+    assert hasattr(Scouting.base_count, "__wrapped__")

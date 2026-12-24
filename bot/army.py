@@ -1864,7 +1864,9 @@ class Army:
         room = macro.robo_supply() + macro.probe_supply()
         if bot.pvz is not None:
             return room + macro.flyer_room()
-        if bot.midgame.templar and self.army_supply() >= config.EXTRA_TECH_ARMY:
+        room += macro.phoenix_supply()
+        if bot.midgame.templar and self.army_supply() >= config.EXTRA_TECH_ARMY and (
+                bot.pvt is None or not config.ROOM_FOR_PLAN or macro.count(U.TEMPLARARCHIVE)):
             room += 2 * self.templar_missing()
         return room
 

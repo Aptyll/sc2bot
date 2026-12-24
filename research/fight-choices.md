@@ -65,7 +65,9 @@ group for an army 118 times instead of 170. That is the rule now.
   back, and they run down whoever leaves. In a test game 61 units that went in against ultralisks and banelings lost 29 in 15 seconds.
 - **Waiting for the tail** (`BULWARK_JOIN`): when only the head of a long column has met them and would lose, but everyone together would win, the head
   steps back to the rest for up to 8 seconds. Before, one such moment sent a whole attack home.
-- Full supply and money in the bank lower it by 0.5: we rebuild what we lose.
+- Full supply and money in the bank lower it by 0.5: we rebuild what we lose. With more bases than they have it is up to 1.5 more, as far as
+  the bank and the gateways replace the losses within a minute, and never when they could finish us after the fight (`BULWARK_BANK_PAYS`, see
+  "Full supply and a full bank" in [spending.md](spending.md)).
 - If a fight goes much worse than predicted (a fifth of the group lost in 12 seconds, for less than half of that), it is called off anyway.
 - After leaving, the next attack goes somewhere else for 90 seconds.
 - **One way home** (`way_home.py`): to one finished base that isn't behind the enemy, and to the same one until the army is there.

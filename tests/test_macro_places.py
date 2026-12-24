@@ -123,3 +123,33 @@ def test_nothing_closes_the_way_of_a_probe_that_is_still_walking():
     assert not asyncio.run(block(open_side, ordered=walking)._order_at(U.GATEWAY, (30.5, 37.5)))
     assert asyncio.run(block(open_side, [*PYLONS, (28, 37)], ordered=walking)._order_at(U.GATEWAY, (30.5, 37.5)))
     assert asyncio.run(block(open_side, ordered={(28, 37): (50.0, 2)})._order_at(U.GATEWAY, (30.5, 37.5)))    # ordered long ago
+
+
+def test_a_rich_bot_opens_a_new_place_for_a_gateway():
+    """With the main full it stayed at 12 gateways for five minutes on 8,000 to 20,000 minerals."""
+    def opened(type_id, minerals, supply=199):
+        macro = Macro.__new__(Macro)
+        macro._next_outside_search = macro._next_new_spot = 0.0
+        macro.bot = NS(time=800.0, supply_used=supply, minerals=minerals, layout=None, start_location=Point2((0, 0)),
+                       structures=Nothing())
+        macro._room = lambda: None
+
+        async def spot():
+            return True
+        macro.open_spot_at_a_base = spot
+        return asyncio.run(macro.build_outside_plan(type_id))
+
+    assert opened(U.GATEWAY, 5000)
+    assert not opened(U.GATEWAY, 1500)
+    assert not opened(U.GATEWAY, 5000, supply=150)      # the money still buys units
+    assert opened(U.TEMPLARARCHIVE, 300, supply=120)
+
+
+class Nothing(list):
+    ready = ()
+
+    def __call__(self, _):
+        return self
+
+    def exclude_type(self, _):
+        return self

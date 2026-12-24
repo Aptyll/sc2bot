@@ -121,9 +121,9 @@ def too_far_ahead(distance: dict[int, float], spread: float) -> set[int]:
     return {tag for tag, d in distance.items() if d < slow - spread}
 
 
-def bad_trade(lost: float, killed: float, start_value: float) -> bool:
-    """We are paying more than they are, and it is no longer small change."""
-    return lost > config.STRIKE_LOSS_SHARE * start_value and lost > killed
+def bad_trade(lost: float, killed: float, start_value: float, pays: float = 0.0) -> bool:
+    """We are paying more than they are, and it is no longer small change. pays: Judge.bank_pays, 1.0 for twice as much."""
+    return lost > config.STRIKE_LOSS_SHARE * start_value and lost / 2 ** pays > killed
 
 
 class Phase(Enum):
@@ -453,7 +453,8 @@ class Strike:
             self._go_home(f"their army is stronger here ({ratio:.2f})")
         if self.phase is Phase.RETREAT:
             pass
-        elif bad_trade(self._lost, self._killed() - self._killed_at_start, self._start_value):
+        elif bad_trade(self._lost, self._killed() - self._killed_at_start, self._start_value,
+                       judge.bank_pays(self._lost) if judge.on else 0.0):
             self._go_home("bad trade")
         elif core.amount < self._fewest() // 2:
             self._go_home("group too small")
