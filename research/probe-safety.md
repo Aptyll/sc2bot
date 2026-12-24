@@ -34,7 +34,7 @@ Every 0.18 s, for every base, in minerals:
 - The line empties if leaving is at least 100 cheaper, and fills again when waiting costs more than going back.
 - A nexus about to fall is left 8 seconds before.
 - One weak unit doesn't stop a base: only the probe it hits runs. Unless it kills two probes in 6 seconds.
-- **Stand:** where a raider is alone in a mineral line and no army is near, 7 to 10 probes attack it together, if that
+- **Stand:** where a few raiders are in a mineral line and no army is near, the probes attack them together, if that
   costs less than mining on or leaving. Details below.
 - Where the rush defense (`bot/rush.py`) fights together with the probes, nobody leaves.
 
@@ -71,8 +71,9 @@ nowhere to run, and after 6:00 probes were never sent to fight. In 22 recorded l
 died like that, 30 of them to a single Reaper, which probes can't catch. A person who sees it will do it on purpose.
 
 The rule adds up the fight for every number of probes and takes the cheapest one that wins. Not against flyers, splash, or
-marines with a medivac. They go on as long as they do at least a fifth of the damage they could, and else stop for 30
-seconds, or 60 if the raiders are faster than they are (Reapers, Stalkers). `BULWARK_PROBES_STAND=0` switches it off.
+marines with a medivac. They go on as long as the raiders will be dead within 18 seconds at the speed they really go down.
+If not, or if nobody has reached them after 6 seconds, they stop for 30 seconds, or 60 if the raiders are faster than they
+are (Reapers, Stalkers). `BULWARK_PROBES_STAND=0` switches it off.
 
 The first version:
 
@@ -115,8 +116,9 @@ Practice fights in the 4.10 client, in the mineral line, raiders that go for the
 
 With 141 more of them, 18 kinds of raids against groups of 6, 10 and 16 probes, the bot now knows what a fight costs
 (`stand_fight`): each probe does 90% of what its weapon could, 14 have room around one raider, and a probe is out after
-36 damage. Of the damage by raiders with a gun 85% ends in dead probes, of that by Zerglings and Zealots 15%. The model
-is off by 1 probe and 1.5 seconds on average.
+36 damage, or 65 if the raiders have no gun and must walk to the next one. Of the damage by raiders with a gun 85% ends in
+dead probes, of that by Zerglings and Zealots 19%. It says the right winner for 53 of the 54 groups, and is off by 0.8
+probes and 1.3 seconds on average.
 
 FILLTABLE
 

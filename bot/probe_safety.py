@@ -210,6 +210,7 @@ class Raider:
     hp: float
     dps: float                    # damage per second against probes
     kills: float                  # this share of that damage ends in dead probes. The rest is on probes that step out in time
+    takes: float                  # a probe is out of the fight after this much of it
 
 
 def stand_fight(probes: int, crew: int, probe_dps: float, raiders: list[Raider], gap: float) -> tuple[float, float]:
@@ -220,13 +221,13 @@ def stand_fight(probes: int, crew: int, probe_dps: float, raiders: list[Raider],
     next. Fits 141 practice fights against 18 kinds of raids with 6, 10 and 16 probes.
     """
     left = sorted(raiders, key=lambda r: r.hp)
-    seconds = lost = damage = done = 0.0
+    seconds = lost = out = done = 0.0
     while left:
-        alive = min(probes, crew - damage / config.STAND_TAKES)
+        alive = min(probes, crew - out)
         if alive < 1 or seconds > config.STAND_LONGEST:
             return math.inf, seconds
         seconds += 0.25
-        damage += 0.25 * sum(r.dps for r in left)
+        out += 0.25 * sum(r.dps / r.takes for r in left)
         lost += 0.25 * sum(r.dps * r.kills for r in left) / PROBE_HP
         if seconds > gap:
             done += 0.25 * probe_dps * config.STAND_HITS * min(alive, config.STAND_ROOM * len(left))
@@ -511,8 +512,8 @@ class ProbeSafety:
 
     def _stand_plan(self, foes: list[Unit], crew: int, gap: float) -> tuple[int, float]:
         """(how many probes to send, what that costs): the cheapest number that wins. 0: don't."""
-        raiders = [Raider(u.health + u.shield, self._dps(u), config.STAND_KILLS_MELEE if u.ground_range < 2 else config.STAND_KILLS)
-                   for u in foes]
+        gun, claws = (config.STAND_KILLS, config.STAND_TAKES), (config.STAND_KILLS_MELEE, config.STAND_TAKES_MELEE)
+        raiders = [Raider(u.health + u.shield, self._dps(u), *(claws if u.ground_range < 2 else gun)) for u in foes]
         dps = sum(max(0.5, PROBE_DAMAGE - u.armor) for u in foes) / len(foes) / PROBE_COOLDOWN
         best = (0, math.inf)
         for n in range(3, min(crew, config.STAND_MOST) + 1):
