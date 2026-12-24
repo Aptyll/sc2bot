@@ -182,6 +182,7 @@ footer nav a[aria-current="page"] { color: var(--muted); }
 .bars div { font-size: .92rem; color: var(--muted); }
 .bars b { color: var(--text); font-variant-numeric: tabular-nums; float: right; }
 .bars i { display: block; height: 14px; margin-top: 5px; border-radius: 0 4px 4px 0; background: var(--neutral); width: calc(var(--v) * 1%); }
+.bars.foe i { background: var(--them); }
 .bars .hot i { background: var(--us); }
 .idea:has(.dropped) .hot i { background: var(--muted); }   /* gold only for what is in the bot */
 
