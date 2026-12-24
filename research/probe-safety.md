@@ -34,6 +34,8 @@ Every 0.18 s, for every base, in minerals:
 - The line empties if leaving is at least 100 cheaper, and fills again when waiting costs more than going back.
 - A nexus about to fall is left 8 seconds before.
 - One weak unit doesn't stop a base: only the probe it hits runs. Unless it kills two probes in 6 seconds.
+- **Stand:** where a raider is alone in a mineral line and no army is near, 7 to 10 probes attack it together, if that
+  costs less than mining on or leaving. Details below.
 - Where the rush defense (`bot/rush.py`) fights together with the probes, nobody leaves.
 
 Settings are the `RAID_*` block in `bot/config.py`. None of them is delicate: changing 17 of them one at a time moved
@@ -51,7 +53,46 @@ whether the raiders came after the probes or not.
 
 Ladder raids: no clear gain. Many are attacks by the whole army, where everything dies in the end. They also showed a
 bug: the bot kept pulling probes to fight at the base the others had just left, one by one, and nearly all of them
-died. That is fixed, but the ladder raids were not counted again after the fix. The ladder will show it.
+died. That is fixed. Six other ladder raids played again on the version of 03:40 UTC, with everything the other threads
+had merged by then: 48 probes lost, where 124 died in the real games in the same seconds.
+
+The version that went live differs from the one counted above in one point: nobody goes to fight at a base the others
+have left. A quick check on 21 of the staged raids gave 13.8 lost, against 16.4 without and 11.5 for the version above.
+So the gain on staged raids is smaller than the table says. The difference comes mostly from raids by a whole army on a
+nexus that the practice game puts back at once.
+
+Three cloaked Banshees at 4:25, copied from a ladder opponent (`tools/rush_lab.py --rushes banshee`): 11 probes lost by
+6:30 before, 1 by 7:00 with this and the earlier detection. One game each.
+
+## Probes fight a lone raider together
+
+In a replayed ladder raid one Adept killed 14 of 33 probes in 33 seconds. The other base was under attack, so there was
+nowhere to run, and after 6:00 probes were never sent to fight. In 22 recorded ladder games only 65 of 1,317 lost probes
+died like that, 30 of them to a single Reaper, which probes can't catch. A person who sees it will do it on purpose.
+
+The rule adds up the fight: six probes have room around one raider, they do 65% of what their weapon could (a ladder
+bot's Adept that kept moving took 37%), and the raider shoots until it is dead. Not against flyers, splash, anything
+that shoots and is faster than a probe, or marines with a medivac. If they have not won in twice the time it should
+take, they stop for 30 seconds. `BULWARK_PROBES_STAND=0` switches it off.
+
+| Raid, with none of our army at home | Raids | Probes lost per raid, before | with | Mined, before | with |
+|---|---|---|---|---|---|
+| One raider that shoots and can be caught (Marine, Marauder, Roach, Hydralisk) | 4 | 4.8 | 1.5 | 2,336 | 2,702 |
+| 2 or 3 of those | 3 | 10.3 | 6.3 | 1,878 | 2,165 |
+| 1 to 8 Zerglings, Zealots or Adepts | 8 | 5.1 | 3.5 | 2,410 | 2,506 |
+| 6 Marines, 2 Reapers, 1 Stalker | 3 | 15.7 | 14.0 | 2,022 | 2,115 |
+| All | 18 | 7.7 | 5.3 | 2,240 | 2,428 |
+
+One game per race (`tools/raid_lab.py --drill 3`), so single rows are rough. Against Zerglings, Zealots and Adepts the
+old rule already sent probes, but only before 6:00, and these raids came before that. The Adept raid from the ladder,
+played again, cost 7 and 10 probes instead of 14.
+
+## Stalkers next to an intruder keep shooting it
+
+The guards of the main mineral line take care of small raids alone, so that the army holds its place. In the loss to
+yenniku four stalkers were shooting at a Banshee when it came close enough to the main to be the guards' business. They
+walked back to their posts, it cloaked, and it killed 28 of 37 probes. Now every stalker within 12 of an intruder it can
+see helps the guards (`EarlyPositions.leave_to_guards`).
 
 ## What we tried that didn't work
 
