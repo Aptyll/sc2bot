@@ -130,3 +130,42 @@ def test_templar_are_bought_in_pairs(templar, archons, gas, supply_left, wanted)
 ])
 def test_supply_stays_free_for_archons(templar, archons, gas, held):
     assert templar_army(templar, archons, gas).held_supply() == held
+
+
+@pytest.mark.parametrize("unit, minerals, gas, ok", [
+    (U.ZEALOT, 400, 80, True),                  # held back is gas for an immortal, and a zealot needs none
+    (U.ZEALOT, 370, 80, False),                 # its minerals stay held back
+    (U.STALKER, 900, 80, False),
+    (U.STALKER, 900, 150, True),
+])
+def test_held_back_gas_does_not_stop_zealots(unit, minerals, gas, ok):
+    from bot.main import BulwarkBot
+
+    cost = {U.ZEALOT: (100, 0), U.STALKER: (125, 50)}
+    bot = SimpleNamespace(
+        minerals=minerals, vespene=gas, reserve_minerals=275, reserve_vespene=100, macro=SimpleNamespace(saving_for=U.IMMORTAL),
+        can_afford=lambda t: minerals >= cost[t][0] and gas >= cost[t][1],
+        calculate_cost=lambda t: SimpleNamespace(minerals=cost[t][0], vespene=cost[t][1]))
+    assert BulwarkBot.can_spend(bot, unit) is ok
+
+
+def next_unit(minerals, gas, stalkers=8, zealots=9):
+    """The next gateway unit while 275 minerals and 100 gas are held back for an immortal."""
+    from sc2.units import Units
+
+    army = Army.__new__(Army)
+    kinds = [U.STALKER] * stalkers + [U.ZEALOT] * zealots + [U.SENTRY] * 3 + [U.IMMORTAL] * 6
+    army.units = lambda: Units([SimpleNamespace(type_id=t) for t in kinds], None)
+    army.army_supply, army.sentries_scheduled, army.wants_templar = lambda: 68, lambda: 3, lambda: False
+    army.bot = SimpleNamespace(
+        time=780, minerals=minerals, vespene=gas, reserve_minerals=275, reserve_vespene=100, midgame_tech=False,
+        pvp=plan(GROUND_ARMY, time=780), pvz=None, structures=lambda t: SimpleNamespace(ready=[1]), already_pending=lambda t: 0,
+        scouting=SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(mix={"stalker": 0.8, "zealot": 0.1, "sentry": 0.1}))),
+        can_spend=lambda t: minerals - 125 >= 275 and gas - 50 >= 100,
+        macro=SimpleNamespace(under_threat=lambda: False, losing_early=lambda: False, gas_for_blink=False))
+    return army.desired_type()
+
+
+def test_zealots_when_the_gas_is_held_back():
+    assert next_unit(6000, 200) == U.STALKER
+    assert next_unit(6000, 80) == U.ZEALOT

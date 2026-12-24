@@ -205,7 +205,9 @@ class BulwarkBot(BotAI):
         if self.macro.saving_for == type_id:
             return True
         cost = self.calculate_cost(type_id)
-        return self.minerals - cost.minerals >= self.reserve_minerals and self.vespene - cost.vespene >= self.reserve_vespene
+        # What costs no gas can't take any: with 80 gas held back for an immortal, 12 warpgates stood idle on 6,000 minerals.
+        gas_left = not cost.vespene or self.vespene - cost.vespene >= self.reserve_vespene
+        return self.minerals - cost.minerals >= self.reserve_minerals and gas_left
 
     def has_ability(self, ability) -> bool:
         """True if the connected game client knows this ability (older clients lack some)."""
