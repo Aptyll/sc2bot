@@ -36,6 +36,8 @@ def self_test() -> int:
     from sc2.main import run_game  # noqa: F401
     from sc2.player import Bot, Human  # noqa: F401
 
+    import window_layout  # noqa: F401
+    from bot import human_game  # noqa: F401
     from bot.main import BulwarkBot
 
     BulwarkBot()
@@ -178,6 +180,8 @@ def main() -> int:
     from sc2.main import run_game
     from sc2.player import Bot, Computer, Human
 
+    import window_layout
+    from bot import human_game
     from bot.main import BulwarkBot
 
     races = {"random": Race.Random, "protoss": Race.Protoss, "terran": Race.Terran, "zerg": Race.Zerg}
@@ -191,23 +195,21 @@ def main() -> int:
         print(f"\nStarting: Bulwark vs the {difficulty} AI ({race_key}). One StarCraft II window opens and shows")
         print("the bot's view. You can move the camera around; don't click units, the bot is playing them.\n")
         players = [bot, Computer(races[race_key], getattr(Difficulty, difficulty))]
+        bot_result = run_game(sc2maps.Map(map_path), players, realtime=True, save_replay_as=str(replay))
     else:
         print("\nStarting. Two StarCraft II windows will open:")
         print("  - the left one ('Challenger') is yours,")
         print("  - the right one is the bot's. Leave it alone.")
         print("The game runs at normal speed. Good luck!\n")
-        players = [Human(races[race_key], name="Challenger"), bot]
-        import window_layout
-
         window_layout.start()  # side by side: yours on the left, the bot's on the right
-    result = run_game(sc2maps.Map(map_path), players, realtime=True, save_replay_as=str(replay))
-    bot_result = result[1] if isinstance(result, list) else result
+        bot_result = human_game.play(sc2maps.Map(map_path), Human(races[race_key], name="Challenger"), bot, str(replay))
     if watch:
         verdict = {"Victory": "Bulwark won.", "Defeat": "The built-in AI won.", "Tie": "A tie."}
     else:
         verdict = {"Defeat": "You won! Send Noah the replay.", "Victory": "The bot won this one.", "Tie": "A tie."}
-    print("\n" + verdict.get(getattr(bot_result, "name", ""), f"Result: {result}"))
-    print(f"Replay saved to: {replay}")
+    print("\n" + verdict.get(getattr(bot_result, "name", ""), "The game ended without a result."))
+    if replay.exists():
+        print(f"Replay saved to: {replay}")
     pause()
     return 0
 
