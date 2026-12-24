@@ -40,6 +40,7 @@ class Posts:
         self.army = army
         self.bot = army.bot
         self._ground: Ground | None = None
+        self._ground_open = False            # was the mineral wall gone when we made it?
         self._key: frozenset | None = None
         self.bases = 0
         self._outer: list[int] = []           # nexus tags
@@ -64,9 +65,13 @@ class Posts:
 
     @property
     def ground(self) -> Ground:
-        if self._ground is None:
-            bot = self.bot
+        """Made again once the mineral wall in front of our third base is gone (Torches): made before, everything here thought for the
+        rest of the game that two bases 37 cells apart were 76 apart."""
+        bot = self.bot
+        if self._ground is None or self._ground_open != bot.third_base.path_open:
+            self._ground_open = bot.third_base.path_open
             self._ground = Ground(_walk_grid(bot), bot.start_location, bot.scouting.enemy_main_guess)
+            self._roads, self._way_key, self._middle_key, self._key = {}, None, None, None
         return self._ground
 
     def outer(self) -> list[Unit]:
@@ -150,18 +155,17 @@ class Posts:
         if sum(value for _, value, _, _ in theirs) < enough:
             return None
         places, values, speeds, ages = zip(*theirs)
-        between, *walks = self.ground.walks(posts[0], [posts[1], *places])
+        between, here, *walks = self.ground.walks(posts[0], [posts[1], self.exposed or posts[0], *places])
+        here = min(here, between) if self.exposed is not None else None
         times = [arrival(w, speeds, ages, values, enough) for w in (walks, self.ground.walks(posts[1], list(places)))]
-        far = waiting_place(*times, between, config.TOGETHER_SPARE)
-        if far is None:
-            return None
+        far = waiting_place(*times, between, config.TOGETHER_SPARE, config.TOGETHER_MARGIN, here)
+        if far is None or far == here:
+            return self.exposed if far is not None else None
         if self.exposed is None:
             log.info("[%s] their army could be at our posts (%.0f, %.0f) and (%.0f, %.0f) in %.0f and %.0f s, they are %.0f apart",
                      self.bot.time_formatted, *posts[0], *posts[1], *times, between)
-        if far < config.TOGETHER_STEP:
-            return posts[0]
-        if between - far < config.TOGETHER_STEP:
-            return posts[1]
+        if min(far, between - far) < config.TOGETHER_SNAP:
+            return posts[0 if far <= between - far else 1]      # room for an arc is there, not beside the nexus
         way = self._way(posts[0], posts[1])
         return Point2(way[round(far / between * (len(way) - 1))]) if way else posts[0 if times[0] < times[1] else 1]
 
@@ -173,12 +177,18 @@ class Posts:
         """
         scouting, now = self.bot.scouting, self.bot.time
         coming = scouting.incoming_army()
-        if coming is not None:
-            # Often only the front of it is in sight. Two practice pushes arrived while we still believed in the place
-            # where we had seen the rest half a minute earlier.
-            value = scouting.could_be_at(coming.center, config.TOGETHER_REMEMBER)
+        front = (coming.center, coming.last_seen) if coming is not None else None
+        if front is None:
+            seen = scouting.enemy_army_cluster(max_age=config.TOGETHER_FRONT_SEEN)
+            if seen is not None and seen[1] >= config.TOGETHER_FRONT * enough:
+                front = seen[0], seen[2]
+        if front is not None:
+            # Often only the front of it is in sight. Two practice pushes arrived while we still believed in the place where we had
+            # seen the rest half a minute earlier. Whoever had the time to walk there is there.
+            where, at = front
+            value = scouting.could_be_at(where, config.TOGETHER_REMEMBER)
             if value >= enough:
-                return [(coming.center, value, self._their_pace(coming.center), now - coming.last_seen)]
+                return [(where, value, self._their_pace(where), now - at)]
         return scouting.whereabouts(config.TOGETHER_MEMORY)
 
     def _their_pace(self, center: Point2) -> float:

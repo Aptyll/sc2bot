@@ -757,6 +757,10 @@ SPLIT_REJOIN_SECONDS = 8.0        # stay together this long after a big attack i
 TOGETHER = _flag("BULWARK_TOGETHER", True)
 TOGETHER_SPARE = 6.0              # seconds the other half should be there before them
 TOGETHER_STEP = 6.0               # a new waiting place must be this far from the old one, or be one of the two posts
+TOGETHER_SNAP = 12.0              # closer than this to one of the two posts: we wait at the post itself
+TOGETHER_MARGIN = 3.0             # we stay where we wait as long as we are at both posts this many seconds before them
+TOGETHER_FRONT = 0.4              # a group in sight worth this much of "their army" is its front: the others may be behind it...
+TOGETHER_FRONT_SEEN = 2.0         # ...if we saw it this many seconds ago
 TOGETHER_HOLD = 8.0               # stay together this long after the last sign of danger
 TOGETHER_MEMORY = 40.0            # seconds since we saw their army; until then it may have walked on
 TOGETHER_REMEMBER = 120.0         # with the front of an army in sight, who else may be there: everyone seen this recently
@@ -908,7 +912,7 @@ BLINK_MIN_ARMY = 8                # army supply that must stand before twilight/
 CHARGE_TIME = 9 * 60              # Charge after Blink, once zealots join in numbers
 # Spare minerals now make zealots while gas is short: 13 to 18 of them at 8:00 in quiet games, and Charge was done at 10:35.
 CHARGE_FOR_ZEALOTS = _flag("BULWARK_CHARGE_FOR_ZEALOTS", True)
-CHARGE_ZEALOTS = 8                # with this many, Charge follows Blink directly
+CHARGE_ZEALOTS = 8                # with this many, Charge follows Blink directly, and against Terran it gets chrono boost
 
 # Late game robotics units (immortals, colossi) on top of the gateway army.
 LATE_TECH = True
@@ -977,7 +981,8 @@ PVT_ARMORED = 0.65                # ...unless this much of their ground army is 
 PVT_ARMORED_MIN_EVIDENCE = 2000.0
 PVT_WAIT_FOR_BAY = 25.0           # no immortal in the last seconds before the bay stands: with chrono boost it takes 26
 BAY_SECONDS = 46.4                # Robotics Bay
-PVT_LANCE_COLOSSI = 2 if PVT_SPLASH else 1      # the longer range comes with this one
+PVT_LANCE_COLOSSI = int(_number("BULWARK_LANCE_COLOSSI", 1))     # the longer range comes with this one: with the second it was done
+                                  # at 8:35 to 8:50, in the middle of the fight against a push that left at 8:20
 PVT_PHOENIXES_AFTER = 2 if PVT_SPLASH else 0    # stargate for the phoenix guards after this many colossi, unless air units are seen...
 PVT_PHOENIXES_BY = 8 * 60                       # ...or from this second on
 PVT_IMMORTALS = 5

@@ -74,12 +74,14 @@ def line():
     """Our 20 units at a base at (50, 40), the enemy comes from above."""
     bot = NS(time=500.0, time_formatted="8:20", macro=NS(enemy_race=lambda: Race.Terran), in_map_bounds=lambda p: True,
              in_pathing_grid=lambda p: True, get_terrain_z_height=lambda p: 10.0,
+             scouting=NS(could_be_at=lambda where, max_age: 0.0),
              _distance_units_to_pos=lambda units, to: [u.distance_to(to) for u in units])
     ours = Units([Unit(i, kind, 45 + i % 10, 46 + i // 10, 0.1 if kind is U.ZEALOT else 6.0) for i, kind in enumerate(OURS)], bot)
     hall = NS(position=Point2((50, 40)))
     bot.townhalls = Units([Unit(900, U.NEXUS, 50, 40)], bot)
     bot.workers = Units([], bot)
-    army = NS(bot=bot, foes=[], shots=[], value=lambda units: 150.0 * len(list(units)), _body=lambda units: list(units),
+    ground = Ground(np.ones((100, 100), dtype=bool), (50, 5), (50, 95))
+    army = NS(bot=bot, foes=[], shots=[], posts=NS(ground=ground), value=lambda units: 150.0 * len(list(units)), _body=lambda units: list(units),
               cast_shield=lambda *a: False)
     army._enemies_around = lambda where, radius, memory: army.foes
     army.enemy_fighters = lambda: Units(army.foes, bot)
@@ -128,6 +130,23 @@ def test_holds_its_place_and_shoots_what_comes_in_range(line):
     assert line.army.shots and not [u for u in line.ours if u.type_id is U.STALKER and u.orders[-1][0] == "attack"]
 
 
+def test_the_front_of_an_army_is_no_raid(line):
+    line.army.foes = _marines(3, 66)
+    assert not line.line.run(line.ours)
+    line.bot.scouting.could_be_at = lambda where, max_age: 4000.0       # 60 others were seen 20 s ago, 50 cells behind them
+    assert line.line.run(line.ours)
+
+
+def test_not_against_an_army_on_the_other_side_of_a_rock(line):
+    line.army.foes = _marines(30, 68)
+    walk = np.ones((100, 100), dtype=bool)
+    walk[60, :90] = False
+    line.army.posts.ground = Ground(walk, (50, 5), (50, 95))
+    assert not line.line.run(line.ours)
+    line.army.posts.ground = Ground(np.ones((100, 100), dtype=bool), (50, 5), (50, 95))
+    assert line.line.run(line.ours)
+
+
 def test_over_when_enough_of_us_can_shoot_or_they_hit_us(line):
     line.army.foes = _marines(30, 70)
     assert line.line.run(line.ours)
@@ -169,10 +188,10 @@ def test_they_dont_come(line):
 def _posts(their_place, seen=495.0, value=4000.0, main=(75, 75)):
     posts = Posts.__new__(Posts)
     posts._ground = Ground(np.ones((80, 80), dtype=bool), (5, 5), main)
-    posts._way_key, posts.their_place, posts._looked_at, posts._roads = None, None, -99.0, {}
+    posts._ground_open, posts._way_key, posts.their_place, posts._looked_at, posts._roads = False, None, None, -99.0, {}
     s = Scouting.__new__(Scouting)
     s.units = {i: Sighting(U.MARINE, Point2(their_place).offset((i % 3, i // 3)), seen, value / 6) for i in range(6)} if their_place else {}
-    posts.bot = s.bot = NS(time=500.0, scouting=s)
+    posts.bot = s.bot = NS(time=500.0, scouting=s, third_base=NS(path_open=False))
     posts.army = NS(value=lambda units: 7000.0, units=list)
     return posts
 
@@ -217,3 +236,20 @@ def test_a_lookout_on_the_road_comes_before_one_at_a_future_base(their_place, fi
         assert len(spots) == 2 and spots[0].distance_to(bases[0]) < 8
     else:
         assert spots[0].distance_to(Point2(first)) < 2.5 and len(spots) == 3
+
+
+def test_new_ways_once_the_mineral_wall_is_gone():
+    """Two bases behind a wall of patches: the way through it is short, the way around it long."""
+    walk = np.ones((80, 80), dtype=bool)
+    walk[40, :70] = False
+    grid = NS(data_numpy=walk)
+    bot = NS(game_info=NS(pathing_grid=grid), start_location=Point2((10, 10)), scouting=NS(enemy_main_guess=Point2((70, 70))),
+             third_base=NS(path_open=False), time=300.0)
+    posts = Posts(NS(bot=bot))
+    a, b = Point2((10, 30)), Point2((10, 50))
+    assert posts.ground.walks(a, [b])[0] > 100
+    grid.data_numpy = np.ones((80, 80), dtype=bool)
+    assert posts.ground.walks(a, [b])[0] > 100      # nobody told us
+    bot.third_base.path_open = True
+    ground = posts.ground
+    assert ground.walks(a, [b])[0] < 21 and posts.ground is ground

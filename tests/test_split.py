@@ -130,6 +130,15 @@ def test_everyone_waits_where_both_posts_are_equally_in_reach():
     assert waiting_place(5, math.inf, 68, 6) == 0       # there is no way for them to the second one
 
 
+def test_everyone_stays_as_long_as_both_posts_are_in_reach():
+    # We wait at the first post, 34 cells or 8.5 s from the second one.
+    assert waiting_place(9, 12, 34, 6, margin=3, here=0) == 0       # the best place would be 11 cells away, but it's not needed
+    assert waiting_place(9, 11, 34, 6, margin=3, here=0) == 13      # now it is: we would be there 2.5 s before them
+    assert waiting_place(9, 11, 34, 6, margin=3, here=13) == 13
+    assert waiting_place(2.5, 14, 34, 6, margin=3, here=0) == 0     # here they come
+    assert waiting_place(16, 16, 34, 6, margin=3, here=0) is None   # gone
+
+
 def test_an_army_is_there_when_enough_of_it_is():
     # Three groups: 30 cells away in sight, 60 cells away 10 s ago, and tanks that are slower.
     walks, speeds, ages, values = [30, 60, 60], [3, 3, 2], [0, 10, 0], [1000, 4000, 2000]
@@ -144,13 +153,13 @@ def test_an_army_is_there_when_enough_of_it_is():
 def _posts(their_army, seen_at, at_home=False, our_value=7000.0, now=500.0, unit=U.IMMORTAL):
     """Two posts 60 cells apart on open ground, and what the scouts know about their army: (place, value)."""
     posts = Posts.__new__(Posts)
-    posts._ground, posts._way_key = open_ground(), None
+    posts._ground, posts._ground_open, posts._way_key = open_ground(), False, None
     posts.exposed, posts._watched_at, posts._exposed_at = None, -99.0, -99.0
     s = Scouting.__new__(Scouting)
     s.units = {} if their_army is None else {1: Sighting(unit, Point2(their_army[0]), seen_at, their_army[1])}
     s.away_from_their_bases, s.incoming_army = lambda where: not at_home, lambda: None
     posts.bot = s.bot = SimpleNamespace(
-        time=now, time_formatted="8:20", scouting=s, is_visible=lambda where: False,
+        time=now, time_formatted="8:20", scouting=s, is_visible=lambda where: False, third_base=SimpleNamespace(path_open=False),
         game_data=SimpleNamespace(units={unit.value: SimpleNamespace(_proto=SimpleNamespace(movement_speed=2.25))}))
     posts.army = SimpleNamespace(value=lambda units: our_value)
     return posts
@@ -183,6 +192,15 @@ def test_a_few_that_stay_in_sight_dont_keep_the_others_where_they_were():
     p = _posts(((79, 40), 4000), 475)
     p.bot.scouting.units[2] = Sighting(U.IMMORTAL, Point2((79, 40)), 500, 500.0)
     assert p._watch([HERE, THERE], []).distance_to(Point2((10, 40))) < 2
+
+
+def test_the_others_are_behind_those_in_sight():
+    # 70 cells away 15 s ago. Now a third of them is in sight at the second post: the rest is no longer everywhere.
+    p = _posts(((79, 40), 3000), 485)
+    assert 30 < p._watch([HERE, THERE], []).y < 50
+    p.bot.scouting.units[2] = Sighting(U.IMMORTAL, Point2((30, 70)), 500, 1500.0)
+    p._watched_at = -99.0
+    assert p._watch([HERE, THERE], []) == THERE
 
 
 def test_an_army_that_left_its_base_may_be_on_its_way():

@@ -32,6 +32,7 @@ from scipy.optimize import linear_sum_assignment
 from bot import config
 from bot.engage import SIEGE
 from bot.shots import loaded
+from bot.split import Ground
 
 if TYPE_CHECKING:
     from bot.army import Army
@@ -113,6 +114,7 @@ class LineUp:
         self._hit_at: float | None = None
         self._health = 0.0
         self._came: list[tuple[float, float]] = []      # (time, distance) of the last two seconds
+        self._ways: tuple[Ground, Point2, Callable[[Pos], float]] | None = None     # walking distances from where we stand
 
     def _wanted(self, army: Units) -> bool:
         return (self.on and self.bot.time >= config.LINE_UP_FROM and army.amount >= config.LINE_UP_UNITS
@@ -143,12 +145,13 @@ class LineUp:
         body = self.army._body(army)
         center = Point2.center([u.position for u in body])
         foes = [e for e in self.army._enemies_around(center, config.LINE_UP_SEEN, memory=4.0) if not e.is_flying and not e.is_structure]
-        if not foes or not self._is_an_army(foes, army):
+        if not foes:
             return False
         here, there = _xy(body), _xy(foes)
         away = gaps(there, here)
         gap, first = float(away.min()), foes[int(away.argmin())].position
-        if gap > config.LINE_UP_FAR + (0 if self.middle is None else 6):
+        far = config.LINE_UP_FAR + (0 if self.middle is None else 6)
+        if gap > far or self._walk(center, first) > far + 8 or not self._is_an_army(foes, first, army):
             return False
         if now - self._near_at > config.LINE_UP_AGAIN:
             self._over, self._hit_at, self._since, self._health, self._came = False, None, now, 0.0, []
@@ -180,11 +183,20 @@ class LineUp:
         self._order(army, arc)
         return True
 
-    def _is_an_army(self, foes: list[Unit], army: Units) -> bool:
-        """A raid is no reason, and against those that fight hand to hand everybody close together is better."""
+    def _walk(self, center: Point2, first: Point2) -> float:
+        """How far they have to walk to where we stand. Behind a rock they may be on their way to another base."""
+        ground = self.army.posts.ground
+        if self._ways is None or self._ways[0] is not ground or self._ways[1].distance_to(center) > 4:
+            self._ways = ground, center, ground.walks_from(center)
+        return self._ways[2](first)
+
+    def _is_an_army(self, foes: list[Unit], first: Point2, army: Units) -> bool:
+        """A raid is no reason, and against those that fight hand to hand everybody close together is better. Often only the front
+        of an army is in sight: who else may be there by now counts too."""
         value = self.army.value(foes)
         far = self.army.value([e for e in foes if e.ground_range >= 4])
-        return value >= max(config.LINE_UP_VALUE, config.LINE_UP_SHARE * self.army.value(army)) and far >= 0.5 * value
+        whole = max(value, self.bot.scouting.could_be_at(first, config.TOGETHER_REMEMBER))
+        return whole >= max(config.LINE_UP_VALUE, config.LINE_UP_SHARE * self.army.value(army)) and far >= 0.5 * value
 
     def _why_over(self, army: Units, body: list[Unit], there: np.ndarray, gap: float, first: Point2, siege: bool) -> str | None:
         bot, now = self.bot, self.bot.time

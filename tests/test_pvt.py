@@ -161,11 +161,22 @@ def test_storm_waits_for_colossi_or_spare_gas():
     assert not robotics(units=BIO + Counter({U.VIKINGFIGHTER: 11}))._colossi_first()
 
 
-def test_the_lance_comes_with_the_second_colossus():
-    assert robotics(colossi=1).robo_due() is U.COLOSSUS
-    assert robotics(colossi=2).robo_due() is Up.EXTENDEDTHERMALLANCE
-    assert robotics(colossi=2, lance=0.5).robo_due() is U.COLOSSUS
+def test_the_lance_comes_with_the_first_colossus():
+    assert robotics(colossi=0).robo_due() is U.COLOSSUS
+    assert robotics(colossi=1).robo_due() is Up.EXTENDEDTHERMALLANCE
+    assert robotics(colossi=1, lance=0.5).robo_due() is U.COLOSSUS
     assert robotics(colossi=1, units=MECH).robo_due() is Up.EXTENDEDTHERMALLANCE
+
+
+def test_charge_is_in_a_hurry_once_zealots_are_many():
+    m = robotics()
+    m.bot.units = lambda kind: SimpleNamespace(amount=zealots if kind is U.ZEALOT else 30)
+    zealots = config.CHARGE_ZEALOTS
+    assert m._charge_in_a_hurry()
+    zealots -= 1
+    assert not m._charge_in_a_hurry()
+    zealots, m.bot.pvt = 20, None
+    assert not m._charge_in_a_hurry()       # only against Terran: the others don't walk backwards
 
 
 @pytest.mark.parametrize("quiet", [True, False])

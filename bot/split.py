@@ -105,10 +105,13 @@ class Ground:
     def to_enemy(self, p: Pos) -> float:
         return self._at(self.from_enemy, p)
 
-    def walks(self, start: Pos, ends: list[Pos]) -> list[float]:
-        """Walking distance from one place to each of the others, inf where there is no way. One search, 3 ms."""
+    def walks_from(self, start: Pos) -> Callable[[Pos], float]:
+        """Walking distance from one place to any other, inf where there is no way, to ask often. One search, 3 ms."""
         field = self.map.distance(start)
-        return [self._at(field, p) for p in ends]
+        return lambda p: self._at(field, p)
+
+    def walks(self, start: Pos, ends: list[Pos]) -> list[float]:
+        return list(map(self.walks_from(start), ends))
 
     def path_to_enemy(self, start: Pos) -> list[Pos]:
         """The walk from `start` to the enemy main, one point per cell or so. A search takes 1 ms, so it is done once per start."""
@@ -250,16 +253,19 @@ def arrival(walks: Sequence[float], speeds: Sequence[float], ages: Sequence[floa
     return float(times[order][k]) if k < len(order) else math.inf
 
 
-def waiting_place(first: float, second: float, between: float, spare: float) -> float | None:
+def waiting_place(first: float, second: float, between: float, spare: float, margin: float = 0.0, here: float | None = None) -> float | None:
     """How far from the first post, on the way to the second one, everyone waits together. None: their army is so far away
     that wherever it goes, the half at the other post is there `spare` seconds before it.
 
     first, second: seconds until they could be at each post. between: from one post to the other. We wait where we have the
     same time left to both posts: an army that can still go either way finds us in the middle, one that has chosen finds us
-    at the post it goes to.
+    at the post it goes to. here: where we wait already. We stay as long as we can be at both posts `margin` seconds before them:
+    walking costs the formation, and what we know of them changes every second.
     """
     if min(first, second) >= between / OUR_SPEED + spare:
         return None
+    if here is not None and first - here / OUR_SPEED >= margin and second - (between - here) / OUR_SPEED >= margin:
+        return here
     ahead = max(-between, min(between, OUR_SPEED * (first - second)))      # also when they can't get to one of them
     return (between + ahead) / 2
 

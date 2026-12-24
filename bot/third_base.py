@@ -43,6 +43,11 @@ class ThirdBaseTaker:
             log.info("third base: %s, ways in %s, mineral wall %d patches (%.0f ms)", best.position,
                      [round(o.width, 1) for o in best.openings], len(best.mineral_wall), (time.perf_counter() - t0) * 1000)
 
+    @property
+    def path_open(self) -> bool:
+        """The mineral wall has been mined away."""
+        return self._path_open
+
     # -------------------------------------------------------------- choice --
     def next_base(self) -> Point2 | None:
         """Where the third nexus goes, or None to use the closest expansion (also for every later base)."""

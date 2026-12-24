@@ -92,6 +92,8 @@ class Macro:
         self._power_pylon_at = -99.0
         self._saved_for: U | Up | None = None                        # what `saving_for` was half a second ago
         self.gas_for_blink = False           # only its gas is missing: kept aside, the minerals are free
+        self._upgrades_noted: dict[Up, int] = {}                     # 1: begun, 2: done
+        self._upgrades_looked_at = -99.0
         self._walker: int | None = None                              # probe on its way to a nexus we can't pay for yet
         self._walker_wanted = -99.0
         # Nexus spots that do not work. All keyed by the spot.
@@ -127,6 +129,7 @@ class Macro:
         self.train_probes()
         self.chrono()
         self.upgrades()
+        self.note_upgrades()
         self.morph_warpgates()
         await self.research_warpgate()
         self.train_robo()
@@ -303,7 +306,7 @@ class Macro:
         if self.under_threat():
             targets += [g for g in bot.structures({U.WARPGATE, U.GATEWAY}).ready if not g.is_idle or g.type_id == U.WARPGATE]
         targets += [s for s in bot.structures(U.TWILIGHTCOUNCIL).ready
-                    if self._is_researching(s) and self.upgrade_state(Up.CHARGE) == 0]  # Blink
+                    if self._is_researching(s) and (self.upgrade_state(Up.CHARGE) == 0 or self._charge_in_a_hurry())]
         if config.PVP_CHRONO_IMMORTALS and bot.pvp is not None and not self.rebuilding():
             targets += [r for r in bot.structures(U.ROBOTICSFACILITY).ready
                         if r.orders and any(n in r.orders[0].ability.id.name for n in ("IMMORTAL", "DISRUPTOR"))]
@@ -328,6 +331,11 @@ class Macro:
             caster = casters.closest_to(t)
             caster(AbilityId.EFFECT_CHRONOBOOSTENERGYCOST, t)
             return
+
+    def _charge_in_a_hurry(self) -> bool:
+        """Against Terran zealots without Charge die on the way to marines that walk backwards. In practice games 14 of our 42
+        units were zealots when the big push came at 8:30, and Charge was done at 8:40 to 9:10."""
+        return self.bot.pvt is not None and self.bot.units(U.ZEALOT).amount >= config.CHARGE_ZEALOTS
 
     @staticmethod
     def _is_researching(s: Unit) -> bool:
@@ -354,6 +362,18 @@ class Macro:
                 building(AbilityId.RESEARCH_WARPGATE)
                 log.info("[%s] warpgate research from %s", bot.time_formatted, building.type_id.name)
                 return
+
+    def note_upgrades(self) -> None:
+        """The log says when each upgrade begins and when it is done."""
+        if self.bot.time - self._upgrades_looked_at < 1.0:
+            return
+        self._upgrades_looked_at = self.bot.time
+        for up in (Up.BLINKTECH, Up.CHARGE, Up.EXTENDEDTHERMALLANCE, Up.PSISTORMTECH, *FORGE_UPGRADES):
+            state = self.upgrade_state(up)
+            stage = 0 if state <= 0 else 1 if state < 1 else 2
+            if stage > self._upgrades_noted.get(up, 0):
+                self._upgrades_noted[up] = stage
+                log.info("[%s] upgrade %s %s", self.bot.time_formatted, up.name, "begins" if stage == 1 else "is done")
 
     def upgrades(self) -> None:
         bot = self.bot
