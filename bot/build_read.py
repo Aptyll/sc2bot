@@ -11,6 +11,7 @@ string so a replay review can tell *why* the bot reacted.
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
 
@@ -29,6 +30,7 @@ class Signal(Enum):
     BANELINGS = "banelings"
     GREEDY = "greedy"                  # fast third base: we can be greedy too
     WORKER_RUSH = "worker_rush"
+    LING_FLOOD = "ling_flood"          # every larva becomes a zergling: 20-30 of them from about 3:35
 
 
 PRODUCTION = {U.GATEWAY, U.WARPGATE, U.BARRACKS, U.FACTORY, U.STARPORT, U.STARGATE, U.ROBOTICSFACILITY}
@@ -45,11 +47,16 @@ AIR_UNITS = {
     U.BANSHEE, U.BATTLECRUISER, U.LIBERATOR, U.LIBERATORAG, U.VIKINGFIGHTER,
 }
 CLOAK_TECH = {U.DARKSHRINE, U.LURKERDENMP, U.GHOSTACADEMY}
+if config.EARLY_DETECTION:
+    # Banshees come from it: on the ladder the first one was out 75 to 86 s later. A robotics facility and an observer
+    # take 67 s, so waiting for the banshee itself is too late.
+    CLOAK_TECH.add(U.STARPORTTECHLAB)
 CLOAK_UNITS = {
     U.DARKTEMPLAR, U.LURKERMP, U.LURKERMPBURROWED, U.BANSHEE,
     U.WIDOWMINE, U.WIDOWMINEBURROWED, U.GHOST, U.OBSERVER,
 }
 WORKERS = {U.PROBE, U.SCV, U.DRONE}
+GAS = {U.REFINERY, U.REFINERYRICH, U.ASSIMILATOR, U.ASSIMILATORRICH, U.EXTRACTOR, U.EXTRACTORRICH}
 
 
 @dataclass
@@ -60,11 +67,17 @@ class EnemySnapshot:
     units: Counter = field(default_factory=Counter)        # seen recently
     first_seen: dict = field(default_factory=dict)         # type -> first time seen
     started: dict = field(default_factory=dict)            # building type -> latest time it can have been started
+    starts: list = field(default_factory=list)             # (building type, latest time it can have been started), one per building
     bases: int = 0
     seen_main: bool = False                    # have we had eyes on their main yet
     natural_seen_at: float = -1.0              # last time we had eyes on their natural
-    structures_near_us: Counter = field(default_factory=Counter)
+    structures_near_us: Counter = field(default_factory=Counter)  # and production hidden anywhere away from their bases
     workers_near_us: int = 0
+    workers_away: int = 0                      # enemy workers seen just now, together and far from their own bases
+    main_share_since: Callable[[float], float] = lambda t: 0.0  # share of their main's ground in view at time t or later
+    lings_away: int = 0                        # zerglings seen in the last seconds, far from their own bases
+    searched_our_half: bool = False            # a probe walked the ground near our natural and found no hidden buildings
+    pool_excused: bool = False                 # harmless_pool() was true since the last time we saw zerglings coming
     remembered: set = field(default_factory=set)  # signals read earlier in the game that still apply
 
 
@@ -76,6 +89,8 @@ class Response:
     extra_cannons_per_base: int = 0
     need_detection: bool = False
     hold_expansion: bool = False               # don't take the next base yet
+    hold_natural: bool = False                 # not even the first one
+    drop_natural: bool = False                 # cancel it if it has just been started: 300 minerals back
     expand_earlier: bool = False
     extra_gateways: int = 0
     pull_workers: bool = False
@@ -107,6 +122,54 @@ def _count(counter: Counter, kinds: set) -> int:
     return sum(counter.get(k, 0) for k in kinds)
 
 
+def flood_size(time: float, warren: bool = False) -> int:
+    """This many zerglings at this time are a flood. A normal game has 2 to 6 by 3:15 (research/early-scouting.md).
+
+    With a roach warren the larvae after them become roaches, and zealots are the wrong answer to those.
+    """
+    for until, count in config.FLOOD_SIZES:
+        if time < until:
+            return max(count, config.FLOOD_SIZE_WITH_WARREN) if warren else count
+    return 999
+
+
+def production_at_home(s: EnemySnapshot) -> int:
+    """Production buildings known at their own bases. Hidden ones must not make their main look normal."""
+    return _count(s.structures, PRODUCTION) - _count(s.structures_near_us, PRODUCTION)
+
+
+def looks_empty(s: EnemySnapshot) -> bool:
+    """One production building at most, no gas and no second base: the money we don't see went somewhere."""
+    return (s.race != "Zerg" and s.bases <= 1 and production_at_home(s) <= 1
+            and _count(s.structures, GAS) == 0)
+
+
+def money_missing(s: EnemySnapshot) -> bool:
+    """Their main is too empty, and we looked at enough of it late enough to be sure.
+
+    Every Terran and Protoss on the ladder had a barracks or gateway by 1:03. By 1:35 they had gas, a second
+    base or more production, except the ones that had built it somewhere else.
+    """
+    if s.race == "Zerg" or s.bases > 1:
+        return False
+    if production_at_home(s) == 0 and s.time >= 70 and s.main_share_since(62) >= 0.85:
+        return True
+    return looks_empty(s) and not s.searched_our_half and s.time >= 95 and s.main_share_since(90) >= 0.5 and s.natural_seen_at >= 80
+
+
+def harmless_pool(s: EnemySnapshot) -> bool:
+    """An early pool with a second base and hardly any zerglings is a normal opening, not a rush.
+
+    One from 0:35 on only counts on one base. An earlier one gets the benefit of the doubt once we have looked at their
+    natural at 1:55 or later: of the two on the ladder, the rush had 10 zerglings by then and we saw 4 of them, the other
+    had 6 in all, stayed home, and kept us on one base until 4:00.
+    """
+    pool = s.started.get(U.SPAWNINGPOOL)
+    if s.race != "Zerg" or pool is None or s.bases < 2 or s.units.get(U.ZERGLING, 0) >= 4:
+        return False
+    return pool >= 35 or s.natural_seen_at >= config.POOL_LOOK_FROM
+
+
 def read_build(s: EnemySnapshot) -> BuildRead:
     r = BuildRead()
 
@@ -118,17 +181,16 @@ def read_build(s: EnemySnapshot) -> BuildRead:
     # --- proxies and worker rushes -------------------------------------------------
     proxied = _count(s.structures_near_us, PRODUCTION | {U.PYLON, U.PHOTONCANNON, U.BUNKER, U.HATCHERY})
     if proxied and s.time < 300:  # later on, "near us" is more likely just their far-away base
-        add(Signal.PROXY, f"{proxied} enemy structure(s) near our bases")
-    elif (
-        s.seen_main
-        and s.race in ("Terran", "Protoss")
-        and 100 <= s.time <= 210
-        and _count(s.structures, PRODUCTION) == 0
-    ):
-        add(Signal.PROXY, "their main has no production at %ds" % s.time)
+        add(Signal.PROXY, f"{proxied} enemy structure(s) near our bases or hidden on the map")
+    elif s.time <= 210 and s.race in ("Terran", "Protoss") and (
+            money_missing(s) or s.seen_main and s.time >= 100 and production_at_home(s) == 0):
+        add(Signal.PROXY, "their main is too empty at %ds: %d production, %d gas" % (
+            s.time, production_at_home(s), _count(s.structures, GAS)))
 
     if s.workers_near_us >= 5 and s.time < 240:
         add(Signal.WORKER_RUSH, f"{s.workers_near_us} enemy workers in our base")
+    elif s.workers_away >= 5 and s.time < 240:
+        add(Signal.WORKER_RUSH, f"{s.workers_away} enemy workers on their way")
 
     # --- zerg early pool / lings -----------------------------------------------------
     # When the pool was started, not when we saw it: our scout arrives at ~1:25, after an early pool has finished.
@@ -136,37 +198,64 @@ def read_build(s: EnemySnapshot) -> BuildRead:
     pool = s.started.get(U.SPAWNINGPOOL)
     lings = s.units.get(U.ZERGLING, 0)
     if s.race == "Zerg" and s.time <= config.EARLY_POOL_UNTIL:  # over by then: a normal game again
-        if pool is not None and (pool < 35 or (pool < 42 and s.bases <= 1)):
+        if pool is not None and (pool < 35 or (pool < 42 and s.bases <= 1)) and not s.pool_excused:
             add(Signal.EARLY_POOL, "spawning pool started by %ds" % pool)
-        if lings >= 2 and s.time < 110:
+        if lings >= 2 and s.time < 110 and not s.pool_excused:
             add(Signal.EARLY_POOL, f"{lings} zerglings before 1:50")
-        if lings >= 6 and s.time < 180:
-            add(Signal.EARLY_POOL, f"{lings} zerglings before 3:00")
+        if lings >= 6 and s.time < 140:
+            add(Signal.EARLY_POOL, f"{lings} zerglings before 2:20")
+    warren = U.ROACHWARREN in s.structures
+    if s.race == "Zerg" and s.bases <= 2 and lings >= flood_size(s.time, warren) and Signal.EARLY_POOL not in r.signals:
+        add(Signal.LING_FLOOD, f"{lings} zerglings at {s.time:.0f}s")
+    elif (s.race == "Zerg" and s.bases <= 2 and s.lings_away >= (config.FLOOD_SIZE_WITH_WARREN if warren else config.LINGS_AWAY)
+          and 140 <= s.time < 270 and Signal.EARLY_POOL not in r.signals):
+        add(Signal.LING_FLOOD, f"{s.lings_away} zerglings on their way at {s.time:.0f}s")
 
     # --- one base --------------------------------------------------------------------
     # Only trust "no expansion" if we looked at their natural after the usual expand time.
     # A normal one goes down between 0:50 and 1:30 with every race.
-    if s.seen_main and s.time >= config.ONE_BASE_FROM and s.bases <= 1 and s.natural_seen_at >= config.ONE_BASE_FROM - 10:
-        add(Signal.ONE_BASE, "still on one base at %ds" % s.time)
+    # A main we could not get into (walled ramp) counts too: that alone is no reason to feel safe.
+    if s.time >= config.ONE_BASE_FROM and s.bases <= 1 and s.natural_seen_at >= config.ONE_BASE_FROM - 10:
+        # One or two production buildings and gas is a slow expansion or tech: by 4:00 those had no more army than
+        # two-base players in our ladder games. The scout goes back in at 2:18 to check, so wait for that look, and
+        # be careful if it did not get to see enough.
+        production = _count(s.structures, PRODUCTION)
+        looked = (s.main_share_since(config.ONE_BASE_FROM) >= 0.35
+                  or s.time < config.ONE_BASE_WAIT_FOR_LOOK and s.main_share_since(0) >= 0.7)
+        slow = s.race != "Zerg" and 1 <= production <= 2 and looked and (
+            _count(s.structures, GAS) >= 1 or s.searched_our_half)
+        if not slow:
+            add(Signal.ONE_BASE, "still on one base at %ds, %d production buildings known" % (s.time, production))
 
     # --- heavy production for the economy ---------------------------------------------
     gates = s.structures.get(U.GATEWAY, 0) + s.structures.get(U.WARPGATE, 0)
     rax = s.structures.get(U.BARRACKS, 0)
-    roach = s.first_seen.get(U.ROACHWARREN)
+    roach = s.started.get(U.ROACHWARREN)
     if gates >= 4 and s.time < 330 and s.bases <= 2:
         add(Signal.TIMING_ATTACK, f"{gates} gateways before 5:30")
     if rax >= 3 and s.time < 300 and s.bases <= 2:
         add(Signal.TIMING_ATTACK, f"{rax} barracks before 5:00")
-    if roach is not None and roach < 240 and s.bases <= 2:
-        add(Signal.TIMING_ATTACK, "roach warren at %ds" % roach)
+    # Dated by their start. In 63 ladder games the players with two by 1:15 had twice the army of the others at 4:00.
+    fighting = sorted(t for k, t in s.starts if k in (U.GATEWAY, U.WARPGATE, U.BARRACKS))
+    if len(fighting) >= 2 and fighting[1] <= config.TWO_GATES_BY and s.time < 360:
+        add(Signal.TIMING_ATTACK, "second gateway or barracks started by %ds" % fighting[1])
+    if len(fighting) >= 3 and fighting[2] <= config.THREE_GATES_BY and s.time < 360:
+        add(Signal.TIMING_ATTACK, "third gateway or barracks started by %ds" % fighting[2])
+    if roach is not None and roach < config.EARLY_ROACH_WARREN and s.bases <= 2:
+        add(Signal.TIMING_ATTACK, "roach warren started by %ds" % roach)
 
     # --- tech ------------------------------------------------------------------------
     air = _count(s.structures, AIR_TECH) + _count(s.units, AIR_UNITS)
     if air:
         add(Signal.AIR, "air tech or units seen")
     cloak = _count(s.structures, CLOAK_TECH) + _count(s.units, CLOAK_UNITS - {U.OBSERVER})
+    port = s.started.get(U.STARPORT)
     if cloak:
         add(Signal.CLOAK, "cloak tech or units seen")
+    elif (config.EARLY_DETECTION and port is not None and port <= config.FAST_STARPORT
+          and port + config.FAST_STARPORT_WAIT <= s.time < 360 and U.STARPORTREACTOR not in s.structures):
+        # Medivacs and Vikings can wait, a banshee opening can't, and we may not get to see its tech lab.
+        add(Signal.CLOAK, "starport started by %ds" % port)
     if s.structures.get(U.BANELINGNEST, 0) or s.units.get(U.BANELING, 0):
         add(Signal.BANELINGS, "baneling nest or banelings seen")
 
@@ -177,8 +266,19 @@ def read_build(s: EnemySnapshot) -> BuildRead:
     for sig in s.remembered:
         if sig is Signal.EARLY_POOL and s.time > config.EARLY_POOL_UNTIL:
             continue
+        if sig is Signal.LING_FLOOD and (s.time > config.LING_FLOOD_UNTIL or s.bases > 2):
+            continue
         add(sig, "read earlier")
     _respond(r, s.time)
+    # Our first nexus is due at 1:10, while the scout walks through their main. By 1:08 it has seen a gateway or
+    # barracks in nearly every normal game. If not, the 400 minerals wait until the tour is over: with hidden
+    # gateways the proxy read came 3 seconds after we had placed the nexus.
+    if config.HOLD_NATURAL and s.race != "Zerg" and 55 <= s.time < config.FIRST_LOOK_BY and production_at_home(s) == 0:
+        r.response.hold_natural = True
+    # Two or more of them with one that we have seen near us, or the money is missing at home: this is no feint.
+    found = _count(s.structures_near_us, PRODUCTION) and _count(s.structures, PRODUCTION) >= 2
+    if config.HOLD_NATURAL and r.has(Signal.PROXY) and s.time < config.DROP_NATURAL_UNTIL and (found or money_missing(s)):
+        r.response.drop_natural = True
     return r
 
 
@@ -193,12 +293,12 @@ def _respond(r: BuildRead, time: float) -> None:
         resp.extra_gateways += 1
     # Only a rush that can kill a fresh nexus delays the natural; a one-base read just adds defense.
     if r.has(Signal.PROXY) or r.has(Signal.EARLY_POOL):
-        resp.hold_expansion = True
+        resp.hold_expansion = resp.hold_natural = True
     if r.has(Signal.EARLY_POOL):
         resp.rushed = True
     if r.has(Signal.WORKER_RUSH):
         resp.pull_workers = True
-        resp.hold_expansion = True
+        resp.hold_expansion = resp.hold_natural = True
     if r.has(Signal.TIMING_ATTACK):
         resp.extra_batteries_natural += 2
         resp.extra_cannons_natural += 1

@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING
 
+from sc2.ids.effect_id import EffectId
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.ids.upgrade_id import UpgradeId as Up
 from sc2.position import Point2
@@ -39,6 +40,7 @@ log = logging.getLogger(__name__)
 
 ROLE = "strike"
 SUPPORT = {U.SENTRY, U.HIGHTEMPLAR}
+FLAT_LURKER_DPS = 40.0      # one burrowed Lurker, its spines hit about two of us
 # Shoots at ground units: counted as part of the defence of a base.
 STATIC_GROUND = {U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.PLANETARYFORTRESS}
 
@@ -138,6 +140,9 @@ class Strike:
         self._waited = 0.0        # seconds the leaders have been waiting for the rest
         self._stepped = 0.0
         self.pressing = False     # nearly everyone goes, and home gets by on what warps in
+        self._fell: list[tuple[float, float]] = []     # when we lost a unit, and its value
+        self.needs_eyes = False   # hidden enemies beat us before: the next strikes take an observer...
+        self._eyes_until = -99.0  # ...and wait for one until then
         self.history: list[dict] = []
 
     # --------------------------------------------------------------- queries --
@@ -201,7 +206,9 @@ class Strike:
     def on_unit_destroyed(self, tag: int) -> None:
         self._joining.discard(tag)
         if self.army.detached.get(tag) == ROLE:
-            self._lost += self._unit_value.pop(tag, 0.0)
+            value = self._unit_value.pop(tag, 0.0)
+            self._lost += value
+            self._fell.append((self.bot.time, value))
 
     # ------------------------------------------------------------------ step --
     def step(self, threats: Units) -> None:
@@ -250,18 +257,19 @@ class Strike:
             greedy = greedy and self._seen_weak(ours)
         if bot.time < config.STRIKE_FROM and not greedy and not self.pressing:
             return
-        cluster = bot.scouting.enemy_army_cluster(max_age=20.0)
+        coming = bot.scouting.incoming_army()
         group = self._spare(config.STRIKE_MIN_UNITS)
         target = self._next_target(bases)
         # Their army unseen is no reason to stay: the group judges what it meets and can leave.
         wait = None
         if army.value([e for e in threats if e.type_id not in WORKERS]) >= config.STRIKE_RECALL_VALUE:
             wait = "our bases are under attack"
-        elif cluster and cluster[1] > config.STRIKE_INCOMING_SHARE * ours and bot.scouting.incoming() is not None:
+        elif coming and coming.value > config.STRIKE_INCOMING_SHARE * ours:
             wait = "their army is coming"      # meet it at home, then hit back
-        elif cluster and bot.scouting.incoming() is not None and self._too_big_for_home(
-                cluster[1], ours - army.value(group)):
+        elif coming and self._too_big_for_home(coming.value, ours - army.value(group)):
             wait = "their army is close, home would be too weak"
+        elif bot.time < self._eyes_until and not bot.units(U.OBSERVER):
+            wait = "no observer to find their hidden units"
         elif target is None:
             wait = "no enemy base known"
         elif not group:
@@ -313,6 +321,8 @@ class Strike:
     def _gather(self, group: Units) -> None:
         spot = self.army.rally_point()
         together = gathered([u.position for u in group], spot, config.MUSTER_RADIUS, config.MUSTER_SHARE)
+        if together and self.needs_eyes:
+            together = self._observer_in_time(spot)
         if together or self.bot.time - self._since > config.STRIKE_GATHER_SECONDS:
             self.phase, self._since = Phase.ATTACK, self.bot.time
             return
@@ -343,7 +353,11 @@ class Strike:
                      len(self._joining), ratio)
         # Full supply and money in the bank: we rebuild what we lose, so an even trade is good for us.
         rich = bot.supply_used >= 180 and bot.minerals >= config.STRIKE_RICH_BANK
-        if contact and ratio < (config.STRIKE_LEAVE_RATIO_RICH if rich else config.STRIKE_LEAVE_RATIO):
+        blind = self._blind(body, middle)
+        if blind:
+            self.needs_eyes, self._eyes_until = True, bot.time + config.STRIKE_EYES_SECONDS
+            self._go_home(blind)
+        elif contact and ratio < (config.STRIKE_LEAVE_RATIO_RICH if rich else config.STRIKE_LEAVE_RATIO):
             self._go_home(f"their army is stronger here ({ratio:.2f})")
         elif bad_trade(self._lost, self._killed() - self._killed_at_start, self._start_value):
             self._go_home("bad trade")
@@ -381,6 +395,47 @@ class Strike:
                 u.attack(hall[0])
             else:
                 u.attack(self.target)
+
+    def _blind(self, body: list[Unit], middle: Point2) -> str | None:
+        """Why the group should leave: what hits it can't be shot, and no observer is here to change that.
+
+        Hidden enemies read as 0 health, so the odds against them are always perfect. Staged: 14 stalkers lost 11 to
+        3 burrowed Lurkers without firing at them, and 3 with an observer.
+        """
+        bot, army = self.bot, self.army
+        if any(o.distance_to(middle) < 13 for o in bot.units({U.OBSERVER, U.OBSERVERSIEGEMODE})):
+            return None
+        hidden = [e for e in army.hidden_enemies() if e.distance_to(middle) < 14]
+        dps = sum(army._dps(e, body[0]) for e in hidden)
+        # Burrowed Lurkers are not listed at all, but we see their spines.
+        spines = [e for e in bot.state.effects if e.id is EffectId.LURKERMP and any(p.distance_to(middle) < 14 for p in e.positions)]
+        dps += len(spines) * FLAT_LURKER_DPS
+        if dps * config.STRIKE_BLIND_SECONDS > config.STRIKE_BLIND_SHARE * sum(u.health + u.shield for u in body):
+            return f"{len(hidden) + len(spines)} hidden enemies and no observer"
+        self._fell = [(at, value) for at, value in self._fell if bot.time - at < 6]
+        fell = sum(value for _, value in self._fell)
+        if fell > 0.15 * self._start_value:
+            seen = [e for e in army.enemy_fighters() if e.can_be_attacked and e.distance_to(middle) < 16]
+            static = bot.enemy_structures.of_type(STATIC_GROUND).closer_than(14, middle)
+            if not static and army.value(seen) < fell:
+                return f"we lose units ({fell:.0f}) to something we can't see"
+        return None
+
+    def _observer_in_time(self, start: Point2) -> bool:
+        """Will the observer be at the base when the group is? It is slower and left when we started to gather."""
+        eyes = self.bot.units(U.OBSERVER)
+        if not eyes:
+            return True
+        o = eyes.closest_to(self.target)
+        return o.distance_to(self.lookout()) / o.real_speed <= start.distance_to(self.target) / config.STRIKE_WALK_SPEED
+
+    def lookout(self) -> Point2:
+        """Where an observer goes along: slower than the group, so it leaves first and waits short of the base."""
+        group = self.units()
+        middle = _middle(self.army._body(group)) if group else self.army.rally_point()
+        if self.phase is Phase.ATTACK and middle.distance_to(self.target) < 22:
+            return middle.towards(self.target, 4)
+        return self.target.towards(middle, 13)
 
     def _fighting(self, group: Units) -> Units:
         """Units with something to shoot at nearby. The army's own micro (bot/army.py) controls these."""
@@ -449,12 +504,12 @@ class Strike:
         army = self.army
         least = self._recall_value()
         attackers = [e for e in threats if e.type_id not in WORKERS]
-        cluster = self.bot.scouting.enemy_army_cluster(max_age=8.0)
-        if not attackers and cluster and self.bot.scouting.incoming() is not None:
+        coming = self.bot.scouting.incoming_army()
+        if not attackers and coming and self.bot.time - coming.last_seen <= 8.0:
             # Their army walks to our bases and slipped past the strike: go back before it arrives, not after.
             home_value = army.value(army.units().tags_not_in(army.detached))
-            if cluster[1] >= least and self._too_big_for_home(cluster[1], home_value):
-                return f"their army is heading for us ({cluster[1]:.0f} against {home_value:.0f} at home)"
+            if coming.value >= least and self._too_big_for_home(coming.value, home_value):
+                return f"their army is heading for us ({coming.value:.0f} against {home_value:.0f} at home)"
         if not attackers or army.value(attackers) < least:
             return None
         home = list(army.units().tags_not_in(army.detached))

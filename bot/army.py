@@ -26,6 +26,7 @@ import math
 from enum import Enum
 from typing import TYPE_CHECKING
 
+from sc2.data import Race
 from sc2.ids.ability_id import AbilityId
 from sc2.ids.buff_id import BuffId
 from sc2.ids.unit_typeid import UnitTypeId as U
@@ -39,6 +40,7 @@ from bot.build_read import LIFTED, TOWNHALLS, WORKERS
 from bot.combat import Side, Stance, battery_hp, choose_point, decide, probes_needed, sentry_cap, strength_ratio
 from bot.engage import DIVE_TARGETS, Engage
 from bot.posts import VISION_ROLES, Posts, RoverDuty
+from bot.rush import RushDefense
 from bot.split import gathered
 from bot.strike import Strike, lead_needed, should_press
 
@@ -76,7 +78,6 @@ FLAT_DPS = {
 }
 OUTRANGES_US = {U.SIEGETANK, U.SIEGETANKSIEGED, U.LURKERMPBURROWED, U.COLOSSUS, U.DISRUPTOR, U.TEMPEST, U.BROODLORD}
 ARMED_STRUCTURES = {U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.PLANETARYFORTRESS}
-PROXY_TARGETS = {U.PYLON, U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.GATEWAY, U.BARRACKS}
 # Pickets watch a future base from this far off its centre: a unit standing where the nexus goes blocks it
 # (Ley Lines: every try at the 4th base failed with "location invalid" while a stalker stood 3 cells off).
 PICKET_OFFSET = 7
@@ -95,14 +96,15 @@ class Army:
         self._last_combat = -99.0
         self._attack_start_supply = 0.0
         self._blink_ready: dict[int, float] = {}
-        self._stalker_aim: dict[int, tuple[int, float]] = {}  # stalker tag -> (target tag, since when)
+        self._stalker_aim: dict[int, tuple[int, float]] = {}  # stalker or immortal tag -> (target tag, since when)
         self._shield_cast_at = -99.0
         self.engage = Engage(self)
-        self._volley_at = -99.0
-        self._volley_damage: dict[int, float] = {}    # enemy tag -> damage of stalker shots already on the way
+        self._shots: dict[int, list[tuple[float, float]]] = {}   # enemy tag -> (lands at, damage) of our shots
+        self._shots_at = -99.0
         self.worker_defenders: set[int] = set()
         self._attack_cooldown_until = 0.0
         self.waiting_production = 0
+        self._ordered_now: dict[U, int] = {}      # units ordered in this step
         self._closeout = False
         self._raid_at = -99.0             # last time enemy units were at our bases
         self._collapsed = False           # closing out because they have next to no army left
@@ -129,10 +131,12 @@ class Army:
         self._strength = (1.0, -99.0)              # smoothed strength ratio, and when
         self._seen: dict[int, tuple[Unit, float]] = {}    # enemy tag -> last look at it
         self._dps_cache: dict[tuple, float] = {}
+        self._shot_cache: dict[tuple, float] = {}
         self.fallbacks = 0
         self.strike = Strike(self)
         self._alarm_until = -99.0         # lookouts stay with the army until then
         self._muster_until = -99.0        # an attack waits for everyone until then, at the latest
+        self.rush = RushDefense(self)     # early attacks that are a match for us
         self.posts = Posts(self)          # two halves at our two outermost bases
         self.rovers = RoverDuty(self)     # stalkers walking the middle of the map for vision
 
@@ -155,6 +159,13 @@ class Army:
         key = (attacker.type_id, target.type_id, attacker.attack_upgrade_level, target.armor_upgrade_level)
         if key not in self._dps_cache:
             damage, speed, _ = attacker.calculate_damage_vs_target(target)
+            if not speed and not attacker.can_be_attacked:
+                # A unit we can't detect reads as unfinished, so as harmless. Remembering that made a Dark Templar
+                # count as nothing for the rest of the game, also once an observer showed it.
+                plain = attacker.air_dps if target.is_flying else attacker.ground_dps
+                return plain * DPS_FACTOR.get(attacker.type_id, 1.0)
+            if not speed and attacker.type_id == U.BUNKER:
+                return 0.0  # empty right now
             self._dps_cache[key] = damage / speed * DPS_FACTOR.get(attacker.type_id, 1.0) if speed else 0.0
         return self._dps_cache[key]
 
@@ -354,12 +365,23 @@ class Army:
         return total
 
     def enemy_fighters(self) -> Units:
+        """Every armed enemy the game shows us, also those over ground we can't see.
+
+        The game reveals units that shoot at us from the dark or from high ground. python-sc2 calls them snapshots, like
+        buildings we only remember, and we used to skip them: two tanks shot 6 of 12 stalkers that stood still.
+        """
         return self.bot.enemy_units.filter(
             lambda u: u.type_id not in HARMLESS
-            and not u.is_snapshot
             and not u.is_hallucination
             and (u.can_attack or u.type_id in DANGEROUS_NO_WEAPON)
         )
+
+    def hidden_enemies(self) -> list[Unit]:
+        """Armed enemies nobody can shoot because no detector is near: Dark Templar, cloaked Banshees and Ghosts.
+
+        The game shows where they are, with 0 health. Burrowed Lurkers and Roaches are not listed at all.
+        """
+        return [e for e in self.enemy_fighters() if not e.can_be_attacked]
 
     def rally_point(self) -> Point2:
         bot = self.bot
@@ -369,7 +391,7 @@ class Army:
         building = bot.townhalls.not_ready
         # A small army stays at the finished bases instead: alone at a new nexus it was beaten piece by piece.
         if (building and bot.townhalls.ready.amount >= 2
-                and self.army_supply() >= config.NEXUS_GUARD_SUPPLY):
+                and self.army_supply() >= config.NEXUS_GUARD_SUPPLY and not self.rush.weaker):
             nexus = building.closest_to(enemy)
             return nexus.position.towards(enemy, 5)
         bases = bot.townhalls.ready or bot.townhalls
@@ -403,10 +425,9 @@ class Army:
         Otherwise the rally point (front base, or a nexus under construction).
         """
         bot = self.bot
-        heading = bot.scouting.incoming()
-        if heading is not None:
-            cluster = bot.scouting.enemy_army_cluster(max_age=20.0)
-            toward = cluster[0] if cluster else bot.scouting.enemy_main_guess
+        coming = bot.scouting.incoming_army()
+        if coming is not None:
+            heading, toward = coming.base, coming.center
             if bot.natural is not None and heading.distance_to(bot.natural) < 5:
                 hold = bot.early.hold_point()
                 if hold is not None:
@@ -435,20 +456,22 @@ class Army:
     async def step(self) -> None:
         bot = self.bot
         self.detached = {t: r for t, r in self.detached.items() if bot.units.find_by_tag(t) is not None}
+        self._remember_enemies(self.enemy_fighters())
+        self.rush.look(self.threats())
+        self.rush.save_refunds()
         threats = bot.early.leave_to_guards(self.threats())
         if threats and self.value(threats) > 0.8 * self.value(self.units()):
             self.outmatched_at = bot.time
         # A raid that one half of the army handles is no reason to call the lookouts home.
         if threats.amount >= 4 and not self.posts.local:
             self._alarm_until = bot.time + config.ALARM_SECONDS
-        everyone_home = bot.time < self._alarm_until
+        everyone_home = bot.time < self._alarm_until or self.rush.all_hands
         self.rovers.run(everyone_home)
         self._pickets(everyone_home)
         self._vision_duty(everyone_home)
         self._hunters()
         for_the_army = self._home_guard(threats)
         fighters = self.enemy_fighters()
-        self._remember_enemies(fighters)
         self.strike.step(for_the_army)
         if self.mode is Mode.ATTACK:
             threats = for_the_army
@@ -460,7 +483,18 @@ class Army:
         if self.in_combat:
             self._last_combat = bot.time
 
+        gone = self.rush.clear_out(army, threats) if self.mode is Mode.DEFEND else None
+        if gone:
+            army = army.tags_not_in(gone.tags)
+            threats = threats.filter(lambda e: e.distance_to(self.rush.clearing) > config.CLEAR_LEASH)
+        if self.mode is Mode.DEFEND and self.rush.fight(army, threats):
+            return
         self._worker_defense(threats, army)
+        if self.mode is Mode.DEFEND and self.rush.stay_clear(army, threats):
+            return
+        if gone and not army:
+            self._observers(gone, self.rush.clearing)
+            return
         self._choose_mode(army)
 
         rally = self.rally_point()
@@ -1020,6 +1054,10 @@ class Army:
         if leash is not None and self.stance is Stance.HOLD and not enemies.closer_than(config.STRONGPOINT_REACH + 3, leash):
             self._formation(army, leash)
             return
+        hidden = [e for e in enemies if not e.can_be_attacked]
+        if hidden:
+            enemies = enemies.tags_not_in({e.tag for e in hidden})
+            army = army.filter(lambda u: not self._keep_away(u, hidden, enemies))
         self.engage.plan(army, enemies, target, blink and leash is None)
         gather = self.engage.gather
         for u in army:
@@ -1046,6 +1084,21 @@ class Army:
                 u.attack(near.closest_to(u) if near else target)
             else:
                 self._robo_unit(u, near, target)
+
+    def _keep_away(self, u: Unit, hidden: list[Unit], seen: Units) -> bool:
+        """Walk out of reach of enemies we can't shoot, unless the ones we can shoot do most of the damage here.
+
+        Orders to attack them are refused, so units used to stand idle beside a Dark Templar until they were dead
+        (6 stalkers: no shot fired, 309 health lost in 12 s).
+        """
+        danger = [e for e in hidden if _can_hit(e, u, config.HIDDEN_MARGIN)]
+        if not danger or sum(self._dps(e, u) for e in seen.closer_than(10, u)) > sum(self._dps(e, u) for e in danger):
+            return False
+        spot = self._way_out(u, danger, 4.0)
+        if spot is None:
+            return False
+        u.move(spot)
+        return True
 
     def _fall_back(self, army: Units, enemies: Units, point: Point2, blink: bool) -> None:
         """Everyone leaves together, without stopping to shoot. Units already at the strongpoint cover the rest."""
@@ -1084,9 +1137,9 @@ class Army:
         if in_range and u.weapon_cooldown == 0:
             if u.type_id == U.IMMORTAL:
                 # Armored targets first: that is what immortals are for.
-                armored = in_range.filter(lambda e: e.is_armored)
-                in_range = armored or in_range
-            u.attack(min(in_range, key=lambda e: e.health + e.shield))
+                u.attack(self._stalker_target(u, in_range.filter(lambda e: e.is_armored) or in_range))
+            else:
+                u.attack(min(in_range, key=lambda e: e.health + e.shield))
         elif ground:
             u.attack(ground.closest_to(u))
         else:
@@ -1153,21 +1206,25 @@ class Army:
         Straight away from the closest enemy is often a cliff edge, a wall or another enemy group; the game
         then refuses the blink or it lands in more fire.
         """
+        return self._way_out(u, near, config.BLINK_RANGE)
+
+    def _way_out(self, u: Unit, danger: Units | list[Unit], distance: float) -> Point2 | None:
+        """The walkable spot this far from the unit that is furthest from all of `danger`."""
         bot = self.bot
         spots = []
         for i in range(12):
             angle = 2 * math.pi * i / 12
-            p = u.position.offset((config.BLINK_RANGE * math.cos(angle), config.BLINK_RANGE * math.sin(angle)))
+            p = u.position.offset((distance * math.cos(angle), distance * math.sin(angle)))
             if bot.in_map_bounds(p) and bot.in_pathing_grid(p):
                 spots.append(p)
         if not spots:
             return None
-        return max(spots, key=lambda p: near.closest_distance_to(p))
+        return max(spots, key=lambda p: min(e.distance_to(p) for e in danger))
 
     def _stalker_target(self, u: Unit, in_range: Units) -> Unit:
-        """The weakest unit in range that the shots already in the air this volley will not kill.
+        """The enemy that costs us the most per shot it takes to kill, among those the shots on their way won't kill.
 
-        Without this 20 stalkers all shoot the same marine and 18 shots are wasted.
+        Without the second half 20 stalkers all shoot the same marine and 18 shots are wasted.
         """
         now = self.bot.time
         # Keep the target until the shot is out: switching during the wind-up cancels the attack.
@@ -1175,16 +1232,35 @@ class Army:
         aimed = in_range.find_by_tag(tag)
         if aimed is not None and now - since < config.STALKER_AIM_SECONDS:
             return aimed
-        if now - self._volley_at > config.STALKER_VOLLEY_SECONDS:
-            self._volley_at = now
-            self._volley_damage = {}
         in_range = in_range.of_type(DIVE_TARGETS) or in_range
-        alive = in_range.filter(lambda e: self._volley_damage.get(e.tag, 0.0) < e.health + e.shield)
-        pick = min(alive or in_range, key=lambda e: e.health + e.shield - self._volley_damage.get(e.tag, 0.0))
-        damage = u.calculate_damage_vs_target(pick)[0]
-        self._volley_damage[pick.tag] = self._volley_damage.get(pick.tag, 0.0) + damage
+        alive = in_range.filter(lambda e: self._damage_on_its_way(e) < e.health + e.shield)
+        if config.FOCUS_THREAT:
+            pick = max(alive or in_range, key=lambda e: self._worth_shooting(u, e))
+        else:
+            pick = min(alive or in_range, key=lambda e: e.health + e.shield - self._damage_on_its_way(e))
+        lands = now + config.SHOT_SECONDS + config.SHOT_SECONDS_PER_CELL * u.distance_to(pick)
+        self._shots.setdefault(pick.tag, []).append((lands, self._shot(u, pick)))
         self._stalker_aim[u.tag] = (pick.tag, now)
         return pick
+
+    def _damage_on_its_way(self, e: Unit) -> float:
+        now = self.bot.time
+        if self._shots_at != now:
+            self._shots_at = now
+            self._shots = {tag: left for tag, shots in self._shots.items() if (left := [s for s in shots if s[0] > now])}
+        return sum(damage for _, damage in self._shots.get(e.tag, ()))
+
+    def _worth_shooting(self, u: Unit, e: Unit) -> float:
+        """Damage per second we stop taking, per shot it costs to kill it."""
+        left = e.health + e.shield - self._damage_on_its_way(e)
+        shots = max(1.0, math.ceil(left / max(self._shot(u, e), 1.0)))
+        return max(self._dps(e, u), 1.0) / shots
+
+    def _shot(self, u: Unit, e: Unit) -> float:
+        key = (u.type_id, e.type_id, u.attack_upgrade_level, e.armor_upgrade_level, e.has_buff(BuffId.GUARDIANSHIELD))
+        if key not in self._shot_cache:
+            self._shot_cache[key] = u.calculate_damage_vs_target(e)[0]
+        return self._shot_cache[key]
 
     def _sentry(self, u: Unit, army: Units, near: Units, target: Point2) -> None:
         """Behind the stalkers at all times, close enough that Guardian Shield covers them."""
@@ -1234,9 +1310,32 @@ class Army:
         # 1st over the army, 2nd halfway to the enemy natural (early warning), 3rd at home (cloak).
         over = self.posts.posts[0] if self.posts.posts else (army.center if army else target)
         spots = [over, rally.towards(enat, rally.distance_to(enat) * 0.55), rally]
+        if self.strike.attacking:
+            # Hidden enemies beat the last strike: this one gets the only observer if it has to.
+            spots.insert(0 if self.strike.needs_eyes else 1, self.strike.lookout())
+        # Something we can't see hits us: the closest observer goes there first.
+        for spot in self._blind_spots():
+            o = obs.closest_to(spot)
+            obs.remove(o)
+            if o.distance_to(spot) > 5:
+                o.move(spot)
+            if not obs:
+                return
         for o, spot in zip(obs, spots):
             if o.distance_to(spot) > 3:
                 o.move(spot)
+
+    def _blind_spots(self) -> list[Point2]:
+        """Where hidden enemies are close to our buildings or our strike, one point for each group of them."""
+        bot = self.bot
+        strikers = [u for u in self.units() if self.detached.get(u.tag) == "strike"]
+        out: list[Point2] = []
+        for e in self.hidden_enemies():
+            near_us = (bot.structures and bot.structures.closest_distance_to(e) < config.THREAT_RADIUS
+                       or any(u.distance_to(e) < 14 for u in strikers))
+            if near_us and all(p.distance_to(e) > 8 for p in out):
+                out.append(e.position)
+        return out
 
     # -------------------------------------------------------- worker defense --
     def _worker_defense(self, threats: Units, army: Units) -> None:
@@ -1254,19 +1353,13 @@ class Army:
                 wanted = self._probes_to_win(close, army.closer_than(15, close.center))
                 if wanted:
                     targets = close
-            proxies = bot.enemy_structures.filter(
-                lambda s: s.type_id in PROXY_TARGETS and th.closest_distance_to(s) < 25
-            )
-            if proxies and not targets:
-                targets = proxies
         if not targets:
-            self._release_defenders()
+            if not early or not self.rush.small_jobs():
+                self._release_defenders()
             return
-        if targets.structure:
-            wanted = min(bot.workers.amount - 4, 4 * targets.amount)
         defenders = bot.workers.tags_in(self.worker_defenders)
         if defenders.amount < wanted:
-            for w in bot.workers.tags_not_in(self.worker_defenders | bot.reserved_workers).sorted_by_distance_to(targets.center):
+            for w in self.rush.free_probes().tags_not_in(self.worker_defenders).sorted_by_distance_to(targets.center):
                 if defenders.amount >= wanted:
                     break
                 self.worker_defenders.add(w.tag)
@@ -1276,12 +1369,7 @@ class Army:
             if w.health + w.shield < 12:
                 self._release(w)  # hurt probes go back to mining
                 continue
-            # Proxies: kill the pylon first (it unpowers cannons and gateways).
-            if targets.structure:
-                pylons = targets.of_type(U.PYLON)
-                w.attack((pylons or targets).closest_to(w))
-            else:
-                w.attack(targets.closest_to(w))
+            w.attack(targets.closest_to(w))
 
     def _probes_to_win(self, enemies: Units, army: Units) -> int:
         """How many probes to pull so that they and the army beat these melee units; 0 if they should keep mining.
@@ -1313,20 +1401,27 @@ class Army:
                 w.stop()
 
     # ----------------------------------------------------------- production --
+    def pending(self, t: U) -> float:
+        """Units on the way, those ordered in this very step included: the game reports those only in the next one,
+        and every idle gateway used to make the one sentry that was missing."""
+        return self.bot.already_pending(t) + self._ordered_now.get(t, 0)
+
     def desired_type(self) -> U | None:
         bot = self.bot
-        mix = bot.scouting.read.response.mix
+        mix = config.FLOOD_MIX if self.rush.lings else bot.scouting.read.response.mix
         army = self.units()
         total = army.amount + 1
         core = bool(bot.structures(U.CYBERNETICSCORE).ready)
-        sentries = army.of_type(U.SENTRY).amount + bot.already_pending(U.SENTRY)
+        sentries = army.of_type(U.SENTRY).amount + self.pending(U.SENTRY)
         cap = sentry_cap(self.sentries_scheduled(), army.exclude_type(U.SENTRY).amount,
                          bot.macro.under_threat(), config.MAX_SENTRIES)
         if not config.GATHER:
             early_rush = bot.time < config.EARLY_ZEALOT_UNTIL and bot.macro.under_threat()
             spare = int(self.army_supply() // 30)
             cap = min(config.MAX_SENTRIES, max(self.sentries_scheduled(), spare if early_rush else 1 + spare))
-        zealots = army.of_type(U.ZEALOT).amount + bot.already_pending(U.ZEALOT)
+        if self.rush.lings or self.rush.imminent or self.rush.weaker:
+            cap = 0  # against proxied gateways 650 minerals lay unused at 3:00, waiting for a sentry's 100 gas
+        zealots = army.of_type(U.ZEALOT).amount + self.pending(U.ZEALOT)
         early_zealot_cap = self.early_zealot_cap()
         if self.wants_templar():
             return U.HIGHTEMPLAR
@@ -1339,16 +1434,17 @@ class Army:
                 continue
             if t == U.ZEALOT and early_zealot_cap is not None and zealots >= early_zealot_cap:
                 continue
-            have = army.of_type(t).amount + bot.already_pending(t)
+            have = army.of_type(t).amount + self.pending(t)
             gap = frac - have / total
             if gap > best_gap:
                 best, best_gap = t, gap
         # Sentries on a schedule (1 with the core, 3 by ~6:00) so a hallucinated phoenix is always up by 7:00.
         if core and sentries < min(cap, self.sentries_scheduled()):
             best = U.SENTRY
+        in_need = bot.macro.losing_early() or self.rush.imminent
         # Not enough gas: zealots keep the minerals working (only once the early cap allows them).
         zealot_ok = early_zealot_cap is None or zealots < early_zealot_cap
-        floor = 100 if bot.macro.losing_early() else 300
+        floor = 100 if in_need else 300
         if best in (U.STALKER, U.SENTRY) and bot.vespene < 50 and bot.minerals > floor and zealot_ok:
             best = U.ZEALOT
         # Gas is short or held back for templar tech, an immortal or a phoenix: don't let minerals pile up.
@@ -1419,7 +1515,7 @@ class Army:
         only unit we can make). Until config.EARLY_ZEALOT_UNTIL: at most config.EARLY_ZEALOTS.
         """
         bot = self.bot
-        if bot.time >= config.EARLY_ZEALOT_UNTIL:
+        if bot.time >= config.EARLY_ZEALOT_UNTIL or self.rush.lings:
             return None
         if bot.scouting.read.response.rushed:
             # Enough to hold 12 zerglings together with the probes. 10 of them died in seconds to the banelings and
@@ -1428,7 +1524,8 @@ class Army:
         if bot.macro.under_threat():
             return None
         if not bot.structures(U.CYBERNETICSCORE).ready:
-            return 0
+            core_placed = bot.macro.count(U.CYBERNETICSCORE) >= 1
+            return 1 if config.FIRST_ZEALOT and core_placed and bot.macro.enemy_race() is not Race.Terran else 0
         return config.EARLY_ZEALOTS
 
     def _affordable(self, t: U) -> bool:
@@ -1439,6 +1536,7 @@ class Army:
         (`waiting_production`): new buildings and static defense wait while that is above zero."""
         bot = self.bot
         self.waiting_production = 0
+        self._ordered_now = {}
         if bot.supply_left < 2:
             return
         # Before warpgate: train from gateways.
@@ -1453,6 +1551,7 @@ class Army:
                 self.waiting_production = idle_gates.amount - i
                 break
             gate.train(t)
+            self._ordered_now[t] = self._ordered_now.get(t, 0) + 1
         warpgates = bot.structures(U.WARPGATE).ready
         if not warpgates:
             return
@@ -1471,6 +1570,7 @@ class Army:
             if pos is None or bot.macro.is_reserved(pos):
                 continue
             wg.warp_in(t, pos)
+            self._ordered_now[t] = self._ordered_now.get(t, 0) + 1
 
     def production_starved(self) -> bool:
         """Gateways are sitting idle for lack of money: units come before more buildings.
