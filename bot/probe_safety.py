@@ -31,6 +31,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+import numpy as np
 from sc2.constants import IS_LIGHT, IS_MECHANICAL, TARGET_GROUND
 from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId as U
@@ -41,7 +42,7 @@ from bot import config
 from bot.army import DPS_FACTOR
 from bot.build_read import WORKERS
 from bot.buried import LURKER_RADIUS, Spot
-from bot.probe_fight import SPLASH
+from bot.probe_fight import SPLASH, is_swarm
 from bot.safe_way import Plan, SafeWays, Way
 from bot.split import STEPS, walk_distance
 from bot.wall import nearest_walkable
@@ -58,6 +59,7 @@ PROBE_SPEED = 3.94
 PROBE_DAMAGE = 5.0
 PROBE_COOLDOWN = 1.07
 GAME_SPEED = 1.4                  # the game data counts in "normal" seconds, bot.time in "faster" ones
+ZERGLING_WORTH = math.sqrt(35 * DPS_FACTOR[U.ZERGLING] * 5 / 0.497)     # the root of hit points times damage per second
 # Damage per second against probes, where the plain weapon numbers are missing or miss the point (splash, spells).
 # No medivacs or warp prisms: we cannot see what is inside, and an empty one flying past stopped a base in a test.
 RAID_DPS = {
@@ -206,6 +208,13 @@ def outruns_probes(u: Unit) -> bool:
     return u.ground_range > 2 and u.movement_speed * GAME_SPEED > config.STAND_CATCH * PROBE_SPEED
 
 
+def walks_to(u: Unit, spot: Point2) -> bool:
+    """Is it facing that way, more or less?"""
+    x, y = u.position
+    turn = abs(math.atan2(spot.y - y, spot.x - x) - u.facing) % (2 * math.pi)
+    return min(turn, 2 * math.pi - turn) < math.pi / 3
+
+
 @dataclass(frozen=True)
 class Raider:
     """One enemy as the probes that attack it see it."""
@@ -237,6 +246,16 @@ def stand_fight(probes: int, crew: int, probe_dps: float, raiders: list[Raider],
                 left.pop(0)
                 done, gap = 0.0, seconds + config.STAND_NEXT
     return lost, seconds
+
+
+def swarm_fight(probes: int, swarm: float) -> float:
+    """Probes lost when that many attack a swarm together. swarm: how many zerglings it is worth.
+
+    stand_fight() is for small raids. It said 17 probes beat 22 zerglings and lose 4, and 26 died. This is Lanchester's square
+    law with the strength of one zergling from 250 practice fights of 12, 16 and 22 probes against 7 to 20 zerglings that had
+    their speed: up to 0.6 zerglings for each probe cost a quarter of the probes, and from 0.85 on the zerglings win.
+    """
+    return probes - math.sqrt(max(0.0, probes ** 2 - config.SWARM_STRENGTH * swarm ** 2))
 
 
 def stand_cost(probes: int, lost: float, seconds: float) -> float:
@@ -286,6 +305,7 @@ class Line:
     stood_at: float = -99.0       # the probes here began to fight raiders together...
     first_hit: float | None = None  # ...and hit one
     no_stand_until: float = -99.0
+    no_wait_until: float = -99.0  # a swarm looked as if it came here, and did not
     lost: int = 0
     why: str = ""
 
@@ -296,6 +316,8 @@ class Stand:
     base: int
     raiders: set[int]             # tags: the units themselves are only good for the step they were read in
     probes: int
+    swarm: bool = False           # it began against so many that everyone fights to the end
+    waits: bool = False           # they are not here yet: the probes meet at one patch
 
 
 @dataclass
@@ -329,7 +351,8 @@ class ProbeSafety:
         self._weapon_dps: dict[U, float] = {}
         self._home: dict[int, int] = {}                      # probe tag -> nexus it works at
         self.raiders: dict[int, list[Unit]] = {}             # nexus tag -> enemies in reach of its mineral line
-        self._armed: list[Unit] = []                         # every enemy near a base that could kill probes
+        self._armed: list[Unit] = []                         # every enemy near a base that could kill probes...
+        self._near: list[tuple[Unit, float, float]] = []     # ...with its reach and its damage per second
         self._guns: list[tuple[float, float, float, float]] = []   # the same: x, y, how far from it a road is dangerous, minerals per second
         self._last_seen: dict[int, tuple[float, tuple[float, float, float, float]]] = {}      # enemy tag -> when, and its gun then
         self.follow: dict[U, float] = {}                     # unit type -> chance that it comes after fleeing probes
@@ -365,7 +388,8 @@ class ProbeSafety:
         hurt = self._hurt()
         near = self._raiders_near(halls)
         now = bot.time
-        self._armed, self._roads, self._guns = [u for u, _, _ in near], {}, self._guns_around(near, now)
+        self._near, self._armed = near, [u for u, _, _ in near]
+        self._roads, self._guns = {}, self._guns_around(near, now)
         self._plans, self._guards, self._field_at = {}, None, {}
         self._learn_minerals()
         held = self._held()
@@ -456,15 +480,28 @@ class ProbeSafety:
         for tag in halls.keys() - held - self.bot.economy.closed:
             line, close = self.lines[tag], self.raiders[tag]
             standing = before is not None and before.base == tag
+            crew = crews[tag] + (len(self.bot.army.worker_defenders) if standing else 0)
+            waits = not close and config.STAND_SWARM and now >= line.no_wait_until
+            if waits:
+                close = self._coming(line, halls[tag])
             if not config.PROBES_STAND or not close or now < line.no_stand_until:
                 continue
             foes = self._beatable(close)
             if foes is None:
                 continue
-            if standing and not self._winning(foes, line, now):
+            swarm = config.STAND_SWARM and is_swarm(foes) or standing and before.swarm
+            if waits:
+                if not swarm or self._zerglings(foes) > config.SWARM_EARLY * crew:
+                    continue
+                if standing and now - max(line.stood_at, line.seen_at) > config.SWARM_WAIT:
+                    line.no_wait_until = now + config.STAND_PAUSE        # they walk past, or dance around us. Back to work
+                    continue
+            elif standing and before.waits:
+                line.stood_at = now                  # here they are
+            if standing and not waits and not self._winning(foes, line, now, config.SWARM_LONGEST if swarm else config.STAND_LONGEST):
                 line.no_stand_until = now + (config.STAND_PAUSE_FAST if any(map(outruns_probes, foes)) else config.STAND_PAUSE)
                 continue
-            killed, watched = self._evidence(line, now)
+            killed, watched = (0, 0.0) if waits else self._evidence(line, now)
             theory = config.PROBE_WORTH / PROBE_HP * sum(self._dps(u) for u in foes)
             seconds = self._raid_lasts(line, foes, probes_help=False)
             if seconds >= config.RAID_SECONDS:
@@ -475,11 +512,13 @@ class ProbeSafety:
             other = stay_cost(line.crew, rate, seconds)
             if len(halls) > 1 and line.costs[0] and not standing:
                 other = min(other, line.costs[1])        # once they fight, that price counts on them winning
-            crew = crews[tag] + (len(self.bot.army.worker_defenders) if standing else 0)
             probes, cost = self._stand_plan(foes, crew, 0.5 if standing else config.STAND_GAP)
             gain = other * (config.STAND_KEEP if standing else 1.0) - cost - (0.0 if standing else config.STAND_MARGIN)
+            if standing and swarm and self._zerglings(foes) < crew:
+                probes, gain = max(probes, crew), max(gain, 1.0)      # they are faster: who turns round now dies all the same
             if probes and gain > best:
-                best, self.stand, kinds = gain, Stand(tag, {u.tag for u in foes}, probes), Counter(u.type_id.name.lower() for u in foes)
+                best, self.stand = gain, Stand(tag, {u.tag for u in foes}, probes, swarm, waits)
+                kinds = Counter(u.type_id.name.lower() for u in foes)
                 if not standing:
                     line.stood_at, line.first_hit = now, None
                     self._foe_hp, self._fallen, self._hits = {}, 0.0, []
@@ -488,7 +527,7 @@ class ProbeSafety:
             log.info("[%s] %d probes fight at (%.0f, %.0f): %s", self.bot.time_formatted, self.stand.probes,
                      *halls[self.stand.base].position, ", ".join(f"{n} {k}" for k, n in sorted(kinds.items())))
 
-    def _winning(self, foes: list[Unit], line: Line, now: float) -> bool:
+    def _winning(self, foes: list[Unit], line: Line, now: float, longest: float) -> bool:
         """At the speed they really hurt them, are these raiders dead soon enough? If not, they dance away, or there is no
         room. (We used to give up after twice the time a win should take: a Stalker that had 20 of its 160 hit points left
         killed 5 probes afterwards.)"""
@@ -502,7 +541,13 @@ class ProbeSafety:
             return now - line.stood_at < config.STAND_REACH
         if now - line.first_hit < config.STAND_LOOK:
             return True
-        return sum(h for _, h in self._hits) / config.STAND_LOOK * config.STAND_LONGEST >= sum(hp.values())
+        return sum(h for _, h in self._hits) / config.STAND_LOOK * longest >= sum(hp.values())
+
+    def _coming(self, line: Line, nexus: Unit) -> list[Unit]:
+        """Zerglings and Zealots that run towards a mineral line and will be there in two seconds. That is what the probes need
+        to meet at one patch: 16 of them lost all against 16 zerglings without it, and 9 with it."""
+        melee = [n for n in self._near if n[0].ground_range < 2 and not n[0].is_flying]
+        return [u for u in self._in_reach(line, melee, config.SWARM_SEEN) if walks_to(u, nexus.position)]
 
     def _beatable(self, close: list[Unit]) -> list[Unit] | None:
         """Everyone the probes would have to fight there, or None if probes should keep their hands off."""
@@ -515,6 +560,13 @@ class ProbeSafety:
 
     def _stand_plan(self, foes: list[Unit], crew: int, gap: float) -> tuple[int, float]:
         """(how many probes to send, what that costs): the cheapest number that wins. 0: don't."""
+        if config.STAND_SWARM and is_swarm(foes):
+            swarm = self._zerglings(foes)
+            probes = min(crew, math.ceil(config.SWARM_PROBES * swarm))
+            lost = swarm_fight(probes, swarm)
+            if lost >= probes:
+                return 0, math.inf
+            return probes, max(0.0, stand_cost(probes, lost, config.SWARM_SECONDS) - config.SWARM_WORTH * swarm)
         gun, claws = (config.STAND_KILLS, config.STAND_TAKES), (config.STAND_KILLS_MELEE, config.STAND_TAKES_MELEE)
         raiders = [Raider(u.health + u.shield, self._dps(u), *(claws if u.ground_range < 2 else gun)) for u in foes]
         dps = sum(max(0.5, PROBE_DAMAGE - u.armor) for u in foes) / len(foes) / PROBE_COOLDOWN
@@ -524,6 +576,15 @@ class ProbeSafety:
             if cost < best[1]:
                 best = (n, cost)
         return best
+
+    def _zerglings(self, foes: list[Unit]) -> float:
+        """How many plain zerglings these are worth in a fight against probes."""
+        def worth(u: Unit) -> float:
+            hits = 1 + u.attack_upgrade_level / 5                                              # a zergling: 5, with +1 6
+            takes = PROBE_DAMAGE / max(0.5, PROBE_DAMAGE - u.armor - u.armor_upgrade_level)
+            gun = 1.0 if u.ground_range < 2 else config.SWARM_GUN
+            return gun * math.sqrt((u.health + u.shield) * takes * self._dps(u) * hits) / ZERGLING_WORTH
+        return sum(map(worth, foes))
 
     def _crowding(self, tag: int, crew: int, away: bool) -> float:
         """Share of their mining that the probes of this base lose at the others. away: they are there already."""
@@ -731,7 +792,8 @@ class ProbeSafety:
             us = [(arrives, side.dps * GAME_SPEED, side.hp) for o, arrives in ours if (side := army._side([o], seen)).dps > 0]
             seconds = min(config.RAID_SECONDS, config.FIGHT_DRAGS_ON * seconds_to_win(us, them.dps * GAME_SPEED, them.hp))
         # The longer it has been going on, the longer it will: fights take longer than the plain numbers say.
-        return max(seconds, min(config.RAID_SECONDS, (now - line.since) * config.RAID_GOES_ON))
+        since = line.since if now - line.seen_at < config.QUIET_SECONDS else now
+        return max(seconds, min(config.RAID_SECONDS, (now - since) * config.RAID_GOES_ON))
 
     @staticmethod
     def _hits_probes(line: Line, now: float) -> bool:

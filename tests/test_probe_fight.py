@@ -45,8 +45,9 @@ class Thing:
 
 
 class Probe(Thing):
-    def __init__(self, tag, x, y, health=20, shield=20, cargo=False):
-        super().__init__(tag, x, y, health=health, shield=shield, is_carrying_resource=cargo, order_target=None, sent=None)
+    def __init__(self, tag, x, y, health=20, shield=20, cargo=False, cooldown=0.0):
+        super().__init__(tag, x, y, health=health, shield=shield, is_carrying_resource=cargo, order_target=None, sent=None,
+                         weapon_cooldown=cooldown)
 
     def attack(self, foe):
         self.sent = ("attack", foe.tag)
@@ -120,6 +121,58 @@ def test_probes_do_not_crowd_together_in_front_of_a_baneling(line):
     probe = Probe(10, 21.5, 20)
     line.fight.attack([probe], [foe])
     assert probe.sent == ("attack", foe.tag)
+
+
+def zergling(tag, x, y, health=35.0, kind=UnitTypeId.ZERGLING):
+    return Thing(tag, x, y, health=health, shield=0.0, type_id=kind, ground_range=0.1, calculate_damage_vs_target=lambda _: (5.0, 0.5, 0.1))
+
+
+def swarm(x, y, n=6):
+    return [zergling(900 + i, x, y + 0.75 * i) for i in range(n)]
+
+
+def test_against_a_swarm_they_meet_at_the_middle_patch_before_they_fight(line):
+    probes = [Probe(i, 21 + i, 15 + i) for i in range(6)]
+    line.fight.attack(probes, swarm(10, 18), swarm=True)
+    assert {w.sent for w in probes} == {("gather", 102)}
+    line.bot.time += 0.1
+    probes = [Probe(i, 25.6, 19 + 0.3 * i, cooldown=0.0 if i else 20.0) for i in range(6)]
+    foes = swarm(24.7, 18)
+    foes[3].health = 5.0
+    line.fight.attack(probes, foes, swarm=True)              # here they are
+    assert probes[0].sent == ("gather", 102)           # it has just hit: back into the bunch
+    near = [w for w in probes[1:] if abs(w.position.y - foes[3].position.y) < 0.5]
+    assert near and all(w.sent == ("attack", 903) for w in near)        # the weakest one in reach
+    assert all(w.sent[0] == "attack" for w in probes[1:])
+
+
+def test_a_swarm_that_bites_somebody_else_is_attacked_after_a_moment(line):
+    probes, foes = [Probe(i, 25.6, 19 + 0.3 * i) for i in range(6)], swarm(22, 18)
+    line.fight.attack(probes, foes, swarm=True)
+    assert {w.sent for w in probes} == {("gather", 102)}
+    for _ in range(5):
+        line.bot.time += 0.25 * config.BUNCH_WAIT
+        line.fight.attack(probes, foes, swarm=True)
+    assert {w.sent for w in probes} != {("gather", 102)}
+
+
+def test_the_bunch_goes_where_the_fight_is(line, monkeypatch):
+    monkeypatch.setattr(config, "BUNCH_LEASH", 3.0)
+    probes = [Probe(i, 25.6, 23 + 0.3 * i, cooldown=20.0) for i in range(6)]
+    foes = [zergling(900 + i, 24.7, 23.5 + 0.5 * i) for i in range(6)]
+    line.fight.attack(probes, foes, swarm=True)
+    line.bot.time += 0.1
+    line.fight.attack(probes, foes, swarm=True)
+    assert {w.sent for w in probes} == {("gather", 104)}
+
+
+def test_nobody_bunches_up_for_banelings_or_when_it_is_switched_off(line, monkeypatch):
+    probes = [Probe(i, 25.6, 19 + 0.3 * i, cooldown=20.0) for i in range(6)]
+    line.fight.attack(probes, [*swarm(24.7, 18), zergling(950, 23, 20, kind=UnitTypeId.BANELING)], swarm=True)
+    assert all(w.sent[0] == "attack" for w in probes)
+    monkeypatch.setattr(config, "PROBE_BUNCH", False)
+    line.fight.attack(probes, swarm(24.7, 18), swarm=True)
+    assert line.fight.bunch is None
 
 
 def test_the_switch_turns_it_off(line, monkeypatch):
