@@ -164,7 +164,8 @@ REGROUP_COUNT_RADIUS = 40.0       # their army: all fighters seen in the last 40
 # Recall (bot/recall.py): a Nexus brings a group home at once.
 RECALL = _flag("BULWARK_RECALL", True)
 RECALL_FROM = 6 * 60
-RECALL_KEEP_FROM = 7.5 * 60       # from here on the nexus nearest to the army keeps 50 energy for it
+RECALL_KEEP_FROM = 7.5 * 60       # from here on the nexus nearest to the army keeps 50 energy for it...
+RECALL_KEEP_ALL_FROM = 9 * 60     # ...and from here on every nexus
 RECALL_MIN_UNITS = 8              # not for fewer
 RECALL_MIN_GAIN = 5.0             # only if they are home this many seconds sooner than on foot
 RECALL_CHASED = 0.25              # enemies near them worth this share of the group: they are being chased

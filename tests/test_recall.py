@@ -50,12 +50,13 @@ def recall(now, energies, next_=0.0):
     return r
 
 
-def test_the_nexus_at_the_army_keeps_its_energy():
+def test_nexuses_keep_energy_first_at_the_army_then_everywhere():
     late = config.RECALL_KEEP_FROM + 1
-    assert recall(late, [60, 60, 60]).reserve() == 1
-    assert recall(config.RECALL_KEEP_FROM - 1, [60, 60, 60]).reserve() is None       # chrono for probes first
-    assert recall(late, [60]).reserve() is None
-    assert recall(late, [60, 60], next_=late + 100).reserve() is None      # used a moment ago: there is time to regain it
+    assert recall(late, [60, 60, 60]).reserve() == {1}
+    assert recall(config.RECALL_KEEP_ALL_FROM, [60, 60, 60]).reserve() == {0, 1, 2}
+    assert recall(config.RECALL_KEEP_FROM - 1, [60, 60, 60]).reserve() == set()       # chrono for probes first
+    assert recall(late, [60]).reserve() == set()
+    assert recall(late, [60, 60], next_=late + 100).reserve() == set()     # used a moment ago: there is time to regain it
 
 
 class Group(list):

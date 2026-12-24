@@ -166,8 +166,8 @@ class Macro:
     # --------------------------------------------------------------- chrono --
     def chrono(self) -> None:
         bot = self.bot
-        keep = bot.army.recall.reserve()    # its last 50 energy bring a group home
-        casters = bot.townhalls.ready.filter(lambda n: n.energy >= (100 if n.tag == keep else 50))
+        keep = bot.army.recall.reserve()    # their last 50 energy bring a group home
+        casters = bot.townhalls.ready.filter(lambda n: n.energy >= (100 if n.tag in keep else 50))
         if not casters:
             return
         targets: list[Unit] = []

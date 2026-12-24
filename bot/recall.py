@@ -80,12 +80,16 @@ class Recall:
         return (self.on and self.bot.time >= max(config.RECALL_FROM, self._next)
                 and any(n.energy >= ENERGY for n in self.bot.townhalls.ready))
 
-    def reserve(self) -> int | None:
-        """Tag of the nexus that keeps its last 50 energy for this (Macro.chrono): the one where the army stands."""
-        bases = self.bot.townhalls.ready
-        if not self.on or bases.amount < 2 or self.bot.time < max(config.RECALL_KEEP_FROM, self._next - REGAIN):
-            return None
-        return bases.closest_to(self.army.rally_point()).tag
+    def reserve(self) -> set[int]:
+        """Tags of the nexuses that keep their last 50 energy for this (Macro.chrono): the one where the army stands, later
+        all of them. They bring a group to where they stand, so the closer to the attack the better. It costs each of them
+        one chrono boost, once: above 50 they regain energy just as fast."""
+        bases, now = self.bot.townhalls.ready, self.bot.time
+        if not self.on or bases.amount < 2 or now < max(config.RECALL_KEEP_FROM, self._next - REGAIN):
+            return set()
+        if now >= config.RECALL_KEEP_ALL_FROM:
+            return {n.tag for n in bases}
+        return {bases.closest_to(self.army.rally_point()).tag}
 
     # ------------------------------------------------------------------ cast --
     def bring(self, name: str, group: Units, where: Point2, called: bool = False, need: float = math.inf) -> set[int]:
