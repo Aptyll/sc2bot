@@ -91,7 +91,7 @@ class _Fight:
         bot = self.bot = NS(time=240.0, time_formatted="04:00", in_map_bounds=lambda p: True, in_pathing_grid=lambda p: True,
                             _distance_units_to_pos=lambda units, pos: [u.distance_to(pos) for u in units])
         bot.townhalls = bot.structures = Units(nexus, bot)
-        bot.macro = NS(enemy_race=lambda: Race.Protoss)
+        bot.macro = NS(enemy_race=lambda: Race.Protoss, two_gates=NS(above=False))
         bot.start_location, bot.main_base_ramp = MAIN, NS(top_center=TOP.offset((config.SKIRMISH_TOP, 0)))
         self.army = NS(bot=bot, judge=NS(on=False), _seen={}, value=lambda units: 100.0 * len(units), blink_ready=lambda u: False,
                        _side=lambda units, targets: Side(10.0 * len(units), sum(u.health + u.shield for u in units)),
@@ -179,3 +179,5 @@ def test_when_it_is_on(monkeypatch, switch, judge, race, on):
     fight.army.judge.on = judge
     fight.skirmish.bot.macro.enemy_race = lambda: race
     assert fight.skirmish.on() == on
+    fight.skirmish.bot.macro.two_gates.above = True         # we wait on top of our ramp: bot/two_gates.py says when we go down
+    assert not fight.skirmish.on()

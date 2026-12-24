@@ -11,6 +11,7 @@ from sc2.units import Units
 from bot import config, pvp
 from bot.army import Army
 from bot.macro import Macro
+from tests.stand_ins import NO_TWO_GATES
 
 GROUND_ARMY = Counter({U.STALKER: 12, U.IMMORTAL: 4, U.ZEALOT: 6})
 AIR_ARMY = Counter({U.VOIDRAY: 5, U.CARRIER: 1, U.STALKER: 3})
@@ -253,7 +254,7 @@ def next_unit(minerals, gas, stalkers=8, zealots=9):
         gate=SimpleNamespace(wants_sentry=lambda sentries: False),
         scouting=SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(mix={"stalker": 0.8, "zealot": 0.1, "sentry": 0.1}))),
         can_spend=lambda t: minerals - 125 >= 275 and gas - 50 >= 100,
-        macro=SimpleNamespace(under_threat=lambda: False, losing_early=lambda: False, holding=lambda: False, gas_for_blink=False))
+        macro=SimpleNamespace(two_gates=NO_TWO_GATES, under_threat=lambda: False, losing_early=lambda: False, holding=lambda: False, gas_for_blink=False))
     return army.desired_type()
 
 
@@ -273,7 +274,7 @@ def robotics(progress=None, gas=300, gas_income=700, losing_early=False, supply_
     robo = SimpleNamespace(is_idle=progress is None, orders=[] if progress is None else [SimpleNamespace(progress=progress)],
                            is_powered=powered, build_progress=built)
     m = Macro.__new__(Macro)
-    m.losing_early, m.robo_unit_wanted = lambda: losing_early, lambda: U.IMMORTAL
+    m.losing_early, m.robo_unit_wanted, m.two_gates = lambda: losing_early, lambda: U.IMMORTAL, NO_TWO_GATES
     m.bot = SimpleNamespace(
         pvp=plan(GROUND_ARMY), supply_left=supply_left, vespene=gas, structures=lambda t: Buildings([robo]),
         state=SimpleNamespace(score=SimpleNamespace(collection_rate_vespene=gas_income)),
@@ -467,6 +468,14 @@ def test_the_first_few_in_front_of_our_base_dont_end_the_alarm(over_there, kille
     assert m.held_for == (5.0 if holding else 121.0)
 
 
+@pytest.mark.parametrize("finished, begun, waited, holding", [(2, 2, False, True), (1, 2, True, True), (1, 2, False, False), (1, 1, True, False)])
+def test_everything_into_units_while_the_second_base_that_waited_is_being_built(finished, begun, waited, holding):
+    m = Macro.__new__(Macro)
+    m.bot = SimpleNamespace(pvp=plan(GROUND_ARMY), townhalls=SimpleNamespace(amount=begun, ready=SimpleNamespace(amount=finished)))
+    m.two_gates, m._two_base_attack = SimpleNamespace(waited=waited), lambda: True
+    assert m.holding() is holding
+
+
 @pytest.mark.parametrize("immortals, air, time, council, blink", [
     (0, False, 230, True, True), (1, False, 260, False, True), (2, False, 300, False, False), (0, False, 400, False, False), (0, True, 230, False, False)])
 def test_blink_waits_for_the_first_immortals(immortals, air, time, council, blink):
@@ -520,8 +529,11 @@ def test_the_second_immortal_comes_before_the_observer_when_an_attack_is_coming(
     m.second_observer_due = m.prism_for_attack = m.prism_for_probes = lambda: False
     m._free_a_robo = m.eyes_first = lambda: None
     m._no_gas_for, m.robo_unit_wanted, m.immortals, m.holding = lambda t: False, lambda: U.IMMORTAL, lambda: immortals, lambda: holding
+    m.two_gates = SimpleNamespace(on=False, above=False)
     m.train_robo()
-    assert trained == [first]
+    m.holding, m.two_gates.on = lambda: False, holding            # the same against an attack from one base
+    m.train_robo()
+    assert trained == [first, first]
 
 
 class Soldier(SimpleNamespace):
@@ -560,7 +572,7 @@ class Crowd(list):
 
 def early(ours, theirs):
     army = Army.__new__(Army)
-    army.bot = SimpleNamespace(pvp=object(), time=300.0)
+    army.bot = SimpleNamespace(pvp=object(), pvt=None, time=300.0, macro=SimpleNamespace(two_gates=NO_TWO_GATES))
     army.judge = SimpleNamespace(on=False, targets=lambda group: [e.position for e in theirs])
     army.engage, army.march = SimpleNamespace(dive=lambda *a: None), SimpleNamespace(passes=lambda u, goal: False)
     army.forts, army._upon_us_at = lambda: [], -99.0
@@ -585,6 +597,15 @@ def test_an_army_that_is_too_big_is_not_followed_from_the_place_where_we_wait():
     assert ours[1].order == place
     army._close_in(ours, foes, place, place, False)                          # clearly stronger: everybody goes for the closest
     assert ours[0].order == foes[0].position
+
+
+@pytest.mark.parametrize("above, goes", [(False, True), (True, False)])
+def test_on_top_of_our_ramp_nobody_goes_far_from_the_place_where_we_wait(above, goes):
+    army, ours, foes = early([Soldier(U.ARCHON, 4)], [Soldier(U.STALKER, 12)])
+    army.bot.macro = SimpleNamespace(two_gates=SimpleNamespace(above=above))            # bot/two_gates.py
+    army._makers_first = lambda near: near
+    army._close_in(ours, foes, Point2((0, 0)), Point2((0, 0)), False, follow=False, tether=Point2((0, 0)))
+    assert ours[0].order == (foes[0].position if goes else Point2((0, 0)))
 
 
 @pytest.mark.parametrize("closest, upon", [(11, True), (15, False), (17, False)])
@@ -639,6 +660,10 @@ def test_a_third_nexus_that_was_just_begun_is_cancelled_when_an_attack_is_coming
     m._held, m._held_since = True, 250.0
     m.bot = SimpleNamespace(time=250.0 + seconds, time_formatted="4:20", minerals=minerals, workers=Crowd(),
                             scouting=SimpleNamespace(read=SimpleNamespace(has=lambda signal: gateways)),
-                            townhalls=SimpleNamespace(not_ready=[Nexus(build_progress=progress)]))
+                            townhalls=SimpleNamespace(not_ready=[Nexus(build_progress=progress)], ready=SimpleNamespace(amount=2)))
     m._drop_third()
     assert orders == ([AbilityId.CANCEL_BUILDINPROGRESS] if cancelled else [])
+    orders.clear()
+    m.bot.townhalls.ready.amount = 1            # it is our second one, which waited (bot/two_gates.py)
+    m._drop_third()
+    assert not orders

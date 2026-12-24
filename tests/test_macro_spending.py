@@ -14,6 +14,7 @@ from bot.army import WARP_ABILITY, WARP_COOLDOWN, Army
 from bot.build_read import Signal
 from bot.macro import FORGE_UPGRADES, Macro
 from bot.pvt import TerranPlan
+from tests.stand_ins import NO_TWO_GATES
 
 
 # What Army.rush says while nobody rushes us.
@@ -32,7 +33,7 @@ NO_GATE = SimpleNamespace(build=_no, wants_sentry=lambda sentries: False)
 def macro(minerals=0, time=900, workers=72):
     m = Macro.__new__(Macro)
     m._unfinished, m._shot_down, m.cancelled = {}, [], 0
-    m.losing_for, m.most_bases = 0.0, 3
+    m.losing_for, m.most_bases, m.two_gates = 0.0, 3, NO_TWO_GATES
     m.count = lambda t: 12
     m.under_threat = lambda: False
     m.bot = SimpleNamespace(
@@ -583,11 +584,13 @@ def next_unit(minerals, vespene, sentries=3, gas_for_blink=False, zealot_cap=Non
     a.early_zealot_cap, a.wants_templar = lambda: zealot_cap, lambda: False
     held = 150 if gas_for_blink else 0
     a.bot = SimpleNamespace(
-        time=430, minerals=minerals, vespene=vespene, reserve_minerals=held, midgame_tech=False, pvp=None, pvt=None, pvz=None, gate=NO_GATE,
+        time=430, minerals=minerals, vespene=vespene, reserve_minerals=held, reserve_vespene=held, midgame_tech=False,
+        pvp=None, pvt=None, pvz=None, gate=NO_GATE,
         scouting=SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(mix={"stalker": 0.8, "zealot": 0.1, "sentry": 0.1}))),
         structures=lambda t: SimpleNamespace(ready=[1]), already_pending=lambda t: 0,
-        can_spend=lambda t: vespene - held >= (100 if t == U.SENTRY else 50),
-        macro=SimpleNamespace(under_threat=lambda: False, losing_early=lambda: False, holding=lambda: holding, gas_for_blink=gas_for_blink))
+        can_spend=lambda t: vespene - held >= (100 if t == U.SENTRY else 50) and minerals - held >= (50 if t == U.SENTRY else 125),
+        macro=SimpleNamespace(under_threat=lambda: False, losing_early=lambda: False, holding=lambda: holding, gas_for_blink=gas_for_blink,
+                              two_gates=NO_TWO_GATES))
     return a.desired_type()
 
 
@@ -612,19 +615,21 @@ def test_no_gateway_waits_for_gas_on_a_bank_not_even_early_on():
     assert next_unit(445, 120, sentries=2, zealot_cap=0) == U.SENTRY
     # An attack from two bases is coming: 100 beside what we save for is enough.
     assert next_unit(260, 120, gas_for_blink=True) == U.STALKER and next_unit(260, 120, gas_for_blink=True, holding=True) == U.ZEALOT
+    # But 25 more minerals are there a second and a half later: with 364 gas in the bank we had 12 zealots and 5 stalkers.
+    assert next_unit(110, 364, holding=True) == U.STALKER and next_unit(110, 30, holding=True) == U.ZEALOT
 
 
-def probes_ordered(minerals, soon=0, waiting=0, supply_left=10, probes=42):
-    """How many probes two idle nexuses start with an early attack on its way."""
+def probes_ordered(minerals, soon=0, waiting=0, supply_left=10, probes=42, given_up=()):
+    """How many probes two idle nexuses start with an early attack on its way. given_up: nexuses that the army doesn't hold right now."""
     m, trained = macro(minerals, time=260), []
     m.under_threat, m.saving_for = lambda: True, None
     m.bot.army = SimpleNamespace(waiting_production=waiting, gates_ready_within=lambda s: soon, army_supply=lambda: 18,
                                  rush=NO_RUSH)
     m.bot.supply_left, m.bot.can_afford = supply_left, lambda t: True
     m.bot.already_pending, m.bot.prism_cargo_workers = lambda t: 0, lambda: []
-    m.bot.economy = SimpleNamespace(workers_total=lambda: probes, ideal_worker_count=lambda: 60, closed=set())
+    m.bot.economy = SimpleNamespace(workers_total=lambda: probes, ideal_worker_count=lambda: 60, closed=set(), unsafe_bases=set(given_up))
     m.bot.townhalls = SimpleNamespace(amount=2, ready=SimpleNamespace(
-        idle=[SimpleNamespace(tag=i, train=trained.append) for i in range(2)]))
+        amount=2, idle=[SimpleNamespace(tag=i, train=trained.append) for i in range(2)]))
     m.train_probes()
     return len(trained)
 
@@ -636,6 +641,8 @@ def test_probes_from_what_the_gateways_cannot_use():
     assert probes_ordered(325, soon=2) == 2
     assert probes_ordered(325, soon=2, supply_left=4) == 0
     assert probes_ordered(60, probes=34) == 2       # up to 38 they come anyway
+    assert probes_ordered(225, given_up=[1]) == 1   # on Torches ten were born one by one in front of eight enemies
+    assert probes_ordered(225, given_up=[0, 1]) == 2
 
 
 def test_probes_for_the_next_base_from_money_that_lies_there():
@@ -647,10 +654,10 @@ def test_probes_for_the_next_base_from_money_that_lies_there():
         m.bot.army = SimpleNamespace(waiting_production=0, gates_ready_within=lambda s: 0, army_supply=lambda: 18, rush=NO_RUSH)
         m.bot.can_afford = lambda t: True
         m.bot.already_pending, m.bot.prism_cargo_workers = lambda t: 0, lambda: []
-        m.bot.economy = SimpleNamespace(workers_total=lambda: probes, ideal_worker_count=lambda: wanted, closed=set())
+        m.bot.economy = SimpleNamespace(workers_total=lambda: probes, ideal_worker_count=lambda: wanted, closed=set(), unsafe_bases=set())
         m.rebuilding = lambda: False
         halls = [SimpleNamespace(tag=i, train=trained.append) for i in range(bases)]
-        m.bot.townhalls = SimpleNamespace(ready=SimpleNamespace(idle=halls), amount=bases)
+        m.bot.townhalls = SimpleNamespace(ready=SimpleNamespace(idle=halls, amount=bases), amount=bases)
         m.train_probes()
         return len(trained)
     assert ordered(300, 40) == 2

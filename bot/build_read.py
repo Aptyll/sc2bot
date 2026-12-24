@@ -99,6 +99,7 @@ class Response:
     drop_natural: bool = False                 # cancel it if it has just been started: 300 minerals back
     expand_earlier: bool = False
     extra_gateways: int = 0
+    gates_first: bool = False                  # two early gateways and no second base: ours waits (bot/two_gates.py)
     pull_workers: bool = False
     rushed: bool = False                       # units are coming before our first stalker: gateways before anything else
     mix: dict = field(default_factory=lambda: dict(config.DEFAULT_MIX))
@@ -342,6 +343,8 @@ def read_build(s: EnemySnapshot) -> BuildRead:
             continue
         add(sig, "read earlier")
     _respond(r, s.time)
+    r.response.gates_first = (config.TWO_GATES and s.race == "Protoss" and s.bases <= 1 and s.time < config.TWO_GATES_ABOVE_UNTIL
+                              and len(fighting) >= 2 and fighting[1] <= config.TWO_GATES_BY)
     # Our first nexus is due at 1:10, while the scout walks through their main. By 1:08 it has seen a gateway or
     # barracks in nearly every normal game. If not, the 400 minerals wait until the tour is over: with hidden
     # gateways the proxy read came 3 seconds after we had placed the nexus.
