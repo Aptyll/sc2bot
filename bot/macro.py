@@ -904,21 +904,13 @@ class Macro:
             return True
         return bot.economy.workers_total() >= 66 and bot.economy.mineral_slots_free() < 6
 
-    async def buy_nexus(self) -> bool:
-        """Order the next nexus if we want one. True if it was ordered, or if everything after it waits for its 400 minerals."""
+    def _nexus_before_core(self) -> bool:
+        """The spot of our second nexus was blocked until now (bot/unblock.py): it still comes before the Cybernetics Core. With the core
+        first the 400 minerals took another 30 seconds. Not when cannons are coming: then the first units matter more (bot/cannon_watch.py)."""
         bot = self.bot
-        if not self.want_nexus():
-            return False
-        spot, free = await self.next_base_spot()
-        if spot is None and self.bases < 2 and bot.army.rush.cannons.goal is not None:
-            spot = bot.natural       # their cannons and pylons stand in the way there, and we are killing them right now
-        if spot is not None and not (free and bot.can_afford(U.NEXUS)):
-            self.saving_for = U.NEXUS
-            if free:
-                self._walk_ahead(spot)
-            return True
-        # Nowhere to put one right now: nothing else may wait for it, and no money is held back.
-        return spot is not None and self.expand(spot)
+        cannons = bot.army.rush.cannons
+        cleared = bot.unblock.just_cleared and not cannons.rushed or cannons.only_a_pylon
+        return cleared and self.bases < 2 and self.want_nexus()
 
     def army_before_third(self) -> int:
         """Army supply that has to stand before 400 minerals go into the third nexus."""
@@ -971,12 +963,7 @@ class Macro:
         # and warpgate all wait on it. Only against an early pool one zealot goes first.
         zealot_first = resp.rushed and not bot.units(U.ZEALOT) and not bot.already_pending(U.ZEALOT)
         gates_up = bot.structures({U.GATEWAY, U.WARPGATE} if config.REPLACE_TECH else U.GATEWAY).ready
-        if gates_up and self.count(U.CYBERNETICSCORE) < 1 and not zealot_first:
-            # The nexus comes before the core in every game, unless something stood in its way until now. If that was only a
-            # pylon it still does. With cannons coming the first units matter more (bot/cannon_watch.py).
-            if (bot.army.rush.cannons.only_a_pylon and self.bases < 2 and bot.minerals >= config.PYLON_NEXUS_BANK
-                    and await self.buy_nexus()):
-                return True
+        if gates_up and self.count(U.CYBERNETICSCORE) < 1 and not zealot_first and not self._nexus_before_core():
             if bot.can_afford(U.CYBERNETICSCORE):
                 return await self.build_near_pylon(U.CYBERNETICSCORE)
             self.saving_for = U.CYBERNETICSCORE
@@ -1031,8 +1018,16 @@ class Macro:
         if self.robo_waits():
             self.saving_for = self.robo_unit_wanted()
             return False
-        if await self.buy_nexus():
-            return True
+        if self.want_nexus():
+            spot, free = await self.next_base_spot()
+            if spot is not None and not (free and bot.can_afford(U.NEXUS)):
+                self.saving_for = U.NEXUS
+                if free or bot.unblock.soon:
+                    self._walk_ahead(spot)
+                return True
+            if spot is not None and self.expand(spot):
+                return True
+            # Nowhere to put one right now: nothing else may wait for it, and no money is held back.
         if await self.wall_pylon():
             return True
         if await self.assimilators():
@@ -1543,11 +1538,15 @@ class Macro:
         and nothing else got built. So a spot that stays blocked is skipped.
         """
         bot = self.bot
+        if bot.unblock.soon:
+            return bot.natural, False
         spots = [p for p in bot.expansion_locations_list if not bot.townhalls.closer_than(bot.EXPANSION_GAP_THRESHOLD, p)]
         on_foot = await bot.client.query_pathings([[bot.start_location, p] for p in spots]) if spots else []
         order = [p for d, p in sorted(zip(on_foot, spots), key=lambda pair: pair[0]) if d > 0]
         if self.bases < 2 and bot.time < config.NATURAL_ONLY_UNTIL:
-            order = order[:1]  # early on a blocked natural is worth the wait, a far away base is not worth the walk
+            # Early on a blocked natural is worth the wait, a far away base is not worth the walk. By name: with an enemy pylon
+            # on it there is no way to its middle, and the probe set out for the next base.
+            order = [bot.natural] if config.UNBLOCK and bot.natural in spots else order[:1]
         planned = bot.third_base.next_base()
         if planned is not None:
             order.insert(0, planned)
@@ -1556,9 +1555,12 @@ class Macro:
                 continue
             if await bot.can_place_single(U.NEXUS, spot):  # our own units standing there are no problem
                 return spot, True
-            # An enemy walking across is gone in a moment. A building is not.
-            if not bot.enemy_structures.closer_than(8, spot) and self._blocked_for(spot) < config.BASE_BLOCKED_PATIENCE:
+            # An enemy walking across is gone in a moment, and so is the creep of a hatchery that stood there. A building is not.
+            if not bot.enemy_structures.closer_than(8, spot) and (self._blocked_for(spot) < config.BASE_BLOCKED_PATIENCE
+                                                                  or bot.unblock.just_cleared):
                 return spot, False
+        if self.bases < 2 and bot.army.rush.cannons.goal is not None:
+            return bot.natural, False       # cannons or pylons of theirs are in the way, and we are killing them right now
         return None, False
 
     def _not_worth_it(self, spot: Point2) -> bool:
@@ -1585,6 +1587,8 @@ class Macro:
     def _note_base_try(self, spot: Point2) -> None:
         """What we cannot see blocks a spot too: the probe walks there, the order vanishes, and we send it again."""
         now = self.bot.time
+        if self.bot.unblock.team:
+            return                   # we know what blocks it, and probes are on it
         tries = [t for t in self._base_tries.get(spot, []) if now - t < config.BASE_SPOT_WINDOW] + [now]
         if len(tries) >= config.BASE_SPOT_TRIES:
             self._base_paused[spot] = now + config.BASE_SPOT_PAUSE

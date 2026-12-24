@@ -36,6 +36,7 @@ from bot import config
 from bot.build_read import PYLON_BESIDE_US, WORKERS, Signal, cannon_rush
 from bot.layout import main_ground
 from bot.per_step import per_step
+from bot.unblock import overlaps
 from bot.wall import nearest_walkable
 
 if TYPE_CHECKING:
@@ -257,8 +258,10 @@ class CannonWatch:
     @per_step
     def pieces(self) -> list[tuple[Unit, Piece]]:
         """Their pylons and cannons next to our bases and our natural, whether we have taken it or not, as they must be now."""
-        now, out = self.bot.time, []
+        now, out, unblock = self.bot.time, [], self.bot.unblock
         for s in self.bot.enemy_structures.of_type(set(SECONDS)):
+            if unblock.team and overlaps(self.bot.natural, s.position, 1.0):
+                continue                            # bot/unblock.py is at it
             if self._beside_us(s.position):
                 at, p = self._known.get(s.position.rounded, (now, Piece(s.type_id, s.position, HP[s.type_id])))
                 hp = min(HP[p.kind], p.hp + p.growth * min(now - at, p.left))

@@ -295,9 +295,10 @@ class Scouting:
         near_us = Counter(
             s.type_id
             for s in self.structures.values()
-            if self._hidden(s) or (min(s.position.distance_to(h) for h in home) < 30
-                                   or natural is not None and s.position.distance_to(natural) < config.CANNON_NEAR_NATURAL)
-            and (self.enemy_main is None or s.position.distance_to(self.enemy_main) > 30)
+            if (self._hidden(s) or (min(s.position.distance_to(h) for h in home) < 30
+                                    or natural is not None and s.position.distance_to(natural) < config.CANNON_NEAR_NATURAL)
+                and (self.enemy_main is None or s.position.distance_to(self.enemy_main) > 30))
+            and not bot.unblock.handles(s.position)
         )
         workers_near = sum(
             1 for s in self.units.values()

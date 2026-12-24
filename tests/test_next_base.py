@@ -37,7 +37,8 @@ def macro(monkeypatch):
         expansion_locations_list=[FOURTH, THIRD, NATURAL, HOME], EXPANSION_GAP_THRESHOLD=15,
         client=SimpleNamespace(query_pathings=walk), can_place_single=can_place_single,
         third_base=SimpleNamespace(next_base=lambda: None), natural=NATURAL,
-        army=SimpleNamespace(rush=SimpleNamespace(cannons=SimpleNamespace(rushed=False))),
+        army=SimpleNamespace(rush=SimpleNamespace(cannons=SimpleNamespace(rushed=False, goal=None))),
+        unblock=SimpleNamespace(soon=False, team=set(), just_cleared=False),
         mineral_field=Things([HOME, NATURAL, THIRD, FOURTH]), scouting=SimpleNamespace(structures={}))
     monkeypatch.setattr(m, "hot", lambda where: False)
     return m
@@ -119,6 +120,33 @@ def test_a_blocked_natural_is_not_swapped_for_a_far_base_early_on(macro):
     assert spot(macro) == (None, False)
     macro.bot.time = config.NATURAL_ONLY_UNTIL + 1.0
     assert spot(macro) == (THIRD, True)
+
+
+def test_the_natural_stays_first_when_no_way_leads_to_its_middle(macro):
+    """An enemy pylon we haven't seen stands on it: the game finds no way there, and the probe set out for the next base."""
+    async def walk(pairs):
+        return [0 if b == NATURAL else a.distance_to(b) for a, b in pairs]
+
+    macro.bot.townhalls.remove(NATURAL)
+    macro.bot.time, macro.bot.client.query_pathings = 63.0, walk
+    assert spot(macro) == (NATURAL, True)
+
+
+def test_the_creep_of_a_dead_hatchery_is_worth_the_wait(macro):
+    macro.bot.townhalls.remove(NATURAL)
+    macro.bot.time, macro.blocked = 100.0, {NATURAL}
+    macro.bot.unblock.just_cleared = True
+    for _ in range(4):
+        macro.bot.time += 4.0
+        assert spot(macro) == (NATURAL, False)
+
+
+def test_while_probes_clear_the_natural_we_save_for_its_nexus(macro):
+    macro.bot.townhalls.remove(NATURAL)
+    macro.bot.enemy_structures.append(NATURAL)
+    macro.bot.time, macro.blocked = 70.0, {NATURAL}
+    macro.bot.unblock.soon = True
+    assert spot(macro) == (NATURAL, False)
 
 
 class Probe:

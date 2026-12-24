@@ -652,12 +652,6 @@ class RushDefense:
                 if bot.time - self._biters.get(e.tag, -999.0) < config.BITER_MEMORY
                 and bot.townhalls.closest_distance_to(e) < config.BITER_REACH]
 
-    def _beside_us(self, s: Unit) -> bool:
-        """Next to one of our bases, or to the place for our second one, whether it stands already or not."""
-        bot = self.bot
-        return (bot.townhalls.closest_distance_to(s) < 25
-                or config.CANNON_WATCH and bot.natural is not None and s.distance_to(bot.natural) < config.CANNON_NEAR_NATURAL)
-
     def _building_jobs(self) -> list[tuple[Unit, int]]:
         """What probes go for when they build next to our bases, and how many probes each. Most urgent first.
 
@@ -667,7 +661,7 @@ class RushDefense:
         third for five minutes, and the first unit came at 6:15.
         """
         bot = self.bot
-        near = bot.enemy_structures.filter(self._beside_us)
+        near = bot.enemy_structures.filter(lambda s: bot.townhalls.closest_distance_to(s) < 25)
         fighters = self.army.enemy_fighters().exclude_type(WORKERS)
 
         def safe(t: Unit) -> bool:
