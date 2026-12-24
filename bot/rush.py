@@ -142,6 +142,16 @@ def on_its_way_to_build(w: Unit) -> bool:
     return bool(w.orders) and w.orders[0].ability.id.name.startswith("PROTOSSBUILD")
 
 
+def stays_home(time: float, supply: float, expanded: bool, fighters: int, coming: int) -> bool:
+    """An early pool that pays for a second base and keeps its few zerglings at home.
+
+    WITHOUTNUMBER again, 2026-12-24: at 2:17 our scout had seen a queen, all six zerglings in their main and the second hatchery. We
+    waited until 3:05 for an army twice as strong as those six, and had 43 probes at 6:00 instead of 60. One or two that look around on
+    our half are scouts."""
+    return (config.POOL_AT_HOME and expanded and time >= config.POOL_AT_HOME_FROM and supply >= config.POOL_AT_HOME_SUPPLY
+            and fighters <= config.POOL_AT_HOME_MOST and coming <= config.POOL_AT_HOME_SCOUTS)
+
+
 # ------------------------------------------------------------------- bot --
 class RushDefense:
     def __init__(self, army: Army) -> None:
@@ -351,15 +361,19 @@ class RushDefense:
         from bot.build_read import Signal
 
         bot = self.bot
-        if (not config.POOL_OVER or not config.POOL_OVER_FROM <= bot.time <= config.EARLY_POOL_UNTIL or self.proxied
+        if (not config.POOL_OVER or bot.time > config.EARLY_POOL_UNTIL or self.proxied
                 or self.flood_read() or not (self.pool_over or bot.scouting.read.has(Signal.EARLY_POOL))):
             return False
-        ratio = self._against(list(self._alive.values())) if self._alive else 99.0
+        left = list(self._alive.values())
         main = bot.scouting.enemy_main_guess
         halls = [s.position for s in bot.scouting.structures.values() if s.type_id in HALLS]
         expanded = sum(p.distance_to(main) < p.distance_to(bot.start_location) for p in halls) >= 2   # not a hatchery on our side
-        if not only_an_opening(ratio, self.army.army_supply(), expanded, self.pool_over):
-            return False
+        supply = self.army.army_supply()
+        if not stays_home(bot.time, supply, expanded, len(left), len(self._on_their_way(left))):
+            if bot.time < config.POOL_OVER_FROM and not self.pool_over:
+                return False
+            if not only_an_opening(self._against(left) if left else 99.0, supply, expanded, self.pool_over):
+                return False
         if not self.pool_over:
             log.info("[%s] the early pool was only an opening (%d fighters left of it): economy again",
                      bot.time_formatted, len(self._alive))
