@@ -13,7 +13,7 @@
 window.IDEAS = [
   { title: "Hunt a greedy Zerg's workers at 4:35", verdict: "works",
     bars: [["Atlas's workers at 5:15", 53, ""], ["At 6:20", 6, ""]],
-    result: "Three wins in a row over Atlas, the best bot, after seven losses." },
+    result: "Three wins in a row over Atlas, the best bot, after eight losses." },
   { title: "Attack instead of waiting at home", verdict: "works", image: "images/push.jpg",
     result: "10 of the first 11 ladder games won. Other changes went live too." },
   { title: "Everyone attacks, or nobody", verdict: "works",
