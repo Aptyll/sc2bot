@@ -129,7 +129,11 @@ move such a game by 10,000. **The ladder decides.** Compare trades from 6:30 on 
 - The army left our bases to meet an attack that looked even. 24 units met 44 of theirs 14 away from the closest base and were
   pushed back to it: 3,000 lost for 1,100 in 20 seconds. The old rules wait at home unless we have 1.15 times their army. Now the forecast has to be clearly good (`JUDGE_GO_OUT`), except against
   tanks and lurkers, which shell us from where they stand.
-- When an attack of ours was met at our front base and called off, the army walked to a base 36 away and gave the front one up. Now it stays.
+- An attack that is called off within 20 of one of our bases now stays and defends it. Before, the army could walk to another base and give this one
+  away. Leaving a fight at our own base had already lost a test game that the old rules hold (see "Tried and dropped").
 - While the army was away, a guard of 1, 5, 9, 14 units went back one after the other against a "raid" worth 900 to 1,700. It was the front of 12,000.
   The guard and the recall now count who was seen right behind a raid, like `bot/answer.py` does.
-- 4 of 19 units were sent round their army to a single Stalker behind it. No squad goes there any more, or to a group that is mostly out of sight.
+- 4 of 19 units were sent round their army to a single Stalker behind it. No squad goes to a group beside or behind the big one any more, or to one
+  that is mostly out of sight.
+- In an even fight one to three units at a time still left for single enemies, because 12% of the army was always free to go: 13 times in 46 seconds in a
+  copy of a ladder attack (Slenderina). Now only what is left over beyond 1.3 times the big group may leave.
