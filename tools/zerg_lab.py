@@ -48,6 +48,10 @@ class Style:
     react: bool = True                           # answers air units with hydralisks and spore crawlers
     nydus: float = 0                             # from this second on the army comes out of a nydus worm in our main
     harass: int = 0                              # from this many mutalisks on they fly from mineral line to mineral line
+    spines: list = field(default_factory=list)   # (from second, spine crawlers in front of each of their two outer bases)
+    spores: list = field(default_factory=list)   # (from second, spore crawlers at each base)
+    lurkers: int = 0                             # so many hydralisks become lurkers that dig in there too
+    lords: int = 0                               # nobody leaves home before there are this many brood lords
 
 
 STYLES = {
@@ -143,11 +147,25 @@ STYLES = {
         mix=[(0, {"ZERGLING": 1}), (335, {"MUTALISK": 0.85, "ZERGLING": 0.15}), (500, {"MUTALISK": 0.4, "ROACH": 0.35, "ZERGLING": 0.25})],
         upgrades=[(120, "ZERGLINGMOVEMENTSPEED"), (300, "ZERGMELEEWEAPONSLEVEL1"), (400, "ZERGFLYERWEAPONSLEVEL1")],
         queens=[(0, 2), (170, 4), (300, 6)], waves=[(560, 5000)], harass=8),
+    # What a good human tries once attacks don't work: never leaves home, spine crawlers, spore crawlers and lurkers in front of the
+    # outer bases, hive as soon as possible and then an army of brood lords.
+    "turtle": Style(
+        build=[(47, "HATCHERY"), (56, "EXTRACTOR"), (62, "SPAWNINGPOOL"), (140, "HATCHERY"), (190, "EXTRACTOR"), (215, "EVOLUTIONCHAMBER"), (225, "ROACHWARREN"), (245, "EXTRACTOR"), (255, "LAIR"),
+               (270, "EXTRACTOR"), (290, "EXTRACTOR"), (330, "HYDRALISKDEN"), (345, "HATCHERY"), (365, "EXTRACTOR"), (375, "LURKERDENMP"), (395, "EXTRACTOR"), (425, "EXTRACTOR"), (430, "INFESTATIONPIT"),
+               (470, "SPIRE"), (490, "HIVE"), (590, "GREATERSPIRE")],
+        drones=[(0, 13), (120, 22), (150, 28), (180, 34), (240, 48), (300, 60), (360, 70), (420, 75), (600, 78)],
+        lings=[(110, 6), (240, 12), (300, 16)],
+        mix=[(0, {"ZERGLING": 1}), (285, {"ROACH": 0.8, "ZERGLING": 0.2}), (375, {"HYDRALISK": 0.75, "ROACH": 0.25}), (560, {"CORRUPTOR": 0.7, "HYDRALISK": 0.3})],
+        upgrades=[(120, "ZERGLINGMOVEMENTSPEED"), (290, "ZERGMISSILEWEAPONSLEVEL1"), (420, "EVOLVEGROOVEDSPINES"), (470, "EVOLVEMUSCULARAUGMENTS"), (480, "ZERGMISSILEWEAPONSLEVEL2"),
+                  (560, "ZERGFLYERARMORSLEVEL1")],
+        queens=[(0, 2), (170, 4), (240, 5), (300, 6), (420, 8)], waves=[(0, 1e9)], army_from=285,
+        spines=[(300, 1), (390, 3), (480, 5), (600, 7)], spores=[(330, 1), (540, 2), (660, 3)], lurkers=10, lords=8),
 }
 # The army of roach_hydra stays home until 8:20 and then comes out of worms in our main, while ours stands at the outer bases.
 STYLES["nydus_late"] = replace(STYLES["roach_hydra"], build=sorted([*STYLES["roach_hydra"].build, (430, "NYDUSNETWORK")]), waves=[(640, 4500)], nydus=500)
 EARLY_DRONES = [(0, 14), (20, 15), (45, 17), (90, 19), (120, 20)]   # every normal opening; a pool before 0:30 has its own numbers
-COST = {"ZERGLING": 25, "BANELING": 50, "ROACH": 100, "RAVAGER": 200, "HYDRALISK": 150, "MUTALISK": 200, "CORRUPTOR": 250, "LURKERMP": 300}
+COST = {"ZERGLING": 25, "BANELING": 50, "ROACH": 100, "RAVAGER": 200, "HYDRALISK": 150, "MUTALISK": 200, "CORRUPTOR": 250, "LURKERMP": 300,
+        "LURKERMPBURROWED": 300, "BROODLORD": 550}
 
 
 def between(points: list, t: float) -> float:
@@ -183,6 +201,7 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
     style = STYLES[style_name]
     army_types = {U[n] for n in COST}
     halls = {U.HATCHERY, U.LAIR, U.HIVE}
+    MORPHED = {"HIVE": (U.LAIR, (200, 150), AbilityId.UPGRADETOHIVE_HIVE), "GREATERSPIRE": (U.SPIRE, (100, 150), AbilityId.UPGRADETOGREATERSPIRE_GREATERSPIRE)}
     air = {U.VOIDRAY, U.TEMPEST, U.CARRIER, U.PHOENIX, U.ORACLE, U.MOTHERSHIP}
     theirs = {"army": 0.0, "drones": 0, "supply": 0, "halls": 0, "bank": [0, 0], "larva": 0, "units": {}, "waves": []}
 
@@ -313,6 +332,7 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
             self.watchers: dict[int, str] = {}      # overlords above their bases
             self.sent_watchers = 0
             self.ordered_at = 0.0
+            self.next_crawler = 0.0
 
         async def on_step(self, iteration: int) -> None:
             if iteration % 5 == 0:
@@ -339,6 +359,12 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
             for w in self.workers.idle:
                 w.gather(self.mineral_field.closest_to(self.townhalls.ready.closest_to(w) if self.townhalls.ready else w))
             self.watch()
+            if style.spines or style.spores:
+                await self.crawlers()
+            if style.lurkers:
+                self.dig_in()
+            if style.lords:
+                self.brood()
             if style.harass:
                 self.flock.fly()
             if not await self.nydus(iteration):
@@ -406,14 +432,28 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
                     have = self.structures({U.LAIR, U.HIVE}).amount + self.already_pending(U.LAIR)
                     if any(o.ability.id == AbilityId.UPGRADETOLAIR_LAIR for h in self.townhalls for o in h.orders):
                         have += 1
+                elif name in MORPHED:
+                    was, cost, order = MORPHED[name]
+                    have = self.structures(kind).amount + sum(o.ability.id == order for h in self.structures(was) for o in h.orders)
+                    ready = self.structures(was).ready.idle
+                    if have < due[name] and ready and self.structures(U.INFESTATIONPIT).ready and (name == "HIVE" or self.structures(U.HIVE).ready):
+                        if self.minerals >= cost[0] and self.vespene >= cost[1]:
+                            ready.first(order)
+                        self.reserve[0] += cost[0]
+                        self.reserve[1] += cost[1]
+                    continue
                 else:
                     have = self.structures(kind).amount + self.already_pending(kind) - self.structures(kind).not_ready.amount
+                    if name == "SPIRE":
+                        have += self.structures(U.GREATERSPIRE).amount
                 if have >= due[name]:
                     continue
                 theirs["next"] = name
                 if name in ("LAIR", "ROACHWARREN", "EVOLUTIONCHAMBER") and not self.structures(U.SPAWNINGPOOL).ready:
                     continue
-                if name in ("HYDRALISKDEN", "SPIRE", "NYDUSNETWORK") and not self.structures({U.LAIR, U.HIVE}).ready:
+                if name == "LURKERDENMP" and not self.structures(U.HYDRALISKDEN).ready:
+                    continue
+                if name in ("HYDRALISKDEN", "SPIRE", "NYDUSNETWORK", "LURKERDENMP", "INFESTATIONPIT") and not self.structures({U.LAIR, U.HIVE}).ready:
                     continue
                 cost = self.calculate_cost(kind if name != "LAIR" else U.LAIR)
                 need = (150, 100) if name == "LAIR" else (cost.minerals, cost.vespene)
@@ -443,6 +483,58 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
                     if not self.structures(U.SPORECRAWLER).closer_than(10, hall) and self.already_pending(U.SPORECRAWLER) < 2 and self.afford(U.SPORECRAWLER):
                         await self.build(U.SPORECRAWLER, near=hall.position.towards(self.mineral_field.closest_to(hall), 5), max_distance=6, placement_step=1)
                         return
+
+        def outer(self) -> list:
+            """Their two bases closest to us."""
+            return sorted(self.townhalls.ready, key=lambda h: h.distance_to(self.enemy_start_locations[0]))[:2]
+
+        async def crawlers(self) -> None:
+            t = self.time
+            if t < self.next_crawler or not self.structures(U.SPAWNINGPOOL).ready or self.supply_workers < 25:
+                return
+            for hall in self.townhalls.ready:
+                patches = self.mineral_field.closer_than(10, hall)
+                for kind, want, spot in ((U.SPORECRAWLER, latest(style.spores, t, 0), hall.position.towards(patches.center, 5) if patches else hall.position),
+                                         (U.SPINECRAWLER, latest(style.spines, t, 0) if hall in self.outer() else 0, hall.position.towards(self.enemy_start_locations[0], 8))):
+                    if self.structures(kind).closer_than(14, hall).amount < want and self.minerals - self.reserve[0] >= 100:
+                        self.next_crawler = t + 2.5
+                        await self.build(kind, near=spot, max_distance=7, placement_step=1)
+                        return
+
+        def dig_in(self) -> None:
+            """Lurkers go to their places in front of the outer bases and burrow there for good."""
+            lurkers = self.units({U.LURKERMP, U.LURKERMPBURROWED})
+            hydras = self.units(U.HYDRALISK)
+            if self.structures(U.LURKERDENMP).ready and lurkers.amount + self.units(U.LURKERMPEGG).amount < style.lurkers and hydras.amount > 3 \
+                    and self.minerals - self.reserve[0] >= 50 and self.vespene - self.reserve[1] >= 100:
+                hydras.closest_to(self.townhalls.closest_to(self.enemy_start_locations[0]))(AbilityId.MORPH_LURKER)
+            enemy = self.enemy_start_locations[0]
+            places = []
+            for k in range(-2, 3):
+                for hall in self.outer():
+                    front = hall.position.towards(enemy, 10)
+                    side = Point2((-(front.y - hall.position.y), front.x - hall.position.x)) * 0.32
+                    places.append(Point2((front.x + side.x * k, front.y + side.y * k)))
+            free = [p for p in places if self.in_pathing_grid(p)]
+            for u in sorted(lurkers, key=lambda x: x.tag):
+                if not free:
+                    break
+                p = min(free, key=u.distance_to)
+                free.remove(p)
+                if u.type_id == U.LURKERMP:
+                    if u.distance_to(p) > 2.5:
+                        if u.is_idle:
+                            u.move(p)
+                    else:
+                        u(AbilityId.BURROWDOWN_LURKER)
+                elif u.distance_to(p) > 12:
+                    u(AbilityId.BURROWUP_LURKER)
+
+        def brood(self) -> None:
+            corruptors, lords = self.units(U.CORRUPTOR), self.units(U.BROODLORD).amount + self.units(U.BROODLORDCOCOON).amount
+            if self.structures(U.GREATERSPIRE).ready and corruptors and lords < style.lords + 4 and (corruptors.amount > 4 or lords < 4) \
+                    and self.minerals >= 150 and self.vespene >= 150:
+                corruptors.random(AbilityId.MORPHTOBROODLORD_BROODLORD)
 
         def queens(self) -> None:
             queens = self.units(U.QUEEN)
@@ -567,6 +659,8 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
             army = self.units.of_type(army_types)
             if style.harass:
                 army = army.exclude_type(U.MUTALISK)
+            if style.lurkers:
+                army = army.exclude_type({U.LURKERMP, U.LURKERMPBURROWED})
             if not army:
                 self.attacking = False
                 return
@@ -581,7 +675,8 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
             raiders = enemies.filter(lambda e: self.townhalls.closest_distance_to(e) < 24)
             if not self.attacking:
                 worth = self.value(army)
-                if t >= self.cooldown_until and (worth >= latest(style.waves, t, 1e9) or self.supply_used >= 194 and t > 420):
+                ready = self.units(U.BROODLORD).amount >= style.lords if style.lords else worth >= latest(style.waves, t, 1e9) or self.supply_used >= 194 and t > 420
+                if t >= self.cooldown_until and ready:
                     self.attacking, self.wave_value = True, worth
                     self.group = set(army.tags)
                     theirs["waves"].append((round(t), round(worth)))
@@ -608,8 +703,11 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
                     if not bases and group.closest_distance_to(target) < 6 and self.enemy_structures:
                         target = self.enemy_structures.closest_to(group.center).position
                     spread = body.amount < 0.6 * group.amount and not foes
+                    lords = group(U.BROODLORD)
                     for u in group:
-                        if spread and u.distance_to(target) < group.center.distance_to(target) - 6:
+                        if lords and u.type_id != U.BROODLORD and u.distance_to(lords.center) > 5 and not enemies.closer_than(11, u):
+                            u.move(lords.center.towards(target, 3))   # everybody stays with the slow ones
+                        elif spread and u.distance_to(target) < group.center.distance_to(target) - 6:
                             u.move(group.center)                  # the fast ones wait for the rest
                         elif u.is_idle or u.is_moving or iteration % 30 == 0:
                             u.attack(target)
