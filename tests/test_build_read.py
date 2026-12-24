@@ -28,6 +28,12 @@ def test_proxy_when_main_is_empty():
     assert r.response.extra_batteries_natural >= 1
 
 
+def test_a_second_base_explains_an_empty_main():
+    kw = dict(time=110, structures=Counter({U.COMMANDCENTER: 2, U.SUPPLYDEPOT: 1}))
+    assert not read_build(snap(bases=2, **kw)).has(Signal.PROXY)
+    assert read_build(snap(bases=1, **kw)).has(Signal.PROXY)
+
+
 def test_proxy_structure_near_us():
     s = snap(structures=Counter({U.BARRACKS: 2}), structures_near_us=Counter({U.BARRACKS: 2}))
     assert read_build(s).has(Signal.PROXY)
@@ -223,6 +229,14 @@ def test_hidden_production_is_a_proxy_and_does_not_make_their_main_look_normal()
     assert read_build(s).has(Signal.PROXY)
 
 
+def test_early_roaches_give_away_a_warren_we_never_saw():
+    kw = dict(race="Zerg", bases=2)
+    assert read_build(snap(time=205, first_seen={U.ROACH: 200}, **kw)).has(Signal.TIMING_ATTACK)
+    assert not read_build(snap(time=270, first_seen={U.ROACH: 265}, **kw)).has(Signal.TIMING_ATTACK)
+    # The warren was seen, finished, long after it was started.
+    assert read_build(snap(time=205, first_seen={U.ROACH: 200}, started={U.ROACHWARREN: 160}, **kw)).has(Signal.TIMING_ATTACK)
+
+
 def test_ten_zerglings_beside_a_roach_warren_are_not_a_flood():
     kw = dict(race="Zerg", time=183, bases=2)
     warren = Counter({U.HATCHERY: 2, U.ROACHWARREN: 1})
@@ -239,7 +253,12 @@ def test_a_banshee_opening_is_read_from_its_starport():
     assert read_build(snap(time=207, structures=port, started={U.STARPORT: 151})).response.need_detection
     reactor = port + Counter({U.STARPORTREACTOR: 1})
     assert not read_build(snap(time=207, structures=reactor, started={U.STARPORT: 151})).response.need_detection
-    medivacs = snap(time=250, structures=Counter({U.BARRACKS: 1, U.FACTORY: 1, U.STARPORT: 1}), started={U.STARPORT: 239})
-    assert not read_build(medivacs).response.need_detection
+    later = dict(structures=port, started={U.STARPORT: 239})
+    assert not read_build(snap(time=250, first_seen={U.STARPORT: 245}, **later)).response.need_detection
+    assert read_build(snap(time=295, first_seen={U.STARPORT: 245}, **later)).response.need_detection
+    # Already finished when we first saw it, so it may stand there since 2:31.
+    assert read_build(snap(time=275, first_seen={U.STARPORT: 275}, **later)).response.need_detection
+    # Our robotics facility is due at 5:30 anyway.
+    assert not read_build(snap(time=335, structures=port, started={U.STARPORT: 275})).response.need_detection
     lab = snap(time=300, structures=Counter({U.BARRACKS: 1, U.STARPORT: 1, U.STARPORTTECHLAB: 1}), started={U.STARPORT: 239})
     assert read_build(lab).response.need_detection
