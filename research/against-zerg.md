@@ -34,7 +34,10 @@ Standing 11 away from everything all the time was worse against the other armies
 **Zerglings alone are different.** 23 stalkers only came out even with 128 speedlings, which cost a fifth less, and lost 4 of 4 to 100
 zerglings with 15 roaches of the same cost. 14 stalkers with 15 zealots, or 24 zealots with 4 Void Rays, beat the zerglings with a third
 to half of the army left. With the roaches in it, only mixes with Void Rays won: 3 of them beside 17 stalkers, 4 of 4. In 18 of the 125
-replays the Zerg had such an army (over half zerglings, next to nothing that shoots up) at 7:00 or 8:00. There is no rule for it yet.
+replays the Zerg had such an army (over half zerglings, next to nothing that shoots up) at 7:00 or 8:00.
+
+There is still no rule for it, on purpose. More than half of those Zergs had hydralisks two minutes later, and then Void Rays lose: with
+8 hydralisks beside 65 zerglings and 12 roaches, 23 stalkers won 3 of 4 and 16 stalkers with 3 Void Rays none.
 
 **Weapons before armor.** With +1 weapons 23 stalkers kept 33% against the roaches and 50% against 13 hydralisks with zerglings, with
 +1 armor 23% and 45%, with neither 28% and 43%.
