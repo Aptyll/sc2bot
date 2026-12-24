@@ -32,6 +32,7 @@ class Signal(Enum):
     WORKER_RUSH = "worker_rush"
     LING_FLOOD = "ling_flood"          # every larva becomes a zergling: 20-30 of them from about 3:35
     CANNONS = "cannon_rush"            # a Protoss forge before anything else, or a cannon next to us
+    BUNKER = "bunker"                  # a Bunker next to us, but their barracks stands at home: our second base goes on
 
 
 PRODUCTION = {U.GATEWAY, U.WARPGATE, U.BARRACKS, U.FACTORY, U.STARPORT, U.STARGATE, U.ROBOTICSFACILITY}
@@ -164,13 +165,27 @@ def looks_empty(s: EnemySnapshot) -> bool:
             and _count(s.structures, GAS) == 0)
 
 
+def money_in_a_bunker(s: EnemySnapshot) -> bool:
+    """One barracks at home, and a Bunker of theirs seen somewhere: that is where the money went, no barracks is hidden."""
+    return config.BUNKER_WATCH and U.BUNKER in s.first_seen and production_at_home(s) >= 1
+
+
+def lone_bunker(s: EnemySnapshot) -> bool:
+    """A Bunker beside us with their barracks at home: one Marine every 18 seconds, no hidden army.
+
+    BenBotBC built one beside our natural at 1:21 (test match of 2026-12-24). Read as hidden barracks, it cancelled our nexus, and
+    the next one stood at 5:42 instead of 2:26."""
+    return (money_in_a_bunker(s) and s.time < 300 and s.structures_near_us.get(U.BUNKER, 0) > 0
+            and not _count(s.structures_near_us, PRODUCTION))
+
+
 def money_missing(s: EnemySnapshot) -> bool:
     """Their main is too empty, and we looked at enough of it late enough to be sure.
 
     Every Terran and Protoss on the ladder had a barracks or gateway by 1:03. By 1:35 they had gas, a second
     base or more production, except the ones that had built it somewhere else.
     """
-    if s.race == "Zerg" or s.bases > 1:
+    if s.race == "Zerg" or s.bases > 1 or money_in_a_bunker(s):
         return False
     if production_at_home(s) == 0 and s.time >= 70 and s.main_share_since(62) >= 0.85:
         return True
@@ -223,7 +238,11 @@ def read_build(s: EnemySnapshot) -> BuildRead:
     if cannons:
         add(Signal.CANNONS, cannons)
     pylons = set() if cannons else {U.PYLON, U.PHOTONCANNON}
-    proxied = _count(s.structures_near_us, PRODUCTION | {U.BUNKER, U.HATCHERY} | pylons)
+    bunker = lone_bunker(s)
+    if bunker:
+        add(Signal.BUNKER, "a bunker beside us, their barracks at home")
+    bunkers = set() if bunker else {U.BUNKER}
+    proxied = _count(s.structures_near_us, PRODUCTION | {U.HATCHERY} | pylons | bunkers)
     # Where the money of an empty main went. A pylon beside us alone does not say that.
     explained = cannons and cannons != PYLON_BESIDE_US
     if proxied and s.time < 300:  # later on, "near us" is more likely just their far-away base
