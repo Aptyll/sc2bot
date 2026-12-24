@@ -116,7 +116,10 @@ def make_zerg_plan(s: Situation) -> ZergPlan:
     robo = bay = False
     steps, beacon = min(s.stargates, 1), False      # not calm: use what stands, start nothing
     if s.calm:
-        robo, bay = (splash and s.time >= t and s.ground_supply >= army for t, army in (config.PVZ_ROBO, config.PVZ_BAY))
+        # Phoenix guards and colossi at once cost six stalkers right before the first flood: the guards come first.
+        more = config.PVZ_GUARDS_FIRST if s.their_flyers else 0
+        robo, bay = (splash and s.time >= t and s.ground_supply >= army + more
+                     for t, army in (config.PVZ_ROBO, config.PVZ_BAY))
         steps = sum(s.time >= t and s.workers >= probes and s.ground_supply >= army and s.gas >= gas
                     for t, probes, army, gas in config.PVZ_STARGATES)
         if splash and s.colossi < config.PVZ_COLOSSI_FIRST and s.time < config.PVZ_CARRIERS_WAIT:

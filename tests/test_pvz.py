@@ -28,6 +28,9 @@ def test_colossi_against_everything_but_roaches_and_flyers():
     p = make_zerg_plan(situation(time=bay_second, ground_supply=army))
     assert p.robos == 1 and p.bay and p.colossi == config.PVZ_COLOSSI
     assert not make_zerg_plan(situation(time=bay_second, ground_supply=army, calm=False)).bay
+    p = make_zerg_plan(situation(time=bay_second, ground_supply=army, their_flyers=True))     # phoenix guards first
+    assert p.guards and not p.bay
+    assert make_zerg_plan(situation(time=bay_second, ground_supply=army + config.PVZ_GUARDS_FIRST, their_flyers=True)).bay
     # Mostly roaches: Void Rays. But a bay that is paid for stays in use.
     p = make_zerg_plan(situation(time=bay_second, ground_supply=army, roach_share=0.6))
     assert not p.robos and not p.bay and not p.colossi and p.void_rays

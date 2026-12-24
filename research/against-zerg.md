@@ -1,8 +1,10 @@
 # What to build against Zerg
 
-2026-12-24. Against Zerg the bot now puts all its money into Blink stalkers first, then adds flyers from spare gas:
-Void Rays if the enemy is mostly roaches, Carriers once 28 stalkers stand. `BULWARK_PVZ=0` turns it off.
-Code: `bot/pvz.py` (what and when), `bot/airsupport.py` (how Void Rays and Carriers fight), `PVZ_*` in `bot/config.py`.
+2026-12-24. Against Zerg the bot puts its money into Blink stalkers first. Then come up to three colossi, or Void Rays if the
+enemy is mostly roaches, and Carriers from spare gas once 28 stalkers stand. `BULWARK_PVZ=0` turns all of it off,
+`BULWARK_PVZ_COLOSSI=0` only the colossi.
+Code: `bot/pvz.py` (what and when), `bot/lance.py` (how colossi fight), `bot/airsupport.py` (Void Rays and Carriers), `PVZ_*` in
+`bot/config.py`.
 
 ## Why
 
@@ -25,26 +27,40 @@ About 4,000 minerals plus gas on each side, Blink and +1 weapons, four rounds ea
 | 15 roaches, 40 zerglings, 10 hydralisks | -0.03 | 0.26 | -0.23 | 0.64 |
 | 9 roaches, 30 zerglings, 16 hydralisks | | 0.31 | -0.09 | 0.48 |
 
-Colossi, immortals, archons, templar, adepts, tempests and more zealots or sentries were all worse than plain stalkers in the same test.
+Immortals, archons, templar, adepts, tempests and more zealots or sentries were all worse than plain stalkers in the same test.
+So were colossi, as long as they shot at the weakest unit in range. See the next section.
 
 **Carriers have to step back.** Interceptors are launched from 8 away, but keep hitting just as hard, and pick new targets, while the
 Carrier is up to 13 away (measured). Stepping back whenever a hydralisk comes close raised the last row from 0.28 to 0.48.
 Standing 11 away from everything all the time was worse against the other armies: the interceptors waste time flying.
 
 **Zerglings alone are different.** 23 stalkers only came out even with 128 speedlings, which cost a fifth less, and lost 4 of 4 to 100
-zerglings with 15 roaches of the same cost. 14 stalkers with 15 zealots, or 24 zealots with 4 Void Rays, beat the zerglings with a third
-to half of the army left. With the roaches in it, only mixes with Void Rays won: 3 of them beside 17 stalkers, 4 of 4. In 18 of the 125
-replays the Zerg had such an army (over half zerglings, next to nothing that shoots up) at 7:00 or 8:00.
-
-There is no rule for it, on purpose. More than half of those Zergs had hydralisks two minutes later, and then Void Rays lose: with
-8 hydralisks beside 65 zerglings and 12 roaches, 23 stalkers won 3 of 4 and 16 stalkers with 3 Void Rays none.
-
-13 stalkers with 3 Carriers won all 12 fights against such armies (with roaches, with hydralisks, with both), where 23 stalkers won 4.
-But Carriers sooner did not help in full games, see "Tried and dropped". What decides there is the size of the army when the flood
-comes: 28 stalkers at 7:00 and 37 at 9:30 beat 139 zerglings and what followed them, 14,025 killed for 2,075 lost.
+zerglings with 15 roaches of the same cost. More than half of the Zergs with such an army had hydralisks two minutes later, and
+then Void Rays and zealots, which beat zerglings, lose.
 
 **Weapons before armor.** With +1 weapons 23 stalkers kept 33% against the roaches and 50% against 13 hydralisks with zerglings, with
 +1 armor 23% and 45%, with neither 28% and 43%.
+
+## Colossi against zerglings and hydralisks
+
+Since the evening of 2026-12-24 colossi aim at the line that burns the most. That turned them from worse than stalkers into the
+answer to the floods stalkers lose to. Here everything costs the same minerals at 9:30, tech included: 300 for robotics facility
+and bay, 450 for Stargate and Fleet Beacon. Share of our value left minus share of theirs, and fights won out of four:
+
+| Flood at 9:30 | 37 stalkers | 30 stalkers, 2 colossi | 27 stalkers, 3 colossi | 28 stalkers, 2 Carriers |
+| --- | ---: | ---: | ---: | ---: |
+| 170 zerglings, 15 roaches, 5 hydralisks | -0.28 (0) | 0.38 (4) | 0.36 (4) | 0.09 (2) |
+| 97 zerglings, 21 roaches, 19 hydralisks | -0.08 (1) | 0.17 (2) | 0.22 (3) | -0.16 (1) |
+| 40 zerglings, 42 roaches, 6 ravagers, 4 hydralisks | 0.38 (4) | 0.34 (4) | 0.29 (4) | 0.58 (4) |
+
+- At 8:15 one colossus has just paid for its tech: 25 stalkers with it did as well as 30 stalkers (0.18 both) against 80 zerglings,
+  25 roaches and 4 hydralisks.
+- The Extended Thermal Lance made no difference for two or three colossi, so it is only bought from spare gas.
+- How often it matters: of 74 Zerg armies worth 1,500 or more at 9:00 in recent replays, 32 were at least half zerglings and
+  hydralisks, 23 at least half roaches, 16 flew for more than a third. Of 15 ladder opponents of ours, about ten were light.
+- Mostly roaches still get Void Rays, an army that flies gets no more colossi.
+
+@@GAMES@@
 
 ## Full practice games
 

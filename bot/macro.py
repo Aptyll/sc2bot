@@ -502,6 +502,7 @@ class Macro:
                 unit = self.robo_unit_wanted()
                 if unit is not None and bot.can_spend(unit):
                     robo.train(unit)
+                    log.info("[%s] robotics facility starts a %s", bot.time_formatted, unit.name)
 
     def stargate_time(self) -> float:
         """Stargate for the phoenix guards: earlier once air or drop units have been seen."""

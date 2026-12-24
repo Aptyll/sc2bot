@@ -65,7 +65,7 @@ class BulwarkBot(BotAI):
         self.midgame = MidgamePlan()    # extra tech wanted on top of the stalker core
         self.pvp: pvp.PvpPlan | None = None    # the army against Protoss; None against the other races
         self._pvp_memory = pvp.Memory()
-        self.pvz: ZergPlan | None = None     # flyers above the stalkers, only against Zerg
+        self.pvz: ZergPlan | None = None     # colossi and flyers beside the stalkers, only against Zerg
         self._zerg_watch = ZergWatch()
         self._zerg_plans: set[ZergPlan] = set()
         self.pvt: pvt.TerranPlan | None = None     # colossi and immortals beside the stalkers, only against Terran
