@@ -161,7 +161,7 @@ class Recon:
     # -------------------------------------------------------------- casting --
     def _cast(self, scouts: Units) -> None:
         bot = self.bot
-        if bot.time < config.HALLUCINATION_FIRST_TIME:
+        if bot.time < config.HALLUCINATION_FIRST_TIME or bot.gate.saves_energy():
             return
         sentries = bot.units(U.SENTRY).ready.filter(lambda s: not s.is_hallucination)
         if not sentries:

@@ -800,6 +800,10 @@ class RushDefense:
         self.striking = False
         self.army._release_defenders()
 
+    def step_aside(self) -> None:
+        """The gate holds (bot/gate.py): the probes go back to mining."""
+        self._stop()
+
     def _stop(self) -> None:
         if self.grouped:
             self.grouped = False

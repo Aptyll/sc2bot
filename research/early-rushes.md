@@ -181,7 +181,51 @@ Two things measured on the way, in staged fights in the opening (Torches, Pylon,
 - 40 zerglings against about 800 minerals, no probes: 5 zealots with 6 sentries behind them killed all on every map and kept 5 or 6
   sentries. Zerglings left with 8 zealots: 11 to 14, with 4 zealots and 4 adepts: 9 to 16, with 4 zealots and 3 stalkers: 18 to 23.
 
-## Force Fields: looked at, not built
+### Shutting the entrance (12-24, `bot/gate.py`)
+
+What did help is what good players do. As soon as the flood is read, two or three pylons go into the entrance of our natural beside the
+gateway and pylon that stand there anyway. One cell stays open, or none. In a gap that small **one Force Field is enough**, and each
+new sentry has the energy for one, costs only 50 minerals, and takes the gas that lies unused in a flood (300 to 400).
+
+One game per map, 40% more zerglings than on the ladder (26 at our natural at 3:46, 76 made by 4:09):
+
+| | Held | Probes lost |
+|---|---|---|
+| Entrance open, as before | 5 of 8 | up to all |
+| Read at 7 zerglings instead of 9, entrance open | 6 of 11 | up to all |
+| Two or three cells open, two zealots in the gap | 6 of 16 | up to all |
+| **One cell or none open, and Force Fields** | **7 of 7** | **1 or 2** |
+
+In the last row we had 47 to 54 probes at 6:30 and an army worth 2,450 to 3,050 against 525 to 800. Ultralove is among them, where all
+seven games with the versions in the second and third row were lost, and there the flood was only read at 3:29.
+
+How it plays:
+
+- `plan_gate()` tries the places for the pylons on the map grid before the game starts (0.3 to 1.2 s, only against Zerg and Random). First
+  one or two pylons that leave one way of 2 to 3 cells, then one more that leaves 0 or 1. All 11 stored maps but World of Sleepers
+  have such a place, from both corners. A pylon blocks from the moment it is placed, and a flood read at 3:28 is still early enough.
+- Up to four sentries, no hallucinations until the flood is over. A field goes up when three zerglings are within 4 cells of the gap,
+  the next one 0.4 s before it ends. On Ultralove seven in a row kept about 20 zerglings outside from 3:46 to 4:56, while everybody
+  shot over the pylons. By then we had 16 units instead of 6.
+- Without energy a zealot stands in the gap on hold position, or a stalker if no zealot gets there in time. It lasts about 9 s
+  against 25 zerglings. Before it falls 14 probes come and stand behind it.
+- The flood is over 12 s after the last zergling was there: stalkers shoot down the pylon in the gap (4 of them take 7 s). The other
+  pylons go after 6:30, once we have 24 supply and 500 minerals to spare. Through the two cells they leave every unit of ours
+  gets out, about two in a second (measured with immortals, archons and colossi on five maps).
+
+What did not help, or was wrong:
+
+- Two zealots in a gap of two cells kill 15 zerglings in 10 s, then the others run in.
+- Zerglings slip through where two buildings, or a building and a cliff, touch only at a corner. Stalkers don't. The first plans had
+  such holes on Pylon and Ley Lines.
+- Units with an attack order that find no way in don't touch the wall. They run to the closest place behind some cliff and stand there: on
+  five maps the practice Zerg did nothing until 5:15 or later. `tools/rush_lab.py` now goes for the pylons, like a human would, and
+  the games above are played that way.
+- When the flood is read does not decide: four floods read at 3:00 were lost, two read at 3:30 were held. So the lower bar (7
+  zerglings by 3:07) gives us time for the pylons, but on its own it changed nothing (6 of 11 held).
+- The probes in a bunch beside our units (`bot/probe_fight.py`), which works against raids: 5 of 9 and 3 of 7 held.
+
+## Force Fields in the open natural: looked at, not built
 
 The idea: close the way into our natural behind the first few attackers. Measured in the 4.10 client:
 
@@ -192,8 +236,9 @@ The idea: close the way into our natural behind the first few attackers. Measure
   short-ranged units, which is where a wall of fields helps.
 - Two fields use up the energy for one Guardian Shield or a hallucinated scout and more.
 
-So the bot would almost never use them. One thing found on the way: on Pylon our own pylon and gateway touch only at a corner, and
-zealots, marines and zerglings walk through between them.
+So the bot would almost never use them there. In an entrance closed down to one or two cells they decide the fight (see "Shutting the
+entrance"). One thing found on the way: on Pylon our own pylon and gateway touch only at a corner, and zealots, marines and
+zerglings walk through between them.
 
 ## Something on the spot of our second nexus
 
@@ -244,9 +289,9 @@ Script: `proxy_lab.py` in the project files.
 
 - These are practice bots written by us. The first three ladder games with the rush defence (Slenderina, TYPHON, BigCheese, all
   won) had no real attack before 6:00.
-- The flood with 40% more zerglings: 5 of 8. What could help is a read before 2:30 or a third gateway 40 s sooner, and a normal game
-  against Zerg would pay for the second.
-- The gap between pylon and gateway on Pylon.
+- The entrance is only shut against a flood of zerglings. Roaches, an early pool and hidden gateways meet it open.
+- Banelings among the zerglings: the gate is given up then (`RUSH_BANELINGS`), and nobody has tried it.
+- The gap between pylon and gateway on Pylon stays open in every other game.
 - One game per map and rush. Same seed does not fix the starting corner in these two-client games.
 - The rows with (*) were not repeated after the last changes.
 - Adepts and reapers still kill 8 to 12 probes. They walk past our army into the mineral lines.

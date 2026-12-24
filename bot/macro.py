@@ -941,6 +941,8 @@ class Macro:
         resp = bot.scouting.read.response
         t = bot.time
 
+        if await bot.gate.build():
+            return True
         if self._core_due() and bot.supply_left >= (4 if bot.army.rush.imminent else 1):
             pass  # the core before the next pylon: every unit waits for it
         elif await self.pylons():

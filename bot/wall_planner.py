@@ -10,6 +10,7 @@ import numpy as np
 
 from sc2.position import Point2
 
+from bot.gate import GatePlan, plan_gate
 from bot.layout import Layout, plan_layout
 from bot.openings import GroundMap, Opening, rank_third_bases
 from bot.wall import WallPlan, _footprint, bfs, nearest_walkable, plan_gateway
@@ -110,6 +111,16 @@ def natural_wall_plan(bot: BotAI) -> tuple[WallPlan | None, Point2 | None]:
     return plan, natural
 
 
+def gate_plan(bot: BotAI, wall: WallPlan | None) -> GatePlan | None:
+    """The pylons that shut our natural's entrance against a flood of zerglings (bot/gate.py)."""
+    natural = our_natural(bot)
+    if natural is None or wall is None:
+        return None
+    walk, place, blocked = _grids(bot)
+    main, enemy = bot.start_location, bot.enemy_start_locations[0]
+    return plan_gate(walk, place, (natural.x, natural.y), (main.x, main.y), (enemy.x, enemy.y), wall, blocked)
+
+
 @dataclass
 class ThirdBase:
     """A third base worth taking, the ways in we would hold with it, and the mineral wall in front of it."""
@@ -184,4 +195,4 @@ def to_point(p: tuple[float, float] | None) -> Point2 | None:
     return None if p is None else Point2(p)
 
 
-__all__ = ["ThirdBase", "main_layout_plan", "natural_wall_plan", "our_natural", "third_base_plan", "to_point"]
+__all__ = ["ThirdBase", "gate_plan", "main_layout_plan", "natural_wall_plan", "our_natural", "third_base_plan", "to_point"]

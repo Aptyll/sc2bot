@@ -30,9 +30,10 @@ from sc2.units import Units
 
 from bot import config
 from bot.build_read import WORKERS, Signal
-from bot.wall import Cell, bfs, nearest_walkable
+from bot.wall import Cell, _footprint, bfs, nearest_walkable
 
 if TYPE_CHECKING:
+    from bot.gate import Stage
     from bot.main import BulwarkBot
 
 log = logging.getLogger(__name__)
@@ -47,6 +48,13 @@ def roomy(walk: np.ndarray) -> np.ndarray:
     out = np.zeros_like(walk)
     out[1:-1, 1:-1] = np.logical_and.reduce(
         [walk[1 + dy:walk.shape[0] - 1 + dy, 1 + dx:walk.shape[1] - 1 + dx] for dy in (-1, 0, 1) for dx in (-1, 0, 1)])
+    return out
+
+
+def _cells(cells: list[Cell], shape: tuple[int, int]) -> np.ndarray:
+    out = np.zeros(shape, dtype=bool)
+    for x, y in cells:
+        out[y, x] = True
     return out
 
 
@@ -247,6 +255,16 @@ class EarlyPositions:
             geysers = [g.position for g in bot.vespene_geyser.closer_than(10, start)]
             self.spot = guard_spot(walk, start, minerals, geysers, self.entry or enemy)
         log.info("early positions: choke %s, cliff entry %s, guard at %s", self.middle, self.entry, self.spot)
+
+    def narrow(self, gate: Stage) -> None:
+        """One more pylon closes a part of the opening (bot/gate.py): stand behind what is left of it."""
+        bot = self.bot
+        walk = bot.game_info.pathing_grid.data_numpy.astype(bool).copy()
+        for pylon in gate.pylons:
+            for x, y in _footprint(pylon, 2):
+                walk[y, x] = False
+        self.depth = inside_choke(walk & (gate.ours | _cells(gate.cells, walk.shape)), bot.natural, gate.cells, gate.cells)
+        self.middle = Point2(gate.middle)
 
     # ---------------------------------------------------------------- army --
     def front_base(self, bases: Units):

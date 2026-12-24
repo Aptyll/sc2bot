@@ -836,10 +836,44 @@ ONE_BASE_WAIT_FOR_LOOK = 165          # until then a slow expander gets the bene
 EARLY_POOL_UNTIL = 240
 POOL_LOOK_FROM = 115              # a look at their natural from then on can show that an early pool was no rush
 # (before this time, this many zerglings seen in the last minute are a flood). The flood we lost to twice on the
-# ladder had 8 at 2:52, 14 at 3:15 and 22 at 3:30.
-FLOOD_SIZES = ((190, 9), (210, 10), (240, 14), (300, 20))
+# ladder had 8 at 2:52, 14 at 3:15 and 22 at 3:30. In 19 ladder games every Zerg had 8 or more at 3:00 and then a flood, or 6
+# at most. With 7 as the first bar practice floods are read up to 30 s sooner: time for the pylons of the gate below.
+FLOOD_SIZES = ((187, 7), (190, 9), (210, 10), (240, 14), (300, 20))
 FLOOD_SIZE_WITH_WARREN = 14
 LING_FLOOD_UNTIL = 330            # over by then, one way or the other
+# The gate (bot/gate.py): a flood is read, and pylons go into our natural's entrance until two cells stay open.
+GATE = _flag("BULWARK_GATE", True)
+GATE_FROM = 165
+GATE_SHUT = _flag("BULWARK_GATE_SHUT", True)   # ...and one more, that leaves one cell or none until the flood is over
+GATE_OVER = 12.0                  # no zerglings there for this long
+GATE_UNTIL = 300                  # not placed any more after this
+GATE_CLEAR = 16.0                 # nor with their fighters this close to the spot
+GATE_FIGHT_UNTIL = 6 * 60 + 30
+GATE_REACH = 16.0                 # units this close to the gap hold it
+GATE_LEAKS = 5                    # with more of them inside than this, everyone fights in the mineral line
+GATE_IN_PLACE = 0.35
+GATE_HURRY = 25.0                 # with zerglings this close to the gap a stalker beside it holds it, not a zealot far away
+GATE_SPACING = 1.3
+GATE_FIELDS = _flag("BULWARK_GATE_FIELDS", True)   # Force Fields close what is open: useless in the open natural, enough in a gap this small
+GATE_SENTRIES = 4                 # sentries in a flood: 50 minerals, and the gas lies unused then
+FORCE_FIELD_ENERGY = 50           # a new sentry has it
+FORCE_FIELD_SECONDS = 10.7
+GATE_FIELD_NEAR = 4.0             # cast with this many zerglings this close to the gap
+GATE_FIELD_FROM = 3
+GATE_FIELD_SHARE = 0.5            # ...and at least this many for each unit of ours: a few are welcome inside
+GATE_FIELD_CAST = 0.8             # seconds until it stands: the sentry gets no other order
+GATE_FIELD_KEEP = 2.5             # our units stand this far from it, or it pushes them out
+GATE_FIELD_OVER = 1.2             # no energy left: somebody walks into the gap this many seconds before it ends
+GATE_PROBES = 14                  # so many probes help, from this close...
+GATE_PROBES_FROM = 25.0
+GATE_PROBES_WAIT = 3.5            # ...and wait this far behind the gap
+GATE_CALL_FROM = 6                # called with this many zerglings at the gap...
+GATE_CALL_BELOW = 0.6             # ...once those who hold it have this share of their hit points left
+GATE_CALL_SECONDS = 4.0
+GATE_SPARE_SUPPLY = 24            # with this much room left without its pylons, and this much money...
+GATE_SPARE_MINERALS = 500
+GATE_CREW = 4                     # ...so many stalkers...
+GATE_CREW_FROM = 40.0             # ...from this close shoot it down after GATE_FIGHT_UNTIL
 TWO_GATES_BY = 75                 # a second gateway or barracks this early, or a third by the time below, is for an attack
 THREE_GATES_BY = 125
 EARLY_ROACH_WARREN = 155          # a warren started before this is for an attack, not for the mid game
