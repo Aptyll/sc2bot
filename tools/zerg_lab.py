@@ -52,6 +52,8 @@ class Style:
     spores: list = field(default_factory=list)   # (from second, spore crawlers at each base)
     lurkers: int = 0                             # so many hydralisks become lurkers that dig in there too
     lords: int = 0                               # nobody leaves home before there are this many brood lords
+    lookout: bool = False                        # it sees our attack leave: from then on every larva becomes army, not only once we are there
+    raids: int = 0                               # so many groups of 12 zerglings run into other bases while their army attacks or ours is away
 
 
 STYLES = {
@@ -147,6 +149,18 @@ STYLES = {
         mix=[(0, {"ZERGLING": 1}), (335, {"MUTALISK": 0.85, "ZERGLING": 0.15}), (500, {"MUTALISK": 0.4, "ROACH": 0.35, "ZERGLING": 0.25})],
         upgrades=[(120, "ZERGLINGMOVEMENTSPEED"), (300, "ZERGMELEEWEAPONSLEVEL1"), (400, "ZERGFLYERWEAPONSLEVEL1")],
         queens=[(0, 2), (170, 4), (300, 6)], waves=[(560, 5000)], harass=8),
+    # Atlas, the best bot of the ladder in December 2026, from three of its wins over Protoss bots (5036769, 5227932, 5036243): 90 drones at
+    # 6:00 behind 20 zerglings and 6 queens, eight hatcheries by about 7:30, then 50 to 85 more zerglings a minute with a few flyers.
+    "atlas": Style(
+        build=[(42, "HATCHERY"), (63, "EXTRACTOR"), (66, "SPAWNINGPOOL"), (130, "HATCHERY"), (262, "HATCHERY"), (276, "EXTRACTOR"), (283, "LAIR"), (290, "EXTRACTOR"),
+               (294, "EVOLUTIONCHAMBER"), (304, "HATCHERY"), (315, "SPIRE"), (320, "EVOLUTIONCHAMBER"), (330, "INFESTATIONPIT"), (338, "EXTRACTOR"), (345, "EXTRACTOR"),
+               (350, "EXTRACTOR"), (356, "HATCHERY"), (368, "HATCHERY"), (379, "HATCHERY"), (420, "HYDRALISKDEN"), (475, "HIVE")],
+        drones=[(0, 13), (60, 17), (120, 23), (180, 32), (240, 45), (300, 67), (360, 89), (420, 100)],
+        lings=[(110, 2), (240, 12), (300, 17), (360, 23), (410, 34)],
+        mix=[(0, {"ZERGLING": 1}), (410, {"ZERGLING": 0.7, "MUTALISK": 0.3}), (540, {"ZERGLING": 0.55, "HYDRALISK": 0.25, "MUTALISK": 0.2})],
+        upgrades=[(125, "ZERGLINGMOVEMENTSPEED"), (297, "ZERGMELEEWEAPONSLEVEL1"), (325, "ZERGGROUNDARMORSLEVEL1"), (500, "ZERGLINGATTACKSPEED"),
+                  (510, "ZERGMELEEWEAPONSLEVEL2"), (520, "ZERGGROUNDARMORSLEVEL2")],
+        queens=[(0, 2), (200, 3), (225, 5), (280, 6), (340, 7)], waves=[(465, 3200)], army_from=410, lookout=True),
     # What a good human tries once attacks don't work: never leaves home, spine crawlers, spore crawlers and lurkers in front of the
     # outer bases, hive as soon as possible and then an army of brood lords.
     "turtle": Style(
@@ -161,6 +175,8 @@ STYLES = {
         queens=[(0, 2), (170, 4), (240, 5), (300, 6), (420, 8)], waves=[(0, 1e9)], army_from=285,
         spines=[(300, 1), (390, 3), (480, 5), (600, 7)], spores=[(330, 1), (540, 2), (660, 3)], lurkers=10, lords=8),
 }
+# The good human once more, but everywhere at once: groups of 12 zerglings run into other bases while its army attacks, or as soon as ours has left.
+STYLES["pincer"] = replace(STYLES["macro_max"], lings=[(110, 6), (240, 12), (300, 24), (400, 36), (480, 48)], raids=3, lookout=True)
 # The army of roach_hydra stays home until 8:20 and then comes out of worms in our main, while ours stands at the outer bases.
 STYLES["nydus_late"] = replace(STYLES["roach_hydra"], build=sorted([*STYLES["roach_hydra"].build, (430, "NYDUSNETWORK")]), waves=[(640, 4500)], nydus=500)
 EARLY_DRONES = [(0, 14), (20, 15), (45, 17), (90, 19), (120, 20)]   # every normal opening; a pool before 0:30 has its own numbers
@@ -203,7 +219,7 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
     halls = {U.HATCHERY, U.LAIR, U.HIVE}
     MORPHED = {"HIVE": (U.LAIR, (200, 150), AbilityId.UPGRADETOHIVE_HIVE), "GREATERSPIRE": (U.SPIRE, (100, 150), AbilityId.UPGRADETOGREATERSPIRE_GREATERSPIRE)}
     air = {U.VOIDRAY, U.TEMPEST, U.CARRIER, U.PHOENIX, U.ORACLE, U.MOTHERSHIP}
-    theirs = {"army": 0.0, "drones": 0, "supply": 0, "halls": 0, "bank": [0, 0], "larva": 0, "units": {}, "waves": []}
+    theirs = {"army": 0.0, "drones": 0, "supply": 0, "halls": 0, "bank": [0, 0], "larva": 0, "units": {}, "waves": [], "coming": False, "ours_at": []}
 
     class Flock:
         """Mutalisks that kill probes and never stay for a fight they don't win. They know what they saw in the last 12 seconds."""
@@ -312,6 +328,114 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
                 t[1] -= 1
                 m.attack(t[0])
 
+    class Raiders:
+        """Groups of 12 zerglings that run into mineral lines where nobody stands: timed with the attack of their army, as soon as ours has
+        left home, and every 40 seconds when a base stands empty. They kill probes until more than three units are there, then run on to the
+        next base. They always know where our units are, like somebody with an overlord or a zergling at every corner."""
+
+        WORTH = {U.ZEALOT: 100, U.ADEPT: 125, U.STALKER: 175, U.SENTRY: 75, U.IMMORTAL: 375, U.COLOSSUS: 500, U.ARCHON: 400, U.CARRIER: 600,
+                 U.VOIDRAY: 300, U.HIGHTEMPLAR: 150, U.DARKTEMPLAR: 250, U.PHOTONCANNON: 150}
+
+        def __init__(self, bot: BotAI):
+            self.bot = bot
+            self.groups: list[dict] = []
+            self.visited: dict[Point2, float] = {}
+            self.away_since: float | None = None
+            self.last = 0.0
+
+        @property
+        def tags(self) -> set[int]:
+            return {t for g in self.groups for t in g["tags"]}
+
+        def danger(self, at: Point2, reach: float) -> float:
+            return sum(self.WORTH.get(kind, 0) for kind, p in theirs["ours_at"] if p.distance_to(at) < reach)
+
+        def lines(self) -> dict[Point2, Point2]:
+            """The middle of the mineral line of each of their bases that works, and the nexus."""
+            out = {}
+            for n in self.bot.enemy_structures(U.NEXUS):
+                patches = self.bot.mineral_field.closer_than(10, n.position)
+                if n.build_progress > 0.99 and patches:
+                    out[n.position.towards(patches.center, 5)] = n.position
+            return out
+
+        def route(self, a: Point2, b: Point2) -> list[Point2]:
+            """Straight, or over one or two base spots that lead around their army."""
+            def cost(points: list[Point2]) -> float:
+                total = 0.0
+                for p, q in zip(points, points[1:]):
+                    long = p.distance_to(q)
+                    total += long + sum(0.1 * self.danger(p.towards(q, d), 12) for d in range(4, int(long) - 9, 5))
+                return total
+            spots = [e for e in self.bot.expansion_locations_list if 15 < e.distance_to(b) < 60 and e.distance_to(self.bot.enemy_start_locations[0]) > 30]
+            ways = [[a, b]] + [[a, c, b] for c in spots] + [[a, c, d, b] for c in spots for d in spots if c != d]
+            return min(ways, key=cost)[1:]
+
+        def pick(self, at: Point2, last: Point2 | None, taken: list[Point2], front: Point2 | None) -> Point2 | None:
+            now = self.bot.time
+            lines = [p for p, nexus in self.lines().items() if p != last and nexus != front] or list(self.lines())
+            if not lines:
+                return None
+            return min(lines, key=lambda p: 0.1 * self.danger(p, 12) + 0.4 * at.distance_to(p) + 100 * (p in taken) - min(40, now - self.visited.get(p, 0)))
+
+        def run(self) -> None:
+            bot, now = self.bot, self.bot.time
+            lings = bot.units(U.ZERGLING)
+            for g in self.groups:
+                g["tags"] &= lings.tags
+                if len(g["tags"]) < 3:
+                    print(f"RAID {now:.0f} s: group {g['n']} is dead after {now - g['from']:.0f} s", flush=True)
+            self.groups = [g for g in self.groups if len(g["tags"]) >= 3]
+            # Our army is gone: now. Theirs attacks: so that both arrive together.
+            self.away_since = None if not theirs["coming"] else self.away_since or now
+            away = self.away_since is not None and now - self.away_since > 6
+            front = bot.enemy_structures(U.NEXUS).closest_to(bot.townhalls.closest_to(bot.enemy_start_locations[0])).position if bot.enemy_structures(U.NEXUS) else None
+            main = bot.units.tags_in(bot.group) if bot.attacking else None
+            free = lings.tags_not_in(self.tags)
+            if free.amount >= 12 and len(self.groups) < style.raids and front is not None and self.lines():
+                mine = free.closest_n_units(free.center, 12)
+                goal = self.pick(mine.center, None, [g["goal"] for g in self.groups], None if away else front)
+                together = main and 1.3 * mine.center.distance_to(goal) / 6.5 >= 1.2 * main.center.distance_to(front) / 3.6
+                empty = now > 390 and now - self.last > 40 and self.danger(goal, 15) < 200
+                if away or together or empty:
+                    self.last = now
+                    n = max((g["n"] for g in self.groups), default=0) + 1
+                    self.groups.append({"n": n, "tags": set(mine.tags), "goal": goal, "way": self.route(mine.center, goal), "came": now, "from": now, "killed": 0})
+                    print(f"RAID {now:.0f} s: group {n} runs to {goal.rounded}, {'our army is away' if away else 'with the attack' if together else 'nobody there'}", flush=True)
+            for g in self.groups:
+                us = lings.tags_in(g["tags"])
+                center = us.center
+                if g["way"]:
+                    if center.distance_to(g["way"][0]) < 5 or us.closer_than(4, g["way"][0]).amount > 5:
+                        g["way"].pop(0)
+                        g["came"] = now
+                    else:
+                        late = us.furthest_to(center).distance_to(center) > 9 and center.distance_to(g["goal"]) > 25 and not self.danger(center, 11)
+                        for z in us:
+                            z.move(center if late and z.distance_to(g["way"][0]) < center.distance_to(g["way"][0]) - 4 else g["way"][0])
+                        continue
+                    if g["way"]:
+                        continue
+                probes = bot.enemy_units(U.PROBE).closer_than(12, center)
+                if self.danger(center, 9) > 550 or not probes and now - g["came"] > 1.5:
+                    self.visited[g["goal"]] = now
+                    goal = self.pick(center, g["goal"], [o["goal"] for o in self.groups if o is not g], front if main else None)
+                    if goal is not None:
+                        print(f"RAID {now:.0f} s: group {g['n']}, {us.amount} left, {self.danger(center, 9):.0f} against it, {probes.amount} probes in reach, on to {goal.rounded}", flush=True)
+                        g["goal"], g["way"], g["came"] = goal, self.route(center, goal), now
+                    continue
+                left = [[w, (w.health + w.shield) / 5] for w in probes]
+                for z in us:
+                    if z.weapon_cooldown > 4 and z.is_attacking:
+                        continue
+                    open_ones = [w for w in left if w[1] > 0]
+                    if open_ones:
+                        w = min(open_ones, key=lambda w: w[0].distance_to(z))
+                        w[1] -= 2
+                        z.attack(w[0])
+                    else:
+                        z.move(g["goal"])
+
     class Foe(BotAI):
         async def on_start(self) -> None:
             self.client.game_step = 4
@@ -329,6 +453,7 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
             self.worms = 0
             self.worm_seen = self.helped = False
             self.flock = Flock(self)
+            self.raiders = Raiders(self)
             self.watchers: dict[int, str] = {}      # overlords above their bases
             self.sent_watchers = 0
             self.ordered_at = 0.0
@@ -367,6 +492,8 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
                 self.brood()
             if style.harass:
                 self.flock.fly()
+            if style.raids:
+                self.raiders.run()
             if not await self.nydus(iteration):
                 self.fight(iteration)
             if self.free_units:
@@ -608,7 +735,8 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
             lings = self.units(U.ZERGLING).amount + 2 * self.already_pending(U.ZERGLING)
             drones = self.supply_workers + self.already_pending(U.DRONE)
             wanted = max(between(style.drones, t), between(EARLY_DRONES, t) if t < style.drones[1][0] else 0)
-            attacked = self.enemy_units.exclude_type({U.PROBE, U.OBSERVER}).filter(lambda e: self.townhalls.closest_distance_to(e) < 22).amount >= 6
+            attacked = (self.enemy_units.exclude_type({U.PROBE, U.OBSERVER}).filter(lambda e: self.townhalls.closest_distance_to(e) < 22).amount >= 6
+                        or style.lookout and theirs["coming"])
             mix = dict(latest(style.mix, t, {"ZERGLING": 1}))
             if style.react and self.air_seen >= 3 and self.structures(U.HYDRALISKDEN).ready:
                 mix["HYDRALISK"] = max(1.0, mix.get("HYDRALISK", 0))
@@ -661,6 +789,10 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
                 army = army.exclude_type(U.MUTALISK)
             if style.lurkers:
                 army = army.exclude_type({U.LURKERMP, U.LURKERMPBURROWED})
+            if style.raids:
+                army = army.tags_not_in(self.raiders.tags)
+                if t > 300:      # the zerglings at home wait for their run
+                    army = army.exclude_type(U.ZERGLING) if not self.enemy_units.closer_than(24, self.townhalls.closest_to(self.enemy_start_locations[0])) else army
             if not army:
                 self.attacking = False
                 return
@@ -797,6 +929,8 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
                    "interceptors": self.units(U.INTERCEPTOR).amount,
                    "z_army": round(theirs["army"]), "z_drones": theirs["drones"], "z_supply": theirs["supply"], "z_halls": theirs["halls"], "z_bank": theirs["bank"], "z_larva": theirs["larva"], "z_helped": theirs.get("helped", 0), "z_next": theirs.get("next"), "z_units": theirs["units"]}
             Reporter.final = now
+            theirs["coming"] = self.army.strike.attacking
+            theirs["ours_at"] = [(u.type_id, u.position) for u in self.units if not u.is_hallucination]
             if self.time >= self.next_line:
                 self.next_line += 30
                 Reporter.lines.append(now)

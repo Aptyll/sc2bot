@@ -255,9 +255,38 @@ are a lean, not proof.** In six of them the plan still differed in small things 
 The usual 40% for zerglings and mutalisks: won at 10:37 and 11:37, lost once at 14:19 (31 probes gone at 7:30, while the army walked from base to
 base). So the weak spot is a swarm of zerglings before the first colossus is out. What we tried against it is in the next section.
 
+The two lost games once more with the version of 13:36 UTC: zerglings and hydralisks won at 10:37 (17,750 killed for 4,050, no probe lost), zerglings
+and mutalisks lost again at 10:34, and on Torches at 10:24. Both times 180 to 200 zerglings stood at our bases at 7:00. A Zerg that pays for all
+of its units had 100 at most by then, in all of our practice games.
+
 **A Zerg that plays like a good human** (`macro_max`): three bases by 2:20, 70 drones at 6:00, only defends, and wants to attack once it is full, at
 8:20 and again at 11:30. No free units. Its first attack, 4,800 to 4,950 worth of army, ran into 7,600 to 8,800 of ours. By 9:00 it had lost 5,350 to 7,975 for 700 to
 1,550, we were at its bases, and won all three games at 10:21, 10:41 and 11:38.
+
+**A Zerg that attacks everywhere at once** (`pincer`): the same one with 24 to 48 more zerglings that run into our mineral lines in groups of 12. They
+come every 40 seconds from 6:30 on if a base stands empty, together with the attack of their army, and as soon as ours has left home. They always know
+where our units are, which is more than a human knows, walk round them, kill probes, and run on to the next base when more than three units arrive.
+Won on all three maps: Torches 10:22, Ultralove 11:34, Persephone 11:42. The 33 groups killed 0, 6 and 2 probes, and every one of them was dead within 42
+seconds.
+
+On Ultralove a nexus fell at 8:42 while 48 of our units stood about 20 away, worth almost twice as much as what shot it. Our army keeps its distance from short-ranged
+units because they come to us anyway (`JUDGE_CLOSE_IN_SHORT`), and these stayed at the nexus. We played that moment on three times with a rule that goes in once
+a nexus loses 50 hit points a second, and three times without: killed minus lost 4,225 and 4,175 on average, and the nexus fell all six times. Dropped. Shooting
+from a distance had killed 5,200 for 1,075 in the real game, which is worth a nexus.
+
+**The best bot of the ladder is a Zerg.** Atlas has 1,404 wins and 105 losses, and a rating of 2,381 (ours: 1,694, both on 2026-12-24). In three of its
+wins over Protoss bots it had 86 to 92 drones at 6:00 behind 17 to 23 zerglings and 5 to 7 queens, and at 8:00 seven or eight hatcheries and 51 to 142
+zerglings with about ten flyers or hydralisks. `atlas` in `tools/zerg_lab.py` follows that build order. It also makes nothing but army from the second our attack
+leaves home, as somebody with an overlord on our road would. One game each:
+
+| Practice Atlas | Ultralove | Persephone | Torches |
+| --- | --- | --- | --- |
+| our early attack leaves at 6:20 to 7:08 | won 10:04 | won 12:01 | won 11:45 |
+| the same, and it stops drones as soon as we leave | won 11:14, 9,600 killed for 550 | won 11:44, 13,050 for 1,625 | won 11:24, 9,475 for 1,025 |
+| our early attack switched off: 80 to 110 zerglings at 8:00 to 9:00 | won 12:26, 12,675 for 2,125 | won 11:57, 16,350 for 3,775 | won 12:42, 19,650 for 5,475 |
+
+Copies of its army and economy from three replays (`tools/ghost.py --copy Atlas`) lost too, 15,350 to 22,475 killed for 650 to 1,850. All of these are
+simpler than the real bot: they attack-move, without a surround and without leaving a lost fight early.
 
 **The live game** (5.0.17) differs from the version we test on (4.10) in ways that should not change this plan: colossi do the same damage to
 zerglings, hatcheries cost less and give more supply, larvae come a little faster, and carapace upgrades cost more. Not tested, only read in the
