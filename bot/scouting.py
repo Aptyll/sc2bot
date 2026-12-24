@@ -24,7 +24,7 @@ from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 
 from bot import config
-from bot.build_read import LIFTED, PRODUCTION, TOWNHALLS, WORKERS, BuildRead, EnemySnapshot, Signal, harmless_pool, read_build
+from bot.build_read import LIFTED, PRODUCTION, TOWNHALLS, WORKERS, BuildRead, EnemySnapshot, Signal, flood_from_three, harmless_pool, read_build
 from bot.early_scout import CircleScout, EarlyScout
 from bot.per_step import per_step
 
@@ -144,6 +144,7 @@ class Scouting:
         self.started: dict[U, float] = {}           # building type -> when the first one we saw was started, at the latest
         self.read = BuildRead()
         self._remembered: set = set()
+        self._flood_until = -1.0                   # a flood from three bases was read: it counts until then
         self._pool_excused = False
         self.starts: dict[tuple[int, int], tuple[U, float]] = {}  # place -> (building, latest time it can have been started)
         self.enemy_main: Point2 | None = None
@@ -255,6 +256,7 @@ class Scouting:
             self._remembered.discard(Signal.EARLY_POOL)
         snapshot.pool_excused = self._pool_excused
         snapshot.remembered = set(self._remembered)
+        self._note_flood(snapshot)
         self.read = read_build(snapshot)
         if self.read.has(Signal.EARLY_POOL):
             self._pool_excused = False
@@ -265,6 +267,13 @@ class Scouting:
         if summary != self._last_summary:
             log.info("[%s] build read: %s (%s)", bot.time_formatted, summary, "; ".join(self.read.reasons))
             self._last_summary = summary
+
+    def _note_flood(self, snapshot: EnemySnapshot) -> None:
+        """A flood of zerglings from three bases is read for a while after we last knew of so many: half of them die or run out
+        of sight in the first seconds of a fight, and the next ones are on their way."""
+        if flood_from_three(snapshot):
+            self._flood_until = snapshot.time + config.FLOOD_THIRD_SECONDS
+        snapshot.flood_until = self._flood_until
 
     def _remember_units(self) -> None:
         """All of them, also those that shoot at us from ground we can't see: the game shows where they stand."""

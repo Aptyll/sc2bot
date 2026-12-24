@@ -426,7 +426,7 @@ SCOUT_BLOCKED_AFTER = 2.5             # no closer to the next stop for this long
 SCOUT_RUN_SECONDS = 6.0               # how long it then ignores slow units
 HIDDEN_FROM = 30                  # production this far from all of their bases is hidden there for an attack
 SCOUT_COUNT_FROM = 172            # the count of their zerglings is about what we see from here on
-SCOUT_HOME_ZERG = 250              # against a Zerg on two bases
+SCOUT_HOME_ZERG = 250              # against a Zerg
 LINGS_AWAY = 8                      # this many zerglings far from their bases before 4:30 are an attack
 SCOUT_COUNT_AGAIN_UNTIL = 185     # sent before this it still gets there in time to count, later it only stands watch
 SCOUT_REPLACE_UNTIL = 200         # a scout that dies before this against Zerg is replaced once, to stand watch
@@ -926,6 +926,12 @@ POOL_LOOK_FROM = 115              # a look at their natural from then on can sho
 FLOOD_SIZES = ((187, 7), (190, 9), (210, 10), (240, 14), (300, 20))
 FLOOD_SIZE_WITH_WARREN = 14
 LING_FLOOD_UNTIL = 330            # over by then, one way or the other
+# A Zerg with three bases. No ladder bot floods us from there, people do: on 103 recorded games between Masters players
+# (research/human-zergs.md) this rule rings 23 times, and 18 times a big attack came within 90 seconds.
+FLOOD_THIRD = _flag("BULWARK_FLOOD_THIRD", True)
+FLOOD_SIZES_THIRD = ((210, 12), (240, 14), (265, 16), (300, 20))
+FLOOD_THIRD_FROM = 195
+FLOOD_THIRD_SECONDS = 40.0        # the read lasts this long after we last knew of so many
 # The gate (bot/gate.py): a flood is read, and pylons go into our natural's entrance until two cells stay open.
 GATE = _flag("BULWARK_GATE", True)
 GATE_FROM = 165
