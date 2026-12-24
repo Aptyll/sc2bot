@@ -156,7 +156,8 @@ these fights.
 
 The other four changes are on because each fixes something measured above, but the tests so far show no clear gain:
 
-- *Meet first* acted in 1 of 6 attacks on an army at two bases: +162 per fight (standard error 575).
+- *Meet first* acted in 1 of 6 attacks on an army at two bases: +162 per fight (standard error 575). A mistake in it was fixed
+  on the evening it went live, see below.
 - *No Sentries while attacked or rebuilding*: +544 of army left (standard error 705) in 14 pairs of ladder moments played on.
 - *Fast warp-ins*: two pairs of short games, one the same, one worse (an attack at 4:15 cost 13 more probes).
 - *New units follow an attack in groups*: only part of full games.
@@ -165,3 +166,23 @@ The other four changes are on because each fixes something measured above, but t
 Each has a switch in `bot/config.py` (REGROUP, FIGHTERS_FIRST, FAST_WARP, PACKS, RECALL). The ladder decides the rest.
 
 One moment played on once says little: the same moment differs by up to 3,600 between two runs in which no change acted.
+
+### Waiting for nobody
+
+In a game against the built-in Protoss (Torches, cheating AI, early rush), 4,200 of theirs hit our third base at 6:28, and 23
+of our units met at another base. They were complete at 6:42 and still stood there at 7:17, when the enemy came to them. Every
+half second the fight model said that 4 more seconds were worth about 300.
+
+It counted its own crowd as a reason to wait: units in front reach the fight up to 4 seconds before those behind them. The model took them for
+small groups that die alone, and "wait and arrive together" always looked better. Units that arrive within 4 seconds of each
+other now count as one group, and nobody waits longer than first said unless a tenth of the army has joined since.
+
+The same game played three ways, at 8:00 (one game each):
+
+| | Killed | Lost | Bases | Probes | Army supply |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| With the mistake | 4,125 | 4,750 | 2 | 34 | 30 |
+| Fixed | 5,625 | 2,425 | 3 | 45 | 60 |
+| Without the rule | 5,625 | 2,425 | 3 | 45 | 60 |
+
+The fixed rule did not act in this game, so it says that the mistake is gone, not that meeting first helps.

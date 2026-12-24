@@ -51,6 +51,14 @@ def test_goes_at_once_when_waiting_changes_nothing():
     assert not wait([Part(2.0, 3, 8), Part(0.1, 30, 30)])   # a few stragglers
 
 
+def test_a_group_that_stands_together_goes():
+    """23 units at the meeting point, some of them a few cells closer to the fight than others: "4 s more are worth 300"
+    came out at every look, for 37 seconds (a game against the built-in Protoss on Torches)."""
+    crowd = [Part(0.79 / 23, 8 + 4 * i / 22, 3 * i / 22) for i in range(23)]
+    for new in ([], [(8.0, 0.1)], [(8.0, 0.1), (20.0, 0.1), (32.0, 0.1)]):
+        assert best_wait(crowd, new, 10.0, 4200.0, 4900.0)[1] <= 0
+
+
 def test_waits_for_new_units_only_when_they_come_fast():
     assert not wait([Part(0.15, 3, 6)], rounds(0.08), value=6000.0)      # they grow as fast as we do
     assert wait([Part(0.4, 3, 6)], rounds(0.2), value=6000.0) >= 40      # 12 gateways and a full bank
@@ -86,6 +94,69 @@ def test_meets_where_it_is_short_for_both_parts():
     # Enemy in the middle, 10 units to the right of it, 20 to the left: a base on the left, reached without passing them.
     bases = [(10, 80), (90, 80), (50, 95)]
     assert meeting_base(bases, ENEMY, [((65, 60), 10), ((15, 60), 20)]) in (0, 2)
+
+
+class Someone:
+    """One of our units or theirs, where it stands."""
+    type_id = UnitTypeId.STALKER
+
+    def __init__(self, tag, x, y):
+        self.tag, self.position = tag, Point2((x, y))
+
+    def distance_to(self, other):
+        return self.position.distance_to(getattr(other, "position", other))
+
+
+class Crowd(list):
+    """Stand-in for python-sc2's Units."""
+    amount = property(len)
+    tags = property(lambda self: {u.tag for u in self})
+    ready = property(lambda self: self)
+
+    def filter(self, f):
+        return Crowd(u for u in self if f(u))
+
+    def tags_in(self, tags):
+        return self.filter(lambda u: u.tag in tags)
+
+    def tags_not_in(self, tags):
+        return self.filter(lambda u: u.tag not in tags)
+
+    def closer_than(self, d, p):
+        return self.filter(lambda u: u.distance_to(p) < d)
+
+    def closest_distance_to(self, p):
+        return min(u.distance_to(p) for u in self)
+
+
+def waiting(promises, joins=None):
+    """Seconds a group of ten at the meeting point waits when every look promises `promises` = (seconds, gain) again.
+    joins: at this second two more units come."""
+    foes = [Someone(100 + i, 60, 10 + i) for i in range(10)]
+    ours = Crowd(Someone(i, 11, 10 + i) for i in range(10))
+    bot = SimpleNamespace(time=400.0, time_formatted="", townhalls=Crowd([Someone(900, 10, 10), Someone(901, 60, 14)]),
+                          economy=SimpleNamespace(unsafe_bases=set()))
+    army = SimpleNamespace(bot=bot, value=len, _enemies_around=lambda *a, **k: foes, _side=lambda us, them: None)
+    r = Regroup(army)
+    r._look, r._ratio, r._pick = (lambda *a: promises), (lambda *a: 0.8), (lambda *a: Point2((10, 13)))
+    for i in range(400):
+        bot.time = 400 + i / 4
+        if joins is not None and i == 4 * joins:
+            ours += [Someone(50, 11, 9), Someone(51, 11, 8)]
+        before = r.times
+        r.split(ours, foes)
+        if before and not r.active:
+            return bot.time - started
+        if r.times and not before:
+            started = bot.time
+    return None
+
+
+def test_nobody_waits_for_a_promise_that_is_never_kept():
+    assert 8 <= waiting((4.0, 900.0)) <= 9                  # the time it said and a little more
+    assert 24 <= waiting((20.0, 2000.0)) <= 25
+    assert 10 <= waiting((4.0, 900.0), joins=4) <= 13       # two more did come: once more the same time
+    assert waiting((4.0, 0.0)) is None                      # and without a promise it does not even begin
 
 
 class Group(list):
