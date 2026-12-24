@@ -140,7 +140,7 @@ class Macro:
         """An early attack is here that our first units don't clearly beat: all money into gateways and units."""
         bot = self.bot
         return bot.time < 6 * 60 and (bot.scouting.read.response.rushed or bot.time - bot.army.outmatched_at < 20
-                                      or bot.army.rush.weaker or bot.army.rush.fighting)
+                                      or bot.army.rush.weaker or bot.army.rush.pressed)
 
     def rebuilding(self) -> bool:
         """Our army was mostly wiped out: put everything into units until it is back.

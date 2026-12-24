@@ -8,7 +8,7 @@ from sc2.position import Point2
 
 from bot import config
 from bot.combat import Side
-from bot.rush import (group_up, mostly_melee, on_its_way_to_build, on_our_side, out_of_reach, probes_to_win,
+from bot.rush import (group_up, mostly_melee, on_its_way_to_build, on_our_half, on_our_side, out_of_reach, probes_to_win,
                       worth_cancelling)
 
 
@@ -73,3 +73,9 @@ def test_a_probe_with_a_building_order_is_left_alone():
     assert on_its_way_to_build(probe("PROTOSSBUILD_NEXUS"))
     assert not on_its_way_to_build(probe("HARVEST_GATHER"))
     assert not on_its_way_to_build(probe())
+
+
+def test_an_army_on_its_way_is_on_our_half():
+    ours, theirs = [Point2((30, 30)), Point2((30, 55))], [Point2((150, 130)), Point2((150, 105))]
+    assert on_our_half(Point2((70, 60)), ours, theirs)
+    assert not on_our_half(Point2((140, 100)), ours, theirs)     # a stalker in front of their natural

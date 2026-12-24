@@ -246,6 +246,7 @@ RUSH_DEFENSE = _flag("BULWARK_RUSH", True)                   # switches off ever
 RUSH_UNTIL = 6 * 60 + 30
 RUSH_MEMORY = 40.0                # count enemy fighters seen this recently, wherever they were
 RUSH_MIN_WORTH = 150              # resources; one reaper or four zerglings are no rush
+RUSH_MIN_WORTH_UNREAD = 300       # the same when nothing says that they build up for an early attack
 RUSH_WEAKER_RATIO = 1.2           # below this: units before probes, tech and the next nexus...
 RUSH_HOLD_SECONDS = 40.0          # ...for this long
 RUSH_FIGHT_SECONDS = 15.0         # enemies at our bases this recently: no saving for a nexus or tech
