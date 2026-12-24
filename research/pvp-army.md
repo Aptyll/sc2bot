@@ -130,10 +130,14 @@ gave them a new order every second. Now nobody else commands a pair that is join
 templar joined at home, one try each: 6 apart 55 before and 3 now, 20 apart 13 and 4, 45 apart 19 and 9.
 
 The fight decisions (bot/judge.py) overrated us against immortals because they didn't know the barrier, 100 damage taken
-before the shields. 31 ladder fights against Protoss staged with the old and the new army, 62 in all, everyone made to stay:
+before the shields. 32 ladder fights against Protoss staged with the old and the new army, 64 in all, everyone made to stay:
 three were called "go in" and lost badly, one of them 3,300 against 5 immortals and a stalker with 3,150 lost for 925
 killed. With the barrier counted none is, and the score at the start agrees a little better with the result (correlation
-0.79 instead of 0.77, and 0.88 instead of 0.83 against four or more immortals).
+0.78 instead of 0.76, and 0.88 instead of 0.83 against four or more immortals).
+
+Shield batteries at their bases are not the reason our attacks trade badly: in 97 ladder fights against Protoss from 6:00
+on (old army), 13 were at one of their bases, 5 of those with a battery in reach, and these went no worse. Most was lost in
+the middle of the map: 55 fights, 0.90 killed per lost although our whole army was worth 1.5 times theirs.
 
 ## Tried and dropped
 

@@ -37,6 +37,7 @@ from bot.macro import Macro
 from bot.midgame import Evidence, MidgamePlan, make_plan, tech_on
 from bot.prism import PrismLogistics
 from bot import pvp, pvt
+from bot.nova import Nova
 from bot.probe_safety import ProbeSafety
 from bot.pvz import THEIR_FLYERS, Situation, ZergPlan, ZergWatch, air_share, make_zerg_plan, roach_share
 from bot.recon import GUARD_TARGETS, Recon
@@ -60,6 +61,7 @@ class BulwarkBot(BotAI):
         self.recon = Recon(self)
         self.hunters = Hunters(self)
         self.templar = TemplarControl(self)
+        self.nova = Nova(self)          # Disruptors
         self.air = AirSupport(self)     # Void Rays and Carriers
         self.evidence = Evidence()      # most of each enemy unit seen at once
         self.midgame = MidgamePlan()    # extra tech wanted on top of the stalker core
@@ -196,6 +198,7 @@ class BulwarkBot(BotAI):
         await self._run("safety", self.safety.step)        # which mineral lines are too dangerous right now
         await self._run("economy", self.economy.step)      # every remaining probe mines (speed mining)
         await self._spend()
+        await self._run("nova", self.nova.step)            # disruptor shots, whatever the army told them
         await self._run("dodge", self.dodge.step)          # last: gets units out of storms and shots, whatever they were told
         if self.time >= self._next_stats:
             self._next_stats += 60
@@ -271,7 +274,8 @@ class BulwarkBot(BotAI):
         self._pvp_memory.update(self.time, seen.units)
         plan = pvp.plan(self.time, self.townhalls.amount, self._pvp_memory.peak(), seen.structures, self.pvp)
         if plan != self.pvp:
-            log.info("[%s] army against Protoss: %d robos, %d immortals, %s%s", self.time_formatted, plan.robos, plan.immortals,
+            log.info("[%s] army against Protoss: %d robos, %d immortals, %d disruptors, %s%s", self.time_formatted,
+                     plan.robos, plan.immortals, plan.disruptors,
                      ", ".join(f"{v:.0%} {k}s" for k, v in plan.mix.items()), " (they fly)" if plan.air else "")
         self.pvp = plan
 

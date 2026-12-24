@@ -64,7 +64,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-ARMY_TYPES = {U.ZEALOT, U.STALKER, U.SENTRY, U.IMMORTAL, U.COLOSSUS, U.HIGHTEMPLAR, U.ARCHON} | AIR_TYPES
+ARMY_TYPES = {U.ZEALOT, U.STALKER, U.SENTRY, U.IMMORTAL, U.COLOSSUS, U.DISRUPTOR, U.HIGHTEMPLAR, U.ARCHON} | AIR_TYPES
 WARP_ABILITY = {
     U.ZEALOT: AbilityId.WARPGATETRAIN_ZEALOT,
     U.STALKER: AbilityId.WARPGATETRAIN_STALKER,
@@ -1186,7 +1186,7 @@ class Army:
         enemy = facing or bot.scouting.enemy_main_guess
         front = army.of_type({U.ZEALOT, U.IMMORTAL, U.ARCHON})
         mid = army.of_type(U.STALKER)
-        back = army.of_type({U.SENTRY, U.COLOSSUS, U.HIGHTEMPLAR} | AIR_TYPES)
+        back = army.of_type({U.SENTRY, U.COLOSSUS, U.HIGHTEMPLAR, U.DISRUPTOR} | AIR_TYPES)
         if bot.early.holding(center):
             spots = bot.early.hold_slots({"front": front.amount, "mid": mid.amount, "back": back.amount})
             for name, group in (("front", front), ("mid", mid), ("back", back)):
@@ -1278,6 +1278,8 @@ class Army:
                 self._sentry(u, army, near, target)
             elif u.type_id == U.HIGHTEMPLAR:
                 bot.templar.templar(u, army, near, target)
+            elif u.type_id == U.DISRUPTOR:
+                bot.nova.walk(u, army, enemies.closer_than(config.NOVA_SEES, u), target)
             elif u.type_id == U.ARCHON:
                 # Splash, tanky, short range: walks at whatever is closest, air included.
                 u.attack(near.closest_to(u) if near else target)
@@ -1328,6 +1330,8 @@ class Army:
                 self._sentry(u, army, near, goal)
             elif u.type_id == U.HIGHTEMPLAR:
                 self.bot.templar.templar(u, army, near, goal)
+            elif u.type_id == U.DISRUPTOR:
+                self.bot.nova.walk(u, army, enemies.closer_than(config.NOVA_SEES, u), goal)
             elif u.type_id == U.ZEALOT:
                 ground = near.filter(lambda e: not e.is_flying)
                 u.attack(ground.closest_to(u) if ground else goal)
@@ -1791,12 +1795,15 @@ class Army:
         return room
 
     def immortal_supply(self) -> int:
-        """The same for the immortals against Protoss: gateways fill the last supply long before two robos do."""
+        """The same for immortals and disruptors against Protoss: gateways fill the last supply long before two robos do."""
         plan = self.bot.pvp
         if plan is None:
             return 0
         robos = self.bot.structures(U.ROBOTICSFACILITY).ready.amount
-        return int(4 * min(robos, max(0, plan.immortals - self.bot.macro.immortals())))
+        macro = self.bot.macro
+        missing = max(0, plan.immortals - macro.immortals()) + (
+            max(0, plan.disruptors - macro.disruptors()) if self.bot.structures(U.ROBOTICSBAY).ready else 0)
+        return int(4 * min(robos, missing))
 
     def _leaves_room(self, t: U) -> bool:
         return t == U.HIGHTEMPLAR or 200 - self.bot.supply_used - 2 >= self.held_supply() + self.immortal_supply()
