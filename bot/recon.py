@@ -444,17 +444,18 @@ class Recon:
             lambda e: not e.is_flying and e.can_attack_ground
             and bases.closest_distance_to(e) < 9 and e.type_id not in {U.SCV, U.DRONE, U.PROBE}
         )
-        if dropped:
-            self._call_army(dropped.center)
+        serious = {e.tag: e for e in dropped + intruders.filter(lambda e: e.can_attack_ground)}
         huntable = intruders.filter(lambda e: e.type_id in GUARD_TARGETS and e.type_id not in GUARD_AVOID)
         target_pool = huntable
         if target_pool:
             focus = target_pool.closest_to(guards.center)
             if not self._can_hunt(guards, focus):
-                self._call_army(focus.position)
+                if focus.type_id not in {U.OVERLORD, U.OVERSEER}:       # not worth the whole army
+                    serious[focus.tag] = focus
                 target_pool = Units([], bot)
-        if intruders.filter(lambda e: e.can_attack_ground):
-            self._call_army(intruders.closest_to(bases.closest_to(intruders.center)).position)
+        if serious:
+            self._call_army(worst_place([(e.position, bot.army.value([e])) for e in serious.values()],
+                                        [b.position for b in bases], self.alert if bot.time < self.alert_until else None))
         patrol = self._guard_patrol_points()
         for i, g in enumerate(guards):
             if target_pool:
@@ -506,6 +507,20 @@ class Recon:
                      bot.time_formatted, where.x, where.y)
         self.alert = where
         self.alert_until = bot.time + 8
+
+
+def worst_place(enemies: list[tuple[Point2, float]], bases: list[Point2], before: Point2 | None = None) -> Point2:
+    """Where the army should go: the enemy closest to the base that has the most enemy value near it.
+
+    before: where we called it a moment ago. That base stays the answer until another one is clearly worse: with
+    mutalisks at one base and zerglings at the next, the call used to jump between them many times a second.
+    """
+    near: dict[Point2, list[tuple[Point2, float]]] = {}
+    for at, value in enemies:
+        near.setdefault(at.closest(bases), []).append((at, value))
+    same = before.closest(bases) if before is not None else None
+    base = max(near, key=lambda b: sum(v for _, v in near[b]) * (1.3 if b == same else 1.0))
+    return base.closest([at for at, _ in near[base]])
 
 
 def spread(cells: list[tuple[int, int]], count: int, sight: float) -> list[Point2]:

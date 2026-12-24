@@ -6,7 +6,7 @@ from sc2.position import Point2
 
 from bot import config
 from bot.army import formation_slots
-from bot.recon import Recon, _segment_distance, spread
+from bot.recon import Recon, _segment_distance, spread, worst_place
 
 
 def test_scout_flies_straight_when_healthy():
@@ -80,3 +80,13 @@ def test_a_second_scout_watches_our_side_only_with_a_sentry_to_spare(sentries, s
     recon.hallucinations = lambda: scouts
     recon._give_roles(scouts)
     assert recon.role == {1: "recon", 2: second}
+
+
+def test_the_army_is_called_to_one_place_the_base_with_most_enemies():
+    main, natural = Point2((20, 20)), Point2((60, 20))
+    mutalisks = [(Point2((58 + i, 24)), 200.0) for i in range(3)]
+    zerglings = [(Point2((22, 26 + 0.1 * i)), 25.0) for i in range(20)]       # 500 against 600
+    assert worst_place(mutalisks + zerglings, [main, natural]).distance_to(natural) < 5
+    # About even: it stays where it called a moment ago, whoever moves a little.
+    assert worst_place(mutalisks + zerglings, [main, natural], before=Point2((22, 26))) == Point2((22, 26))
+    assert worst_place(mutalisks + zerglings[:8], [main, natural], before=Point2((22, 26))).distance_to(natural) < 5
