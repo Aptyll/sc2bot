@@ -151,7 +151,7 @@ def attacking(group, foes, *, mode=Mode.DEFEND, name="strike", wait=None):
     army.bot.already_pending_upgrade = lambda upgrade: 0
     army.judge = SimpleNamespace(on=True, engaged=lambda name: True, closing_in=lambda *a, **k: False, meeting_point=lambda *a: None,
                                  foes=lambda name, group, without=(): foes)
-    army.march = SimpleNamespace(lures=lambda *a: {}, passes=lambda u, where: True)
+    army.march = SimpleNamespace(lures=lambda *a: {}, passes=lambda u, where: True, stand=lambda u: u.hold_position())
     army.engage = SimpleNamespace(plan=lambda *a: None, gather=None, slots={})
     army.mode, army.strongpoint, army.in_combat = mode, None, True
     army.enemy_fighters, army._without_onlookers = lambda: theirs, lambda enemies: enemies

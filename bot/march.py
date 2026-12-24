@@ -7,6 +7,10 @@ And everybody walks as fast as he can, so the longer the way, the longer the col
 (Voltron, 7:44), three Colossi came 8 seconds later, and by then 8 of the Stalkers were dead. `March.waiting` lets the front
 stand still while the column is too long.
 
+Against Protoss the slow ones who take the first shots walk in front of the others from the start, and a few lookouts of theirs don't
+end the waiting (`March.army_near`). Before, the whole attack ran in at the first three Stalkers, 40 cells from their base, everybody at
+his own speed, and the first ten met their army eight seconds before the last.
+
 Nor does it run after a single enemy. A Zealot walked by, 12 cells beside our column (practice Protoss, 6:55), and everybody who
 had nobody closer went after it, 13 of 37 units with four Immortals. The first 12 met 4,300 around the next corner, alone.
 `March.lures` gives such an enemy to a few of ours. The others shoot when it is in range, and walk on.
@@ -41,24 +45,34 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 ARMED = {U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.PLANETARYFORTRESS}
+FRONT_ROW = {U.ZEALOT, U.IMMORTAL, U.ARCHON}                           # they take the first shots, and have to be close to shoot
+FLYING_ARMY = {U.VOIDRAY, U.CARRIER, U.TEMPEST, U.ORACLE, U.MOTHERSHIP}
 WALKERS = {U.STALKER, U.ZEALOT, U.IMMORTAL, U.COLOSSUS, U.ARCHON}      # the others have their own ways
 
 
-def head_of_column(units: list[tuple[int, float, float]]) -> set[int]:
-    """Who is so far in front that he waits. units: (tag, walking distance to the target, worth)."""
+def end_of_column(units: list[tuple[int, float, float]]) -> tuple[list[tuple[int, float, float]], float]:
+    """The column without those who are far behind, sorted, and how far from the target its last ones are, by worth all but a tenth.
+    units: (tag, walking distance to the target, worth)."""
     row = sorted((u for u in units if u[1] < math.inf), key=lambda u: u[1])
     half = sum(worth for _, _, worth in row) / 2
+    last = middle = 0.0
     for _, middle, worth in row:
         half -= worth
         if half <= 0:
             break
-    row = [u for u in row if u[1] <= middle + config.COLUMN_REACH] if row else []
+    row = [u for u in row if u[1] <= middle + config.COLUMN_REACH]
     spare = config.COLUMN_TAIL * sum(worth for _, _, worth in row)
     for _, last, worth in reversed(row):
         spare -= worth
         if spare < 0:
             break
-    longest = config.COLUMN_LENGTH + config.COLUMN_LENGTH_ROOT * math.sqrt(len(row))
+    return row, last
+
+
+def head_of_column(units: list[tuple[int, float, float]], length: float = config.COLUMN_LENGTH, root: float = config.COLUMN_LENGTH_ROOT) -> set[int]:
+    """Who is so far in front that he waits. The column may be `length` cells long, and `root` times the square root of the number of units."""
+    row, last = end_of_column(units)
+    longest = length + root * math.sqrt(len(row))
     return {tag for tag, at, _ in row if at < last - longest}
 
 
@@ -102,7 +116,8 @@ def _within(units: Sequence, others: Sequence, reach: float) -> np.ndarray:
 class _Column:
     """One group of ours on its way."""
     at: float = -99.0                # the last look
-    waited: float = 0.0              # seconds its front has been standing
+    waited: float = 0.0              # seconds its front has been standing (in rows: without the last ones coming closer)
+    last: float = math.inf           # in rows: how far the last ones had to walk when they last came closer
     go_on: float = -99.0             # nobody waits before this
     said: float = -99.0              # the last line in the log
     standing: dict[int, float] = field(default_factory=dict)      # tag -> health and shield of those who wait
@@ -140,7 +155,7 @@ class March:
         c = self._columns.setdefault(name, _Column())
         since, c.at = now - c.at, now
         if since > 2.0:
-            c.standing, c.waited = {}, 0.0       # another attack
+            c.standing, c.waited, c.last = {}, 0.0, math.inf       # another attack
         c.waited = c.waited + since if c.standing else 0.0
         if any(u.health + u.shield < c.standing.get(u.tag, 0.0) - 1 for u in group):
             c.go_on = now + config.COLUMN_UNDER_FIRE
@@ -152,15 +167,59 @@ class March:
         value = self.bot.army.value
         walkers = [u for u in group if not u.is_flying]
         walk = self._walks(c, target)
-        front = head_of_column([(u.tag, walk(u.position), value([u])) for u in walkers])
+        if self.in_rows:
+            # Everybody but the front row counts as a few cells closer than he is, so he waits until they are in front of him.
+            row = [(u.tag, walk(u.position) - (0.0 if u.type_id in FRONT_ROW else config.FRONT_ROW_LEAD), value([u])) for u in walkers]
+            front = head_of_column(row, config.FRONT_ROW_LENGTH, config.FRONT_ROW_ROOT)
+            last = end_of_column(row)[1]
+            if last < c.last - 1:
+                c.waited = 0.0      # they are slow, not stuck: over 100 cells Stalkers wait for Immortals the whole way
+            if abs(last - c.last) > 1:
+                c.last = last       # further away: somebody else joined, or another target
+        else:
+            front = head_of_column([(u.tag, walk(u.position), value([u])) for u in walkers])
         front = [u for u in walkers if u.tag in front and u.distance_to(target) > config.COLUMN_THERE and not self.near_ramp(u.position)]
-        if not front or self._met(front, config.COLUMN_TAIL * value(walkers)):
+        if not front or (self.army_near(walkers) if self.past_lookouts else self._met(front, config.COLUMN_TAIL * value(walkers))):
             return set()
         c.standing = {u.tag: u.health + u.shield for u in front}
         if now - c.said > config.COLUMN_GO_ON:       # those at the edge stop and go several times a second
             c.said = now
             log.info("[%s] %s: %d of %d wait for the rest", self.bot.time_formatted, name, len(front), len(walkers))
         return set(c.standing)
+
+    @property
+    def in_rows(self) -> bool:
+        return config.FRONT_ROW and self.bot.pvp is not None
+
+    @property
+    def past_lookouts(self) -> bool:
+        return config.LOOKOUTS and self.bot.pvp is not None
+
+    def stuck(self, name: str) -> float:
+        """For how many seconds the front of this group has been standing without the last ones coming any closer."""
+        return self._columns[name].waited if name in self._columns else 0.0
+
+    def stand(self, u: Unit) -> None:
+        """Wait here. Nobody can push somebody on hold aside, and the front row comes from behind."""
+        if not self.in_rows:
+            u.hold_position()
+        elif not u.is_idle:
+            u.stop()
+
+    def army_near(self, group: Sequence[Unit]) -> bool:
+        """Is a real part of their army close to somebody in this group, or something that shoots from where it was built? A few
+        lookouts are neither."""
+        if _within(group, self._armed(), config.EARLY_ARMED).any():
+            return True
+        now, army = self.bot.time, self.bot.army
+        foes = [e for e, at in army._seen.values() if now - at < config.LOOKOUTS_SECONDS and (not e.is_flying or e.type_id in FLYING_ARMY)]
+        if not foes:
+            return False
+        ours, worth, at = army.value(group), np.array([army.value([e]) for e in foes]), xy(foes)
+        beside = np.hypot(at[:, None, 0] - at[None, :, 0], at[:, None, 1] - at[None, :, 1]) < config.LOOKOUTS_GROUP
+        known = max(self.bot.scouting.army_seen(), worth.sum())
+        much = max(config.LOOKOUTS_LEAST * ours, min(config.LOOKOUTS_THEIRS * known, config.LOOKOUTS_OURS * ours))
+        return bool(_within(group, [e for e, there in zip(foes, beside @ worth) if there >= much], config.LOOKOUTS_NEAR).any())
 
     def lures(self, name: str, group: Units, enemies: Units, hall: Unit | None = None) -> dict[int, set[int]]:
         """Enemies that only the units named here go for. One answer per step, the one for whoever asks first. hall: the group

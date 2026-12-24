@@ -17,7 +17,7 @@ TARGET = Point2((50, 50))
 def march(*structures):
     grid = NS(data_numpy=np.ones((100, 100), dtype=np.uint8))
     ramp = NS(points=frozenset(Point2((x, y)) for x in range(20, 24) for y in range(30, 34)))
-    return March(NS(state=NS(game_loop=1), game_info=NS(pathing_grid=grid, map_ramps=[ramp]),
+    return March(NS(state=NS(game_loop=1), game_info=NS(pathing_grid=grid, map_ramps=[ramp]), pvp=None,
                     scouting=NS(structures={i: NS(type_id=t, position=Point2(p)) for i, (t, p) in enumerate(structures)})))
 
 
@@ -134,15 +134,124 @@ def test_nobody_waits_in_front_of_a_bunker_or_at_the_target(on_the_way):
     assert m.waiting("strike", column(80, 79, 78, 50, 49, 48), GOAL) == set()
 
 
+# ------------------------------------------------------------------ against Protoss: the front row first, and lookouts are no fight --
+@pytest.fixture
+def against_protoss(on_the_way):
+    m = on_the_way
+    m.bot.pvp = object()
+    m.bot.army.value = lambda units: sum(WORTH[u.type_id] for u in units)
+    m.bot.scouting.army_seen = lambda: 3500.0
+    return m
+
+
+def seen(m, *foes, ago=1.0):
+    m.bot.army._seen = {e.tag: (e, m.bot.time - ago) for e in foes}
+
+
+def test_the_front_row_walks_ahead_of_the_shooters(against_protoss, monkeypatch):
+    # GOAL is at x = 90. Four Immortals and 12 Stalkers, 7 cells are allowed (3 and the root of 16), the Stalkers wait 4 cells earlier.
+    m = against_protoss
+    level = [soldier(i, 40 - i % 4, 45 + i) for i in range(12)] + [soldier(100 + i, 36, 48 + i, U.IMMORTAL, speed=3.15) for i in range(4)]
+    waiting = m.waiting("strike", level, GOAL)
+    assert waiting and waiting <= set(range(12))                       # beside each other: the Stalkers in front let the Immortals pass
+    m.bot.time += 0.5
+    behind = [soldier(i, 40 - i % 3, 45 + i) for i in range(12)] + [soldier(100 + i, 43, 48 + i, U.IMMORTAL, speed=3.15) for i in range(4)]
+    assert m.waiting("strike", behind, GOAL) == set()                  # as it should be
+    m.bot.time += 0.5
+    ahead = [soldier(i, 40 - i % 3, 45 + i) for i in range(12)] + [soldier(100 + i, 50, 48 + i, U.IMMORTAL, speed=3.15) for i in range(4)]
+    assert m.waiting("strike", ahead, GOAL) == {100, 101, 102, 103}    # too far: they wait as well
+    m.bot.time += 0.5
+    monkeypatch.setattr(config, "FRONT_ROW", False)
+    assert m.waiting("strike", level, GOAL) == set()
+    m.bot.time += 0.5
+    monkeypatch.setattr(config, "FRONT_ROW", True)
+    m.bot.pvp = None
+    assert m.waiting("strike", level, GOAL) == set()
+
+
+def test_they_wait_as_long_as_the_slow_ones_come_closer(against_protoss):
+    # Ephemeron, 6:10: after 10 seconds nobody waited any more, for 20 seconds, and the Immortals were 14 cells behind when it began.
+    m, waited = against_protoss, []
+    for step in range(60):          # 30 s
+        ours = [soldier(i, 45 + step / 4, 45 + i) for i in range(12)] + [soldier(100 + i, 32 + step / 4, 48 + i, U.IMMORTAL) for i in range(4)]
+        waited.append(bool(m.waiting("strike", ours, GOAL)))
+        m.bot.time += 0.5
+    assert all(waited) and m.stuck("strike") < 2
+    for step in range(40):          # now they are stuck
+        waited.append(bool(m.waiting("strike", ours, GOAL)))
+        m.bot.time += 0.5
+    assert sum(waited[60:]) == pytest.approx(config.COLUMN_WAIT / 0.5, abs=3) and not waited[-1]
+
+
+def test_nobody_is_put_on_hold_in_front_of_the_front_row(against_protoss):
+    m, said = against_protoss, []
+    idle, walks = (NS(is_idle=i, stop=lambda i=i: said.append(("stop", i)), hold_position=lambda i=i: said.append(("hold", i))) for i in (True, False))
+    m.stand(idle)
+    m.stand(walks)
+    assert said == [("stop", False)]
+    m.bot.pvp = None
+    m.stand(idle)
+    assert said[1:] == [("hold", True)]
+
+
+def test_a_few_lookouts_are_not_their_army(against_protoss, monkeypatch):
+    # World of Sleepers, 7:12: at the first Stalkers everybody ran in at his own speed, 40 cells from the base.
+    m = against_protoss
+    ours = [soldier(i, 40, 30 + i) for i in range(30)]                  # 5,250
+    lookouts = [soldier(900 + i, 50, 40 + 3 * i) for i in range(3)]
+    seen(m, *lookouts)
+    assert not m.army_near(ours)
+    body = [soldier(910 + i, 52 + i % 3, 40 + i) for i in range(8)]
+    seen(m, *lookouts, *body)
+    assert m.army_near(ours)
+    seen(m, *body, ago=6.0)
+    assert not m.army_near(ours)                                       # who knows where they are now
+    seen(m, *[soldier(910 + i, 62 + i % 3, 40 + i) for i in range(8)])
+    assert not m.army_near(ours)                                       # still 22 cells away
+    m.bot.scouting.structures = {1: NS(type_id=U.PHOTONCANNON, position=Point2((48, 40)))}
+    m.bot.state.game_loop += 1
+    assert m.army_near(ours)
+
+
+def test_a_third_of_a_big_army_is_an_army(against_protoss):
+    m = against_protoss
+    m.bot.scouting.army_seen = lambda: 9000.0
+    ours = [soldier(i, 40, 30 + i) for i in range(50)]                  # 8,750
+    seen(m, *[soldier(910 + i, 52 + i % 3, 40 + i) for i in range(12)])         # 2,100 of 9,000
+    assert m.army_near(ours)
+
+
+def test_carriers_are_an_army_and_phoenixes_are_not(against_protoss):
+    m = against_protoss
+    ours = [soldier(i, 40, 30 + i) for i in range(30)]
+    seen(m, *[soldier(900 + i, 50, 40 + i, U.PHOENIX, flying=True) for i in range(6)])
+    assert not m.army_near(ours)
+    seen(m, *[soldier(900 + i, 50, 40 + i, U.CARRIER, flying=True) for i in range(4)])
+    assert m.army_near(ours)
+
+
+def test_the_march_goes_on_past_lookouts(against_protoss, monkeypatch):
+    m = against_protoss
+    ours = [soldier(i, x, 50, U.ZEALOT) for i, x in enumerate(LONG)]
+    seen(m, soldier(900, 54, 50, U.ZEALOT))
+    m.bot.army.value = lambda units: sum(WORTH[u.type_id] for u in units) * (1 if units and units[0].tag == 900 else 2)     # less than a tenth
+    assert m.waiting("strike", ours, GOAL) == {0, 1, 2}
+    m.bot.time += 0.5
+    seen(m, *[soldier(900 + i, 54, 49 + i, U.ZEALOT) for i in range(4)])
+    m.bot.army.value = lambda units: sum(WORTH[u.type_id] for u in units)
+    m.bot.scouting.army_seen = lambda: 400.0
+    assert m.waiting("strike", ours, GOAL) == set()
+
+
 # ------------------------------------------------------------------ a single enemy beside the way --
 def soldier(tag, x, y, kind=U.STALKER, flying=False, speed=4.13):
     p = Point2((x, y))
     gap = lambda other: p.distance_to(getattr(other, "position", other))
-    return NS(tag=tag, position=p, type_id=kind, is_flying=flying, movement_speed=speed, can_attack_ground=True,
+    return NS(tag=tag, position=p, type_id=kind, is_flying=flying, movement_speed=speed, can_attack_ground=True, health=100.0, shield=0.0,
               can_attack_air=kind is not U.IMMORTAL, distance_to=gap, target_in_range=lambda e: gap(e) < 7)
 
 
-WORTH = {U.STALKER: 175.0, U.IMMORTAL: 375.0, U.ZEALOT: 100.0, U.PHOENIX: 250.0}
+WORTH = {U.STALKER: 175.0, U.IMMORTAL: 375.0, U.ZEALOT: 100.0, U.PHOENIX: 250.0, U.CARRIER: 600.0}
 
 
 def go_for(ours, foes, known=None):

@@ -249,3 +249,37 @@ Whole games against a practice Protoss with 30% more army than the strongest ten
 before full supply, so only the third shows the new rule at work. The version before was still undecided there at 16:00, after five attacks with 26 to 30 units, each into their whole army.
 
 Not tested: a person who sits at 200 supply behind Shield Batteries with as much army as we have. Then nobody goes until the bank is big enough.
+
+## Against Protoss: walking into a base that is held (2026-12-24)
+
+On World of Sleepers an attack of 36 units at 7:12 took a second base behind three Shield Batteries from a practice Protoss, but 1,150 of ours died before the first of theirs. The first 7 to 10
+came through the opening of the natural 8 seconds before the others, against 18. The column had been 13 cells long until it met three Stalkers on the way. Those counted as contact with the enemy, the forecast
+said "go in", and from there everybody ran the last 40 cells at his own speed: Stalkers 4.1 cells a second, Zealots without Charge and Immortals 3.15.
+
+To test this we cut out seven attacks at 6:00 to 7:30 just before they arrive and played both sides on for 60 seconds, with our bot in both armies: one attacks, one holds its base.
+A recorded army can't do that, it walks its old way whatever we do. Killed minus lost:
+
+| Attack | Before | Now |
+| --- | ---: | ---: |
+| World of Sleepers, 7:12, three batteries | +2,800, +2,325 | +3,125, +2,375 |
+| Triton, 6:14, three batteries | +1,450, +2,200 | +2,425, +2,200 |
+| Ephemeron, 6:00 | +1,625, +1,975 | +1,600, +1,125 |
+| Winter's Gate, 6:18 | +2,375, +2,550 | +2,950, +3,350 |
+| Acropolis, 6:12 | +1,525, +1,125 | +1,925, +1,750 |
+| Triton, 7:02, against 30% more | +1,925, +1,425 | +2,575, +2,350 |
+| Disco Bloodbath, 7:29 | +2,850, +3,375 | +3,500, +3,550 |
+| **All 14** | **+29,525** | **+34,800** |
+
+(Ephemeron says the least: a mistake in the test tool let a small loss end that attack, in both versions. It cost the second run of the new one.)
+
+What is new, only against Protoss:
+
+- **The front row walks in front** (`BULWARK_FRONT_ROW`). Zealots, Immortals and Archons are slow and have to be close to shoot. The others stay 4 cells behind them on the whole way, and the column is
+  8 cells long with 25 units instead of 11 to 12. Whoever waits only stops. On "hold position" nobody can push him aside, and the front row comes from behind.
+- **Lookouts are no fight** (`BULWARK_LOOKOUTS`). Who has one in range shoots it, and the others keep walking in one piece. "Their army is near" from a third of all we know of within 14 cells
+  on, or a fifth of what we bring.
+
+Tried on the same seven attacks and dropped: stopping in front of the entrance to gather once their army is near (+18,900, on that day's version +23,650 in the same test), and everybody timing
+his walk so that all arrive in the same second (the fast ones stood in the opening, in the way of the slow ones, were shot at and went home).
+
+It is a small gain, about a sixth. The first ten seconds are still an even trade: 11 to 17 of 30 can shoot at first, because the attack is deeper than it is wide.

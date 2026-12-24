@@ -212,6 +212,9 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 - **Arrives together** (`bot/march.py`, `BULWARK_MARCH_TOGETHER=0`): Stalkers are a third faster than Colossi, Immortals and Sentries. Those in
   front stand still until all but the last tenth of the attack, measured by worth, is within 9 cells of walking (12 units) to 13 cells (40 units). Nobody waits in a
   fight, under fire, on a ramp or for longer than 10 seconds. Why: [research/mid-game-strikes.md](research/mid-game-strikes.md).
+- **Against Protoss the front row first:** Zealots, Immortals and Archons walk 4 cells in front of everybody else, and the column is 7 to 9 cells
+  long (`BULWARK_FRONT_ROW=0`). A few lookouts don't end the march: who has one in range shoots, the others stay together until a third of their army, or as
+  much as a fifth of ours, is within 14 cells (`BULWARK_LOOKOUTS=0`).
 - **Everyone fights** (`BULWARK_TO_THE_FIGHT=0`): once the attack meets an army and stays, everyone within 30 cells goes for the enemies of that
   fight. Before, whoever had nobody within 12 walked on to the base: six Colossi passed by a fight 15 cells away.
 - **Stays on its way** (`bot/march.py`, `BULWARK_LURES=0`): an enemy that is nearly alone and worth less than a tenth of the attack gets

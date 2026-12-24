@@ -576,14 +576,21 @@ class Strike:
             ahead = army._part("march", army.march.waiting, "strike", core, self.target) or set()
         elif not contact and len(body) < 0.8 * core.amount and middle.distance_to(self.target) > 15:
             ahead = too_far_ahead({u.tag: u.distance_to(self.target) for u in core}, config.STRIKE_SPREAD)
-        self._waited = self._waited + bot.time - self._stepped if ahead else 0.0
+        if not ahead:
+            self._waited = 0.0
+        elif army.march.in_rows:
+            self._waited = army.march.stuck("strike")       # Immortals that come closer are slow, and nobody goes on without them
+        else:
+            self._waited += bot.time - self._stepped
         self._stepped = bot.time
         rally = army.rally_point()
         hall = [s for s in bot.enemy_structures if s.type_id in TOWNHALLS and s.distance_to(self.target) < 3]
         there = hall[0] if hall and not hall[0].is_snapshot and middle.distance_to(self.target) < config.HALL_NEAR else None
         fighting = self._fighting(group, there)
         walk_past = config.WALK_PAST or self.early and config.EARLY_HITS
-        if verdict is not None and verdict.way is Way.CLOSE_IN and not army.march.up_a_ramp(there):
+        if verdict is not None and army.march.past_lookouts and not army._part("march", army.march.army_near, core, otherwise=True):
+            fighting = self._in_range(fighting)      # only a few lookouts are here: the others keep walking in one piece
+        elif verdict is not None and verdict.way is Way.CLOSE_IN and not army.march.up_a_ramp(there):
             fighting = group.tags_not_in(self._joining) or group     # everyone goes in, not only who has a target already
         elif judging and judge.in_the_fight("strike", core) and not army.march.up_a_ramp(there):
             # The same when we keep our distance. But whoever stands at their nexus and has nobody near shoots at that.
@@ -593,7 +600,7 @@ class Strike:
             if u.tag in self._joining:
                 u.attack(middle)
             elif u.tag in ahead and not (walk_past and army.march.near_ramp(u.position)):
-                u.hold_position()
+                army.march.stand(u)
             elif hall and not hall[0].is_snapshot and u.distance_to(self.target) < 12:
                 u.attack(hall[0])
             elif walk_past and army.march.passes(u, self.target):
@@ -741,6 +748,11 @@ class Strike:
             return group.filter(lambda u: any(minds(u, e, lures) for e in soldiers.closer_than(12, u))
                                 or any(u.target_in_range(w, 0.5) for w in workers))
         return group.filter(lambda u: any(minds(u, e, lures) for e in enemies.closer_than(12, u)))
+
+    def _in_range(self, group: Units) -> Units:
+        """Who can shoot at somebody from where he is."""
+        enemies = self.army.enemy_fighters()
+        return group.filter(lambda u: any(u.target_in_range(e) for e in enemies.closer_than(10, u)))
 
     def _retreat(self, group: Units) -> None:
         bot, army = self.bot, self.army

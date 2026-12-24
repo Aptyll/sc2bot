@@ -349,6 +349,14 @@ def test_a_probe_far_off_draws_nobody_away_from_the_group():
     assert list(strike._fighting(group)) == [group[0]]
 
 
+def test_past_lookouts_only_who_has_one_in_range_shoots():
+    strike = _on_the_way()
+    group = _Field(_spots(U.STALKER, (100, 50), (103, 50)))
+    strike.army.enemy_fighters = lambda: _Field(_spots(U.STALKER, (110, 50)))
+    assert len(strike._fighting(group)) == 2
+    assert list(strike._in_range(strike._fighting(group))) == [group[1]]      # the other one walks on with everybody else
+
+
 def test_new_units_follow_in_small_packs_and_nearly_all_of_them():
     strike = _army(stalkers=15)
     strike.phase, strike.early, strike._raid = Phase.ATTACK, True, 0.0

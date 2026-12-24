@@ -1790,7 +1790,7 @@ class Army:
             if lures:
                 near = near.filter(lambda e: minds(u, e, lures))
             if wait and u.tag in wait and not near and not foes:
-                u.hold_position()
+                self.march.stand(u)
                 return
             if (away or self.mode is Mode.ATTACK) and self._storm(u, near, close_in=False):
                 return
