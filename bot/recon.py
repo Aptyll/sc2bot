@@ -103,20 +103,22 @@ class Recon:
         self.hurt_until.pop(tag, None)
         self.guard_route.pop(tag, None)
 
+    def _give_roles(self, scouts: Units) -> None:
+        """New hallucinations look at the enemy's side ('recon'). With one already doing that, the next one watches
+        the counterattack routes, but only from the 4th sentry on: with three, every second scout was a watcher and
+        their main went unseen for up to 100 s at a time."""
+        for ph in scouts:
+            if ph.tag in self.born:
+                continue
+            self.born[ph.tag] = self.bot.time
+            others = [self.role.get(t) for t in scouts.tags if t != ph.tag]
+            spare = self.bot.units(U.SENTRY).amount >= config.WATCH_FROM_SENTRIES
+            self.role[ph.tag] = "watch" if spare and "recon" in others and "watch" not in others else "recon"
+
     def step(self) -> None:
         scouts = self.hallucinations()
         now = self.bot.time
-        for ph in scouts:
-            if ph.tag not in self.born:
-                self.born[ph.tag] = now
-                # With a recon scout already up, the next one watches the counterattack routes.
-                others = [t for t in scouts.tags if t != ph.tag]
-                recon_up = any(self.role.get(t) == "recon" for t in others)
-                watch_up = any(self.role.get(t) == "watch" for t in others)
-                # Only from the 4th sentry on: with three, every second scout was a watcher and their main went
-                # unseen for up to 100 s at a time.
-                spare = self.bot.units(U.SENTRY).amount >= config.WATCH_FROM_SENTRIES
-                self.role[ph.tag] = "watch" if spare and recon_up and not watch_up else "recon"
+        self._give_roles(scouts)
         # Hallucinations that time out may not raise a death event: notice them by absence.
         for tag in [t for t in self.born if t not in scouts.tags]:
             life = now - self.born.pop(tag)
