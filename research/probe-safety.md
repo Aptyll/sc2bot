@@ -120,7 +120,24 @@ With 141 more of them, 18 kinds of raids against groups of 6, 10 and 16 probes, 
 dead probes, of that by Zerglings and Zealots 19%. It says the right winner for 53 of the 54 groups, and is off by 0.8
 probes and 1.3 seconds on average.
 
-FILLTABLE
+The staged raids of the section above, live bot against this one, one game per race:
+
+| Raid, with none of our army at home | Raids | Probes lost per raid, before | with | Killed, before | with |
+|---|---|---|---|---|---|
+| 1 Marine, Marauder, Roach, Hydralisk or Stalker | 5 | 2.8 | 1.2 | 425 | 600 |
+| 2 Marauders, 2 Roaches or 3 Marines | 3 | 6.7 | 5.0 | 600 | 600 |
+| 1 to 8 Zerglings, Zealots or Adepts | 8 | 4.8 | 2.5 | 1,150 | 1,350 |
+| 6 Marines, 2 Reapers | 2 | 11.0 | 9.0 | 0 | 500 |
+| All | 18 | 5.2 | 3.3 | 2,175 | 3,050 |
+
+Two versions before this one showed what goes wrong when probes stop too early. A Stalker with 20 of 160 hit points left
+was let go and killed 5 more. A Marauder and a Roach were let go before the probes had reached them, and killed 8 and 5.
+
+Still bad: 6 Marines with nobody at home kill about as many probes as before (16 and 11, one raid each), but now all six
+die. Two Adepts shoot every probe twice at the same moment, so nobody can step out: 7 lost.
+
+The probes that help in the rush defense fight the same way. Practice rushes with it, one game each: an early pool and a
+Zergling flood, both held with 2 probes lost.
 
 ## Safe ways: around the raiders, or out of sight
 
