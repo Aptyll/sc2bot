@@ -48,6 +48,8 @@ SPLASH: dict[U, tuple[float, float]] = {
     U.WIDOWMINEBURROWED: (1.75, 0.4), U.DISRUPTOR: (1.5, 1.0), U.HIGHTEMPLAR: (1.5, 0.8), U.INFESTOR: (2.0, 0.8),
 }
 ROOTED = {U.SIEGETANKSIEGED, U.WIDOWMINEBURROWED, U.LURKERMPBURROWED, U.LIBERATORAG}
+# Ladder bots get more out of these than the simulation does: they keep them behind the others (research/fight-choices.md).
+HARD = {U.IMMORTAL, U.COLOSSUS, U.ARCHON, U.DISRUPTOR, U.SIEGETANK, U.SIEGETANKSIEGED, U.LURKERMP, U.LURKERMPBURROWED}
 # About to siege up as soon as we come close: count them as if they had.
 UNPACKS = {U.SIEGETANK: U.SIEGETANKSIEGED, U.WIDOWMINE: U.WIDOWMINEBURROWED}
 # Shoot from where they were built.
@@ -109,6 +111,7 @@ class Verdict:
 class _Group:
     """What we decided for one group of ours (the main army, a strike)."""
     verdict: Verdict | None = None
+    score: float | None = None       # of this fight, averaged over the last looks
     asked: float = -99.0             # the last step somebody asked...
     answer: Verdict | None = None    # ...and what we said
     since: float = -99.0             # when it last changed between staying and leaving
@@ -227,10 +230,11 @@ class Judge:
         unseen = self.unseen(where, theirs)
         f = self.forecast(list(group), theirs, config.JUDGE_SECONDS + 10, unseen=unseen)
         fresh = now - at < config.JUDGE_FORGET and spot.distance_to(where) < 20
-        go, stay = config.JUDGE_GO_OUT, config.JUDGE_GO
+        go, stay, hard = config.JUDGE_GO_OUT, config.JUDGE_GO, config.JUDGE_HARD * self._hard(theirs + unseen)
         if at_home or any(e.type_id in ROOTED for e in theirs):
             go, stay = config.JUDGE_GO, config.JUDGE_STAY       # tanks shell us from where they stand: waiting is no better
-        score = f.score + config.JUDGE_DISTANCE * self._short_ranged(theirs + unseen)
+            hard = 0.0
+        score = f.score + config.JUDGE_DISTANCE * self._short_ranged(theirs + unseen) - hard
         said = score >= (stay if said and fresh else go)
         self._worth[name] = (said, now, where)
         return said
@@ -264,7 +268,7 @@ class Judge:
                 self._say(g, name, Verdict(Way.LEAVE, Forecast(0.0, 0.0, 0.0, 0.0, 0.0, 0.5), now), where,
                           "losing units to something we can't see")
             elif g.verdict is not None and now - g.verdict.at > config.JUDGE_FORGET:
-                g.verdict = None
+                g.verdict = g.score = None
             return g.verdict
         where, g.gap = contact
         ours = [u for u in group if u.distance_to(where) < config.JUDGE_RADIUS]
@@ -278,6 +282,9 @@ class Judge:
             return None     # a zergling or two: no reason to run out after them, there may be more behind
         unseen = self.unseen(where, theirs)
         f = self.forecast(ours, theirs, unseen=unseen)
+        # Units walk in and out of the circle, so one look says 0.9 and the next one 0.1. In 14 test games the army changed
+        # from charging to stepping back 54 times, often a second after it had gone in.
+        g.score = score = f.score if g.score is None else (f.score + g.score) / 2
         before = g.verdict.way if g.verdict is not None else None
         stay = config.JUDGE_GO if before in (None, Way.LEAVE) else config.JUDGE_STAY
         if self.bot.supply_used >= 180 and self.bot.minerals >= config.STRIKE_RICH_BANK:
@@ -285,24 +292,25 @@ class Judge:
         # Zerglings, roaches and ultralisks pay for every step back we take while reloading, and they run down whoever
         # leaves: keeping the distance is worth more against them than the simulation knows.
         short = self._short_ranged(theirs + unseen)
-        at_distance = f.score + config.JUDGE_DISTANCE * short
+        extra = config.JUDGE_DISTANCE * short - self._handicap(theirs + unseen, where)
         close_in = (config.JUDGE_CLOSE_IN + config.JUDGE_CLOSE_IN_SHORT * short
                     - (config.JUDGE_CLOSE_IN_KEEP if before is Way.CLOSE_IN else 0.0))
-        way = Way.CLOSE_IN if f.score >= close_in else Way.LEAVE if at_distance < stay else Way.FIGHT
+        way = Way.LEAVE if score + extra < stay else Way.CLOSE_IN if score >= close_in else Way.FIGHT
         if before is not None and (way is Way.LEAVE) != (before is Way.LEAVE) and now - g.since < config.JUDGE_MIN_SECONDS:
             way = before
         if way is not Way.LEAVE and short < 1.0 and self._going_wrong(g, f):
             g.wrong_at = now
         if now - g.wrong_at < config.JUDGE_LEAVE_SECONDS:
             way = Way.LEAVE
-        elif way is Way.LEAVE and config.JUDGE_JOIN and self._can_join(g, group, ours, theirs, unseen):
+        elif way is Way.LEAVE and config.JUDGE_JOIN and self._can_join(g, group, ours, theirs, unseen, extra):
             way = Way.JOIN
         self._say(g, name, Verdict(way, f, now), where,
                   f"{len(ours)} of ours ({f.ours:.0f}) against {len(theirs)} and {len(unseen)} out of sight "
-                  f"({f.theirs:.0f}), score {f.score:.1f}")
+                  f"({f.theirs:.0f}), score {score:.1f}{f' - {-extra:.1f}' if extra < 0 else ''}")
         return g.verdict
 
-    def _can_join(self, g: _Group, group: list[Unit], ours: list[Unit], theirs: list[Unit], unseen: list[Unit]) -> bool:
+    def _can_join(self, g: _Group, group: list[Unit], ours: list[Unit], theirs: list[Unit], unseen: list[Unit],
+                  extra: float) -> bool:
         """Is it only the head of our column that is too weak? Then it waits for the rest, but not for long."""
         now = self.bot.time
         if now - g.join_at >= config.JUDGE_JOIN_SECONDS + config.JUDGE_JOIN_PAUSE:
@@ -311,7 +319,7 @@ class Judge:
             if sum(g.values[u.tag] for u in late) < config.JUDGE_JOIN_SHARE * sum(g.values.values()):
                 return False
             f = self.forecast(ours, theirs, late=late, unseen=unseen)
-            if f.score + config.JUDGE_DISTANCE * self._short_ranged(theirs + unseen) < config.JUDGE_GO:
+            if f.score + extra < config.JUDGE_GO:
                 return False
             g.join_at = now
         return now - g.join_at < config.JUDGE_JOIN_SECONDS
@@ -322,6 +330,19 @@ class Judge:
         near = sum(self._value(u) for u in units
                    if u.type_id is U.BANELING or u.type_id not in SPELLS and 0 <= u.ground_range < 5 and not u.is_flying)
         return min(1.0, near / total / 0.4) if total else 0.0
+
+    def _hard(self, units: list[Unit]) -> float:
+        """1 when at least 30% of these (in resources) are Immortals, tanks and others of that kind, less in proportion."""
+        total = sum(self._value(u) for u in units)
+        return min(1.0, sum(self._value(u) for u in units if u.type_id in HARD) / total / 0.3) if total else 0.0
+
+    def _handicap(self, theirs: list[Unit], where: Point2) -> float:
+        """How much worse than its score a fight out there will go, from 205 fights in 52 ladder games. At our own bases the
+        score was right. Further away we lost more than it said, and more still against Immortals, tanks and the like."""
+        bases = self.bot.townhalls
+        if bases and bases.closest_distance_to(where) < config.JUDGE_HOME:
+            return 0.0
+        return config.JUDGE_AWAY + config.JUDGE_HARD * self._hard(theirs)
 
     def _say(self, g: _Group, name: str, verdict: Verdict, where: Point2, why: str) -> None:
         """Keep a verdict, and log it if it is a new one."""
@@ -403,12 +424,13 @@ class Judge:
     def unseen(self, where: Point2, here: list[Unit]) -> list[Unit]:
         """The rest of their army: seen in the last two minutes, not in sight now, and it had the time to walk here.
 
-        When the armies meet we see about a quarter of the units that are in the fight 12 seconds later. These make up
-        the rest almost exactly: 193 fights in 63 ladder games, research/fight-choices.md."""
+        When the armies meet we see about half of what is in the fight 12 seconds later, and these make up the rest almost
+        exactly: 1,687 contacts in 63 ladder games, research/fight-choices.md. Whoever was more than 65 away mostly stayed
+        there, however long ago that was."""
         now, known = self.bot.time, {u.tag for u in here}
         return [u for u, at in self._known()
                 if u.tag not in known and u.type_id not in ROOTED and now - at <= config.JUDGE_REMEMBER
-                and u.distance_to(where) < config.JUDGE_RADIUS + config.JUDGE_WALK * (now - at)]
+                and u.distance_to(where) < config.JUDGE_RADIUS + config.JUDGE_WALK * min(now - at, config.JUDGE_WALK_SECONDS)]
 
     def closing_in(self, name: str, group: Units, near_home: bool = False) -> bool:
         """near_home: the group is defending, so it doesn't chase further than config.JUDGE_CHASE from our bases."""
