@@ -11,6 +11,7 @@ Static site for GitHub Pages. No build step.
 | `ideas.html` | Theories about the game and what happened, from `data/ideas.js` |
 | `strategy.html` | The plan in pictures. Update it when the design changes |
 | `notebook.html` | Annotated clips and pictures from `data/annotations.js` |
+| `words.html` | StarCraft II in a minute, and every game word, from `data/glossary.js` |
 | `download.html` | Download and play |
 
 `project.html` only redirects old links to `results.html`.
@@ -21,6 +22,9 @@ Ladder numbers come from `data/ladder.js`. Refresh them with `python tools/ladde
 
 The navbar is built by `assets/nav.js` from one list. To add a page, add it there and put
 `<header id="site-nav"></header>` and `<script src="assets/nav.js"></script>` in the new page.
+
+Every page's `<head>` has the tags for link previews. Change `og:title` together with `<title>`. The preview picture is
+`images/preview.jpg`, made from `assets/preview.html`. `404.html` shows for wrong addresses.
 
 ## Colors
 
@@ -51,6 +55,12 @@ GitHub Pages serves the `docs/` folder of `main` at https://aptyll.github.io/sc2
 3. To find marker positions, open the site with `?edit` on the end of the URL
    (e.g. `notebook.html?edit`) and click the image. The coordinates show bottom-right and are copied.
 
+## Explain a word
+
+Every game word is explained in `docs/data/glossary.js`. `assets/terms.js` underlines it wherever it appears in the text of a page
+(not in links, headings or tables) and shows the explanation. A new page needs `<script src="assets/terms.js"></script>` as its
+last script. Write for somebody who has never seen the game: workers and soldiers, not probes and gateway units.
+
 ## Add an idea
 
 Add an entry at the top of `docs/data/ideas.js`. The comment there explains the verdicts and pictures.
@@ -59,7 +69,9 @@ Add an entry at the top of `docs/data/ideas.js`. The comment there explains the 
 
 1. Save the video as `docs/media/<name>.mp4` (H.264, 1280x720, no sound, under about 2 MB).
 2. Save a still from it as `docs/images/<name>.jpg`.
-3. Use `clip: "<name>"` in a data file, or `<div class="media" data-clip="<name>" data-alt="What it shows"></div>` in a page.
+3. Make the small version for phones and cards (without it they load the big one):
+   `ffmpeg -i docs/media/<name>.mp4 -vf scale=768:-2 -crf 28 -an -movflags +faststart docs/media/small/<name>.mp4`
+4. Use `clip: "<name>"` in a data file, or `<div class="media" data-clip="<name>" data-alt="What it shows"></div>` in a page.
 
 Clips play only while on screen, and stay still for people who ask their system for less motion.
 

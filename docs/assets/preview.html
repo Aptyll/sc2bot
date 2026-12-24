@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<!-- The picture that chats and social sites show beside a link to this site. After a change here, take a
+     screenshot of this page at 1200x630 and save it as images/preview.jpg. -->
+<html lang="en">
+<meta charset="utf-8">
+<title>Link preview picture</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  body { width: 1200px; height: 630px; overflow: hidden; background: var(--bg); }
+  .shot { position: absolute; inset: 0 0 0 auto; width: 720px; height: 630px; background: url(../images/hold-early.jpg) -195px -80px / 1280px 720px; clip-path: polygon(130px 0, 100% 0, 100% 100%, 0 100%); }
+  .words { position: absolute; left: 64px; top: 0; height: 630px; width: 520px; display: grid; align-content: center; justify-items: start; gap: 26px; }
+  .words img { width: 104px; }
+  h1 { font-size: 92px; }
+  p { font-size: 38px; line-height: 1.25; width: 430px; }
+  p b { color: var(--us); font-weight: 700; }
+</style>
+<div class="shot"></div>
+<div class="words"><img src="icon.svg" alt=""><h1>Bulwark</h1><p>A program that plays StarCraft II by itself. <b>Can you beat it?</b></p></div>
+</html>

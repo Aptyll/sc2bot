@@ -32,7 +32,7 @@
     if (main) {
       main.id = main.id || "content";
       main.tabIndex = -1;
-      host.before(link("#" + main.id, "Skip to content", "skip"));
+      host.before(link(location.pathname + "#" + main.id, "Skip to content", "skip"));
     }
     const bar = document.createElement("div");
     bar.className = "navbar wrap";
@@ -47,7 +47,8 @@
     host.appendChild(bar);
   }
 
-  const next = pages[pages.findIndex((p) => p.href === here) + 1];
+  const place = ["index.html", ...pages.map((p) => p.href)].indexOf(here);
+  const next = pages[place];
   if (main && next) {
     const a = link(next.href, "", "next");
     for (const [tag, text] of [["span", "Next"], ["b", next.label], ["span", next.about]]) {
