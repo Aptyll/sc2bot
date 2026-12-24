@@ -215,11 +215,15 @@ class Posts:
         return speeds[len(speeds) // 2] if speeds else 3.15
 
     def enemy_estimate(self) -> float:
-        """Value of their army: what we saw in the last minute, most of the biggest we ever saw, or what is
-        normal for the time, whichever is most."""
+        """Value of their army: what we saw in the last minute, most of the biggest we ever saw, what is normal for the time, or
+        what we think they have by now, whichever is most.
+
+        The last one counts what they made since we looked. Without it our army split up at 5:35 because of an army we had seen
+        half a minute before (1,875). They had 2,600 by then, came at 6:10, and met one half after the other."""
         sc = self.bot.scouting
         expected = config.SPLIT_EXPECTED_PER_MINUTE * max(0.0, self.bot.time / 60 - 3)
-        return max(sc.enemy_army_value(), 0.7 * sc.peak_enemy_army_value, expected)
+        guess = sc.army_estimate() if config.SPLIT_GUESS else 0.0
+        return max(sc.enemy_army_value(), 0.7 * sc.peak_enemy_army_value, expected, guess)
 
     def road(self, post: Point2) -> list[tuple[float, float]]:
         """The way their army takes to this place, from the place on, a point per cell: from where we last saw most of it, or from

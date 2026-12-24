@@ -9,7 +9,7 @@ tanks, goes home when it meets twice its number and comes again. Until 2026-12-2
 of nine games (research/against-terran.md).
 
 Workers, bases and buildings come from the replay (any game of ours against a Terran, see ghost.py). The army comes from
-ARMY below, less when it has fewer workers than the replay. `--push`: the second from which on it leaves home, as soon as
+ARMY below (`--even`: EVEN), less when it has fewer workers than the replay. `--push`: the second from which on it leaves home, as soon as
 its army is worth `--want` times ours.
 
 Prints a line every 20 s with both armies, what the opponent does, and one RESULT line. Two clients run side by side, about
@@ -47,13 +47,16 @@ BIO = {U.MARINE, U.MARAUDER}
 # Second, and how many of KINDS it has made by then: a good player who loses no SCVs.
 ARMY = [(0, 0, 0, 0, 0), (110, 0, 0, 0, 0), (180, 4, 0, 0, 0), (240, 11, 0, 0, 0), (300, 20, 2, 2, 0), (360, 31, 6, 4, 1),
         (420, 44, 11, 5, 2), (480, 58, 16, 7, 3), (540, 72, 22, 8, 4), (600, 86, 28, 9, 5), (900, 156, 55, 14, 9)]
+# The same resources with nearly as many Marauders as Marines: what most people make against Protoss (--even).
+EVEN = [(0, 0, 0, 0, 0), (110, 0, 0, 0, 0), (180, 3, 1, 0, 0), (240, 8, 3, 0, 0), (300, 14, 8, 1, 0), (360, 18, 14, 3, 0),
+        (420, 26, 20, 4, 0), (480, 34, 28, 6, 0), (540, 44, 35, 7, 0), (600, 54, 42, 8, 0), (900, 100, 80, 14, 0)]
 MELEE = {U.ZEALOT, U.ARCHON, U.DARKTEMPLAR}
 FIRST = {U.COLOSSUS, U.HIGHTEMPLAR}
 REACTION = 0.5          # seconds until it notices a storm
 
 
 class Bio(Ghost):
-    push, want = 500.0, 0.8
+    push, want, table = 500.0, 0.8, ARMY
 
     async def on_start(self) -> None:
         await super().on_start()
@@ -79,9 +82,9 @@ class Bio(Ghost):
     async def build_army(self) -> None:
         share = min(1.0, self.workers.amount / max(self.replay_workers, 13))
         home = self.townhalls.closest_to(self.start_location).position.towards(self.game_info.map_center, 6)
-        times, new = [r[0] for r in ARMY], []
+        times, new = [r[0] for r in self.table], []
         for i, kind in enumerate(KINDS):
-            now, before = (np.interp(t, times, [r[i + 1] for r in ARMY]) for t in (self.time, self.made_at))
+            now, before = (np.interp(t, times, [r[i + 1] for r in self.table]) for t in (self.time, self.made_at))
             self.made[i] += (now - before) * share * self.strength
             n = int(self.made[i])
             if n and self.supply() < 190:
@@ -266,6 +269,7 @@ def main() -> int:
     ap.add_argument("--push", type=float, default=Bio.push, help="leaves home from this second on")
     ap.add_argument("--want", type=float, default=Bio.want, help="...once its army is worth this share of ours")
     ap.add_argument("--strength", type=float, default=1.0, help="this many times the army in ARMY")
+    ap.add_argument("--even", action="store_true", help="nearly as many Marauders as Marines, not mostly Marines")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--time-limit", type=int, default=640, help="game seconds")
     ap.add_argument("--debug", action="store_true", help="show the bot's own log")
@@ -278,6 +282,7 @@ def main() -> int:
     Ghost.rows = [r for r in rows if r[1] not in FIGHTERS and r[1][0] != "-"]
     map_name = args.map or next(p.stem for p in Paths.MAPS.rglob("*.SC2Map") if p.stem.startswith(title.replace(" ", "")))
     Player.limit, Ghost.strength, Bio.push, Bio.want = args.time_limit, args.strength, args.push, args.want
+    Bio.table = EVEN if args.even else ARMY
     opponent, player = Bio(), Watched()
     Watched.opponent = opponent
     try:

@@ -158,7 +158,6 @@ class Economy:
         nexuses = bot.townhalls.ready
         away = self.unsafe_bases | self.closed
         safe = nexuses.tags_not_in(away)
-        given_up = nexuses.tags_in(away) if safe else nexuses.tags_in(set())
         nexuses = safe or nexuses
         self._minerals = {m.tag: m for m in bot.mineral_field}
         self._base_of_patch = {}
@@ -181,8 +180,9 @@ class Economy:
         for w, p in list(self.patch_of.items()):
             if p not in self._base_of_patch:
                 del self.patch_of[w]
-        gas = {g.tag: g for g in bot.gas_buildings.ready if g.vespene_contents > 0
-               and not (given_up and given_up.closest_distance_to(g) < 12)}
+        # Only where a nexus takes it: not at a base that was given up, or whose nexus is gone or not done yet.
+        gas = {g.tag: g for g in bot.gas_buildings.ready
+               if g.vespene_contents > 0 and nexuses and nexuses.closest_distance_to(g) < 12}
         for w, g in list(self.gas_of.items()):
             if g not in gas:
                 del self.gas_of[w]

@@ -20,7 +20,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/pvz.py` | **What to build against Zerg:** stalkers first, then up to three colossi, or Void Rays if the enemy is mostly roaches, and Carriers once 28 stalkers stand. `BULWARK_PVZ=0` turns it off, `BULWARK_PVZ_COLOSSI=0` only the colossi. Results: `research/against-zerg.md`. |
 | `bot/airsupport.py` | How Void Rays, Carriers and Tempests fight: behind the stalkers' front line, what can shoot up first, out when their shields are gone. Carriers step back while their interceptors keep hitting. |
 | `bot/pvp.py` | **Army against Protoss:** immortals from an early robotics facility, later disruptors, zealots with charge and archons beside the stalkers, stalkers again when their army flies. `BULWARK_PVP_ARMY=0` turns it off. Results: `research/pvp-army.md`. |
-| `bot/pvt.py` | **Army against Terran:** four colossi first, two of them by the first big push at 6:20 to 6:40, then colossi and immortals by turns, from two robotics facilities beside the stalkers; immortals only against many Vikings, stalkers when their army flies. `BULWARK_PVT_ROBO=0` turns it off, `BULWARK_PVT_SPLASH=0` only the early colossi, `BULWARK_PVT_EARLY=0` brings them at 7:00 to 8:00 again, after Twilight Council and forge. Results: `research/against-terran.md`. |
+| `bot/pvt.py` | **Army against Terran:** three colossi first, two of them by the first big push at 6:20 to 6:40, then immortals and colossi by turns, from two robotics facilities beside the stalkers; by turns from the start against marauders without marines, immortals only against many Vikings, stalkers when their army flies. `BULWARK_PVT_ROBO=0` turns it off, `BULWARK_PVT_SPLASH=0` only the early colossi, `BULWARK_PVT_EARLY=0` brings them at 7:00 to 8:00 again, after Twilight Council and forge. Results: `research/against-terran.md`. |
 | `bot/lance.py` | Colossi: aim where the beam burns the most, keep their distance while they reload. `BULWARK_LANCE=0` turns it off. |
 | `bot/chase.py` | Zealots without Charge on an attack: whoever runs two seconds and gets no closer hits a building instead. `BULWARK_CHASE=0` turns it off. |
 | `bot/build_read.py` | Turns sightings into a read of the opponent's plan (proxy, 12 pool, zergling flood, one base, timing attack, air, cloak, banelings, greed, worker rush) and a response. |
@@ -71,7 +71,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 - **Mid game (herO's skeleton, see `research/pro-study/hero.md`):** third nexus ~3:45-4:00,
   twilight once 8 army supply stands (~3:30) and Blink first against every race (Charge from 9:00, against Protoss or with 8 zealots 6:30), forge and +1 weapons ~4:30, gateways scale with
   probes to ~10, robo ~5:30 for an observer and the logistics prism (against Protoss 3:50, for immortals; robo and observer first when a starport tech lab, a very early
-  starport, a dark shrine or an invisible unit is seen), fourth ~7:00, second forge.
+  starport, a dark shrine or an invisible unit is seen), fourth ~7:00, second forge. From 6:00 on gas is what the army waits for,
+  so the two assimilators of a new base start 28 s before its nexus is done (`BULWARK_GAS_AHEAD=0`: after it).
 - **Natural wall:** pylon at the natural's choke once two gateways are down (~2:05), the third gateway beside
   it (~2:55). Together they leave a way in about 4-5 cells wide. The army waits just behind that gap while
   the natural is the front.
@@ -104,7 +105,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   but did not help in full games, so it is off.
 - **Army position:** on two bases it waits in an arc behind the natural's opening, with one stalker by the main minerals against
   reapers and air harass (until 6:30). From 5:00 (`bot/split.py`, `bot/posts.py`), with three or more bases:
-  - **We have the bigger army** (1.3x our best guess of theirs, and at least 6 units per half): half of every unit type
+  - **We have the bigger army** (1.3x our best guess of theirs, with what they probably made since we last saw it, and at least 6 units per half): half of every unit type
     stands at each of our two outermost bases, measured by walking distance from the enemy. A raid is handled by one half
     if it clearly wins; anything bigger, and siege units near our bases, brings both halves together at once, also when scouts only see it coming.
   - **We don't:** the whole army waits together between those two bases, instead of all at the newest one.
