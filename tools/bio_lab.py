@@ -9,7 +9,7 @@ tanks, goes home when it meets twice its number and comes again. Until 2026-12-2
 of nine games (research/against-terran.md).
 
 Workers, bases and buildings come from the replay (any game of ours against a Terran, see ghost.py). The army comes from
-ARMY below (`--even`: EVEN), less when it has fewer workers than the replay. `--push`: the second from which on it leaves home, as soon as
+ARMY below (`--even`: EVEN, `--vikings`: VIKINGS), less when it has fewer workers than the replay. `--push`: the second from which on it leaves home, as soon as
 its army is worth `--want` times ours. `--drops 345`: from that second on it also drops Marines into our mineral lines (bio_drops.py).
 
 Prints a line every 20 s with both armies, what the opponent does, and one RESULT line. Two clients run side by side, about
@@ -43,7 +43,7 @@ from sc2.paths import Paths  # noqa: E402
 from sc2.player import Bot  # noqa: E402
 from sc2.position import Point2  # noqa: E402
 
-KINDS = (U.MARINE, U.MARAUDER, U.MEDIVAC, U.SIEGETANK)
+KINDS = (U.MARINE, U.MARAUDER, U.MEDIVAC, U.SIEGETANK, U.VIKINGFIGHTER)
 BIO = {U.MARINE, U.MARAUDER}
 # Second, and how many of KINDS it has made by then: a good player who loses no SCVs.
 ARMY = [(0, 0, 0, 0, 0), (110, 0, 0, 0, 0), (180, 4, 0, 0, 0), (240, 11, 0, 0, 0), (300, 20, 2, 2, 0), (360, 31, 6, 4, 1),
@@ -51,6 +51,10 @@ ARMY = [(0, 0, 0, 0, 0), (110, 0, 0, 0, 0), (180, 4, 0, 0, 0), (240, 11, 0, 0, 0
 # The same resources with nearly as many Marauders as Marines: what most people make against Protoss (--even).
 EVEN = [(0, 0, 0, 0, 0), (110, 0, 0, 0, 0), (180, 3, 1, 0, 0), (240, 8, 3, 0, 0), (300, 14, 8, 1, 0), (360, 18, 14, 3, 0),
         (420, 26, 20, 4, 0), (480, 34, 28, 6, 0), (540, 44, 35, 7, 0), (600, 54, 42, 8, 0), (900, 100, 80, 14, 0), (1200, 150, 125, 22, 0)]
+# Again the same resources: the Starport makes Vikings once a scan has shown our Robotics Bay (--vikings).
+VIKINGS = [(0, 0, 0, 0, 0, 0), (110, 0, 0, 0, 0, 0), (180, 3, 1, 0, 0, 0), (240, 8, 3, 0, 0, 0), (300, 14, 8, 1, 0, 0), (360, 18, 14, 3, 0, 0),
+           (420, 24, 16, 4, 0, 2), (480, 32, 22, 4, 0, 6), (540, 40, 27, 5, 0, 8), (600, 48, 33, 6, 0, 9), (900, 92, 64, 12, 0, 14),
+           (1200, 140, 103, 20, 0, 18)]
 MELEE = {U.ZEALOT, U.ARCHON, U.DARKTEMPLAR}
 FIRST = {U.COLOSSUS, U.HIGHTEMPLAR}
 REACTION = 0.5          # seconds until it notices a storm
@@ -86,6 +90,8 @@ class Bio(Dropper, Ghost):
         home = self.townhalls.closest_to(self.start_location).position.towards(self.game_info.map_center, 6)
         times, new = [r[0] for r in self.table], []
         for i, kind in enumerate(KINDS):
+            if i + 1 >= len(self.table[0]):
+                break
             now, before = (np.interp(t, times, [r[i + 1] for r in self.table]) for t in (self.time, self.made_at))
             self.made[i] += (now - before) * share * self.strength
             n = int(self.made[i])
@@ -190,6 +196,8 @@ class Bio(Dropper, Ghost):
             elif u.type_id == U.MEDIVAC:
                 if iteration % 3 == 0:
                     self.heal(u, bio, body)
+            elif u.type_id == U.VIKINGFIGHTER:
+                self.snipe(u, foes, body or (bio.center if bio else u.position))
             elif u.type_id == U.SIEGETANKSIEGED:
                 if not foes.not_flying.closer_than(14, u):
                     u(A.UNSIEGE_UNSIEGE)
@@ -203,6 +211,21 @@ class Bio(Dropper, Ghost):
                 u.move(body)
             elif u.is_idle or iteration % 8 == 0:
                 u.attack(target)
+
+    def snipe(self, viking, foes, body: Point2) -> None:
+        """Above its own army, shoots Colossi from as far as it can (range 9), and steps back from Stalkers while it reloads."""
+        reach = 10.0 + viking.radius
+        colossi = foes.of_type(U.COLOSSUS)
+        goal = colossi.closest_to(viking) if colossi else None
+        hunters = foes.filter(lambda e: e.can_attack_air and e.distance_to(viking) < e.air_range + e.radius + viking.radius + 1.0)
+        if goal is not None and viking.distance_to(goal) <= reach and viking.weapon_cooldown <= 2:
+            viking.attack(goal)
+        elif hunters:
+            viking.move(viking.position.towards(hunters.closest_to(viking).position, -3))
+        elif goal is not None and viking.distance_to(goal) > reach - 0.5 and goal.distance_to(body) < 17:
+            viking.move(viking.position.towards(goal.position, 1.5))
+        elif viking.distance_to(body) > 3 and (goal is None or viking.weapon_cooldown <= 2):
+            viking.move(body.towards(self.start_location, 2))
 
     def heal(self, medivac, bio, body: Point2 | None) -> None:
         hurt = bio.closer_than(14, medivac).filter(lambda b: b.health_percentage < 1)
@@ -283,6 +306,7 @@ def main() -> int:
     ap.add_argument("--want", type=float, default=Bio.want, help="...once its army is worth this share of ours")
     ap.add_argument("--strength", type=float, default=1.0, help="this many times the army in ARMY")
     ap.add_argument("--even", action="store_true", help="nearly as many Marauders as Marines, not mostly Marines")
+    ap.add_argument("--vikings", action="store_true", help="like --even, but the Starport makes Vikings against our Colossi")
     ap.add_argument("--drops", type=float, help="from this second on it flies two Medivacs at a time into our mineral lines")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--time-limit", type=int, default=640, help="game seconds")
@@ -296,7 +320,7 @@ def main() -> int:
     Ghost.rows = [r for r in rows if r[1] not in FIGHTERS and r[1][0] != "-"]
     map_name = args.map or next(p.stem for p in Paths.MAPS.rglob("*.SC2Map") if p.stem.startswith(title.replace(" ", "")))
     Player.limit, Ghost.strength, Bio.push, Bio.want = args.time_limit, args.strength, args.push, args.want
-    Bio.table, Bio.first_drop = EVEN if args.even else ARMY, args.drops
+    Bio.table, Bio.first_drop = VIKINGS if args.vikings else EVEN if args.even else ARMY, args.drops
     opponent, player = Bio(), Watched()
     Watched.opponent = opponent
     try:
