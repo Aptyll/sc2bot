@@ -3,7 +3,8 @@
 Runs last in every step and overrules what the rest of the bot told those few units, so no other part has to know
 about it. Units leave by the shortest way out that they can walk, and are back under normal control one step later.
 
-- Storm: 80 damage (110 since patch 5.0.12) to everything that stays in it. Our own storms hurt us just as much.
+- Storm: hurts everything that stays in it, for 2.4 s in the 4.10 client and 6 s since patch 5.0.15 (and wider: the
+  game tells us the radius). Our own storms hurt us just as much.
 - Ravager shot: lands 1.3 s after its spot shows up, on a small circle. A loaded unit fires first if there is time.
 - Disruptor shot: a ball that rolls at us and hits everything around it. Stalkers blink, the rest runs.
 """

@@ -16,8 +16,10 @@ Same fights with and without dodging. Values are minerals plus gas per fight.
 | 7 ravagers | 14 | 2,329 / 1,537 | 2,371 / 1,638 |
 
 - **Disruptors:** clear. Stalkers blink away from the ball when Blink is ready, everything else runs.
-- **Storm:** a gain of about 350 per fight, give or take 220. The live game's storm hurts more (110 damage over 3.9 s
-  since patch 5.0.12, the 4.10 test client has 80 over 2.9 s), so it should matter more there.
+- **Storm:** a gain of about 350 per fight, give or take 220. It should matter more against people: the game's storm
+  is wider now and does 110 damage over 6 s (patches [5.0.15](https://news.blizzard.com/en-us/article/24225313/starcraft-ii-5-0-15-patch-notes)
+  to [5.0.17](https://news.blizzard.com/en-us/article/24309308/starcraft-ii-5-0-17-patch-notes)), so leaving early
+  saves most of it. The 4.10 test client has 80 damage over 3 s.
 - **Ravagers:** no difference. Our stalkers move all the time anyway, so most shots miss. It costs nothing either, and
   helps units that stand still.
 
