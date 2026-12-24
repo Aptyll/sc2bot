@@ -320,10 +320,36 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                 Reporter.lines.append(now)
                 print("LINE", json.dumps(now), flush=True)
             if self.time >= limit or self.workers.amount <= 3:
-                await self.client.leave()
+                await leave_quietly(self.client)
+            elif self.time >= self.next_fight:
+                self.next_fight = self.time + 1.0
+                self.log_fight(army)
 
-    run_game(maps.get(map_name), [Bot(Race.Protoss, Reporter()), Bot(Race[spec.race], Rusher())], realtime=False,
-             random_seed=seed, game_time_limit=limit + 20, save_replay_as=replay)
+        next_fight = 0.0
+
+        def log_fight(self, army) -> None:
+            """One line per second while enemies are at our bases: who is there, how healthy, how many probes fight."""
+            foes = self.enemy_units.exclude_type({U.OVERLORD, U.OVERSEER, U.DRONE, U.SCV, U.PROBE})
+            foes = foes.filter(lambda e: self.townhalls and self.townhalls.closest_distance_to(e) < 30)
+            if not foes:
+                return
+            hold = self.early.middle or self.natural or self.start_location
+            ours = " ".join(f"{u.type_id.name[:3]}{round(u.health + u.shield)}@{u.position.x:.0f},{u.position.y:.0f}" for u in army)
+            print(f"FIGHT {self.time_formatted} foes {foes.amount} (at the gap {foes.closer_than(7, hold).amount}, main"
+                  f" {foes.closer_than(14, self.start_location).amount}) probes {self.workers.amount}, fighting"
+                  f" {len(self.army.worker_defenders)} | {ours}", flush=True)
+
+    async def leave_quietly(client) -> None:
+        try:
+            await client.leave()
+        except Exception:
+            pass  # the other client closed first
+
+    try:
+        run_game(maps.get(map_name), [Bot(Race.Protoss, Reporter()), Bot(Race[spec.race], Rusher())], realtime=False,
+                 random_seed=seed, game_time_limit=limit + 20, save_replay_as=replay)
+    except AssertionError:
+        pass  # python-sc2 sometimes misses one side's result when we leave; ours is in Reporter.final
     f = Reporter.final
     held = f["nexus"] >= 1 and f["probes"] >= 20 and f["army"] >= 0.7 * f["theirs"]
     return {"rush": rush_name, "map": map_name, "seed": seed, "held": held, "attack_at": shared["first_wave_at"], **f,
