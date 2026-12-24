@@ -142,6 +142,19 @@ def test_a_probe_leaves_before_the_shot_that_kills_it(line):
     assert not line.fight.in_danger(Probe(14, 23.1, 20), two)
 
 
+def test_an_enemy_we_only_remember_is_measured_by_its_place(line):
+    """python-sc2 looks the distance of two units up in a table of those in sight now. For any other it gives that of some
+    other unit, or an IndexError: the army's step ended there, and its fight choices were off for the rest of the game."""
+    class Worker(Probe):
+        def distance_to(self, other):
+            assert isinstance(other, Point2)
+            return super().distance_to(other)
+
+    remembered = [adept(24, 20)]
+    assert line.fight.in_danger(Worker(11, 23.1, 20, health=18, shield=0), remembered)
+    assert not line.fight.in_danger(Worker(12, 23.1, 30, health=18, shield=0), remembered)
+
+
 def test_a_hurt_probe_keeps_away_until_the_raider_is_gone(line):
     bot, foe = line.bot, adept(24, 18)
     probe = Probe(10, 24, 19, health=18, shield=0)

@@ -72,8 +72,11 @@ def away_after(start: Spot, enemy: Spot, goal: Spot, half: Spot, radius: float, 
 
 # ------------------------------------------------------------------- bot --
 def gap(w: Unit, foe: Unit) -> float:
-    """Room between the edges of two units."""
-    return w.distance_to(foe) - w.radius - foe.radius
+    """Room between the edges of two units.
+
+    From their positions: the distance python-sc2 keeps for two units is only right while both are in sight. With an enemy we
+    remember it is that of another unit, or an error, which happened in a practice rush and stopped the army for a step."""
+    return w.distance_to(foe.position) - w.radius - foe.radius
 
 
 class ProbeFight:
