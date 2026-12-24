@@ -670,10 +670,18 @@ class Macro:
         # sat unused from 3:36 to 4:30 while the army died in ones and twos.
         have = self.count(U.GATEWAY)
         building = have - bot.structures({U.GATEWAY, U.WARPGATE}).ready.amount
-        if ((bot.time < 330 and self.under_threat() or t < bot.time) and bot.minerals >= 250 + 150 * building
-                and not bot.army.waiting_production):
+        spare = 0 if bot.army.waiting_production else bot.minerals - 150 * building
+        if (bot.time < 330 and self.under_threat() or t < bot.time) and spare >= 250:
             base = max(base, min(have + 1, 8))
+        if config.GATES_BY_INCOME and bot.time < config.GATES_BY_INCOME_UNTIL and spare < config.GATES_SPARE:
+            base = min(base, self.gates_we_feed())
         return base
+
+    def gates_we_feed(self) -> int:
+        """So many gateways does our income keep busy. Between two rounds of units they are all busy and the money for the
+        next round is there: that used to buy a gateway, and the round after it came up short."""
+        income = self.bot.state.score.collection_rate_minerals
+        return max(config.GATES_ANYWAY, int(config.GATES_SHARE * income / config.GATE_EATS))
 
     def want_nexus(self) -> bool:
         bot = self.bot

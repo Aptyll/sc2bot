@@ -27,7 +27,8 @@ def macro(minerals=0, time=900, workers=72):
     m.under_threat = lambda: False
     m.bot = SimpleNamespace(
         time=time, time_formatted="15:00", minerals=minerals, workers=SimpleNamespace(amount=workers), pvp=None, pvz=None, pvt=None,
-        army=SimpleNamespace(rush=NO_RUSH), economy=SimpleNamespace(workers_total=lambda: workers),
+        army=SimpleNamespace(rush=NO_RUSH, waiting_production=0), economy=SimpleNamespace(workers_total=lambda: workers),
+        state=SimpleNamespace(score=SimpleNamespace(collection_rate_minerals=46 * workers)),
         scouting=SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(extra_gateways=0)), structures={}),
         structures=lambda t: SimpleNamespace(ready=SimpleNamespace(amount=12)))
     return m
@@ -44,20 +45,33 @@ def test_with_few_probes_the_plan_waits_for_them():
     assert plan(900, 0) == 900 - config.PLAN_LAG
 
 
-def test_no_more_gateways_than_few_probes_can_feed():
-    def gates(time, workers, minerals=100, waiting=0, have=4):
-        m = macro(minerals, time=time, workers=workers)
-        m.count = lambda t: have
-        m.bot.structures = lambda t: SimpleNamespace(ready=SimpleNamespace(amount=have))
-        m.bot.army.waiting_production = waiting
-        return m.gateway_target()
+def wanted_gates(time, workers, minerals=100, waiting=0, have=4, extra=0):
+    """How many gateways does the bot want?"""
+    m = macro(minerals, time=time, workers=workers)
+    m.count = lambda t: have
+    m.bot.structures = lambda t: SimpleNamespace(ready=SimpleNamespace(amount=have))
+    m.bot.army.waiting_production = waiting
+    m.bot.scouting.read.response.extra_gateways = extra
+    return m.gateway_target()
 
-    assert gates(300, 47) == 5
-    assert gates(300, 28) == 3
-    assert gates(360, 54) == 9
-    assert gates(360, 30) == 3
-    assert gates(300, 28, minerals=300) == 5           # all of them busy and money left: one more
-    assert gates(300, 28, minerals=300, waiting=1) == 3
+
+def test_no_more_gateways_than_few_probes_can_feed(monkeypatch):
+    monkeypatch.setattr(config, "GATES_BY_INCOME", False)
+    assert wanted_gates(300, 47) == 5
+    assert wanted_gates(300, 28) == 3
+    assert wanted_gates(360, 54) == 9
+    assert wanted_gates(360, 30) == 3
+    assert wanted_gates(300, 28, minerals=300) == 5           # all of them busy and money left: one more
+    assert wanted_gates(300, 28, minerals=300, waiting=1) == 3
+
+
+def test_no_more_gateways_than_our_income_keeps_busy():
+    assert wanted_gates(240, 38, extra=2) == 4                 # a timing attack is read: this used to be seven at 4:40
+    assert wanted_gates(360, 54) == 5
+    assert wanted_gates(420, 66) == 6
+    assert wanted_gates(420, 66, minerals=config.GATES_SPARE) == 11       # all of them busy, and that much money left
+    assert wanted_gates(420, 66, minerals=config.GATES_SPARE, waiting=2) == 6
+    assert wanted_gates(config.GATES_BY_INCOME_UNTIL, 66) == 11           # for a new army after a big fight
 
 
 def test_a_bank_buys_more_gateways_up_to_a_limit():
@@ -182,7 +196,7 @@ def spender(minerals, saving=None, reserve=0, beaten=False, outmatched_at=-999.0
     costs = {U.PROBE: 50, U.PHOENIX: 150, U.NEXUS: 400}
     m.bot.can_afford = lambda t: m.bot.minerals >= costs[t]
     m.bot.can_spend = lambda t: m.bot.minerals - costs[t] >= reserve
-    m.bot.army = SimpleNamespace(beaten=beaten, outmatched_at=outmatched_at, rush=NO_RUSH)
+    m.bot.army = SimpleNamespace(beaten=beaten, outmatched_at=outmatched_at, rush=NO_RUSH, waiting_production=0)
     m.bot.townhalls = SimpleNamespace(ready=[1])
     return m
 

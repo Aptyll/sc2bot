@@ -84,6 +84,15 @@ PLAN_LAG = 150.0
 # No third or fourth nexus, forge or stargate with less than this: about 60% of the army a quiet game has by then.
 SMALL_ARMY_FIRST = _flag("BULWARK_SMALL_ARMY_FIRST", True)
 SMALL_ARMY = ((240, 8), (300, 15), (360, 23), (420, 38))        # (seconds, army supply)
+# Not more gateways than our minerals keep busy next to probes, pylons and tech. In our last 26 ladder games nothing was
+# banked from 4:00 to 9:00 and every third gateway stood still for lack of money. After a timing attack read we had seven of
+# them at 4:40 on an income for four.
+GATES_BY_INCOME = _flag("BULWARK_GATES_BY_INCOME", True)
+GATES_BY_INCOME_UNTIL = 9 * 60    # later on they are for warping in a new army quickly
+GATES_ANYWAY = 4
+GATES_SHARE = 0.7                 # of our mineral income can go into units from gateways
+GATE_EATS = 310                   # minerals a minute: a stalker every 22.9 s or a zealot every 20 s
+GATES_SPARE = 500                 # with this much banked and every gateway busy one more is welcome
 # No fourth nexus while their army is about as strong as ours. We bought it at 7:16 to 7:45, and in 14 of the 21 ladder games
 # with armies that close a fight came within 45 s. It pays from about 10:00 on, when the main runs dry.
 FOURTH_AFTER_FIGHT = _flag("BULWARK_FOURTH_AFTER_FIGHT", True)
