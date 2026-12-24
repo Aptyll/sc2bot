@@ -82,6 +82,8 @@ class Response:
     extra_cannons_per_base: int = 0
     need_detection: bool = False
     hold_expansion: bool = False               # don't take the next base yet
+    hold_natural: bool = False                 # not even the first one
+    drop_natural: bool = False                 # cancel it if it has just been started: 300 minerals back
     expand_earlier: bool = False
     extra_gateways: int = 0
     pull_workers: bool = False
@@ -247,9 +249,12 @@ def read_build(s: EnemySnapshot) -> BuildRead:
     # Our first nexus is due at 1:10, while the scout walks through their main. By 1:08 it has seen a gateway or
     # barracks in nearly every normal game. If not, the 400 minerals wait until the tour is over: with hidden
     # gateways the proxy read came 3 seconds after we had placed the nexus.
-    if (config.PROXY_HOLDS_NEXUS and s.race != "Zerg" and 55 <= s.time < config.FIRST_LOOK_BY
-            and production_at_home(s) == 0):
-        r.response.hold_expansion = True
+    if s.race != "Zerg" and 55 <= s.time < config.FIRST_LOOK_BY and production_at_home(s) == 0:
+        r.response.hold_natural = True
+    # Two or more of them, and we know where: this is no feint.
+    if (r.has(Signal.PROXY) and s.time < config.DROP_NATURAL_UNTIL and _count(s.structures_near_us, PRODUCTION)
+            and _count(s.structures, PRODUCTION) >= 2):
+        r.response.drop_natural = True
     return r
 
 
@@ -263,13 +268,13 @@ def _respond(r: BuildRead, time: float) -> None:
         resp.extra_cannons_natural += 1
         resp.extra_gateways += 1
     # Only a rush that can kill a fresh nexus delays the natural; a one-base read just adds defense.
-    if r.has(Signal.EARLY_POOL) or r.has(Signal.PROXY) and config.PROXY_HOLDS_NEXUS:
-        resp.hold_expansion = True
+    if r.has(Signal.PROXY) or r.has(Signal.EARLY_POOL):
+        resp.hold_expansion = resp.hold_natural = True
     if r.has(Signal.EARLY_POOL):
         resp.rushed = True
     if r.has(Signal.WORKER_RUSH):
         resp.pull_workers = True
-        resp.hold_expansion = True
+        resp.hold_expansion = resp.hold_natural = True
     if r.has(Signal.TIMING_ATTACK):
         resp.extra_batteries_natural += 2
         resp.extra_cannons_natural += 1

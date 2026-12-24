@@ -431,7 +431,7 @@ class Macro:
         if bot.already_pending(U.NEXUS) or bot.worker_en_route_to_build(U.NEXUS):
             return False
         if n == 1:
-            if resp.hold_expansion:
+            if resp.hold_natural:
                 return bot.time > 210 and army >= 8
             # Gateway -> nexus (~1:15) -> Cybernetics Core (~1:35). Nothing else can be bought while the first
             # gateway builds: core first left 450 minerals unused at 1:24 and the nexus 20 s later.
