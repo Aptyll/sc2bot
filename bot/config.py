@@ -137,7 +137,7 @@ ENEMY_FIGHT_MEMORY = 20.0         # count enemy units that stepped out of sight 
 FIGHTERS_PER_SENTRY = 6           # one sentry per this many other army units
 # Close in, fight or leave (bot/judge.py): a simulated fight decides. Scores are about log2(killed / lost).
 JUDGE = _flag("BULWARK_JUDGE", True)
-JUDGE_FROM = 5 * 60
+JUDGE_FROM = 6.5 * 60            # before that: bot/early_positions.py and the rush response. All fights tested are later than 7:00
 JUDGE_SECONDS = 25.0              # how far ahead the simulation plays
 JUDGE_EVERY = 1.0                 # seconds between two looks
 JUDGE_CONTACT = 13.0              # the armies are this close: time to decide
@@ -164,7 +164,7 @@ WAY_HOME_KEEP = 3.0               # a group on its way home keeps its destinatio
 CLOSE_IN_GAP = 3.0                # closing in, stalkers walk up to this gap while they reload
 # Our bases are attacked (bot/answer.py): the army meets their biggest group, a few units each raid.
 ANSWER = _flag("BULWARK_ANSWER", True)
-ANSWER_FROM = 5 * 60              # before that a handful of units stays together (bot/early_positions.py)
+ANSWER_FROM = 6.5 * 60          # before that a handful of units stays together (bot/early_positions.py)
 ANSWER_LINK = 9.0                 # enemies this close to each other belong together
 ANSWER_KEEP = 1.3                 # turn to another group only when it is worth this much more than the current one
 ANSWER_TOUCHING = 1.0             # a group all of us already fight counts this much extra

@@ -20,6 +20,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/layout.py` | **Main base layout from terrain, any map:** blocks of four buildings around a column of three pylons, 3-cell lanes between them, a wide road to the ramp, mining lanes free. Before each order it checks that nothing gets sealed in. Tested on 24 starting positions in random build orders (`tests/test_layout.py`, `tools/layout_preview.py` draws them). |
 | `bot/defense.py` | Pylon + shield batteries + cannons at each base facing the enemy, extra cannons by the mineral lines vs air/cloak, Battery Overcharge in fights. |
 | `bot/engage.py` | **Group fights:** gather before attacking, blink onto siege units, wide arc with flanks (off by default). |
+| `bot/judge.py`, `bot/fight_sim.py` | **Which fights to take:** once armies meet, plays the fight out over the real terrain and decides for the whole group: go in, keep the distance, or leave together. See [research/fight-choices.md](research/fight-choices.md). |
+| `bot/answer.py`, `bot/way_home.py` | **Defence in several places:** the army meets their biggest group, a few units each raid. One fixed way home for a group that leaves a fight. |
 | `bot/combat.py` | Judges a fight from damage and hit points, and picks one answer for the whole army: fight, hold, or fall back together. Off by default (`BULWARK_GATHER=1`): no gain in tests. |
 | `bot/strike.py` | The mid-game attack: when to go, which base, when to come home, reinforcements. |
 | `bot/army.py` | Gateway production by target mix, warp-ins at the front, defend/attack modes, stalker kiting/focus/blink, zealots, sentries (Guardian Shield), observers, probe pulls vs early rushes and proxies. |
@@ -65,8 +67,13 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   army post, half way down it once we have 16 units. From 5:30, with 8 and 14 stalkers, one and then two **rovers**
   (`bot/rovers.py`) keep walking the left and right side of the middle, always to the place not seen for the longest.
   They leave when something stronger is near and blink away when it is about to shoot. All come home during a big attack.
-- **Fights:** the army goes for the threat closest to home. `BULWARK_GATHER=1` turns on one choice for the whole army (fight,
-  hold or fall back together), see [research/army-losses.md](research/army-losses.md). Siege units near our bases are attacked while the army can win that fight. Moves out at
+- **Fights** (`bot/judge.py`, from 6:30; `BULWARK_JUDGE=0` for the old rules): once a second the bot plays the fight in front of it out over the
+  real terrain. Clearly stronger, everyone goes in and nobody steps back. About even, stalkers keep their distance while they reload. Weaker,
+  everyone leaves together, shooting on the way, to one base; at our own bases nobody runs. After leaving, attacks go somewhere else for 90 s.
+- **Defence** (`bot/answer.py`, from 6:30; `BULWARK_ANSWER=0`): the army goes for the most valuable group of attackers, and small groups get a few
+  units each. Before, it went for whatever enemy was closest to the middle of our bases.
+- `BULWARK_GATHER=1` turns on the older fall-back process for the home defence, see [research/army-losses.md](research/army-losses.md).
+- **Whole-army attacks:** siege units near our bases are attacked while the army can win that fight. Moves out at
   185 supply, or with a 2x army value lead on known enemy units after 6:30. It first gathers at the rally point (85% of the army, at most
   25 s), and turns back if half the army is lost.
 - **Strikes** (`bot/strike.py`; Noah, 2026-12-22): from 10:00, or 8:30 when the enemy is greedy (more bases than us, or
@@ -138,6 +145,5 @@ Results up to 2026-12-22. Samples are small.
 - The prism is only used for logistics; warp-ins happen at the pylon nearest the front.
 - The build read shifts the gateway mix and static defense. Tech is fixed: phoenix guards at ~5:00, immortals and
   colossi (vs Terran and Zerg) from 8:00.
-- Fights are judged by comparing army value. A judge based on damage and hit points exists (`BULWARK_GATHER=1`) but did not win more;
-  neither looks at position. See [research/army-losses.md](research/army-losses.md).
+- The played-out fight (`bot/fight_sim.py`) knows nothing about blink, storms, forcefields, stim or enemy micro, and only the enemies we have seen.
 - No resign logic; the bot plays every game out.

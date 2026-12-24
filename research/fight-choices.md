@@ -50,4 +50,37 @@ Switches: `BULWARK_JUDGE=0`, `BULWARK_ANSWER=0`. The bars are the `JUDGE_*` numb
 
 ## How it was tested
 
-RESULTS
+`tools/restage_fights.py` puts 237 of those ladder fights back on the map: the same units on the same spots, our bot against an enemy that attacks
+without micro. That compares two versions of our bot. It doesn't predict a ladder result.
+
+**Going in or keeping the distance** (102 fights, nobody leaves):
+
+| | We lost | We killed | Killed per lost |
+| --- | ---: | ---: | ---: |
+| Main: always keep the distance | 120,425 | 242,175 | 2.01 |
+| Always go in | 138,075 | 250,450 | 1.81 |
+| Go in from a score of 0.4, else keep the distance | 114,100 | 259,575 | **2.27** |
+
+Per fight that is 233 resources better than main (standard error 81). The gain is largest against Terran (1.24 to 1.47) and Zerg (3.90 to 4.89). Against Protoss there is none (22 fights).
+
+**The prediction** was checked on fights it was not fitted to: it named the winning side in 90% of them. On the replays themselves it does
+much worse (it separates won from lost big fights only slightly better than army cost, 0.60 against 0.57 where 0.5 is a coin flip),
+because there the result also depends on who walked away halfway.
+
+**Leaving:**
+
+- Before the shooting starts it costs almost nothing: 1 to 5% of the army in 42 fights we would have won. In the 5 worst fights it cost 37%: zerglings catch us.
+- Six seconds into a fight it costs about a quarter of what is left, whatever we do. Shooting on the way decides what we get for it (19 fights each):
+
+| Way home | Lost on the way | Killed on the way |
+| --- | ---: | ---: |
+| Main: walk without shooting | 23,750 | 5,075 |
+| Fire every shot that is ready | 23,900 | **13,750** |
+| The same, and all stalkers blink away first | 23,700 | 13,275 |
+
+- In all 6 fights against Zerg that looked even or lost, fighting on at a distance came out better than leaving. That is why the bar is lower against short-ranged units.
+
+**Tried and dropped:** stepping back between shots while going in (no difference in 69 fights), blinking away together (table above), leaving fights at our own
+base (lost a game that main holds), a fight score fitted per race (no better choices).
+
+FULLGAMES
