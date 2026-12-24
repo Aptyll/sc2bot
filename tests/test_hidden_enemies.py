@@ -2,6 +2,8 @@
 
 from types import SimpleNamespace
 
+import pytest
+
 from sc2.ids.effect_id import EffectId
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
@@ -136,6 +138,17 @@ def test_who_killed_as_much_as_it_lost_goes_on():
     strike.bot.time += 7                                    # that is over, and now others die
     strike._fell = [(strike.bot.time - 1, 175.0)] * 3
     assert "can't see" in strike._blind(group, middle)
+
+
+@pytest.mark.parametrize("killed, stays", [(300, True), (100, False)])
+def test_who_lost_a_bit_more_than_it_killed_at_the_end_of_a_fight_goes_on(killed, stays):
+    strike, group, middle = Strike(army_with([Thing(U.MARINE, 55)])), strike_group(11), Point2((52, 21))
+    strike._start_value = 14 * 175.0
+    assert strike._blind(group, middle) is None
+    strike.bot.time += 4
+    strike._fell = [(strike.bot.time - 1, 175.0)] * 3       # 525, and one enemy worth 175 is still here
+    strike.bot.state.score.killed_minerals_army = killed
+    assert (strike._blind(group, middle) is None) == stays
 
 
 def fortress(x):

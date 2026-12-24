@@ -48,6 +48,7 @@ SUPPORT = {U.SENTRY, U.HIGHTEMPLAR, U.DISRUPTOR}
 FLAT_LURKER_DPS = 40.0      # one burrowed Lurker, its spines hit about two of us
 # Shoots at ground units: counted as part of the defence of a base.
 STATIC_GROUND = {U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.PLANETARYFORTRESS}
+BLIND_KILLED = 0.6          # we see and kill less than this share of what we lose: something else does it
 HIDDEN_RAIDERS = {U.DARKSHRINE, U.DARKTEMPLAR, U.BANSHEE}      # against these our only observer stays at home
 
 
@@ -584,6 +585,9 @@ class Strike:
         walk_past = config.WALK_PAST or self.early and config.EARLY_HITS
         if verdict is not None and verdict.way is Way.CLOSE_IN and not army.march.up_a_ramp(there):
             fighting = group.tags_not_in(self._joining) or group     # everyone goes in, not only who has a target already
+        elif judging and judge.in_the_fight("strike", core) and not army.march.up_a_ramp(there):
+            # The same when we keep our distance. But whoever stands at their nexus and has nobody near shoots at that.
+            fighting = core.filter(lambda u: u.tag in fighting.tags or there is None or u.distance_to(self.target) >= 12)
         army._micro(fighting, self.target, rally, away=True, name="strike")
         for u in group.tags_not_in(fighting.tags):
             if u.tag in self._joining:
@@ -673,8 +677,11 @@ class Strike:
                       else bot.enemy_structures.of_type(STATIC_GROUND).closer_than(14, middle))
             # Those who did it may be dead by now. In 5 of 110 test games an attack that had just won its fight went home
             # because of the few that were left: 4,900 killed for 1,050 lost, and 4 enemies still in sight.
+            # And not only when we lose a bit more than we kill: at the end of a won fight those fall that were hurt before.
+            # In those seconds we killed 0.7 to 0.8 times what we lost (6 of 10 staged attacks were called off then, with
+            # 4,100 to 4,800 killed for 2,650 to 4,200), and 0.05 to 0.55 times where Dark Templar and tanks did it.
             killed = self._kills[-1][1] - self._kills[0][1] if config.HIDDEN_COUNT else 0.0
-            if not static and army.value(seen) + killed < fell:
+            if not static and army.value(seen) + killed < (BLIND_KILLED if config.HIDDEN_COUNT else 1.0) * fell:
                 return f"we lose units ({fell:.0f}) to something we can't see"
         return None
 
@@ -746,7 +753,7 @@ class Strike:
         judge = army.judge
         if judge.staying("strike", group) if judge.on else contact and ratio >= config.STRIKE_TURN_RATIO:
             # Only part of their army chased us: take that trade.
-            fighting = self._fighting(group)
+            fighting = judge.in_the_fight("strike", group) or self._fighting(group)
             army._micro(fighting, _middle(list(fighting)) if fighting else rally, rally, away=True, name="strike")
             for u in group.tags_not_in(fighting.tags):
                 u.move(rally)

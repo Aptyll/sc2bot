@@ -212,6 +212,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 - **Arrives together** (`bot/march.py`, `BULWARK_MARCH_TOGETHER=0`): Stalkers are a third faster than Colossi, Immortals and Sentries. Those in
   front stand still until all but the last tenth of the attack, measured by worth, is within 9 cells of walking (12 units) to 13 cells (40 units). Nobody waits in a
   fight, under fire, on a ramp or for longer than 10 seconds. Why: [research/mid-game-strikes.md](research/mid-game-strikes.md).
+- **Everyone fights** (`BULWARK_TO_THE_FIGHT=0`): once the attack meets an army and stays, everyone within 30 cells goes for the enemies of that
+  fight. Before, whoever had nobody within 12 walked on to the base: six Colossi passed by a fight 15 cells away.
 - **Stays on its way** (`bot/march.py`, `BULWARK_LURES=0`): an enemy that is nearly alone and worth less than a tenth of the attack gets
   the two or three closest of ours. Everybody else shoots when it is in range, and walks on.
 - **Takes the base first** (`BULWARK_HALL_FIRST=0`): in front of a town hall nobody follows their army up or down a ramp. Whoever has no enemy

@@ -694,6 +694,17 @@ class Judge:
         contact = self._contact(list(group))
         return [e.position for e in self.enemies(contact[0]) if e.tag not in without] if contact is not None else []
 
+    def in_the_fight(self, name: str, group: Units) -> Units:
+        """Who of this group takes part in the fight that we stay in: everyone the forecast counted. Nobody: there is none."""
+        g = self.groups.get(name)
+        if not config.TO_THE_FIGHT or not self.decides(name) or g.answer.way is Way.LEAVE or g.where is None:
+            return group.filter(lambda u: False)
+        return group.closer_than(config.JUDGE_RADIUS, g.where)
+
+    def foes(self, name: str, group: Units, without: Container[int] = ()) -> list[Point2]:
+        """Where whoever has nobody near goes in this fight: to its enemies, not on to the base behind them."""
+        return self.targets(group, without) if self.in_the_fight(name, group) else []
+
     def decides(self, name: str) -> bool:
         """Right now this group has enemies near that it can shoot, and we gave an answer for that fight."""
         g = self.groups.get(name)

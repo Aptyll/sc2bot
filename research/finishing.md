@@ -140,6 +140,10 @@ One game each against the strongest computer, killed / lost at 14:00:
 **A won fight is no reason to go home.** An attack goes home when it loses units to something it can't see. The rule compared what fell
 in the last six seconds with the enemies in sight, and after a won fight few are left: in 5 of 110 test games it turned round after
 killing two to eight times what it lost (4,900 for 1,050 in one, with four enemies left). Now what it killed in these seconds counts too.
+That was not enough: units that were hurt early on fall at the end of a fight, when there is little left to kill. 6 of 10 staged attacks
+that had won against 59 Terran units (4,150 to 4,775 killed, 2,650 to 4,200 lost) were still called off. In the six seconds before, they
+had killed 0.7 to 0.8 times what they lost. In five practice games where Dark Templar, tanks or a turret did it, that was 0.05 to 0.55.
+So now the attack goes home when what it sees and kills is worth less than 0.6 times what it loses.
 
 ## Tests
 
