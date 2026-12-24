@@ -148,7 +148,8 @@ def test_nothing_is_held_back_when_it_would_do_harm(why):
 
 
 @pytest.mark.parametrize("colossi, first", [(1, U.COLOSSUS), (config.PVT_PRISM_FROM // 2, U.WARPPRISM)])
-def test_the_warp_prism_waits_for_the_units_that_fight(colossi, first):
+def test_the_warp_prism_waits_for_the_units_that_fight(colossi, first, monkeypatch):
+    monkeypatch.setattr(config, "SECOND_OBSERVER_FROM", 10**6)
     m = robotics(colossi=colossi, lance=1)
     robo = m.bot.structures(U.ROBOTICSFACILITY)[0]
     trained = []

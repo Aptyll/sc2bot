@@ -41,6 +41,7 @@ FORGE_UPGRADES = [
     Up.PROTOSSGROUNDWEAPONSLEVEL3, Up.PROTOSSGROUNDARMORSLEVEL3,
     Up.PROTOSSSHIELDSLEVEL2,
 ]
+ROBO_SECONDS = {"COLOSSUS": 54.0, "DISRUPTOR": 36.0, "IMMORTAL": 39.0, "WARPPRISM": 36.0}
 FLYER_UPGRADES = [Up.PROTOSSAIRWEAPONSLEVEL1, Up.PROTOSSAIRWEAPONSLEVEL2]
 # Shields 1 after the ground upgrades: in between, weapons 3 was done at 12:52 instead of about 11:40 on the ladder.
 FORGE_UPGRADES.insert(6 if config.SHIELDS_LAST else 4, Up.PROTOSSSHIELDSLEVEL1)
@@ -494,10 +495,27 @@ class Macro:
         return (bot.pvt is not None and bot.pvt.colossi > 0 and self.colossi() < config.PVT_COLOSSI_BEFORE_STORM
                 and bot.vespene < config.PVT_STORM_GAS)
 
+    def _free_a_robo(self) -> None:
+        """Enemies we can't see are at our bases or with our army, and we have no observer: it comes before everything else."""
+        bot = self.bot
+        if (not config.EYES_AT_ONCE or bot.units({U.OBSERVER, U.OBSERVERSIEGEMODE}) or bot.already_pending(U.OBSERVER)
+                or not bot.army.blind_spots()):
+            return
+        robos = bot.structures(U.ROBOTICSFACILITY).ready
+        if not robos or can_start(robos):
+            return
+        left = {r: (1 - r.orders[0].progress) * next((t for n, t in ROBO_SECONDS.items() if n in r.orders[0].ability.id.name), 30.0)
+                for r in robos if r.orders}
+        if left and min(left.values()) > config.EYES_WAIT:
+            robo = max(left, key=left.get)
+            robo(AbilityId.CANCEL_LAST)
+            log.info("[%s] no observer against hidden enemies: %s cancelled", bot.time_formatted, robo.orders[0].ability.id.name)
+
     def train_robo(self) -> None:
         bot = self.bot
         resp = bot.scouting.read.response
-        self._observers_wanted = 2 if resp.need_detection else 1
+        self._observers_wanted = 2 if resp.need_detection or bot.time > config.SECOND_OBSERVER_FROM else 1
+        self._free_a_robo()
         # Against Protoss an immortal comes before the observer, unless something cloaked is about or the money for the
         # immortal isn't there yet. A few come before the prism.
         observer_first = (bot.pvp is None or resp.need_detection or self.eyes_first() is U.OBSERVER or self.immortals() >= 1

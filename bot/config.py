@@ -1058,6 +1058,19 @@ BILE_SECONDS = 1.34               # from the spot showing up until the ravager s
 DODGE_SHOT_SECONDS = 0.35         # what one shot costs before walking out
 NOVA_RADIUS = 1.5                 # what a disruptor shot hits around itself
 
+# Burrowed lurkers that no observer sees (bot/buried.py). BULWARK_BURIED=0 turns it off.
+BURIED = _flag("BULWARK_BURIED", True)
+BURIED_REACH = 9.0                # cells their spines go, unless the game shows more (patch 5.0: 8, and 10 with the upgrade)
+BURIED_SEEN = 10.0                # an observer this close would show it: nobody there any more
+BURIED_SECONDS = 60.0             # remember one this long after its last attack
+BURIED_STEPS = 5                  # units on their way out are sent this many cells ahead
+BURIED_DPS = 30.0                 # damage a second of one lurker to one of us, for "do the others here hurt us more?"
+
+# Observers. One died and the next came 56 s later, because a colossus was being built: 50 units waited in front of 5 lurkers.
+EYES_AT_ONCE = _flag("BULWARK_EYES_AT_ONCE", True)      # stop the colossus, the game gives its cost back...
+EYES_WAIT = 8.0                   # ...unless it is done within this many seconds
+SECOND_OBSERVER_FROM = 8 * 60 if _flag("BULWARK_SECOND_OBSERVER", True) else 10**6   # always two: the army's, and one at home
+
 # Our own Disruptors (bot/nova.py). Numbers of the shot as measured in the 4.10 client.
 NOVA_SPEED = 5.95                 # the ball, per second
 NOVA_SECONDS = 2.1                # it rolls this long, then it goes off
