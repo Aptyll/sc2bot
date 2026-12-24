@@ -580,13 +580,15 @@ class RushDefense:
             members.add(w.tag)
             bot.reserved_workers.add(w.tag)
         targets = ground.filter(lambda e: e.distance_to(self.stand) < config.RUSH_STRIKE_REACH) if self.striking else here
+        fighting = []
         for w in free.tags_in(members):
             if w.shield < 1 and w.health <= config.RUSH_PROBE_HURT and self._run(w, base, ground):
                 continue
             if targets:
-                w.attack(targets.closest_to(w))
+                fighting.append(w)
             elif w.distance_to(self.stand) > 3:
                 w.move(self.stand)
+        self.army.probe_fight.attack(fighting, targets)
 
     def _run(self, w: Unit, base: Unit, ground: Units) -> bool:
         """A nearly dead probe leaves for another base: it costs the attackers more time than it could deal damage."""

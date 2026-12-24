@@ -17,6 +17,7 @@ from bot.probe_safety import (
     PROBE_HP,
     Line,
     ProbeSafety,
+    Raider,
     bases_to_close,
     crowding,
     falls_in,
@@ -189,16 +190,29 @@ def test_a_killed_probe_counts_where_it_died():
 
 
 def test_enough_probes_beat_a_lone_raider_and_lose_few():
-    adept = (140.0, 22 / 1.61)
-    lost, seconds = stand_fight(10, 4.0, [adept], config.STAND_GAP)
-    assert lost < 4 and seconds < 12
-    assert stand_fight(2, 4.0, [adept], config.STAND_GAP)[0] == math.inf
+    adept = Raider(140.0, 22 / 1.61, config.STAND_KILLS)
+    lost, seconds = stand_fight(10, 16, 4.0, [adept], config.STAND_GAP)
+    assert lost < 3 and seconds < 8
+    assert stand_fight(2, 2, 4.0, [adept], config.STAND_GAP)[0] == math.inf
     # One adept that nobody stopped killed 14 probes in 33 seconds.
     assert stand_cost(10, lost, seconds) + config.STAND_MARGIN < stay_cost(16, 14 / 33 * config.PROBE_WORTH, config.RAID_SECONDS)
 
 
 def test_probes_do_not_win_against_a_drop():
-    assert stand_fight(16, 4.67, [(55.0, 9.8)] * 8, config.STAND_GAP)[0] == math.inf
+    marine = Raider(55.0, 9.8, config.STAND_KILLS)
+    assert stand_fight(16, 16, 4.67, [marine] * 8, config.STAND_GAP)[0] == math.inf
+
+
+def test_the_fight_model_knows_what_we_measured():
+    # Practice fights in the 4.10 client, 16 probes at the base and 10 of them fighting: seconds and probes lost.
+    def fight(hp, armor, dps, kills, count):
+        return stand_fight(10, 16, (5 - armor) / 1.07, [Raider(hp, dps, kills)] * count, config.STAND_GAP)
+
+    gun, melee = config.STAND_KILLS, config.STAND_KILLS_MELEE
+    for raid, lost, seconds in ((fight(140, 1, 13.7, gun, 2), 5.0, 12.1), (fight(145, 1, 11.2, gun, 2), 3.0, 10.5),
+                                (fight(45, 0, 9.8, gun, 3), 2.7, 5.9), (fight(35, 0, 10.1, melee, 5), 1.3, 8.4),
+                                (fight(150, 1, 18.7, melee, 2), 0.0, 12.1)):
+        assert abs(raid[0] - lost) < 1.5 and abs(raid[1] - seconds) < 2.5
 
 
 def test_quiet_seconds_only_count_while_there_are_probes_to_kill():
@@ -255,7 +269,7 @@ class Scripted(ProbeSafety):
 
 
 def adept(hp=140.0):
-    unit = SimpleNamespace(tag=9, type_id=UnitTypeId.ADEPT, health=hp / 2, shield=hp / 2, armor=1.0)
+    unit = SimpleNamespace(tag=9, type_id=UnitTypeId.ADEPT, health=hp / 2, shield=hp / 2, armor=1.0, ground_range=4.0)
     unit._weapons = [weapon(10, 1.61, bonus=12)]
     return unit
 

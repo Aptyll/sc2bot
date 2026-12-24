@@ -50,6 +50,7 @@ from bot.lance import best_line, colossus
 from bot.per_step import per_step
 from bot.posts import VISION_ROLES, Posts, RoverDuty
 from bot.power import can_start
+from bot.probe_fight import ProbeFight
 from bot.recall import Recall
 from bot.regroup import Packs, Regroup, main_group
 from bot.rush import RushDefense
@@ -163,6 +164,7 @@ class Army:
         self.strike = Strike(self)
         self._alarm_until = -99.0         # lookouts stay with the army until then
         self._muster_until = -99.0        # an attack waits for everyone until then, at the latest
+        self.probe_fight = ProbeFight(bot)
         self.rush = RushDefense(self)     # early attacks that are a match for us
         self.posts = Posts(self)          # two halves at our two outermost bases
         self.regroup = Regroup(self)      # after a lost fight: gather first, then go back together
@@ -534,6 +536,7 @@ class Army:
         bot.air.update()
         self.detached = {t: r for t, r in self.detached.items() if bot.units.find_by_tag(t) is not None}
         self._remember_enemies(self.enemy_fighters())
+        self.probe_fight.look_after_the_hurt()
         self.rush.look(self.threats())
         self.rush.save_refunds()
         threats = bot.early.leave_to_guards(self.threats())
@@ -1634,14 +1637,20 @@ class Army:
             for w in self.rush.free_probes().tags_not_in(self.worker_defenders).sorted_by_distance_to(targets.center):
                 if defenders.amount >= wanted:
                     break
+                if self.probe_fight.in_danger(w, targets):
+                    continue
                 self.worker_defenders.add(w.tag)
                 bot.reserved_workers.add(w.tag)
                 defenders = bot.workers.tags_in(self.worker_defenders)
         for w in defenders:
-            if w.health + w.shield < 12:
-                self._release(w)  # hurt probes go back to mining
+            if not self.probe_fight.in_danger(w, targets):
                 continue
-            w.attack(targets.closest_to(w))
+            if config.PROBE_FIGHT:
+                self.worker_defenders.discard(w.tag)
+                self.probe_fight.step_out(w, targets)      # it keeps away until they are gone
+            else:
+                self._release(w)                           # back to mining
+        self.probe_fight.attack(bot.workers.tags_in(self.worker_defenders), targets)
 
     def _probes_to_win(self, enemies: Units, army: Units) -> int:
         """How many probes to pull so that they and the army beat these melee units; 0 if they should keep mining.

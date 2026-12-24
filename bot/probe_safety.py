@@ -40,6 +40,7 @@ from sc2.unit import Unit
 from bot import config
 from bot.army import DPS_FACTOR
 from bot.build_read import WORKERS
+from bot.probe_fight import SPLASH
 from bot.safe_way import Plan, SafeWays, Way
 from bot.split import STEPS, walk_distance
 from bot.wall import nearest_walkable
@@ -78,11 +79,6 @@ HUNTERS = {U.REAPER, U.HELLION, U.BANSHEE, U.ORACLE, U.MUTALISK, U.ADEPT, U.ADEP
 FIGHTERS = {
     U.ZEALOT, U.STALKER, U.SENTRY, U.ADEPT, U.IMMORTAL, U.COLOSSUS, U.HIGHTEMPLAR, U.ARCHON, U.DARKTEMPLAR,
     U.PHOENIX, U.VOIDRAY, U.ORACLE, U.TEMPEST, U.CARRIER,
-}
-# Their damage hits everyone around them at once: a crowd of probes is what they want.
-SPLASH = {
-    U.HELLION, U.HELLIONTANK, U.BANELING, U.WIDOWMINE, U.WIDOWMINEBURROWED, U.COLOSSUS, U.ARCHON, U.HIGHTEMPLAR,
-    U.DISRUPTOR, U.DISRUPTORPHASED, U.LURKERMP, U.LURKERMPBURROWED, U.ULTRALISK, U.THOR, U.INFESTOR,
 }
 
 
@@ -203,26 +199,36 @@ def bases_to_close(stay: dict[int, float], leave: dict[int, float], closed: set[
     return out
 
 
-def stand_fight(probes: int, probe_dps: float, raiders: list[tuple[float, float]], gap: float) -> tuple[float, float]:
+@dataclass(frozen=True)
+class Raider:
+    """One enemy as the probes that attack it see it."""
+    hp: float
+    dps: float                    # damage per second against probes
+    kills: float                  # this share of that damage ends in dead probes. The rest is on probes that step out in time
+
+
+def stand_fight(probes: int, crew: int, probe_dps: float, raiders: list[Raider], gap: float) -> tuple[float, float]:
     """(probes lost, seconds) when that many probes attack raiders together. Infinitely many lost if they don't win.
 
-    raiders: (hp, damage per second against probes) of each. gap: seconds until the probes reach them. The probes kill
-    one after the other, only so many have room around one, and then they have to walk to the next.
+    crew: probes at this base. Those that don't fight step in for hurt ones (bot/probe_fight.py). gap: seconds until the
+    probes reach the raiders. They kill one after the other, only so many have room around one, and then they walk to the
+    next. Fits 141 practice fights against 18 kinds of raids with 6, 10 and 16 probes.
     """
-    left = sorted(raiders)
-    seconds = damage = done = 0.0
+    left = sorted(raiders, key=lambda r: r.hp)
+    seconds = lost = damage = done = 0.0
     while left:
-        alive = probes - damage / PROBE_HP
+        alive = min(probes, crew - damage / config.STAND_TAKES)
         if alive < 1 or seconds > config.STAND_LONGEST:
             return math.inf, seconds
         seconds += 0.25
-        damage += 0.25 * sum(d for _, d in left)
+        damage += 0.25 * sum(r.dps for r in left)
+        lost += 0.25 * sum(r.dps * r.kills for r in left) / PROBE_HP
         if seconds > gap:
             done += 0.25 * probe_dps * config.STAND_HITS * min(alive, config.STAND_ROOM * len(left))
-            if done >= left[0][0]:
+            if done >= left[0].hp:
                 left.pop(0)
                 done, gap = 0.0, seconds + config.STAND_NEXT
-    return damage / PROBE_HP, seconds
+    return lost, seconds
 
 
 def stand_cost(probes: int, lost: float, seconds: float) -> float:
@@ -483,11 +489,12 @@ class ProbeSafety:
 
     def _stand_plan(self, foes: list[Unit], crew: int, gap: float) -> tuple[int, float, float]:
         """(how many probes to send, what that costs, how long it takes): the cheapest number that wins. 0: don't."""
-        raiders = [(u.health + u.shield, self._dps(u)) for u in foes]
+        raiders = [Raider(u.health + u.shield, self._dps(u), config.STAND_KILLS_MELEE if u.ground_range < 2 else config.STAND_KILLS)
+                   for u in foes]
         dps = sum(max(0.5, PROBE_DAMAGE - u.armor) for u in foes) / len(foes) / PROBE_COOLDOWN
         best = (0, math.inf, 0.0)
         for n in range(3, min(crew, config.STAND_MOST) + 1):
-            lost, seconds = stand_fight(n, dps, raiders, gap)
+            lost, seconds = stand_fight(n, crew, dps, raiders, gap)
             cost = stand_cost(n, lost, seconds)
             if cost < best[1]:
                 best = (n, cost, seconds)

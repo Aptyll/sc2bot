@@ -256,17 +256,28 @@ HIDE_LONGEST = 25.0               # after this long it goes to work anywhere it 
 HIDE_RISK = 60.0                  # ...unless a group would lose this much on the way
 BUILDER_MIN_RATE = 100.0          # no probe goes to build something past raiders that kill this much per second
 
+# How probes fight (bot/probe_fight.py): through each other to the enemy, and out before the shot that kills them.
+PROBE_FIGHT = _flag("BULWARK_PROBE_FIGHT", True)
+PROBE_FIGHT_REACH = 0.2           # with less room than this between them a probe can hit
+PROBE_FIGHT_LOOK = 16.0           # patches this close can lead a probe to an enemy
+PROBE_FIGHT_HURT = 11.0           # a probe with less than this steps out, whoever they are...
+PROBE_FIGHT_FRESH = 0.6           # ...and nobody does with more than this share of its hit points
+PROBE_FIGHT_REST = 12.0           # seconds until it works again if the raiders stay
+
 # The probes of a base attack one or two raiders together where that is cheaper than mining on or leaving.
 PROBES_STAND = _flag("BULWARK_PROBES_STAND", True)
 STAND_MARGIN = 20.0               # only when it saves this much
 STAND_KEEP = 1.3                  # once they fight, turning around gives free hits: go on until it costs this much more
 STAND_MOST = 20                   # never more probes than this
 STAND_GAP = 1.5                   # seconds until they reach the raiders
-STAND_NEXT = 1.0                  # and from one to the next
+STAND_NEXT = 0.3 if PROBE_FIGHT else 1.0    # and from one to the next
 STAND_THEORY = 0.7                # they kill this share of what their weapons could: one Adept killed 14 probes in 33 s
 STAND_NOBODY_COMES = 30.0         # with no army near, raiders go on for this long
-STAND_HITS = 0.65                 # they do this share of what their weapon could: they get in each other's way
-STAND_ROOM = 6                    # this many have room around one raider
+STAND_HITS = 0.9 if PROBE_FIGHT else 0.65   # they do this share of what their weapon could
+STAND_ROOM = 14 if PROBE_FIGHT else 6       # this many have room around one raider
+STAND_TAKES = 36.0 if PROBE_FIGHT else 40.0        # a probe is out of the fight after this much damage, on average
+STAND_KILLS = 0.85 if PROBE_FIGHT else 1.0         # this share of the damage by raiders with a gun ends in dead probes...
+STAND_KILLS_MELEE = 0.15 if PROBE_FIGHT else 1.0   # ...and of that by Zerglings and Zealots, which hurt probes walk away from
 STAND_LONGEST = 18.0              # a fight that takes longer than this is not worth starting
 STAND_PATIENCE = 2.0              # twice as long as expected and still not won: give up...
 STAND_PAUSE = 30.0                # ...and don't try again at that base for this long
