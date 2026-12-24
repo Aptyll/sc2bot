@@ -665,7 +665,7 @@ class RushDefense:
         building = next((s for s in bot.enemy_structures if s.distance_to(spot) < 1), None)
         busy = army.filter(lambda u: building is None or u.distance_to(spot) > 12 or bool(fighters.closer_than(10, u)))
         if busy:
-            a._micro(busy, spot, a.rally_point(), away=True)
+            a._micro(busy, spot, a.rally_point(), away=True, name="clear out")
         for u in army.tags_not_in(busy.tags):
             u.attack(building)
         return army

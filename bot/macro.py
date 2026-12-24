@@ -255,7 +255,8 @@ class Macro:
     # --------------------------------------------------------------- chrono --
     def chrono(self) -> None:
         bot = self.bot
-        casters = bot.townhalls.ready.filter(lambda n: n.energy >= 50)
+        keep = bot.army.recall.reserve()    # their last 50 energy bring a group home
+        casters = bot.townhalls.ready.filter(lambda n: n.energy >= (100 if n.tag in keep else 50))
         if not casters:
             return
         targets: list[Unit] = []
@@ -1005,7 +1006,9 @@ class Macro:
 
     async def _pylon_at_base(self, nexus: Unit) -> bool:
         minerals = self.bot.mineral_field.closer_than(10, nexus)
-        spot = away_from_minerals(nexus.position, minerals.center, 7) if minerals else nexus.position
+        # At most 6.96 from the nexus, or units warp in there three times slower (bot/warpin.py). 6 leaves room for rounding.
+        distance = 6 if config.FAST_WARP else 7
+        spot = away_from_minerals(nexus.position, minerals.center, distance) if minerals else nexus.position
         return await self.place(U.PYLON, spot, max_distance=10)
 
     async def assimilators(self) -> bool:

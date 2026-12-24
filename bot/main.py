@@ -202,6 +202,8 @@ class BulwarkBot(BotAI):
             self.errors[name] = self.errors.get(name, 0) + 1
             if self.errors[name] <= 3 or self.errors[name] % 500 == 0:
                 log.exception("[%s] error in %s (count %d)", self.time_formatted, name, self.errors[name])
+            if name == "army":
+                self.army.play_safe()
             if os.environ.get("BULWARK_STRICT"):
                 raise
 
@@ -268,6 +270,8 @@ class BulwarkBot(BotAI):
             "wall_built": self.macro.wall_built(),
             "battery_energy_used": round(self.defense.battery_energy_used),
             "fallbacks": self.army.fallbacks,
+            "regroups": [self.army.regroup.times, round(self.army.regroup.seconds)],
+            "recalls": [self.army.recall.times, self.army.recall.brought],
             "strikes": len(self.army.strike.history),
             "forges": self.structures(U.FORGE).amount,
             "split": self.army.posts.active,
