@@ -31,22 +31,35 @@ Stepping through the worst ones, it is nearly always one of these:
 
 **Once armies meet, it plays the fight out in its head** (`fight_sim.simulate`, once a second, about 40 ms): both armies walk at each other over the real
 terrain, block each other and the ramp, shoot what is in range, and splash hits neighbours. That and the plain strength of both sides
-(damage per second times hit points) give one score, roughly log2(killed / lost).
+(damage per second times hit points) give one score, roughly log2(killed / lost). From 6:30 on.
+
+**It counts the enemies it can't see.** At the first contact we see about a quarter of the army we will be fighting 12 seconds later.
+What the fight really was, in 193 first contacts from 63 ladder games, against what we could have counted:
+
+| Counted at first contact | Share of the real enemy army | Correlation with it |
+| --- | ---: | ---: |
+| Enemies in sight | 23% | 0.35 |
+| Seen in the last 10 seconds (the first version) | 40% | 0.50 |
+| Seen in the last 60 seconds and close enough to have walked here | 89% | 0.71 |
+| **The same, last 120 seconds** | **100%** | **0.73** |
 
 | Score | Everyone |
 | --- | --- |
-| 0.4 and up | **goes in**. Nobody steps back, so everyone shoots |
+| 0.4 and up (1.0 against short-ranged enemies) | **goes in**. Nobody steps back, so everyone shoots |
 | in between | **keeps the distance**, the old micro: step back while reloading |
 | below 0 (-0.5 once fighting) | **leaves**, all together, shooting whenever a shot is ready. Not at our own base: behind us are only probes |
 
-- Short-ranged enemies (zerglings, roaches, zealots) move the lower bar down by up to 0.6: they pay for every step back, and they run down whoever leaves.
+- Short-ranged enemies (zerglings, roaches, zealots, banelings) move both bars away from the middle by up to 0.6: they pay for every step
+  back, and they run down whoever leaves. In a test game 61 units that went in against ultralisks and banelings lost 29 in 15 seconds.
+- **Waiting for the tail** (`BULWARK_JOIN`): when only the head of a long column has met them and would lose, but everyone together would win, the head
+  steps back to the rest for up to 8 seconds. Before, one such moment sent a whole attack home.
 - Full supply and money in the bank lower it by 0.5: we rebuild what we lose.
 - If a fight goes much worse than predicted (a fifth of the group lost in 12 seconds, for less than half of that), it is called off anyway.
 - After leaving, the next attack goes somewhere else for 90 seconds.
 - **One way home** (`way_home.py`): to one finished base that isn't behind the enemy, and to the same one until the army is there.
 - **Raids** (`answer.py`): enemies that stand together are one group. The army goes to the most valuable one, and each small group gets a few units, 1.6 to 2.5 times its worth.
 
-Switches: `BULWARK_JUDGE=0`, `BULWARK_ANSWER=0`. The bars are the `JUDGE_*` numbers in `bot/config.py`.
+Switches: `BULWARK_JUDGE=0`, `BULWARK_ANSWER=0`, `BULWARK_JOIN=0`. The bars are the `JUDGE_*` numbers in `bot/config.py`.
 
 ## How it was tested
 
@@ -83,4 +96,12 @@ because there the result also depends on who walked away halfway.
 **Tried and dropped:** stepping back between shots while going in (no difference in 69 fights), blinking away together (table above), leaving fights at our own
 base (lost a game that main holds), a fight score fitted per race (no better choices).
 
-FULLGAMES
+**Full games: not shown to be better.** Six pairs against the built-in AI (CheatInsane, same seeds, up to 16:40) with a version before the last two
+fixes: 141,300 killed for 115,950 lost (1.22) against 141,125 for 84,950 (1.66) for main, 2 wins and 1 loss against 1 and 1. Two causes turned up:
+
+- It went in against ultralisks and banelings, where keeping the distance loses almost nothing. The bar to go in is higher now.
+- It judged a fight by the few enemies in sight. Of 6 fights it scored between 1 and 2, all together ended 11,900 killed for 13,000 lost. Now it
+  counts those out of sight too (table above).
+
+Both are fixed, but the pairs were not played again: Noah wants changes on the ladder, not in long test rounds (2026-12-24). **The ladder decides.** Compare trades
+from 6:30 on with the games before, and switch it off if they got worse.
