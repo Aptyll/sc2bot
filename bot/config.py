@@ -14,6 +14,11 @@ def _flag(name: str, default: bool) -> bool:
     return os.environ.get(name, "1" if default else "0") == "1"
 
 
+def _number(name: str, default: float) -> float:
+    """The same for a number, to try several values with one copy of the code."""
+    return float(os.environ.get(name, default))
+
+
 # ---------------------------------------------------------------- economy ---
 
 # Speed mining. A worker is told to MOVE to a point just in front of its patch
@@ -323,6 +328,20 @@ CLOSEOUT_LEAD = 1.5               # the older closeout rule (kills against losse
 COLLAPSED_LEAD = 3.0              # this many times their army: finish it off, whatever the fights before cost...
 COLLAPSED_OVER = 1.5              # ...until they turn out to have more than ours divided by this
 COLLAPSED_FROM = 9 * 60
+
+# Attacking early when clearly ahead (research/early-lead.md). Off until its test games are done: BULWARK_EARLY_LEAD=1.
+# In 63 ladder games our army was at least 1.5 times theirs in 43% of them at 5:00 and in 52% at 8:00, and stayed home
+# until 8:30. The best bots win most of their games in exactly that window.
+EARLY_LEAD = _flag("BULWARK_EARLY_LEAD", False)
+EARLY_LEAD_FROM = _number("BULWARK_EARLY_FROM", 5 * 60)
+EARLY_LEAD_RATIO = _number("BULWARK_EARLY_RATIO", 1.5)   # the group that goes, against their whole army as far as we know it
+EARLY_LEAD_ALL = _flag("BULWARK_EARLY_ALL", False)       # sentries and zealots without Charge go along
+EARLY_LEAD_UNITS = 7              # no fewer than this many fighters go
+EARLY_LEAD_KEEP = 2               # units that stay home at least; new ones warp in there anyway
+EARLY_LEAD_TURN = 1.1             # on the way: we find out they have more than the group divided by this, so go back
+EARLY_LEAD_COMMIT = 30.0          # this close to the target only the fight itself can turn them around
+EARLY_LEAD_RECALL = 500.0         # an attack on our bases worth this much can call the group back...
+EARLY_LEAD_RECALL_SHARE = 0.3     # ...if it is also worth this share of our army
 
 STAND_BY_WORKERS = _flag("BULWARK_STAND_BY_WORKERS", True)    # stalkers don't step back from workers while they reload
 
