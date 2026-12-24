@@ -677,6 +677,7 @@ UPON_US = _flag("BULWARK_UPON_US", True)
 UPON_US_DISTANCE = 15.0           # they are upon us when an enemy is this close...
 UPON_US_SHARE = 0.5               # ...to this share of the army...
 UPON_US_SECONDS = 4.0             # ...or was this many seconds ago
+UPON_US_EARLY = _flag("BULWARK_UPON_US_EARLY", True)      # also before JUDGE_FROM
 # Strike (bot/strike.py): from the mid game on we attack their outer bases instead of waiting.
 STRIKE_LEVEL = 2                  # 0 off, 1 one base per trip, 2 keep going with reinforcements
 STRIKE_HOLD_MAXED = _flag("BULWARK_STRIKE_HOLD", True)   # with strikes on, no whole-army attack into a bigger army
@@ -1086,6 +1087,16 @@ WAR_SHARE = 0.1                   # this share of our army died in the last BEAT
 # costs a third of an archon's: they come back twice as fast after a fight.
 PVP_BANK_ROBOS = (2000, 4000) if _flag("BULWARK_PVP_BANK_ROBOS", True) else ()
 PVP_CHRONO_IMMORTALS = True       # after Blink, before probes
+PVP_IMMORTAL_FIRST = _flag("BULWARK_PVP_IMMORTAL_FIRST", True)     # the first one before the observer...
+PVP_FIRST_IMMORTAL_AHEAD = 12.0   # ...and its money is saved from this many seconds before our first robotics facility stands
+ROBOTICS_SECONDS = 46.4           # a Robotics Facility
+# Fights before JUDGE_FROM: stalkers stay and shoot when two of ours or more, and this many times the number of their zealots, stand in
+# front (zealots, immortals, archons) and zealots are at most this share of their army. Otherwise they step back between shots, and
+# later always: in ten close fights from the ladder after 7:00 staying was worse.
+PVP_STAND = _flag("BULWARK_PVP_STAND", True)
+PVP_STAND_FRONT = 0.5
+PVP_STAND_ZEALOTS = 0.25
+PVP_STAND_REACH = 12.0
 PVP_SAVE_AHEAD = 0.75             # save for the next immortal once the current one is this far along
 PVP_GAS_COMING = 100              # gas per minute: with less than this nothing waits for the next immortal
 PVP_PRISM_FROM_IMMORTALS = 8      # the probe-carrying warp prism waits for this many: it took the place of the 5th
