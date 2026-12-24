@@ -259,6 +259,7 @@ class BulwarkBot(BotAI):
             "upgrades": sorted(u.name for u in self.state.upgrades),
             "tech": sorted(t.name for t in {s.type_id for s in self.structures} if t in (
                 U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY, U.ROBOTICSBAY, U.STARGATE, U.TEMPLARARCHIVE)),
+            "enemy_army_guess": round(self.scouting.army_estimate()),
             "army_value": round(self.army.value(self.army.units())),
             "enemy_workers_killed": self.enemy_workers_killed,
             "probes_lost": self.probes_lost,
@@ -288,6 +289,8 @@ class BulwarkBot(BotAI):
             "wall_built": self.macro.wall_built(),
             "battery_energy_used": round(self.defense.battery_energy_used),
             "fallbacks": self.army.fallbacks,
+            "regroups": [self.army.regroup.times, round(self.army.regroup.seconds)],
+            "recalls": [self.army.recall.times, self.army.recall.brought],
             "strikes": len(self.army.strike.history),
             "forges": self.structures(U.FORGE).amount,
             "split": self.army.posts.active,

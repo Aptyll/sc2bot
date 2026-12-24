@@ -27,6 +27,9 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/answer.py`, `bot/way_home.py` | **Defence in several places:** the army meets their biggest group, a few units each raid. One fixed way home for a group that leaves a fight. |
 | `bot/combat.py` | Judges a fight from damage and hit points, and picks one answer for the whole army: fight, hold, or fall back together. Off by default (`BULWARK_GATHER=1`): no gain in tests. |
 | `bot/strike.py` | The mid-game attack: when to go, which base, when to come home, reinforcements. |
+| `bot/regroup.py` | **An army in parts meets first:** when we would join a fight at home one group after the other, it compares that with meeting at another base for some seconds. New units follow a whole-army attack in groups of 8. |
+| `bot/recall.py` | **The Nexus brings a group home at once:** a strike or a called-off attack, when they are needed at home or being chased. |
+| `bot/warpin.py` | Picks the pylon from which new units reach the army first: 3.8 s next to a nexus or gateway, 11.4 s elsewhere. |
 | `bot/dodge.py` | Gets units out of storms, ravager and disruptor shots and nukes. Runs last in every step and overrules everything else. Results: `research/dodging.md`. |
 | `bot/army.py` | Gateway production by target mix, warp-ins at the front, defend/attack modes, stalker kiting/focus/blink, zealots, sentries (Guardian Shield), observers, probe pulls vs early rushes and proxies. Units step away from **invisible enemies** until an observer is there. |
 | `bot/rush.py` | **Early rushes, until 6:30:** compares both armies by damage and hit points, buys units before anything else while weaker, fights zerglings and zealots as one group with the probes, then kills enemy buildings on our side of the map. See `research/early-rushes.md`. |
@@ -89,6 +92,15 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 - **Whole-army attacks:** siege units near our bases are attacked while the army can win that fight. Moves out at
   185 supply, or with a 2x army value lead on known enemy units after 6:30. It first gathers at the rally point (85% of the army, at most
   25 s), and turns back if half the army is lost.
+- **One army, not several small ones** (from 5:00, [research/army-losses.md](research/army-losses.md)):
+  - *Meet first* (`bot/regroup.py`): a small fight model compares joining the fight as everyone arrives with meeting at a base
+    out of their reach and going together. It waits only when that promises clearly more, 75 seconds at most, and what they
+    destroy meanwhile counts against it. Units already in the fight stay in it. `BULWARK_REGROUP=0` turns it off.
+  - *Recall* (`bot/recall.py`): for 50 energy a nexus brings up to 18 or so units home in 3.6 seconds. Used for groups of 8 or
+    more that are called home or chased, when that saves 5 seconds or more. Of a bigger group only a part comes, if that is enough
+    for home to hold. From 7:30 the nexus at the army keeps 50 energy for it, from 9:00 every nexus does. `BULWARK_RECALL=0`.
+  - *Fighters first:* from 6:00, while our bases are attacked or a lost army is rebuilt, only one unit in seven is a sentry.
+    `BULWARK_FIGHTERS_FIRST=0`.
 - **Strikes** (`bot/strike.py`; Noah, 2026-12-22): from 10:00, or 8:30 when the enemy is greedy (more bases than us, or
   as many with a much smaller army), 10+ stalkers, immortals, colossi and Charge zealots attack the enemy base that is
   furthest from their main and army. They kill it and go on to the next; new units follow in packs of 6+. A quarter of the
@@ -96,6 +108,11 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   value without killing as much, or when home can't hold an attack. Pause: 25 s after a good trade, 75 s after a bad one.
   `BULWARK_STRIKE=0` turns it off, `1` allows one base per trip. With strikes on, the whole army no longer attacks an army
   bigger than ours just because we are maxed and rich. Results: [research/mid-game-strikes.md](research/mid-game-strikes.md).
+- **Using a lead** (2026-12-24, `BULWARK_LEAD=0` turns it off): near full supply and with 1.4 times our guess of their army,
+  nearly everyone attacks (a big bank lowers that). The guess is every army unit we saw and did not see die. Before 10:00 a
+  strike needs a recent look at their army. A raid at home gets just enough units back instead of the whole attack.
+  Against next to nothing we finish the game: bases first, then every building, phoenixes for the ones that fly.
+  Evidence: [research/finishing.md](research/finishing.md).
 
 ## The bot-only tricks
 
@@ -161,11 +178,14 @@ Results up to 2026-12-22. Samples are small.
   lead is required. Attacks that left straight from the two halves arrived in pieces and traded badly against Terran
   (0.66 killed per lost in 6 games); with everyone gathering first it is 1.68 in 12 games, against 1.09 in 18 without the
   split. The difference to the version without is not statistically certain (p = 0.2).
+- **An army in two places** (2026-12-24): `python tools/called_home.py` plays 90 real ladder attacks again while 60% of our army is out.
+  With the recall we killed 1.46 per 1 lost instead of 1.04 (12 fights), see [research/army-losses.md](research/army-losses.md). `tools/restage.py`
+  plays any moment of a ladder replay on with today's bot, but one run says little: two runs of the same moment differ by up to 3,600.
 
 ## Known gaps / next ideas
 
 - No forcefields. The natural wall is partial (at least 3.5 cells left open) on purpose: the army has to get out.
-- The prism is only used for logistics; warp-ins happen at the pylon nearest the front.
+- The prism is only used for logistics; warp-ins happen at the pylon from which the army is reached first.
 - The build read shifts the gateway mix and static defense. Tech is fixed: phoenix guards at ~5:00, immortals and
   colossi (vs Terran and Zerg) from 8:00.
 - The played-out fight (`bot/fight_sim.py`) knows nothing about blink, storms, forcefields, stim or enemy micro, and only the enemies we have seen.

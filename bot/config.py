@@ -309,6 +309,45 @@ POINT_MIN_SECONDS = 8.0           # the same for which base we gather at
 STRENGTH_SMOOTHING = 1.0          # seconds; sight and distances jump around, the balance of a fight doesn't
 ENEMY_FIGHT_MEMORY = 20.0         # count enemy units that stepped out of sight this recently: they are still there
 FIGHTERS_PER_SENTRY = 6           # one sentry per this many other army units
+FAST_WARP = _flag("BULWARK_FAST_WARP", True)    # new units: the pylon they reach the army from first (bot/warpin.py)
+FIGHTERS_FIRST = _flag("BULWARK_FIGHTERS_FIRST", True)    # attacked at home or rebuilding: at most one sentry per FIGHTERS_PER_SENTRY others
+FIGHTERS_FIRST_SECONDS = 30.0     # ...until this long after the last enemies were at our bases
+PACKS = _flag("BULWARK_PACKS", True)    # new units follow an attack in groups (regroup.Packs, Strike._reinforce)
+ATTACK_PACK = 8                   # behind a whole-army attack: at least this many together
+PACK_MAX_RAID = 300.0             # no pack leaves while more than this attacks our bases
+PACK_JOIN_SECONDS = 40.0          # a pack that is not there by then no longer holds up the next one
+# Regroup (bot/regroup.py): an army that would join a fight at home in parts meets first and goes in together.
+REGROUP = _flag("BULWARK_REGROUP", True)
+REGROUP_FROM = 5 * 60             # before this every unit helps at once (bot/early_positions.py)
+REGROUP_GAIN = 400.0              # waiting must promise this much more (minerals and gas) than going now...
+REGROUP_DOUBT = 40.0              # ...and this for every second of it: the further ahead, the less sure
+REGROUP_BASE_COST = 25.0          # what they destroy per second while nobody fights them (30 ladder moments)
+REGROUP_THEIR_GROWTH = 20.0       # what joins them per second (their armies grew by 27, some of that stays at home)
+REGROUP_LAW = 1.5                 # how much numbers count in a fight: 2 is the square law, 1 no advantage at all
+REGROUP_FIGHT_SPEED = 0.05        # share of an army that an equal one kills in the first second
+REGROUP_PATIENCE = 90.0           # at the latest after this long the group goes back...
+REGROUP_PAUSE = 25.0              # ...and nobody waits again for this long
+REGROUP_STAND = 0.7               # they come to us: fight there together from this strength, below it move to another base
+REGROUP_CONTACT = 9.0             # an enemy this close: too late to walk away, fight...
+REGROUP_LEAVE = 14.0              # ...until they are this far off again
+REGROUP_DISTANCE = 24.0           # gather at least this far from them (further is better, up to REGROUP_FAR)...
+REGROUP_FAR = 45.0
+REGROUP_MOVE_ON = 17.0            # ...and decide again when they get this close
+REGROUP_EVACUATE = 22.0           # probes leave a base we don't hold when they are this close to it
+REGROUP_COUNT_RADIUS = 40.0       # their army: all fighters seen in the last 40 s this close to where the main group is
+# Recall (bot/recall.py): a Nexus brings a group home at once.
+RECALL = _flag("BULWARK_RECALL", True)
+RECALL_FROM = 6 * 60
+RECALL_KEEP_FROM = 7.5 * 60       # from here on the nexus nearest to the army keeps 50 energy for it...
+RECALL_KEEP_ALL_FROM = 9 * 60     # ...and from here on every nexus
+RECALL_MIN_UNITS = 8              # not for fewer
+RECALL_MIN_GAIN = 5.0             # only if they are home this many seconds sooner than on foot
+RECALL_CHASED = 0.25              # enemies near them worth this share of the group: they are being chased
+RECALL_FULL = 18                  # stalkers that fit into one cast
+RECALL_FULL_SHARE = 0.75          # cast at once when it takes this share of what could fit...
+RECALL_BUNCH_SECONDS = 1.0        # ...else bunch up first, at most this long (twice as long when nobody chases them)
+RECALL_TOGETHER = 0.6             # nobody chases them: only if it takes this share of the group...
+RECALL_ENOUGH = 1.2               # ...or if those at home are worth this many times the attack with the ones it takes
 # Close in, fight or leave (bot/judge.py): a simulated fight decides. Scores are about log2(killed / lost).
 JUDGE = _flag("BULWARK_JUDGE", True)
 JUDGE_FROM = 6.5 * 60            # before that: bot/early_positions.py and the rush response. All fights tested are later than 7:00
@@ -637,6 +676,39 @@ GRAVITON_ENERGY = 50
 LIFT_REACH = 18.0                 # look this far for something to lift while our army fights there
 GRAVITON_SECONDS = 7.0            # how long a phoenix that lifts is left alone
 HUNT_MAX_COVER = 0.8              # hunt where enemy anti-air is worth at most this share of the group
+
+# Pressing a lead (research/finishing.md). BULWARK_LEAD=0 brings the old rules back for comparing.
+# We fill up at 9 to 10 minutes with about 1.5 times their army. From then on ours can't grow and theirs does, so
+# that is the moment to go, with everybody.
+LEAD = _flag("BULWARK_LEAD", True)
+ARMY_BOOK_SECONDS = 240.0         # an enemy unit counts until we see it die, or have not seen it for this long
+ARMY_UNSEEN_FACTOR = 1.1          # their army is usually a bit bigger than what we know of...
+ARMY_UNSEEN = 500.0               # ...by this factor plus this much (ladder replays, 7:00 to 20:00)
+ARMY_GROWTH = 900.0               # ...and it grows about this much per minute since we saw the units we count
+ARMY_INFO_SECONDS = 75.0          # without a look at their army, main or natural this recent we know too little
+GREEDY_ARMY_SHARE = 0.9           # before STRIKE_FROM: go only if their army, as far as we know it, is under this share of ours
+PRESS_LEAD = 1.4                  # nearly full and this much more than our guess of their army: go now. On the ladder our
+                                  # attacks killed 1.8 per 1 lost from 1.5 times their army on, and 0.9 below that
+PRESS_FROM = 7 * 60 + 30
+PRESS_SUPPLY = 183                # really used, room kept free for templar not counted...
+PRESS_LOCATED = 0.5               # ...and this share of their known army seen in the last PRESS_LOCATED_SECONDS: an army
+PRESS_LOCATED_SECONDS = 45.0      # we can't find may be on its way to us, past ours
+GUARD_FROM = 400.0                # while the army is away: attacks on our bases from this value on get a guard sent back,
+GUARD_RATIO = 1.5                 # this much stronger than the attack...
+GUARD_MAX_SHARE = 0.45            # ...unless that takes more than this share of the army: then everyone comes home
+GUARD_STAY = 4.0                  # seconds the guard stays after the last attacker was seen
+PRESS_HOME_MIN = 3                # pressing, only this many units stay home (new ones warp in there anyway)...
+PRESS_HOME_SHARE = 0.06           # ...or this share
+PRESS_RECALL_SHARE = 0.4          # pressing, an attack on our bases by less than this share of their army is left to home
+PRESS_PAUSE = 30.0                # full again with the lead: this long after a bad trade is enough
+PRESS_BANK = 3000                 # full with this much banked: even a somewhat losing trade is rebuilt...
+PRESS_BANK_LEAD = 1.15            # ...so go with less...
+PRESS_BANK_HUGE = 10000           # ...and with this much banked (Voltron copy: idle for 5 minutes with 13,000 to 22,000)...
+PRESS_BANK_HUGE_LEAD = 0.7        # ...into a somewhat bigger army: we rebuild all of ours, and go again
+CLOSEOUT_LEAD = 1.5               # the older closeout rule (kills against losses) also needs this much more army today
+COLLAPSED_LEAD = 3.0              # this many times their army: finish it off, whatever the fights before cost...
+COLLAPSED_OVER = 1.5              # ...until they turn out to have more than ours divided by this
+COLLAPSED_FROM = 9 * 60
 
 STAND_BY_WORKERS = _flag("BULWARK_STAND_BY_WORKERS", True)    # stalkers don't step back from workers while they reload
 
