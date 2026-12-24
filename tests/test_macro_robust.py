@@ -49,14 +49,15 @@ def test_warp_gate_is_noticed_although_its_order_showed_up_late():
     assert macro.warpgate_done
 
 
-def gas_order(ours=(), theirs=()):
+def gas_order(ours=(), theirs=(), time=400.0, gas=0, colossi_early=False):
     """The geyser a probe is sent to, if any."""
     macro, sent = Macro.__new__(Macro), []
     macro.live_gases, macro.gas_target, macro.hot = lambda: len(ours), lambda: 2, lambda place: False
+    macro.gas_bases, macro.colossi_early = lambda: [HOME], lambda: colossi_early
     probe = SimpleNamespace(build_gas=sent.append)
     macro.bot = SimpleNamespace(
-        time=400.0, vespene=0, can_afford=lambda what: True, worker_en_route_to_build=lambda what: 0,
-        townhalls=Things([HOME]), vespene_geyser=Things(GEYSERS), gas_buildings=Things(ours), enemy_structures=Things(theirs),
+        time=time, vespene=gas, can_afford=lambda what: True, worker_en_route_to_build=lambda what: 0,
+        vespene_geyser=Things(GEYSERS), gas_buildings=Things(ours), enemy_structures=Things(theirs),
         economy=SimpleNamespace(pick_worker=lambda where: probe, closed=set(), raided=set()))
     done = asyncio.run(macro.assimilators())
     assert done == bool(sent)
@@ -66,6 +67,13 @@ def gas_order(ours=(), theirs=()):
 def test_a_geyser_the_enemy_took_is_skipped():
     assert gas_order() == GEYSERS[0]
     assert gas_order(theirs=[GEYSERS[0]]) == GEYSERS[1]
+
+
+def test_early_colossi_get_their_geyser_even_with_gas_in_the_bank():
+    """The fourth one is planned for 3:45. In 7 of 12 practice games it came at 4:33 to 5:20, because 250 gas lay there at that moment."""
+    built = [GEYSERS[1]]
+    assert gas_order(built, time=226, gas=300) is None
+    assert gas_order(built, time=226, gas=300, colossi_early=True) == GEYSERS[0]
 
 
 def test_no_free_geyser_does_not_hold_up_the_other_buildings():

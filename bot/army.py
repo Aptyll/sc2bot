@@ -2229,11 +2229,11 @@ class Army:
         return int(4 * min(units, missing))
 
     def _leaves_room(self, t: U) -> bool:
-        if t == U.ZEALOT and self._gas_units_only():
+        if t == U.ZEALOT and self.gas_units_only():
             return False
         return t == U.HIGHTEMPLAR or 200 - self.bot.supply_used - 2 >= self.held_supply() + self.immortal_supply()
 
-    def _gas_units_only(self) -> bool:
+    def gas_units_only(self) -> bool:
         """Against Terran, nearly full and nobody dies: a zealot now takes the place of a stalker half a minute later."""
         bot, macro = self.bot, self.bot.macro
         return (bot.pvt is not None and bot.supply_used >= config.PVT_ZEALOT_SUPPLY and not self.at_war() and not macro._army_now()

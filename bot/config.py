@@ -49,6 +49,10 @@ WORKERS_PER_PATCH = 2             # 3rd worker on a patch gives much less
 WORKERS_PER_GAS = 3
 # More gas, only in games with mid-game tech: stalkers alone did no better with the extra gas (research/mid-game-units.md).
 REFILL_GAS_FROM = 330              # from here mineral probes move to geysers that are short (before, new probes fill them)
+NEXUS_SECONDS = 71.4
+GAS_AHEAD = _number("BULWARK_GAS_AHEAD", 28)     # assimilators (21 s, and the probe has to walk) start this long before the nexus of their base
+GAS_AHEAD_FROM = 360               # is done, from this second on. With those of the third base done early 240 to 390 gas lay unused from 5:40
+                                   # to 6:20, and it cost 200 minerals. 0 for GAS_AHEAD: after the nexus
 MORE_GAS_FROM = 540                # from here extra geysers are taken while minerals pile up and gas is short...
 MORE_GAS_MINERALS = 800            # ...with at least this many minerals banked
 MAX_GASES = 12
@@ -159,6 +163,7 @@ FOURTH_AFTER_FIGHT = _flag("BULWARK_FOURTH_AFTER_FIGHT", True)
 FOURTH_LEAD = 1.3                 # our army is worth this many times theirs...
 FOURTH_AT_LATEST = 9 * 60         # ...or it is this late...
 FOURTH_BANK = 1000                # ...or there is money for units too
+FOURTH_NEAR_FULL = 550            # ...or, against Terran near full supply, for the nexus and a stalker: zealots don't get it there
 BEATEN_WINDOW = 20.0              # seconds: over this time...
 BEATEN_SHARE = 0.2                # ...we lost this share of the army...
 BEATEN_MIN_LOSS = 300             # ...at least this much, and more than we killed
@@ -608,6 +613,9 @@ JUDGE_CLOSE_IN_SHORT = 0.6        # ...and the bar to go in this much higher: th
 # backwards between two shots, and with Stimpack nothing of ours keeps up. Staged fights against a push at 6:20, killed minus lost:
 # +125 as the bot was, +1,170 when it never goes in. Against an enemy that only attack-moves both are the same (+1,450, +1,430).
 JUDGE_CLOSE_IN_BIO = _number("BULWARK_CLOSE_IN_BIO", 1.0)      # 0: the old rule
+# Nor does anybody go in on them during the first seconds of a fight at our bases. In 3 of 33 practice pushes our army went in on the 13 to 17 it
+# knew of while as many again were a second behind: 1,150 to 1,650 more lost than killed in 25 s. Where it kept its distance from the start: +350.
+JUDGE_FIRST_LOOK = _number("BULWARK_FIRST_LOOK", 4.0)
 JUDGE_AWAY = 0.4                  # further than JUDGE_HOME from our bases a fight goes this much worse than its score...
 JUDGE_HARD = 0.6                  # ...and against Immortals, tanks and the like (at least 30% of them) this much more
 CARRIER_IS_ONE = _flag("BULWARK_CARRIER_IS_ONE", True)  # Interceptors belong to their Carrier and are no enemies of their own
@@ -817,6 +825,7 @@ SPLIT_MIN_GROUP = 6               # units per half; a smaller army stays togethe
 SPLIT_LEAD = 1.3                  # our army value against our best guess of theirs to split...
 SPLIT_KEEP_LEAD = 1.1             # ...and to stay split
 SPLIT_EXPECTED_PER_MINUTE = 600   # their army is worth at least this per minute after 3:00, seen or not
+SPLIT_GUESS = _flag("BULWARK_SPLIT_GUESS", True)     # ...and at least what we think they have by now (Scouting.army_estimate)
 SPLIT_COVER_RADIUS = 14.0         # a base whose attack path passes this close to the front base is covered by it
 SPLIT_WIN_RATIO = 1.5             # one half handles a raid alone when this much stronger...
 SPLIT_KEEP_RATIO = 1.1            # ...and calls the other half when it drops below this
@@ -853,6 +862,7 @@ ROVER_COOL_OFF = 25.0             # stay out of a place we had to leave for this
 GATES_BEFORE_WALL = 2             # these gateways go into the main; the one at the natural would be 25 s later
 THIRD_GAS_TIME = 200              # minerals, not gas, are what the first units are short of
 EARLY_GAS_BANK = 250              # until 5:00 no new gas above this, and in a rush its probes go to minerals
+                                  # (the early colossi against Terran have their own times for it, PVT_GASES)
 ONE_BASE_FROM = 130               # no second base by now: a rush is likely
 # In 63 ladder games opponents who prepared an early attack (many gateways or barracks, an early roach warren) won 15 of
 # 27 against us, the others 8 of 36. In five losses the first fight came 22 to 79 s after we had paid for the third nexus.
@@ -1157,12 +1167,16 @@ PVT_BAY = (3 * 60 + 45, 10, 2) if PVT_EARLY else (4 * 60 + 50, 18, 2) if PVT_SPL
 PVT_SECOND_ROBO = (6 * 60 + 30, 34, 3) if PVT_EARLY else (6 * 60 + 10, 34, 3) if PVT_SPLASH else (8 * 60, 80, 3)
 PVT_GASES = ((2 * 60 + 50, 3), (3 * 60 + 45, 4)) if PVT_EARLY else ()       # (second, geysers): 30 to 45 s earlier than otherwise
 PVT_SAVE_FOR_BAY = 14.0           # nothing is held back for the first colossus until the bay is this close: a nexus fits in between
+PVT_THIRD_FIRST_UNTIL = 5 * 60 + 5    # a third nexus that is due comes first: the money for the colossus once the bay stands, then the lance
 PVT_BLINK_AT_LATEST = 6 * 60 + 10     # Twilight Council and Blink wait for colossi and their longer range, but not longer than this
 PVT_FORGE_AFTER = 2 if PVT_EARLY else 0         # the forge waits until this many colossi are out or on their way...
 PVT_FORGE_AT_LATEST = 6 * 60                    # ...or until this second
 PVT_COLOSSI = 6
-PVT_COLOSSI_FIRST = 4 if PVT_SPLASH else 0      # this many before immortals and colossi take turns...
-PVT_ARMORED = 0.65                # ...unless this much of their ground army is armored: that is what immortals are for
+# This many before immortals and colossi take turns, unless this much of their ground army is armored: then from the start. A person
+# makes as many marauders as marines (0.65). Against that army three colossi and three immortals beat every other use of the same gas
+# in staged fights, and only against marauders without marines were more immortals better. With 4 and 0.65 the plan changed at 6:35.
+PVT_COLOSSI_FIRST = 3 if PVT_SPLASH else 0
+PVT_ARMORED = 0.8
 PVT_ARMORED_MIN_EVIDENCE = 2000.0
 PVT_WAIT_FOR_BAY = 47.0 if PVT_EARLY else 25.0     # no immortal in the last seconds before the bay stands: with chrono boost it
                                   # takes 26, and its gas is half a colossus
