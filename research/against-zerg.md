@@ -8,7 +8,7 @@ Code: `bot/pvz.py` (what and when), `bot/airsupport.py` (how Void Rays and Carri
 
 17 of our ladder games against Zerg, and 121 recent ones of 16 of the best Protoss bots:
 
-- Every mid-game loss (Enyo twice, LiquidZ, WITHOUTNUMBER, Speedling-Flood) was to a flood of zerglings and roaches at 8:00 to 9:30.
+- Every mid-game loss (Enyo twice, LiquidZ, WITHOUTNUMBER) was to a flood of zerglings with roaches or hydralisks at 8:00 to 10:00.
 - In those losses stalkers killed 1.5 times what they cost, zealots 0.4 times, sentries next to nothing.
 - By 7:00 we had spent the price of eight stalkers on zealots, two phoenix guards, a second forge, a robotics facility and a prism.
 - 77% of the Zerg bots have next to nothing that can shoot up at 7:00, still 39% at 9:00. From then on hydralisks are common.
@@ -30,3 +30,30 @@ Colossi, immortals, archons, templar, adepts, tempests and more zealots or sentr
 **Carriers have to step back.** Interceptors are launched from 8 away, but keep hitting just as hard, and pick new targets, while the
 Carrier is up to 13 away (measured). Stepping back whenever a hydralisk comes close raised the last row from 0.28 to 0.48.
 Standing 11 away from everything all the time was worse against the other armies: the interceptors waste time flying.
+
+**Zerglings alone are different.** 23 stalkers only came out even with 128 speedlings, which cost a fifth less, and lost 4 of 4 to 100
+zerglings with 15 roaches of the same cost. 14 stalkers with 15 zealots, or 24 zealots with 4 Void Rays, beat the zerglings with a third
+to half of the army left. With the roaches in it, only mixes with Void Rays won: 3 of them beside 17 stalkers, 4 of 4. In 18 of the 125
+replays the Zerg had such an army (over half zerglings, next to nothing that shoots up) at 7:00 or 8:00. There is no rule for it yet.
+
+**Weapons before armor.** With +1 weapons 23 stalkers kept 33% against the roaches and 50% against 13 hydralisks with zerglings, with
++1 armor 23% and 45%, with neither 28% and 43%.
+
+## Full practice games
+
+`tools/zerg_lab.py` plays a Zerg that follows the build orders, drone counts and attack times of opponents we met. It is simple (no
+surrounds, no burrow), so every attack wave gets 40% free units. With that, the bot of that morning lost to the copy of Enyo's
+roach flood the way it did on the ladder. A game counts as won or lost when one side has less than 40% of the other's army and
+workers at 14:00, or is dead before.
+
+@@TABLE@@
+
+## Tried and dropped
+
+- **Flyers first** (Stargates at 4:15 to 5:40): won against roaches, but the first zergling flood met 14 stalkers instead of 28 and
+  the game was lost twice out of two.
+- **Stalkers only, no flyers at all:** strong until about 10:00, then the gas stayed in the bank. Against the roach flood we were
+  behind at 14:00, with a Stargate we had won by then.
+- **Carriers always 11.5 away:** see above.
+- **Void Rays that keep away from groups of hydralisks:** no difference.
+

@@ -446,6 +446,7 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
     class Reporter(BulwarkBot):
         lines: list = []
         final: dict = {}
+        ended = False
         next_line = 60.0
 
         async def on_step(self, iteration: int) -> None:
@@ -466,10 +467,15 @@ def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, re
             dead = self.workers.amount <= 3 and now["army"] < 1000
             won = theirs["drones"] <= 5 and theirs["army"] < 1000 and self.time > 240
             if self.time >= limit or dead or won:
+                Reporter.ended = True
                 await self.client.leave()
 
-    run_game(maps.get(map_name), [Bot(Race.Protoss, Reporter()), Bot(Race.Zerg, Foe())], realtime=False,
-             random_seed=seed, game_time_limit=limit + 20, save_replay_as=replay)
+    try:
+        run_game(maps.get(map_name), [Bot(Race.Protoss, Reporter()), Bot(Race.Zerg, Foe())], realtime=False,
+                 random_seed=seed, game_time_limit=limit + 20, save_replay_as=replay)
+    except AssertionError:
+        if not Reporter.ended:      # when we leave, python-sc2 sometimes misses the other side's result. Our numbers are complete.
+            raise
     f = Reporter.final
     ours, them = f["army"] + 50 * f["probes"], f["z_army"] + 50 * f["z_drones"]
     if f["probes"] <= 8 or not f["nexus"] or ours < 0.4 * them:

@@ -60,6 +60,7 @@ class BulwarkBot(BotAI):
         self.midgame = MidgamePlan()    # extra tech wanted on top of the stalker core
         self.pvz: ZergPlan | None = None     # flyers above the stalkers, only against Zerg
         self._zerg_watch = ZergWatch()
+        self._zerg_plans: set[ZergPlan] = set()
         self.economy = Economy(self)
         self.prism = PrismLogistics(self)
         self.enemy_workers_killed = 0
@@ -162,7 +163,8 @@ class BulwarkBot(BotAI):
             their_flyers=any(t in self.scouting.first_seen for t in THEIR_FLYERS),
             stargates=self.structures(U.STARGATE).ready.amount, beacon=bool(self.structures(U.FLEETBEACON).ready),
             void_rays=have[U.VOIDRAY], carriers=have[U.CARRIER]))
-        if plan != self.pvz:
+        if plan not in self._zerg_plans:       # it goes back and forth with the gas in the bank: log each one once
+            self._zerg_plans.add(plan)
             log.info("[%s] against Zerg: %s (roaches %.2f, anti-air %.0f)", self.time_formatted, plan,
                      roach_share(seen.units), self._zerg_watch.anti_air(seen.structures))
         self.pvz = plan
