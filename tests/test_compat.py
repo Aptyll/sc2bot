@@ -63,3 +63,44 @@ def test_distance_to_a_unit_we_only_remember():
     ours, other = look(3, (47, 4), (0, 0))
     assert ours.distance_to(remembered) == remembered.distance_to(ours) == 5      # there are only two units in this list now
     assert ours.distance_to(other) == pytest.approx(math.hypot(47, 4))
+
+
+def _army(*kinds):
+    from types import SimpleNamespace
+
+    from sc2.units import Units
+
+    return Units([SimpleNamespace(type_id=k, tag=i) for i, k in enumerate(kinds)], None)
+
+
+def test_units_by_type_are_the_same_as_before():
+    from sc2.ids.unit_typeid import UnitTypeId as U
+
+    army = _army(U.ZEALOT, U.STALKER, U.SENTRY, U.STALKER, U.ZEALOT, U.PROBE)
+    for asked in (U.STALKER, {U.STALKER}, [U.ZEALOT, U.STALKER], {U.PROBE, U.SENTRY, U.ZEALOT}, frozenset({U.COLOSSUS}), U.COLOSSUS, set()):
+        kinds = {asked} if isinstance(asked, U) else set(asked)
+        for _ in range(3):      # the second time from the kept list, in the same order
+            assert [u.tag for u in army.of_type(asked)] == [u.tag for u in list(army) if u.type_id in kinds]
+    assert not _army()(U.STALKER)
+
+
+def test_units_by_type_after_a_change():
+    from sc2.ids.unit_typeid import UnitTypeId as U
+
+    army = _army(U.ZEALOT, U.STALKER, U.SENTRY)
+    assert len(army(U.STALKER)) == len(army(U.STALKER)) == 1
+    army(U.STALKER).clear()                                     # what we got is ours
+    assert len(army(U.STALKER)) == 1
+    army.append(_army(U.STALKER)[0])
+    assert len(army(U.STALKER)) == len(army(U.STALKER)) == 2
+    army.pop()
+    army.append(_army(U.COLOSSUS)[0])                           # as many as before
+    assert len(army(U.STALKER)) == 1 and len(army(U.COLOSSUS)) == 1
+
+
+def test_two_lists_of_units_together():
+    from sc2.ids.unit_typeid import UnitTypeId as U
+
+    army = _army(U.ZEALOT, U.STALKER, U.SENTRY, U.STALKER)
+    assert [u.tag for u in army.of_type({U.SENTRY, U.STALKER}) + army.of_type({U.ZEALOT, U.STALKER})] == [1, 2, 3, 0]
+    assert [u.tag for u in army + _army()] == [u.tag for u in _army() + army] == [0, 1, 2, 3]

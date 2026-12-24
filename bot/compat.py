@@ -7,7 +7,8 @@ abilities now resolve to a placeholder whose id is NULL_NULL, which matches noth
 and effects without a name get one that means nothing as well. For units and upgrades python-sc2 reads them before our own
 step starts, where one error ends the game.
 
-And keep it fast: a unit looks its type up only once (it did so every time it was asked, a quarter of our computing time).
+And keep it fast: a unit looks its type up only once (it did so every time it was asked, a quarter of our computing time), and a list
+of units keeps them by type, instead of going through all of them 150 times in one step.
 
 And right: the distance between two units also when one of them is an enemy we only remember.
 """
@@ -15,6 +16,7 @@ And right: the distance between two units also when one of them is an enemy we o
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
 from functools import cached_property
 
 from s2clientprotocol import data_pb2
@@ -24,6 +26,7 @@ from sc2.ids.effect_id import EffectId
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.ids.upgrade_id import UpgradeId
 from sc2.unit import Unit
+from sc2.units import Units
 
 log = logging.getLogger(__name__)
 
@@ -65,6 +68,39 @@ def remember_unit_types() -> None:
     Unit.type_id = kept
 
 
+def _of_type(self: Units, other: UnitTypeId | Iterable[UnitTypeId]) -> Units:
+    """All units that are of a specific type, in the order of the list."""
+    wanted = {other} if isinstance(other, UnitTypeId) else other if isinstance(other, (set, frozenset, dict)) else set(other)
+    if not self:
+        return Units((), self._bot_object)
+    now = (len(self), self[0], self[-1])                # another answer: somebody changed the list
+    kept = self.__dict__.get("_by_type")
+    if kept is None or kept[0] != now:
+        self._by_type = (now, None)                     # most lists are asked only once, that isn't worth more
+        return Units([u for u in self if u.type_id in wanted], self._bot_object)
+    if kept[1] is None:
+        by_type: dict[UnitTypeId, list[tuple[int, Unit]]] = {}
+        for place, unit in enumerate(self):
+            by_type.setdefault(unit.type_id, []).append((place, unit))
+        kept = self._by_type = (now, by_type)
+    found = [kept[1][t] for t in wanted if t in kept[1]]
+    if len(found) > 1:
+        found = [sorted(pair for same in found for pair in same)]       # every place is there once: units are never compared
+    return Units([unit for same in found for _, unit in same], self._bot_object)
+
+
+def _add(self: Units, other: Units) -> Units:
+    """Both lists, every unit once. python-sc2 looks through the whole first list for each unit of the second one."""
+    tags = {u.tag for u in self}
+    return Units([*self, *(u for u in other if u.tag not in tags)], self._bot_object)
+
+
+def speed_up_lists_of_units() -> None:
+    Units.of_type = _of_type
+    Units.__add__ = _add                # every step begins with our units + our buildings, to see what is under way
+    Units.__iter__ = list.__iter__      # python-sc2 wraps every loop over a list of units in a generator, for nothing
+
+
 def _distance_squared(self: BotAIInternal, a: Unit, b: Unit) -> float:
     """python-sc2 looks it up by the places of both units in this step's list. A unit we remember has its place in an old list, so
     we got the distance to some other unit, or an IndexError that stopped the whole army for a step."""
@@ -80,4 +116,5 @@ def measure_remembered_units() -> None:
 
 tolerate_unknown_ids()
 remember_unit_types()
+speed_up_lists_of_units()
 measure_remembered_units()
