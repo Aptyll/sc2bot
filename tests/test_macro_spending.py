@@ -14,6 +14,7 @@ from bot.army import WARP_ABILITY, WARP_COOLDOWN, Army
 from bot.build_read import Signal
 from bot.macro import FORGE_UPGRADES, Macro
 from bot.pvt import TerranPlan
+from tests.stand_ins import NO_SHIPS
 
 
 # What Army.rush says while nobody rushes us.
@@ -37,7 +38,7 @@ def macro(minerals=0, time=900, workers=72):
     m.under_threat = lambda: False
     m.bot = SimpleNamespace(
         time=time, time_formatted="15:00", minerals=minerals, workers=SimpleNamespace(amount=workers), pvp=None, pvz=None, pvt=None,
-        army=SimpleNamespace(rush=NO_RUSH, waiting_production=0), economy=SimpleNamespace(workers_total=lambda: workers),
+        army=SimpleNamespace(rush=NO_RUSH, waiting_production=0, shipwatch=NO_SHIPS), economy=SimpleNamespace(workers_total=lambda: workers),
         state=SimpleNamespace(score=SimpleNamespace(collection_rate_minerals=46 * workers)),
         unblock=SimpleNamespace(soon=False, team=set(), just_cleared=False), gate=NO_GATE,
         scouting=SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(extra_gateways=0)), structures={}),
@@ -258,7 +259,7 @@ def spender(minerals, saving=None, reserve=0, beaten=False, outmatched_at=-999.0
     costs = {U.PROBE: 50, U.PHOENIX: 150, U.NEXUS: 400}
     m.bot.can_afford = lambda t: m.bot.minerals >= costs[t]
     m.bot.can_spend = lambda t: m.bot.minerals - costs[t] >= reserve
-    m.bot.army = SimpleNamespace(beaten=beaten, outmatched_at=outmatched_at, rush=NO_RUSH, waiting_production=0, gas_units_only=lambda: False)
+    m.bot.army = SimpleNamespace(beaten=beaten, outmatched_at=outmatched_at, rush=NO_RUSH, waiting_production=0, gas_units_only=lambda: False, shipwatch=NO_SHIPS)
     m.bot.townhalls = SimpleNamespace(ready=[1])
     return m
 
@@ -358,7 +359,7 @@ def gates(minerals, ready_at, field=(), holding=False):
     under a warp prism at the front."""
     a = Army.__new__(Army)
     a._gate_ready_at = dict(enumerate(ready_at))
-    a.desired_type, a.flak = lambda: U.STALKER, NO_FLYERS
+    a.desired_type, a.flak, a.shipwatch = lambda: U.STALKER, NO_FLYERS, NO_SHIPS
     a._leaves_room = lambda t: True
     a._warp_pylon = lambda: SimpleNamespace(position=SimpleNamespace(random_on_distance=lambda d: Point2((5, 5))))
     warped = []
@@ -404,7 +405,7 @@ def test_new_units_arrive_at_the_front_and_the_gates_wait_for_that():
 def test_a_gateway_without_power_gets_no_order():
     """The game refuses it, but its price was missing from the money of that step."""
     a = Army.__new__(Army)
-    a.desired_type, a._leaves_room, a.flak = lambda: U.STALKER, lambda t: True, NO_FLYERS
+    a.desired_type, a._leaves_room, a.flak, a.shipwatch = lambda: U.STALKER, lambda t: True, NO_FLYERS, NO_SHIPS
     trained = []
     dark, lit = (SimpleNamespace(is_powered=p, train=lambda t, p=p: trained.append(p)) for p in (False, True))
     a.bot = SimpleNamespace(supply_left=20, can_spend=lambda t: True,
@@ -532,7 +533,7 @@ def build(time, room_for, have, shields=1.0, minerals=2000, blink_gas=None, army
     m.bot.supply_used, m.bot.supply_left, m.bot.townhalls = 150, 30, SimpleNamespace(amount=4)
     m.bot.can_afford = lambda t: t is not Up.BLINKTECH or blink_gas >= 150
     m.bot.calculate_cost = lambda t: SimpleNamespace(vespene=0 if t in (U.GATEWAY, U.FORGE) else 100)
-    m.bot.army = SimpleNamespace(production_starved=lambda: False, rush=NO_RUSH, army_supply=lambda: army)
+    m.bot.army = SimpleNamespace(production_starved=lambda: False, rush=NO_RUSH, army_supply=lambda: army, shipwatch=NO_SHIPS)
     m.bot.midgame = SimpleNamespace(templar=False)
     m.bot.units = lambda t: []
     r = m.bot.scouting.read.response
@@ -578,6 +579,7 @@ def next_unit(minerals, vespene, sentries=3, gas_for_blink=False, zealot_cap=Non
     kinds = [U.STALKER] * 12 + [U.SENTRY] * sentries + [U.ZEALOT]
     a.units = lambda: Units([SimpleNamespace(type_id=t) for t in kinds], None)
     a.army_supply, a.sentries_scheduled, a.rush, a.flak, a._ordered_now = lambda: 32, lambda: 3, NO_RUSH, NO_FLYERS, {}
+    a.shipwatch = NO_SHIPS
     if flyers:
         a.flak = SimpleNamespace(wanted=lambda: True)
     a.early_zealot_cap, a.wants_templar = lambda: zealot_cap, lambda: False

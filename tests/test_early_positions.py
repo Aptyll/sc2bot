@@ -22,6 +22,7 @@ from bot.early_positions import (
     inside_choke,
 )
 from bot.wall import bfs, plan_gateway
+from tests.stand_ins import NO_SHIPS
 
 DATA = sorted((Path(__file__).parent / "data" / "walls").glob("*.npz"))
 # Where a real reaper, sent from the enemy start to our mineral line, entered our main (4.10 client).
@@ -144,7 +145,7 @@ class Unit:
 
 def raid(banshee, stalkers, air=True, observer=False):
     """Who shoots a Banshee that has come to our mineral line at x=0, guarded from x=5. Our second base stands at x=40."""
-    army = SimpleNamespace(units=lambda: stalkers, detached={}, value=lambda units: sum(COST.get(u.type_id, 175) for u in units),
+    army = SimpleNamespace(units=lambda: stalkers, detached={}, shipwatch=NO_SHIPS, value=lambda units: sum(COST.get(u.type_id, 175) for u in units),
                            rush=SimpleNamespace(all_hands=False), _seen={},
                            guard_attack=lambda u, enemies: setattr(u, "shoots", {e.tag for e in enemies}))
     halls = Units([Unit(200, U.NEXUS, 0), Unit(201, U.NEXUS, 40)])

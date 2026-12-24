@@ -111,7 +111,7 @@ class AirWatch:
                                    <= army.value([u for u in shooters if u.distance_to(h) < config.AIRWATCH_REACH]))
         watch = self._watch()
         others = [u for u in army.units() if army.detached.get(u.tag) in (None, "homeguard")]
-        front = self._front(ground)
+        front = self.front(ground)
         if front and army.value(others) < front * (config.AIRWATCH_FRONT_RAIDED if raid else config.AIRWATCH_FRONT):
             # Winning at the front comes first.
             self._free_until = now + 5.0
@@ -131,7 +131,7 @@ class AirWatch:
         near = [e for e in ground if e.distance_to(center) < 12]
         return self.army.value(near) > 0.5 * self.army.value(raid)
 
-    def _front(self, ground: list[Unit]) -> float:
+    def front(self, ground: list[Unit]) -> float:
         """What the ground army at our bases is worth, with those we saw near it a moment ago."""
         if not ground:
             return 0.0
@@ -151,7 +151,7 @@ class AirWatch:
 
     def _choose(self, halls: Units, flock: float) -> None:
         army = self.army
-        place = self._waiting_place(halls)
+        place = self.waiting_place(halls)
         if place is None:
             self._dismiss()
             return
@@ -186,7 +186,7 @@ class AirWatch:
             self._ways[line] = np.array(self.army.posts.ground.map.distance(line))
         return self._ways[line]
 
-    def _waiting_place(self, halls: Units) -> Point2 | None:
+    def waiting_place(self, halls: Units) -> Point2 | None:
         """Between the mineral lines where the army doesn't stand. That is at the two outermost bases once there are three."""
         outer = {b.tag for b in self.army.posts.outer()} if len(halls) > 2 else set()
         inner = [h for h in halls if h.tag not in outer and self.mined(h)]

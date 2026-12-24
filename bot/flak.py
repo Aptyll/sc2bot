@@ -61,7 +61,7 @@ class Flak:
             return 0.0
         army = self.army
         there = [u for u in army.units() if u.type_id in SHOOTERS and u.is_ready
-                 and (army.detached.get(u.tag) in ("homeguard", "airwatch") or min(u.distance_to(e) for e in raid) < config.FLAK_NEAR)]
+                 and (army.detached.get(u.tag) in ("homeguard", "airwatch", "shipwatch") or min(u.distance_to(e) for e in raid) < config.FLAK_NEAR)]
         return config.GUARD_RATIO * self._worth(raid) - army.value(there)
 
     def short(self) -> float:

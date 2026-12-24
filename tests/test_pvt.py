@@ -15,6 +15,7 @@ from bot.lance import colossus, lance_gain
 from bot.macro import Macro
 from bot.pvt import TerranPlan, air_share, plan
 from bot.pvz import ZergPlan
+from tests.stand_ins import NO_SHIPS
 
 BIO = Counter({U.MARINE: 40, U.MARAUDER: 15, U.SIEGETANK: 4, U.MEDIVAC: 6})
 
@@ -171,7 +172,7 @@ def robotics(progress=None, colossi=0, bay=True, gas=300, gas_income=700, supply
     m.bot = SimpleNamespace(
         pvp=None, pvz=None, pvt=replace(_plan(units=units), robos=robos), supply_left=supply_left, vespene=gas, structures=buildings.get,
         townhalls=SimpleNamespace(amount=bases),
-        army=SimpleNamespace(army_supply=lambda: army, outmatched_at=-999.0,
+        army=SimpleNamespace(army_supply=lambda: army, outmatched_at=-999.0, shipwatch=NO_SHIPS,
                              rush=SimpleNamespace(weaker=weaker, fighting=False, proxied=False, near_ratio=near_ratio)),
         scouting=SimpleNamespace(incoming_army=lambda: None,
                                  read=SimpleNamespace(response=SimpleNamespace(rushed=False, need_detection=False))),

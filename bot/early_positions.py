@@ -335,12 +335,13 @@ class EarlyPositions:
         race = bot.scouting.snapshot().race
         by_need = config.GUARDS_BY_NEED and race == "Terran" and bool(stalkers)
         wanted = guards_wanted(race, bot.time, stalkers.amount, read.has(Signal.AIR))
-        intruders = threats.filter(lambda e: self._intruder(e, by_need) and e.type_id not in WORKERS)
+        ships = army.shipwatch.ships(threats)           # not for the few who stand here
+        intruders = threats.filter(lambda e: self._intruder(e, by_need) and e.type_id not in WORKERS and e.tag not in ships)
         guards = stalkers.tags_in(self.guards)
         others = threats.tags_not_in(intruders.tags)
         push = bot.scouting.incoming_army() if config.WATCH_LINE and not read.has(Signal.AIR) else None
         if by_need:
-            front = max(self._in_front(others), push.value if push else 0.0)
+            front = max(self._in_front(others.tags_not_in(ships)), push.value if push else 0.0)
             wanted = self._as_many_as_needed(wanted, intruders, front, self._pressing(others))
             if wanted is None:
                 wanted, others = 0, threats         # too much for a few, and nobody else is at our buildings: everybody

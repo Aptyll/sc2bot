@@ -615,7 +615,7 @@ class Macro:
         bot = self.bot
         plan = bot.pvt or bot.pvz
         enough = config.PVT_ROBO_ARMY if bot.pvt is None else config.PVT_TECH_ARMY
-        if plan is None or self.no_time_for_colossi() or bot.army.army_supply() < enough:
+        if plan is None or self.no_time_for_colossi() or bot.army.army_supply() < enough or bot.army.shipwatch.short() > 0:
             return None
         if not self.units_first() or self.time_for_splash():
             if (bot.pvt is not None and bot.pvt.first and self.count(U.ROBOTICSBAY) and self.count(U.ROBOTICSFACILITY) < bot.pvt.robos
@@ -677,7 +677,7 @@ class Macro:
         for that one, which was out at 7:05 then, 20 s after the push."""
         if self.bot.pvp is not None:
             return self._immortals_first(research)
-        if self.bot.time >= config.PVT_BLINK_AT_LATEST or not self.colossi_early():
+        if self.bot.time >= config.PVT_BLINK_AT_LATEST or not self.colossi_early() or self.bot.army.shipwatch.wanted():
             return False
         return self.colossi() < (2 if research else 1) or not self.upgrade_state(Up.EXTENDEDTHERMALLANCE)
 
@@ -830,6 +830,10 @@ class Macro:
             sg.train(unit)
             log.info("[%s] stargate starts a %s", bot.time_formatted, unit.name)
 
+    def void_rays_missing(self) -> int:
+        bot = self.bot
+        return bot.army.shipwatch.void_rays() - bot.units(U.VOIDRAY).amount - round(bot.already_pending(U.VOIDRAY))
+
     def train_stargate(self) -> None:
         """Keep the phoenix guards alive, and the hunting group when there is one."""
         bot = self.bot
@@ -837,6 +841,11 @@ class Macro:
             self.train_flyers()
             return
         for sg in can_start(bot.structures(U.STARGATE)):
+            if self.void_rays_missing() > 0:
+                if bot.can_afford(U.VOIDRAY) and bot.supply_left >= 4:
+                    sg.train(U.VOIDRAY)
+                    log.info("[%s] stargate starts a VOIDRAY against battlecruisers", bot.time_formatted)
+                return
             if self.phoenixes() >= self.phoenixes_wanted() or self.rebuilding() or self.units_first():
                 return
             if self.may_buy(U.PHOENIX) and bot.supply_left >= 2 and not self._robo_needs_the_last_supply():
@@ -868,6 +877,8 @@ class Macro:
             bay_in = self.bay_in()
             return U.COLOSSUS if bay_in is not None and bay_in <= config.PVZ_SAVE_FOR_BAY and self.colossi() < bot.pvz.colossi else None
         if bot.pvt is not None:
+            if bot.army.shipwatch.short() > 0:
+                return None        # Battlecruisers: nothing it makes can shoot up
             return bot.pvt.next_unit(self.colossi(), self.immortals(), self.bay_in())
         immortals_early = bot.midgame.immortals if bot.midgame_tech and bot.time > config.IMMORTALS_FROM else 0
         if not self.spare(275, config.SPARE_GAS):
@@ -1161,6 +1172,8 @@ class Macro:
         and stargate at 6:30, the fourth nexus at 7:31 with 26. Their army was worth twice as much as ours at 6:30.
         """
         bot = self.bot
+        if bot.army.shipwatch.short() >= 3:
+            return True         # Battlecruisers are coming, and too few of us can shoot up
         times, supply = zip(*config.SMALL_ARMY)
         return (config.SMALL_ARMY_FIRST and bot.time >= times[0] and bot.minerals < config.REBUILD_BASES_FROM
                 and bot.army.army_supply() < np.interp(bot.time, times, supply))
@@ -1461,6 +1474,8 @@ class Macro:
         robos = bot.structures(U.ROBOTICSFACILITY).ready.amount
         stargates = bot.structures(U.STARGATE).ready.amount if bot.pvz is not None else 0
         burn = bot.townhalls.ready.amount * 1 + gates * 2 + robos * self.robo_burn() + stargates * 4 + 2
+        if bot.army.shipwatch.known():
+            burn += config.SHIP_PYLON_SPARE
         # Supply at a base the army is not holding is about to die. Replace it now: waiting for it cost us 40 s
         # without a single new unit, in the middle of the fight we were regrouping for.
         at_risk = self.supply_at_risk()

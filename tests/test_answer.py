@@ -67,7 +67,7 @@ def test_locusts_are_worth_what_they_do_and_call_nobody_home_from_an_attack():
     locusts = [FakeUnit(i, 50 + i % 4, 50, U.LOCUSTMP) for i in range(20)]
     bot = SimpleNamespace(time=600.0, buried=SimpleNamespace(spots={}))
     army = SimpleNamespace(bot=bot, value=lambda units: sum(u.type_id is not U.LOCUSTMP for u in units) * STALKER, _seen={},
-                           posts=SimpleNamespace(behind=lambda group: 0.0), airwatch=SimpleNamespace(prey=frozenset()), drops=NO_DROPS)
+                           posts=SimpleNamespace(behind=lambda group: 0.0), prey=frozenset, drops=NO_DROPS)
     answer = Answer(army)
     assert answer._worth([locusts]) == [20 * config.LOCUST_WORTH]
     assert squad_size([STALKER] * 45, 20 * config.LOCUST_WORTH, budget=45 * STALKER) == 29       # it was one
@@ -81,7 +81,7 @@ def test_the_first_unit_of_an_army_counts_with_the_army_behind_it():
     behind = [FakeUnit(10 + i, 70 + i % 3, 50) for i in range(20)]
     bot = SimpleNamespace(time=600.0, buried=SimpleNamespace(spots={}))
     army = SimpleNamespace(bot=bot, value=lambda units: STALKER * len(units), _seen={u.tag: (u, 585.0) for u in behind},
-                           posts=SimpleNamespace(behind=lambda group: 0.0), airwatch=SimpleNamespace(prey=frozenset()), drops=NO_DROPS)
+                           posts=SimpleNamespace(behind=lambda group: 0.0), prey=frozenset, drops=NO_DROPS)
     army._seen |= {u.tag: (u, 600.0) for u in (first, zergling)}
     army._seen[99] = (FakeUnit(99, 52, 50), 570.0)            # half a minute ago: long gone
     army._seen[98] = (FakeUnit(98, 10, 50), 599.0)            # on the other side of the base
@@ -90,9 +90,9 @@ def test_the_first_unit_of_an_army_counts_with_the_army_behind_it():
     assert Answer(army)._worth([[first]]) == [21 * STALKER]
     bot.buried.spots[99] = "a lurker went into the ground there"
     assert Answer(army)._worth([[first]]) == [22 * STALKER]
-    army.airwatch.prey = {u.tag for u in behind}              # mutalisks the air watch takes care of
+    army.prey = lambda: {u.tag for u in behind}              # mutalisks the air watch takes care of
     assert Answer(army)._worth([[first]]) == [2 * STALKER]
-    army.airwatch.prey = frozenset()
+    army.prey = frozenset
     army.posts.behind = lambda group: 60 * STALKER if first in group else 0.0     # we wait for an army that is not in sight yet
     assert Answer(army)._worth([[first], [zergling]])[0] == 60 * STALKER
 
@@ -118,7 +118,7 @@ def test_the_army_our_attack_is_fighting_is_not_behind_a_raid():
     a.bot = SimpleNamespace(time=600.0, state=SimpleNamespace(game_loop=0))
     a._seen = {u.tag: (u, 599.0) for u in [zergling, *theirs]}
     a.detached, a.value = {home.tag: "observer"}, lambda us: STALKER * len(us)
-    a.posts, a.airwatch, a.drops = SimpleNamespace(behind=lambda group: 0.0), SimpleNamespace(prey=frozenset()), NO_DROPS
+    a.posts, a.prey, a.drops = SimpleNamespace(behind=lambda group: 0.0), frozenset, NO_DROPS
     a.answer = SimpleNamespace(on=True, total=Answer(a).total)
 
     def raid(x: float, mode: Mode = Mode.ATTACK) -> tuple[int, float]:
@@ -138,7 +138,7 @@ def test_a_drop_brings_only_what_is_in_it():
     a.bot = SimpleNamespace(time=600.0, state=SimpleNamespace(game_loop=0), buried=SimpleNamespace(spots={}))
     a._seen, a.detached = {u.tag: (u, 599.0) for u in [medivac, *theirs]}, {}
     a.mode, a.units, a.value = Mode.ATTACK, lambda: [], lambda us: STALKER * len(us)
-    a.posts, a.airwatch = SimpleNamespace(behind=lambda group: 0.0), SimpleNamespace(prey=frozenset())
+    a.posts, a.prey = SimpleNamespace(behind=lambda group: 0.0), frozenset
     a.answer = SimpleNamespace(on=True, total=Answer(a).total)
     for alone, worth in ((True, STALKER + 400), (False, 21 * STALKER + 400)):
         a.drops = SimpleNamespace(brings=lambda e, alone=alone: alone, inside=lambda units: 400.0)

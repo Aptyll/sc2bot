@@ -64,6 +64,7 @@ from bot.recall import Recall
 from bot.regroup import Packs, Regroup, main_group
 from bot.runby import Runby
 from bot.rush import RushDefense
+from bot.shipwatch import ShipWatch
 from bot.shots import loaded
 from bot.skirmish import Skirmish
 from bot.spies import Spies
@@ -123,7 +124,7 @@ PICKET_OFFSET = 7
 ROLES_OF = {
     "strike": {"strike"}, "home_guard": {"homeguard"}, "runby": {"runby"}, "spies": {"spy"}, "worms": {"worm"}, "hunters": {"hunt"},
     "rovers": {"rover"}, "pickets": {"picket"}, "vision": {"tower", "poke"}, "walk_home": {"homeward"}, "early_posts": {"guard"},
-    "gate": {"gate"}, "airwatch": {"airwatch"}, "drops": {"dropguard"},
+    "gate": {"gate"}, "airwatch": {"airwatch"}, "shipwatch": {"shipwatch"}, "drops": {"dropguard"},
 }
 
 
@@ -198,6 +199,7 @@ class Army:
         self.flak = Flak(self)            # flyers at our bases: who can hit them, and what is missing
         self.drops = Drops(self)          # loaded transports on their way into our bases
         self.airwatch = AirWatch(self)    # mutalisks: some Stalkers wait for them between the inner mineral lines
+        self.shipwatch = ShipWatch(self)  # the same for Battlecruisers, and Stalkers before everything else
         self.way_home = WayHome(self)
         self.strike = Strike(self)
         self._alarm_until = -99.0         # lookouts stay with the army until then
@@ -603,12 +605,16 @@ class Army:
             self.stay(others, self.defense_point(), group=2)
         return army.tags_not_in(others.tags)
 
+    def prey(self) -> frozenset[int]:
+        """Enemies that a group of its own deals with. Everybody else takes no notice of them."""
+        return self.airwatch.prey | self.shipwatch.prey
+
     def _with_recent(self, threats: Units) -> Units:
         """The threats, and those that went out of sight a moment ago. One step into the fog used to end the alarm: in
         the loss to Prodoc the army turned round 24 times in two minutes, back and forth between them and the rally point."""
-        now, seen, ours = self.bot.time, threats.tags, self.bot.structures
+        now, seen, ours, prey = self.bot.time, threats.tags, self.bot.structures, self.prey()
         hidden = [u for tag, (u, at) in self._seen.items() if 0 < now - at <= config.ANSWER_FADE and tag not in seen
-                  and tag not in self.airwatch.prey and ours and ours.closest_distance_to(u.position) < config.THREAT_RADIUS]
+                  and tag not in prey and ours and ours.closest_distance_to(u.position) < config.THREAT_RADIUS]
         return Units(list(threats) + hidden, self.bot) if hidden else threats
 
     def _part(self, name: str, fn: Callable, *args: Any, otherwise: Any = None) -> Any:
@@ -700,6 +706,7 @@ class Army:
         run("runby", self.runby.step, self.value(threats) < config.RUNBY_CALM * ours)
         run("drops", self.drops.meet, threats)
         threats = run("airwatch", self.airwatch.step, threats, otherwise=threats)
+        threats = run("shipwatch", self.shipwatch.step, threats, otherwise=threats)
         for_the_army = run("home_guard", self._home_guard, threats, otherwise=threats)
         fighters = self._without_onlookers(self.enemy_fighters())
         run("recall", self.recall.step)
@@ -2281,7 +2288,7 @@ class Army:
             cap = 0  # against proxied gateways 650 minerals lay unused at 3:00, waiting for a sentry's 100 gas
         zealots = army.of_type(U.ZEALOT).amount + self.pending(U.ZEALOT)
         early_zealot_cap = self.early_zealot_cap()
-        if core and bot.vespene >= 50 and self.flak.wanted():
+        if core and bot.vespene >= 50 and self._shooters_first():
             return U.STALKER
         if core and bot.vespene >= 100 and bot.gate.wants_sentry(sentries):
             return U.SENTRY
@@ -2450,8 +2457,12 @@ class Army:
             return 1 if first and core_placed else 0
         return config.EARLY_ZEALOTS
 
+    def _shooters_first(self) -> bool:
+        """Flyers are at our bases, or Battlecruisers will be, and too few of us can shoot up."""
+        return self.flak.wanted() or self.shipwatch.short() > 0
+
     def _affordable(self, t: U) -> bool:
-        if t == U.STALKER and self.flak.wanted():
+        if t == U.STALKER and self._shooters_first():
             return self.bot.can_afford(t)       # flyers kill probes and nobody can hit them: nothing else is worth saving for
         return self.bot.can_spend(t)
 
@@ -2542,6 +2553,9 @@ class Army:
 
     def _warp_pylon(self) -> Unit | None:
         """Where new units warp in, so that they join the army right away (bot/warpin.py)."""
+        group = self.shipwatch.meeting()
+        if group is not None:
+            return self.warpin.pylon(group, 15)      # next to Battlecruisers they would die one by one
         flyers = self.flak.spot()
         if flyers is not None and self.bot.townhalls:
             return self.warpin.pylon(self.bot.townhalls.closest_to(flyers).position, 8)
