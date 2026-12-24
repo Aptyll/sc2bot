@@ -80,9 +80,9 @@ def pick_main(values: Sequence[float], was_main: int | None, touching: Sequence[
 def squad_budget(ours: float, main: float) -> float:
     """How much of our army (in resources) may leave for the raids while the biggest group is still there.
 
-    Only what goes beyond a comfortable win over it. A small share used to be free to go in any case, and in an even
-    fight of 19 against 23 one or two units left again and again for a single Stalker: 5,075 lost for 2,525, where the
-    version without squads won 9,950 to 3,500. Probes run from a raid by themselves (bot/probe_safety.py).
+    Only what goes beyond a comfortable win over it. A small share used to be free to go in any case: in an even fight of
+    19 against 23, one to three units left 13 times in 46 seconds for a single Stalker, right past their army. Probes run
+    from a raid by themselves (bot/probe_safety.py).
     """
     return max(0.0, ours - config.ANSWER_RESERVE * main)
 
