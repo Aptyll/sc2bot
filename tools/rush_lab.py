@@ -196,6 +196,8 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             self.done = 0                # entries of the build list ordered
             self.ordered_at = -99.0
             self.sent: set[int] = set()
+            self.closed = False                     # no way into our natural...
+            self.wall = None                        # ...and the building to take down
             self.proxy_spot = None
             self.proxy_worker = None
             self.team: dict[int, int] = {}     # Terran: which SCV builds which entry of the build list
@@ -390,6 +392,8 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             self.upgrade()
             if iteration % 6 == 0:
                 self.mine()
+            if iteration % 20 == 0:
+                await self.find_wall()
             self.attack_waves(iteration)
             if iteration % 56 == 0:
                 if spec.proxy and self.proxy_worker:
@@ -651,6 +655,26 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                 self.jumped[u.tag] = self.time
             return True
 
+        async def find_wall(self) -> None:
+            """Is our natural closed completely (bot/gate.py)? Units with an attack order then stand behind the closest cliff for
+            good. A human goes to the wall and takes it down: everyone on the first building of it."""
+            self.wall, self.closed = None, False
+            ours = self.units.of_type(army_types).filter(lambda u: u.tag in self.sent and not u.is_flying)
+            base = shared.get("natural")
+            if not ours or base is None or shared.get("gate") is None:
+                return
+            first = ours.closest_to(shared["gate"])
+
+            def ring(center, radius: float) -> list:
+                return [center + Point2((radius * math.cos(k * math.pi / 4), radius * math.sin(k * math.pi / 4))) for k in range(8)]
+
+            self.closed = not any(await self.client.query_pathings([[first, p] for p in ring(base, 4.5)]))
+            parts = self.enemy_structures.of_type({U.PYLON, U.GATEWAY, U.WARPGATE}).closer_than(10, shared["gate"])
+            spots = [(b, p) for b in parts for p in ring(b.position, b.footprint_radius + 0.9)]
+            if self.closed and spots:
+                ways = await self.client.query_pathings([[first, p] for _, p in spots])
+                self.wall = min(((d, b.tag, b) for d, (b, _) in zip(ways, spots) if d > 0), default=(0, 0, None))[2]
+
         def attack_waves(self, iteration: int) -> None:
             army = self.units.of_type(army_types)
             if spec.hidden:
@@ -697,6 +721,14 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                     else:
                         u.attack(main)
                     continue
+                if self.closed and not u.is_flying:
+                    biting = self.enemy_units.filter(lambda e: not e.is_flying and u.target_in_range(e, 0.3))
+                    aim = biting.closest_to(u) if biting else self.wall
+                    if aim is None:
+                        u.move(shared["gate"])
+                    elif u.order_target != aim.tag:
+                        u.attack(aim)
+                    continue
                 close = self.enemy_units.filter(lambda e: not e.is_flying and e.distance_to(u) < 9)
                 if close:
                     if u.type_id == U.HELLION:
@@ -731,6 +763,8 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             await super().on_start()
             natural = self.natural or self.start_location
             shared["natural"] = natural
+            gate = getattr(self, "gate", None)        # older versions have none
+            shared["gate"] = Point2(gate.plan.narrow.middle) if gate is not None and gate.plan else None
 
         async def on_step(self, iteration: int) -> None:
             await super().on_step(iteration)

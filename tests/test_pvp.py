@@ -233,6 +233,7 @@ def next_unit(minerals, gas, stalkers=8, zealots=9):
     army.bot = SimpleNamespace(
         time=780, minerals=minerals, vespene=gas, reserve_minerals=275, reserve_vespene=100, midgame_tech=False,
         pvp=plan(GROUND_ARMY, time=780), pvz=None, pvt=None, structures=lambda t: SimpleNamespace(ready=[1]), already_pending=lambda t: 0,
+        gate=SimpleNamespace(wants_sentry=lambda sentries: False),
         scouting=SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(mix={"stalker": 0.8, "zealot": 0.1, "sentry": 0.1}))),
         can_spend=lambda t: minerals - 125 >= 275 and gas - 50 >= 100,
         macro=SimpleNamespace(under_threat=lambda: False, losing_early=lambda: False, gas_for_blink=False))
@@ -305,6 +306,7 @@ def test_the_next_immortal_comes_before_two_more_stalkers():
     m.bot.units, m.bot.already_pending = lambda t: [1], lambda t: 0
     m.bot.army = SimpleNamespace(rush=SimpleNamespace(imminent=False, proxied=False, units_first=lambda: None))
     m.bot.scouting = SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(rushed=False)))
+    m.bot.gate = SimpleNamespace(build=nothing)
     asyncio.run(m.build_structures())
     assert m.saving_for is U.IMMORTAL
 

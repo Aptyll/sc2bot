@@ -21,6 +21,13 @@ NO_RUSH = SimpleNamespace(imminent=False, weaker=False, proxied=False, lings=Fal
 NO_FLYERS = SimpleNamespace(wanted=lambda: False)
 
 
+async def _no():
+    return False
+
+
+NO_GATE = SimpleNamespace(build=_no, wants_sentry=lambda sentries: False)
+
+
 def macro(minerals=0, time=900, workers=72):
     m = Macro.__new__(Macro)
     m._unfinished, m._shot_down, m.cancelled = {}, [], 0
@@ -31,7 +38,7 @@ def macro(minerals=0, time=900, workers=72):
         time=time, time_formatted="15:00", minerals=minerals, workers=SimpleNamespace(amount=workers), pvp=None, pvz=None, pvt=None,
         army=SimpleNamespace(rush=NO_RUSH, waiting_production=0), economy=SimpleNamespace(workers_total=lambda: workers),
         state=SimpleNamespace(score=SimpleNamespace(collection_rate_minerals=46 * workers)),
-        unblock=SimpleNamespace(soon=False, team=set(), just_cleared=False),
+        unblock=SimpleNamespace(soon=False, team=set(), just_cleared=False), gate=NO_GATE,
         scouting=SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(extra_gateways=0)), structures={}),
         structures=lambda t: SimpleNamespace(ready=SimpleNamespace(amount=12)))
     return m
@@ -533,7 +540,7 @@ def next_unit(minerals, vespene, sentries=3, gas_for_blink=False, zealot_cap=Non
     a.early_zealot_cap, a.wants_templar = lambda: zealot_cap, lambda: False
     held = 150 if gas_for_blink else 0
     a.bot = SimpleNamespace(
-        time=430, minerals=minerals, vespene=vespene, reserve_minerals=held, midgame_tech=False, pvp=None, pvt=None, pvz=None,
+        time=430, minerals=minerals, vespene=vespene, reserve_minerals=held, midgame_tech=False, pvp=None, pvt=None, pvz=None, gate=NO_GATE,
         scouting=SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(mix={"stalker": 0.8, "zealot": 0.1, "sentry": 0.1}))),
         structures=lambda t: SimpleNamespace(ready=[1]), already_pending=lambda t: 0,
         can_spend=lambda t: vespene - held >= (100 if t == U.SENTRY else 50),

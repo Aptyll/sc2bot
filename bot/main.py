@@ -34,6 +34,7 @@ from bot.buried import Buried
 from bot.dodge import Dodge
 from bot.early_positions import EarlyPositions
 from bot.economy import Economy
+from bot.gate import Gate
 from bot.hunters import Hunters
 from bot.macro import Macro
 from bot.midgame import Evidence, MidgamePlan, make_plan, tech_on
@@ -48,7 +49,7 @@ from bot.scouting import Scouting
 from bot.templar import TemplarControl
 from bot.third_base import ThirdBaseTaker
 from bot.unblock import Unblock
-from bot.wall_planner import main_layout_plan, natural_wall_plan, our_natural
+from bot.wall_planner import gate_plan, main_layout_plan, natural_wall_plan, our_natural
 
 log = logging.getLogger(__name__)
 
@@ -84,6 +85,7 @@ class BulwarkBot(BotAI):
         self._my_worker_tags: set[int] = set()
         self.defense = StaticDefense(self)
         self.early = EarlyPositions(self)
+        self.gate = Gate(self)
         self.army = Army(self)
         self.macro = Macro(self)
         self.third_base = ThirdBaseTaker(self)
@@ -131,6 +133,13 @@ class BulwarkBot(BotAI):
         except Exception:
             log.exception("wall planning failed; building without a wall")
             self.wall, self.natural = None, our_natural(self)
+        if config.GATE and self.enemy_race in (Race.Zerg, Race.Random):
+            try:
+                t0 = time.perf_counter()
+                self.gate.plan = gate_plan(self, self.wall)
+                log.info("gate: %s (%.0f ms)", self.gate.plan or "none", (time.perf_counter() - t0) * 1000)
+            except Exception:
+                log.exception("planning the gate failed; a zergling flood meets the open entrance")
         try:
             self.third_base.on_start()
         except Exception:

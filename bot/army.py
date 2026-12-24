@@ -599,6 +599,7 @@ class Army:
         self._hunters()
         self.worms.step()
         self.spies.step(not no_lookouts and not threats)
+        bot.gate.open_up(not no_lookouts and not threats)
         self.runby.step(self.value(threats) < config.RUNBY_CALM * ours)
         for_the_army = self._home_guard(threats)
         fighters = self.enemy_fighters()
@@ -622,6 +623,11 @@ class Army:
         if gone:
             army = army.tags_not_in(gone.tags)
             threats = self.rush.raid
+        if self.mode is Mode.DEFEND and bot.gate.fight(army, threats):
+            self.rush.step_aside()
+            if not bot.gate.called:
+                self._worker_defense(threats.filter(lambda e: e.is_flying or bot.gate.inside(e.position)), army)
+            return
         if self.mode is Mode.DEFEND and self.rush.fight(army, threats):
             return
         self._worker_defense(threats, army)
@@ -1995,6 +2001,8 @@ class Army:
         early_zealot_cap = self.early_zealot_cap()
         if core and bot.vespene >= 50 and self.flak.wanted():
             return U.STALKER
+        if core and bot.vespene >= 100 and bot.gate.wants_sentry(sentries):
+            return U.SENTRY
         if self.wants_templar():
             return U.HIGHTEMPLAR
         best, best_gap = None, -1.0

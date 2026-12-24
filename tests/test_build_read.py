@@ -133,6 +133,13 @@ def test_six_zerglings_at_three_minutes_are_normal():
     assert read_build(s).summary() == "standard"
 
 
+def test_the_scout_that_dies_counting_has_seen_enough():
+    """It sees 7 or 8 of the 11 a flood has at 2:59. Ten seconds later 8 are still normal."""
+    kw = dict(race="Zerg", bases=2, started={U.SPAWNINGPOOL: 65})
+    assert read_build(snap(time=179, units=Counter({U.ZERGLING: 7}), **kw)).has(Signal.LING_FLOOD)
+    assert not read_build(snap(time=189, units=Counter({U.ZERGLING: 8}), **kw)).has(Signal.LING_FLOOD)
+
+
 def test_flood_is_remembered_until_they_take_a_third_base():
     kw = dict(race="Zerg", time=250, remembered={Signal.LING_FLOOD})
     assert read_build(snap(bases=2, **kw)).has(Signal.LING_FLOOD)
