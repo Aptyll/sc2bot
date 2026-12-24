@@ -127,3 +127,33 @@ A pool before the first overlord is common among people: 13 of 109 games, and th
 
 Two cheeses that people share online right now, played by our own practice bots: Swarm Hosts from one base out of nydus worms (`worm_hosts`, three games, no danger: our units shoot every worm before it
 opens), and a hatchery beside our natural with five spine crawlers (`spines` in `tools/rush_lab.py`, held three times out of three with 2, 0 and 1 probes lost).
+
+## What beats a Zerg who makes only drones
+
+People again, this time what the Protoss did. 269 games of the same pack (both players 4,700 or more) that lasted at least 4:45, by what the Protoss had at that time.
+Protoss won 52% of them.
+
+| At 4:45 | Games | Protoss won |
+| --- | ---: | ---: |
+| 1 to 3 gateways | 182 | 52% |
+| 4 or 5 | 68 | 46% |
+| 6 | 4 | 75% |
+| 7 or more | 15 | 80% |
+| 0 to 3 Adepts made | 201 | 49% |
+| 4 or more | 68 | 60% |
+
+172 times the Zerg was greedy: three bases, at most 12 zerglings, no Roach. Against him:
+
+| The Protoss had | Games | Won | Of the wins, before 10:00 |
+| --- | ---: | ---: | ---: |
+| 4 or more gateways, or 4 or more Adepts | 88 | 58% (+-5) | 12 of 51 |
+| anything else | 84 | 43% (+-5) | 1 of 36 |
+
+So an early attack is the better answer to such a Zerg, on average, but no sure win: with 80% the many gateways stand out, and that is 15 games. Most of these were Zealots with
+Charge from 5:30 on, not Adepts. Two things these numbers do not say: our normal plan has four gateways at 4:36 as well, so it belongs to the better half; and whether our bot does as
+well with it as a person, who walks two groups at once.
+
+**When does he have something to stop it?** Of 110 recorded Zergs 68 had begun a third hatchery by 3:25 and had at most six zerglings then, and neither a Roach Warren nor a Baneling Nest.
+By 5:00 60 had one of these two buildings. At 5:30 the middle one had 45 drones, 16 zerglings and 3 queens, and no Roach.
+
+What the bot makes of it is in [atlas.md](atlas.md#against-other-zergs): the attack that beat Atlas, once our scout has seen that he has nothing to hold it.

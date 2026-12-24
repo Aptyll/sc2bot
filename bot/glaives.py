@@ -20,6 +20,10 @@ First real match with it (2026-12-24): lost at 12:17. 23 Adepts stood at Atlas's
 left. We called the attack off then, because no other base had been seen yet, and before that the group shot at the hatchery for 20 seconds while
 9 drones stood 11 steps away. Later ones that followed in groups of 3 or 4 were hunted down. All of that is repaired here.
 
+The next three matches were won, at 9:46, 9:42 and 9:39. So it is played against others too, but only against a Zerg who has nothing to hold it
+with (is_greedy): our probe scout finds three bases, or few zerglings in his main, and no Roach Warren between 2:00 and 3:25. Until then the
+normal opening has bought nothing that this attack can't use. Two of three recorded Masters Zergs stand like that at 3:25 (research/human-zergs.md).
+
 How the group walks and fights comes from bot/four_gate.py. Here is what is bought, and whom it goes for.
 """
 
@@ -28,6 +32,7 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING
 
+from sc2.data import Race
 from sc2.ids.ability_id import AbilityId
 from sc2.ids.buff_id import BuffId
 from sc2.ids.unit_typeid import UnitTypeId as U
@@ -37,11 +42,21 @@ from sc2.unit import Unit
 from sc2.units import Units
 
 from bot import config
-from bot.build_read import WORKERS
+from bot.build_read import WORKERS, EnemySnapshot, Signal
 from bot.four_gate import FourGate
 
 if TYPE_CHECKING:
     from bot.main import BulwarkBot
+
+
+def is_greedy(s: EnemySnapshot, signals: set[Signal]) -> bool:
+    """A Zerg with nothing to hold us: few zerglings, no Roaches and no building that makes them. We know that when he has a third base already,
+    or when our scout has been through his main to count. It often dies there, with about half of it seen."""
+    if s.race != "Zerg" or signals - {Signal.GREEDY} or any(s.structures.get(k) for k in (U.ROACHWARREN, U.BANELINGNEST)):
+        return False
+    if s.units.get(U.ZERGLING, 0) > config.GLAIVES_GREEDY_LINGS or any(s.units.get(k) for k in (U.ROACH, U.RAVAGER, U.BANELING)):
+        return False
+    return s.bases >= 3 or s.bases == 2 and s.main_share_since(config.SCOUT_COUNT_FROM) >= config.GLAIVES_GREEDY_SHARE
 
 
 class Glaives(FourGate):
@@ -65,6 +80,22 @@ class Glaives(FourGate):
     def on_start(self) -> None:
         super().on_start()
         self.steal.over = True
+
+    def lead(self) -> None:
+        if not self.on:
+            self._look_for_greed()
+        super().lead()
+
+    def _look_for_greed(self) -> None:
+        """Until the Twilight Council at 3:38 the normal opening buys nothing that this attack can't use, so the choice waits for our scout."""
+        bot = self.bot
+        if not config.GLAIVES_GREEDY or not config.GLAIVES_GREEDY_FROM <= bot.time <= config.GLAIVES_GREEDY_UNTIL or bot.enemy_race is not Race.Zerg:
+            return
+        if bot.macro.bases < 2 or not bot.structures(U.CYBERNETICSCORE) or bot.structures({U.ROBOTICSFACILITY, U.STARGATE}):
+            return
+        if is_greedy(bot.scouting.snapshot(), bot.scouting.read.signals):
+            self.on = self.late = self.opening = self.attacking = True
+            self._say("he has nothing to hold us with, so we attack early")
 
     # ---------------------------------------------------------------- buying --
     @property
@@ -187,7 +218,7 @@ class Glaives(FourGate):
 
     # ------------------------------------------------------------ the attack --
     def _joins(self, u: Unit) -> bool:
-        return self.opening and super()._joins(u)
+        return self.opening and u.type_id is U.ADEPT
 
     def _at_home(self, group: Units) -> list[Unit]:
         """Once no more Adepts are made, those at home stop waiting for a full group: a few of them stay with our army."""
@@ -204,6 +235,14 @@ class Glaives(FourGate):
 
     def _after(self) -> None:
         self._grow("the attack is over")
+
+    def _over(self, group: Units) -> bool:
+        """Also when he has a crowd of Roaches before we have left: these come to us, and Adepts are the wrong army to stop them."""
+        roaches = sum(s.type_id in (U.ROACH, U.RAVAGER) for s in self.bot.scouting.army_book.values())
+        if not self.gone and roaches >= config.GLAIVES_ROACHES:
+            self._say("we stay at home, he has %d Roaches", roaches)
+            return True
+        return super()._over(group)
 
     def _enough_to_leave(self) -> tuple[int, int]:
         """How many leave our base together: (the first group, later ones). The first one gets there when the upgrade is done."""
@@ -274,9 +313,13 @@ class Glaives(FourGate):
             halls = [s for s in buildings if s.position.distance_to(self._razing) < 1] or halls
         return super()._pick(u, fighters, drones, halls, buildings, taken)
 
+    def _comes_first(self, e: Unit) -> bool:
+        """An Adept needs two shots for a zergling or a drone, and 17 for a Roach."""
+        return e.is_light
+
     # ------------------------------------------------------------ the shades --
     def _control(self, ball: list[Unit], middle: Point2, goal: Point2, foes: list[Unit], back: bool = False) -> None:
-        self._bold = self._worth([e for e in foes if e.type_id != U.QUEEN and e.distance_to(middle) < 12]) < config.GLAIVES_BOLD * self._ours(ball)
+        self._bold = self._worth([e for e in foes if self._comes_first(e) and e.distance_to(middle) < 12]) < config.GLAIVES_BOLD * self._ours(ball)
         busy = self._shades(ball, middle, goal, foes) if config.GLAIVES_SHADES and len(ball) >= config.GLAIVES_SHADE_GROUP else set()
         rest = [u for u in ball if u.tag not in busy]
         if rest:

@@ -1,8 +1,8 @@
 # Beating Atlas
 
 Atlas is the best bot on the AI Arena ladder (a Zerg, about 2,380 Elo, we have about 1,700). Our first eight games against it were lost, at
-9:39 to 15:05. The next two were won, at 9:46 and 9:42, with the Adept attack below. This page is what its recorded games say, and what we do
-about it. Started 2026-12-24.
+9:39 to 15:05. The next three were won, at 9:46, 9:42 and 9:39, with the Adept attack below. This page is what its recorded games say, and
+what we do about it. Started 2026-12-24.
 
 ## What it does
 
@@ -54,7 +54,7 @@ killed 600 or more of its economy in the next two minutes, and 3 of 100 when it 
 
 ## The Adept attack (`bot/glaives.py`)
 
-Only against Atlas so far. Two bases, 38 probes, and nothing but Adepts with Resonating Glaives until 6:00. It is Deimos's plan without
+Against Atlas from the start of the game, against others see below. Two bases, 38 probes, and nothing but Adepts with Resonating Glaives until 6:00. It is Deimos's plan without
 its Stargate and Void Ray, so the upgrade is done at about 4:15 instead of 5:15, and 16 Adepts are out at 4:40, which Deimos had at about 5:20.
 
 - **16 leave together** at about 4:35, or 12 from 4:45 on. New ones follow in groups of eight. Before a group goes in, it waits for those who
@@ -99,6 +99,11 @@ queens went for our 16. Twelve seconds later eight Adepts and 16 zerglings were 
 37 at 5:20, 2 at 6:20. Its three main bases were dead at 6:33, 6:49 and 7:04. In both matches none of the Adepts that jumped died in the
 next six seconds (16 jumps).
 
+**Third win** (5231613, 2026-12-24, 9:39 on Persephone, the map where practice went worst). The first 14 were at its third base at 5:07, at
+the second at 5:24 and in the main at 5:40 without losing one. Its zerglings had gone for the nine Adepts that came behind them: eight of
+these died, for 32 zerglings, while the first group shot 20 drones. Then everything it had came for the first group in the main: ten Adepts
+died from 6:01 to 6:09, and 58 zerglings. 50 drones at 5:07, 11 at 5:56, 5 at 6:20, and 3 zerglings.
+
 **Leaving later with more** (20 at about 4:46): six practice games each on three maps against copies that have 60 zerglings at 5:00. At 5:40 both ways
 had killed about 12,900 worth, the 20 had lost 4,375 and the 16 7,000, but as many drones lived (35 a game), and both were done at about the
 same time. The 16 have won two real matches, so it stays at that. Persephone is the hardest map for both.
@@ -109,6 +114,28 @@ were played until its last building fell, at 9:04 to 11:16. In the hard ones it 
 into zerglings when we came (78 to 85 of them). Then the first 12 Adepts died for about as much as they killed, and the second group won.
 **These copies were too easy:** `tools/zerg_lab.py` gave them drones and zerglings but no overlords, so none of their queens ever hatched, and
 the real Atlas has six of them at 5:00. Repaired on 2026-12-24, after match 7. The attack below had looked good against them too.
+
+## Against other Zergs
+
+Since 2026-12-24 the same attack is played against any Zerg who has nothing to hold it with (`is_greedy` in `bot/glaives.py`, `BULWARK_GLAIVES_GREEDY=0` is the old way). Our probe scout
+decides between 2:00 and 3:25: he has three bases, or it has searched at least half of his main for zerglings and found at most six, and nobody has seen a Roach Warren, a Baneling
+Nest or a Roach. Until
+then our normal opening buys nothing that the attack can't use, so it leaves at 4:30 to 4:56, at most 20 seconds later than a game played for it from the start. The match tag
+`glaives_0227` says when it was decided (`glaives_0000` is Atlas). Against anybody else nothing changes.
+
+Why we think that it is worth it:
+
+- **People:** in recorded Masters games an early attack wins more often against such a Zerg than anything else, 58% to 43% ([human-zergs.md](human-zergs.md)).
+- **Copies of nine recorded Masters Zergs**, one game each. With the attack from the start all nine had at most 5 drones and less than 1,000 worth of army at 5:31 to 6:09. When our scout decides it chose the attack
+  in five of the nine, and these five were at that point at 5:35 to 6:14. Our normal plan got one of the other four there by 8:00. In the other four the scout saw 8 zerglings
+  (twice), early Roaches, or died.
+- **A Zerg who knows the answer.** The textbook one is a Roach Warren as soon as he sees the gateways, then about ten Roaches in front of his zerglings. Four copies that see it coming at 3:30
+  and put every larva into Roaches first got to that point at 6:21 to 7:49 when we attacked from the start, and three
+  more games at 6:33, 6:44 and 7:39 when our scout decided. An Adept needs 17 shots for a Roach and two for a drone, so the group keeps
+  shooting drones while they are in range (`_comes_first`), and jumps on.
+- **If eight Roaches are known before we have left** he is the one who attacks. Then nobody leaves and the normal game goes on.
+
+What it doesn't say: copies repeat what somebody else did against another opponent, and practice has looked good before each of our lost matches against Atlas.
 
 ## The Stalker attack that failed (`bot/four_gate.py`)
 

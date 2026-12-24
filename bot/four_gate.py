@@ -198,6 +198,7 @@ class FourGate:
         self.steal = GasSteal(bot)
         self.over_there = Units([], bot)   # our buildings on their side of the map
         self.on = False                    # this game is played this way
+        self.late = False                  # ...but not from the start: a look at them decided it
         self.opening = False               # until our second nexus is paid for, spend() buys everything
         self.attacking = False             # lead() has the army
         self.gone = False                  # the first group has left our base
@@ -263,7 +264,9 @@ class FourGate:
         spots = list(bot.expansion_locations_list)
         natural = min((p for p in spots if p.distance_to(enemy) > 5), key=ground.walks_from(tuple(enemy)))
         self.natural = natural
-        self.thirds = third_bases(bot.game_info.map_name, enemy, natural, bot.start_location, spots)
+        halls = [h.position for h in bot.scouting.structures.values() if h.type_id in TOWNHALLS]
+        self.thirds = sorted(third_bases(bot.game_info.map_name, enemy, natural, bot.start_location, spots),
+                             key=lambda p: all(p.distance_to(h) > 5 for h in halls))        # one that we have seen comes first
         theirs = [enemy, natural, self.thirds[0]]
         start = bot.natural or bot.start_location
         way = self._road = [Point2(p) for p in ground.walk_between(tuple(start), tuple(self.thirds[0]))]
@@ -812,11 +815,16 @@ class FourGate:
         def left(e: Unit) -> float:
             return e.health + e.shield - taken.get(e.tag, 0.0)
 
-        for some in (([e for e in fighters if e.type_id != U.QUEEN]), drones, [e for e in fighters if e.type_id == U.QUEEN], halls, buildings):
+        first = [e for e in fighters if self._comes_first(e)]
+        for some in (first, drones, [e for e in fighters if e not in first], halls, buildings):
             here = [e for e in some if u.target_in_range(e) and left(e) > 0]
             if here:
                 return min(here, key=lambda e: (math.ceil(left(e) / max(1.0, self._damage(u, e))), e.distance_to(u)))
         return None
+
+    def _comes_first(self, e: Unit) -> bool:
+        """This fighter is shot before their drones, the others after them."""
+        return e.type_id != U.QUEEN
 
     def _place(self, u: Unit, middle: Point2, goal: Point2, biters: list[Unit], drones: list[Unit], halls: list[Unit], way: Point2 | None,
                spread: float, back: bool) -> None:

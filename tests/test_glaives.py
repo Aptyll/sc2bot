@@ -1,5 +1,6 @@
 """The Adept attack that is only played against the opponents we have it for (bot/glaives.py)."""
 
+from collections import Counter
 from types import SimpleNamespace as NS
 
 from sc2.data import Race
@@ -8,7 +9,8 @@ from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 
 from bot import config
-from bot.glaives import Glaives
+from bot.build_read import EnemySnapshot, Signal
+from bot.glaives import Glaives, is_greedy
 
 ATLAS = next(iter(config.FOUR_GATE_AGAINST))
 THIRD, NATURAL, MAIN = Point2((90, 30)), Point2((120, 30)), Point2((140, 40))
@@ -36,12 +38,22 @@ class Some(list):
         return Point2.center([u.position for u in self])
 
 
+class Built(list):
+    """Our buildings, asked for by kind."""
+
+    def __init__(self, *kinds):
+        super().__init__(kinds)
+
+    def __call__(self, kinds):
+        return [k for k in self if k is kinds or isinstance(kinds, set) and k in kinds]
+
+
 class Thing(NS):
     """A unit that writes down what it is told."""
 
     def __init__(self, tag, kind, at):
         super().__init__(tag=tag, type_id=kind, position=Point2(at), health=70, shield=70, health_max=70, shield_max=70, told=[], is_moving=False,
-                         order_target=None, ground_range=0.1, is_flying=False)
+                         order_target=None, ground_range=0.1, is_flying=False, is_light=kind in (U.ADEPT, U.DRONE, U.ZERGLING))
 
     def distance_to(self, other):
         return self.position.distance_to(getattr(other, "position", other))
@@ -90,9 +102,9 @@ def test_it_is_a_plan_of_its_own():
 
 def test_our_normal_units_stay_with_the_army():
     it = plan()
-    assert it._joins(NS(type_id=U.ADEPT)) and it._joins(NS(type_id=U.STALKER))
+    assert it._joins(NS(type_id=U.ADEPT)) and not it._joins(NS(type_id=U.STALKER))
     it._grow("test")
-    assert not it._joins(NS(type_id=U.STALKER)) and not it._joins(NS(type_id=U.ADEPT))
+    assert not it._joins(NS(type_id=U.ADEPT))
 
 
 def test_nobody_waits_at_home_for_a_group_that_never_gets_full():
@@ -283,3 +295,65 @@ def test_drones_first_while_there_are_few_zerglings():
     assert it._pick(adept, [ling], [drone], [], [], {}) is drone
     it._bold = False
     assert it._pick(adept, [ling], [drone], [], [], {}) is ling
+
+
+def test_a_roach_is_shot_when_no_drone_is_in_range():
+    it = plan()
+    adept = Thing(1, U.ADEPT, THIRD)
+    adept.target_in_range = lambda e: True
+    it._damage = lambda u, e: 20 if e.is_light else 9
+    drone, roach = Thing(2, U.DRONE, THIRD.offset((3, 0))), Thing(3, U.ROACH, THIRD.offset((1, 0)))
+    assert it._pick(adept, [roach], [drone], [], [], {}) is drone
+    assert it._pick(adept, [roach], [], [], [], {}) is roach
+
+
+def zerg(bases, counted=0.0, signals=(), **has):
+    """What we know of him at 3:10: his bases, how much of his main our scout has searched for zerglings, and what stands there."""
+    things = {U[k]: n for k, n in has.items()}
+    built = {k: n for k, n in things.items() if k in (U.ROACHWARREN, U.BANELINGNEST)}
+    s = EnemySnapshot(race="Zerg", time=190.0, structures=Counter(built), units=Counter({k: n for k, n in things.items() if k not in built}), bases=bases,
+                      main_share_since=lambda t: counted)
+    return is_greedy(s, set(signals))
+
+
+def test_whom_we_attack_early():
+    assert zerg(bases=3, ZERGLING=4, signals=[Signal.GREEDY])
+    assert not zerg(bases=2, ZERGLING=4)                        # nobody has looked how many there are
+    assert zerg(bases=2, counted=0.6, ZERGLING=6) and not zerg(bases=2, counted=0.4, ZERGLING=6)
+    assert not zerg(bases=2, counted=0.9, ZERGLING=10)
+    assert not zerg(bases=1, counted=0.9)
+    assert not zerg(bases=3, ROACHWARREN=1) and not zerg(bases=3, ROACH=1) and not zerg(bases=3, BANELINGNEST=1)
+    assert not zerg(bases=3, signals=[Signal.GREEDY, Signal.LING_FLOOD])
+
+
+def test_the_choice_waits_for_our_scout():
+    it = plan(time=150.0)
+    it.on = it.opening = it.attacking = False
+    bot = it.bot
+    bot.macro, bot.structures = NS(bases=2), Built(U.CYBERNETICSCORE)
+    known = EnemySnapshot(race="Zerg", time=150.0, bases=2)
+    bot.scouting = NS(snapshot=lambda: known, read=NS(signals=set()), structures={})
+    it._look_for_greed()
+    assert not it.on
+    known.bases = 3
+    bot.time = config.GLAIVES_GREEDY_UNTIL + 1
+    it._look_for_greed()
+    assert not it.on                            # too late
+    bot.time = 150.0
+    bot.structures = Built(U.CYBERNETICSCORE, U.STARGATE)
+    it._look_for_greed()
+    assert not it.on                            # the money went elsewhere
+    bot.structures = Built(U.CYBERNETICSCORE)
+    it._look_for_greed()
+    assert it.on and it.late and it.opening and it.attacking
+
+
+def test_no_attack_with_adepts_when_a_crowd_of_roaches_is_known_before_we_left():
+    it = plan(time=270.0)
+    it.gone, it.halls_killed = False, 0
+    it.bot.scouting = NS(army_book={i: NS(type_id=U.ROACH) for i in range(config.GLAIVES_ROACHES - 1)}, structures={})
+    assert not it._over([])
+    it.bot.scouting.army_book[99] = NS(type_id=U.RAVAGER)
+    assert it._over([])
+    it.gone = True                              # once we are on our way, drones die faster than we do
+    assert not it._over([])
