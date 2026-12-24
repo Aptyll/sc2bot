@@ -270,7 +270,7 @@ HUNTERS_FROM = 6 * 60
 # instead of 45 stalkers. Measured in staged fights and full games: research/pvp-army.md.
 PVP_ARMY = _flag("BULWARK_PVP_ARMY", True)
 PVP_ROBO_TIME = 200               # 40 s earlier left us with 5 stalkers at 5:00 instead of 7, later 1 immortal less at 6:00
-PVP_SECOND_ROBO_TIME = 5 * 60     # and with a third base
+PVP_SECOND_ROBO_TIME = 7 * 60 + 30   # and with a third base; at 5:00 it cost 5 stalkers at 6:00, one with chrono boost is enough
 PVP_IMMORTALS = 10                # keep this many; supply for the next ones stays free
 PVP_CHRONO_IMMORTALS = True       # after Blink, before probes
 PVP_SAVE_AHEAD = 0.75             # save for the next immortal once the current one is this far along
