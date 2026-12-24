@@ -94,7 +94,8 @@ One cloaked Banshee killed 29 probes in 48 s on the ladder (yenniku): the tech l
 our first observer at 5:59. The robotics facility used to wait behind forge and stargate, and the observer behind stalkers.
 Now both come before everything but a rush defense once we see a tech lab on a starport, a dark shrine, a lurker den or an
 invisible unit, or 55 s after a starport that was started by 2:55 (1 of 27 Terran games on the ladder). Robotics facility
-and observer take 67 s together. Off switch: `BULWARK_EARLY_DETECTION=0`.
+and observer take 67 s together. In a practice game with yenniku's times three banshees killed 11 probes by 6:30. Off
+switch: `BULWARK_EARLY_DETECTION=0`.
 
 ## Switches
 
