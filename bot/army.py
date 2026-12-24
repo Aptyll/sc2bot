@@ -512,6 +512,11 @@ class Army:
         if self.regroup.active:
             return self.regroup.point    # a strike on its way home and lookouts come here too
         enemy = bot.scouting.enemy_main_guess
+        bases = bot.townhalls.ready or bot.townhalls
+        if bot.macro.two_gates.above and any(b.distance_to(bot.start_location) < 5 for b in bases):
+            top = bot.early.ramp_point()
+            if top is not None:
+                return top
         # A nexus being built is the most exposed thing we own: stand on it until it finishes,
         # so units sent to snipe it meet the army instead of a lone building.
         building = bot.townhalls.not_ready
@@ -520,13 +525,9 @@ class Army:
                 and self.army_supply() >= config.NEXUS_GUARD_SUPPLY and not self.rush.weaker):
             nexus = building.closest_to(enemy)
             return nexus.position.towards(enemy, 5)
-        bases = bot.townhalls.ready or bot.townhalls
         # The last base we have left may be another one than the main: everyone waited on the ramp of a dead main, 45 cells
         # away from the only nexus.
         if not bases or bases.amount == 1 and bases.first.distance_to(bot.start_location) < 5:
-            top = bot.early.ramp_point() if bot.macro.two_gates.above else None
-            if top is not None:
-                return top
             if building:
                 hold = bot.early.hold_point() if building.first.distance_to(bot.natural or enemy) < 5 else None
                 return hold or building.first.position.towards(enemy, 4)

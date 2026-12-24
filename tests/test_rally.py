@@ -9,7 +9,7 @@ from bot import config
 from bot.army import Army
 from tests.stand_ins import NO_TWO_GATES
 
-MAIN, NATURAL, THIRD, ENEMY, RAMP, HOLD = (Point2(p) for p in ((40, 45), (68, 42), (100, 38), (140, 110), (52, 52), (74, 48)))
+MAIN, NATURAL, THIRD, ENEMY, RAMP, HOLD, TOP = (Point2(p) for p in ((40, 45), (68, 42), (100, 38), (140, 110), (52, 52), (74, 48), (49, 50)))
 
 
 class Nexus:
@@ -20,12 +20,12 @@ class Nexus:
         return self.position.distance_to(getattr(other, "position", other))
 
 
-def rally(*nexuses, supply=60):
+def rally(*nexuses, supply=60, two_gates=NO_TWO_GATES):
     army = Army.__new__(Army)
     army.bot = bot = NS(start_location=MAIN, natural=NATURAL, main_base_ramp=NS(top_center=RAMP), state=NS(game_loop=0),
-                        scouting=NS(enemy_main_guess=ENEMY), macro=NS(two_gates=NO_TWO_GATES),
+                        scouting=NS(enemy_main_guess=ENEMY), macro=NS(two_gates=two_gates),
                         _distance_units_to_pos=lambda units, spot: [u.distance_to(spot) for u in units],
-                        early=NS(hold_point=lambda: HOLD, front_base=lambda bases: min(bases, key=lambda b: b.distance_to(ENEMY))))
+                        early=NS(hold_point=lambda: HOLD, ramp_point=lambda: TOP, front_base=lambda bases: min(bases, key=lambda b: b.distance_to(ENEMY))))
     halls = [Nexus(i, n) if isinstance(n, Point2) else Nexus(i, *n) for i, n in enumerate(nexuses)]
     bot.townhalls = Units(halls, bot)
     army.regroup, army.rush, army.army_supply = NS(active=False), NS(weaker=False), lambda: supply
@@ -36,6 +36,12 @@ def test_opening():
     assert rally(MAIN) == RAMP.towards(MAIN, 2)
     assert rally(MAIN, (NATURAL, False), supply=4) == HOLD
     assert rally(MAIN, NATURAL) == HOLD
+
+
+def test_an_attack_from_one_base_is_met_on_top_of_our_ramp():
+    waiting = NS(above=True)
+    assert rally(MAIN, two_gates=waiting) == rally(MAIN, (NATURAL, False), two_gates=waiting) == rally(MAIN, NATURAL, two_gates=waiting) == TOP
+    assert rally(NATURAL, two_gates=waiting) == HOLD        # nothing left up there
 
 
 def test_with_one_base_left_everyone_waits_there():

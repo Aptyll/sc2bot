@@ -9,8 +9,8 @@ It is no rare opening either: in 100 games between strong human Protoss players 
 their second base follows around 3:15.
 
 So with that picture: our second gateway at once, gas, core, then units from both without a break and a robotics facility. Our second
-base comes as soon as they have theirs, or after the first immortal. If their army shows up while it is being built we take the money
-back and wait on top of our ramp. bot/build_read.py says when (Response.gates_first).
+base comes as soon as they have theirs, or from 2:30 on when the money for it lies there. If their army shows up while it is being built
+we take the money back. Our army waits on top of our ramp. bot/build_read.py says when (Response.gates_first).
 """
 
 from __future__ import annotations
@@ -50,6 +50,7 @@ class TwoGates:
         self.macro = macro
         self.bot = macro.bot
         self.waited = False         # our second base did wait in this game
+        self.paid = False           # the money for it lay there
         self.met = False            # their army came while it was being built, and we took the money back
 
     @property
@@ -62,9 +63,11 @@ class TwoGates:
 
     @property
     def above(self) -> bool:
-        """The army waits on top of our ramp: until our second base is finished, or they have one too."""
-        return self.on or (self.waited and self.macro.most_bases < 2 and self.bot.scouting.read.response.gates_first
-                           and not self.bot.army.rush.imminent)
+        """The army waits on top of our ramp until they have a second base too, also when ours is finished before.
+
+        This used to end at 5:30. At that second, in a practice game, 2,400 of ours walked down to 3,200 that stood at our natural, and
+        25 seconds later 300 were left."""
+        return self.on or self.waited and self.bot.scouting.read.response.gates_first and not self.bot.army.rush.imminent
 
     @per_step
     def over(self) -> bool:
@@ -73,16 +76,19 @@ class TwoGates:
         In a practice game we saw theirs at 2:15, and ours came at 4:10: while an attack is expected every unit goes first
         (Rush.units_first), and one stalker of theirs that we knew of held a nexus back for 40 seconds (Rush.weaker)."""
         army, time = self.bot.army, self.bot.time
-        if not self.waited or self.macro.most_bases >= 2 or army.rush.imminent:
+        lost = self.macro.most_bases >= 2       # we had one, and they shot it down
+        if not self.waited or lost and not self.on or army.rush.imminent:
             return False
         ours = army.value(army.units())
         if army.value(army.threats()) >= config.ALARM_SHARE * ours or army.rush.near_ratio < config.RUSH_NEAR_RATIO:
             return False
-        if not self.on:
-            return True                 # they have theirs
-        if self.met:
+        if not self.on or time >= config.TWO_GATES_BASE_ANYWAY:
+            return True                 # they have theirs, or have had long enough
+        if self.met or lost:
             return base_due(time, ours, self.bot.scouting.army_estimate())
-        return time >= config.TWO_GATES_BASE_AT if self.macro.immortals() else time >= config.TWO_GATES_BASE_LATEST
+        # Two gateways don't use up what one base brings in before the robotics facility stands: 350 to 480 minerals lay there at 3:00.
+        self.paid = self.paid or time >= config.TWO_GATES_BASE_FROM and self.bot.minerals >= config.TWO_GATES_BASE_BANK
+        return self.paid or time >= (config.TWO_GATES_BASE_AT if self.macro.immortals() else config.TWO_GATES_BASE_LATEST)
 
     def call_off(self) -> None:
         """Their army comes while our second nexus is being built: 300 of its 400 come back, and we meet them on top of our ramp."""
@@ -110,7 +116,7 @@ class TwoGates:
 
     def few_probes(self) -> bool:
         """No more probes than one base needs, until our second one is nearly finished."""
-        return self.on or self.above and all(n.build_progress < config.TWO_GATES_PROBES_UNTIL for n in self.bot.townhalls.not_ready)
+        return self.on or self.above and any(n.build_progress < config.TWO_GATES_PROBES_UNTIL for n in self.bot.townhalls.not_ready)
 
     def sentry_due(self) -> bool:
         """Gas lies there while the minerals go into our second nexus. A sentry takes 100 of it and only 50 minerals, its shield helps on the
@@ -129,16 +135,22 @@ class TwoGates:
         return self.bot.scouting.snapshot().units[U.ZEALOT]
 
     def who_comes_up(self, known: Units) -> Units:
-        """Those of them that our army deals with. It waits on top of the ramp, and whoever stands below and hits nothing of ours is left
-        alone, unless we are clearly stronger.
+        """Those of them that our army deals with. It waits on top of the ramp, and whoever stands below is left alone, unless we are clearly
+        stronger, or only a few come to our second base when that is finished.
 
         In a practice game 2,675 of ours went for 1,800 that stood below the cliff of our main. They walked 30 cells around it, got there in
         ones and twos, 2,500 were waiting, and 1,425 of ours died for 725."""
         army = self.bot.army
-        if not known or army.value(army.units()) >= config.TWO_GATES_GO_DOWN * max(self.bot.scouting.army_estimate(), army.value(known)):
+        ours, here = army.value(army.units()), army.value(known)
+        few = self.bot.townhalls.ready.amount >= 2 and here < config.TWO_GATES_FEW * ours
+        if not known or few or ours >= config.TWO_GATES_GO_DOWN * max(self.bot.scouting.army_estimate(), here):
             return known
         top = army.rally_point()
-        return known.filter(lambda e: e.is_flying or e.position.distance_to(top) < config.TWO_GATES_REACH or self._in_main(e.position))
+        up = known.filter(lambda e: e.is_flying or e.position.distance_to(top) < config.TWO_GATES_REACH or self._in_main(e.position))
+        below = [e.position for e in known if e not in up]
+        self.bot.economy.unsafe_bases |= {n.tag for n in self.bot.townhalls.ready if n.distance_to(self.bot.start_location) > 5
+                                          and any(n.distance_to(p) < config.TWO_GATES_LEFT_ALONE for p in below)}
+        return up
 
     def _in_main(self, p: Point2) -> bool:
         layout = self.bot.layout
@@ -158,7 +170,9 @@ class TwoGates:
                 return await macro.build_near_pylon(U.ROBOTICSFACILITY)
             macro.saving_for = U.ROBOTICSFACILITY
             return False
-        # Two gateways and the robotics facility use up what one base brings in. What is left over makes a third one.
-        if not bot.army.waiting_production and bot.minerals >= 250 + 150 * building and gates < config.TWO_GATES_AT_MOST:
+        # Two gateways and the robotics facility use up what one base brings in. The little that is left over is for our second base: a third
+        # gateway at 2:35 made it come half a minute later, and had nothing to do before that.
+        spare = 250 if self.met else 400 + 150
+        if not bot.army.waiting_production and bot.minerals >= spare + 150 * building and gates < config.TWO_GATES_AT_MOST:
             return await macro.build_near_pylon(U.GATEWAY)
         return False

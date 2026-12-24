@@ -351,11 +351,14 @@ class Macro:
             return
         if self.saving_for in (U.ZEALOT, U.STALKER, U.SENTRY) and have >= config.IMMINENT_PROBES and bot.minerals < 150:
             return
+        away = bot.economy.closed | bot.economy.unsafe_bases
+        if len(away) >= bot.townhalls.ready.amount:
+            away = bot.economy.closed
         for nexus in bot.townhalls.ready.idle:
             if have >= wanted or not (bot.can_afford if have < config.PROBES_BEFORE_NEXUS else self.may_buy)(U.PROBE):
                 return
-            if nexus.tag in bot.economy.closed:
-                continue      # the probes just ran away from there
+            if nexus.tag in away:
+                continue      # the probes just ran away from there, or the army has given it up for now
             nexus.train(U.PROBE)
             have += 1
 
@@ -1382,7 +1385,7 @@ class Macro:
         self._drop_third()
         gates = self.count(U.GATEWAY)
         building = gates - bot.structures({U.GATEWAY, U.WARPGATE}).ready.amount
-        enough = config.TWO_GATES_BESIDE_BASE if self.two_gates.above else config.PVP_HOLD_GATES
+        enough = config.TWO_GATES_BESIDE_BASE if self.two_gates.above and bot.townhalls.ready.amount < 2 else config.PVP_HOLD_GATES
         wanted = (U.GATEWAY if gates < enough else U.ROBOTICSFACILITY if not self.count(U.ROBOTICSFACILITY) else None)
         if wanted is not None:
             if bot.can_afford(wanted):
