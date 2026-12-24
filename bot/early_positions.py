@@ -10,7 +10,8 @@ Early attacks reach a Protoss on two bases in three ways, so there are three ans
 - By air into the mineral line (oracle, banshee, drops): the same stalker, which shoots up.
 
 One reaper is the guard's job alone: the army only leaves the choke for something the guard can't
-beat. Research and arrival times: research/early-attacks.md.
+beat. Against Terran as many stalkers go as the raid needs, and the army leaves it to them
+(`guards_by_need`). Research and arrival times: research/early-attacks.md.
 
 Everything comes from the pathing grid, no per-map data. The functions at the top are pure (numpy
 only) and tested on real map grids in tests/test_early_positions.py.
@@ -38,6 +39,8 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
+STALKER = 175.0         # what one costs
+BEATS_A_STALKER = {U.BANSHEE}
 HOP = 5                 # a reaper crosses a cliff at most about this many cells wide
 DEPTHS = {"front": 2, "mid": 4, "back": 6}  # steps behind the opening
 
@@ -219,6 +222,23 @@ def guards_wanted(race: str, time: float, stalkers: int, air: bool) -> int:
     return 1
 
 
+def guards_by_need(posted: int, raid: float, front: float, ours: float, pressing: float = 0.0, pack: int = 1) -> int | None:
+    """Against Terran: how many stalkers stay in the main. None: everybody goes there.
+
+    posted: how many stand there without a raid. raid: what came into our main is worth, front: what stands in front of our bases,
+    pressing: those of them who are at our buildings already, ours: our whole army. pack: fewer than this only die there.
+    """
+    if not raid:
+        return 0 if front > config.GUARD_JOINS_VALUE else posted
+    need = max(pack, posted, math.ceil(config.GUARD_NEED * raid / STALKER))
+    spare = int(max(0.0, ours - config.GUARD_FRONT * front) // STALKER)
+    if spare >= need:
+        return need
+    if pack > 1:
+        return spare if spare >= pack else None if raid > pressing else 0
+    return None if raid > front else spare
+
+
 # ------------------------------------------------------------------- bot --
 class EarlyPositions:
     def __init__(self, bot: BulwarkBot) -> None:
@@ -230,6 +250,7 @@ class EarlyPositions:
         self.spot: Point2 | None = None             # where the guard stands
         self.guards: set[int] = set()
         self._helpers: set[int] = set()             # stalkers that shoot an intruder next to them along with the guards
+        self._needed = (0, -99.0)                   # how many the last raid took, and when it was last seen
         self._front = 0                             # tag of the front base
 
     def on_start(self) -> None:
@@ -312,22 +333,27 @@ class EarlyPositions:
         stalkers = army.units().of_type(U.STALKER)
         read = bot.scouting.read
         race = bot.scouting.snapshot().race
+        by_need = config.GUARDS_BY_NEED and race == "Terran" and bool(stalkers)
         wanted = guards_wanted(race, bot.time, stalkers.amount, read.has(Signal.AIR))
-        intruders = threats.filter(lambda e: e.distance_to(bot.start_location) < 22 and self._in_main_or_air(e)
-                                   and e.type_id not in WORKERS)
+        intruders = threats.filter(lambda e: self._intruder(e, by_need) and e.type_id not in WORKERS)
         guards = stalkers.tags_in(self.guards)
         others = threats.tags_not_in(intruders.tags)
+        push = bot.scouting.incoming_army() if config.WATCH_LINE and not read.has(Signal.AIR) else None
+        if by_need:
+            front = max(self._in_front(others), push.value if push else 0.0)
+            wanted = self._as_many_as_needed(wanted, intruders, front, self._pressing(others))
+            if wanted is None:
+                wanted, others = 0, threats         # too much for a few, and nobody else is at our buildings: everybody
         # Too much for the guards, or a real fight elsewhere: they fight with the army.
-        if (intruders and army.value(intruders) > config.GUARD_ALONE_RATIO * max(army.value(guards), 1.0)
+        elif (intruders and army.value(intruders) > config.GUARD_ALONE_RATIO * max(army.value(guards), 1.0)
                 or others and army.value(others) > config.GUARD_JOINS_VALUE
-                or config.WATCH_LINE and not read.has(Signal.AIR)       # on its way already: it takes 12 seconds to the third base
-                and (push := bot.scouting.incoming_army()) and push.value > config.GUARD_JOINS_VALUE):
+                or push and push.value > config.GUARD_JOINS_VALUE       # on its way already: it takes 12 seconds to the third base
+                or army.rush.all_hands and not read.has(Signal.AIR)):  # every unit counts
             wanted = 0
-        if army.rush.all_hands and not read.has(Signal.AIR):
-            wanted = 0  # every unit counts
         free = stalkers.tags_not_in(set(army.detached))
         while guards.amount < wanted and free:
-            pick = free.closest_to(self.spot)
+            fit = free.filter(lambda u: u.health + u.shield >= config.GUARD_FIT) if by_need else free
+            pick = (fit or free).closest_to(self.spot)
             self.guards.add(pick.tag)
             guards.append(pick)
             free = free.tags_not_in({pick.tag})
@@ -337,26 +363,95 @@ class EarlyPositions:
         guards = guards[:wanted]
         self.guards = {u.tag for u in guards}
         if not guards:
-            return threats
+            return others if by_need and not (wanted and intruders) else threats
+        prey = intruders.filter(self._within_reach) if by_need else intruders
         for u in guards:
             army.detached[u.tag] = "guard"
-            if intruders:
-                army.guard_attack(u, intruders)
+            if by_need and prey and self._wait_for_the_pack(u, prey, guards):
+                continue
+            if prey:
+                army.guard_attack(u, prey)
             elif u.distance_to(self.spot) > 2:
                 u.move(self.spot)
         # A stalker alone lets some reapers get away. With only a few other units there is no line to hold yet.
         rest = army.units().tags_not_in(self.guards)
-        if rest.amount < config.GUARD_ALONE_FROM_ARMY:
+        if rest.amount < config.GUARD_ALONE_FROM_ARMY and not by_need:
             return threats
         # Whoever is next to the intruder helps. Four stalkers were shooting at a Banshee when it came close enough to
         # our main to be the guards' business. They walked back to their posts, it cloaked and killed 28 probes.
-        targets = intruders.filter(lambda e: e.can_be_attacked)
-        for u in free if targets else ():
+        targets = prey.filter(lambda e: e.can_be_attacked)
+        for u in free if targets and not (by_need and self._pressing(others)) else ():
             if targets.closest_distance_to(u) < config.GUARD_HELP_RADIUS:
                 self._helpers.add(u.tag)
                 army.detached[u.tag] = "guard"
                 army.guard_attack(u, targets)
         return others
+
+    def _as_many_as_needed(self, posted: int, intruders: Units, front: float, pressing: float) -> int | None:
+        """guards_by_need, and the additional ones stay for a few seconds: a Reaper comes and goes."""
+        army, now = self.bot.army, self.bot.time
+        met = army.value([u for u in army.units() if army.detached.get(u.tag) == "drop"])       # bot/drops.py sent some already
+        intruders = intruders.filter(self._within_reach)
+        if not self.bot.units(U.OBSERVER):
+            intruders = intruders.filter(lambda e: e.can_be_attacked)       # nobody will show it to them
+        strong = intruders.of_type(BEATS_A_STALKER)
+        raid = army.value(intruders) + (config.GUARD_BANSHEE - 1) * army.value(strong)
+        wanted = guards_by_need(posted, max(0.0, raid - met), front, army.value(army.units()), pressing,
+                                config.GUARD_PACK if strong else 1)
+        if intruders:
+            self._needed = wanted or 0, now
+        elif front <= config.GUARD_JOINS_VALUE and now - self._needed[1] < config.GUARD_STAY_AFTER:
+            wanted = max(wanted, self._needed[0])
+        return wanted
+
+    def _pressing(self, others: Units) -> float:
+        """What those in front are worth who are at our buildings, or were seen there a moment ago."""
+        ours = self.bot.structures
+        return self.bot.army.value([e for e in others if ours and ours.closest_distance_to(e.position) < config.GUARD_PRESSING])
+
+    def _wait_for_the_pack(self, u, prey: Units, guards: list) -> bool:
+        """A Banshee beats one stalker and is a match for two, and while no observer shows it nobody can shoot it: guards stay out of
+        its range until enough of them are there. One by one, 15 of them died for seven Banshees in three practice games."""
+        strong = prey.of_type(BEATS_A_STALKER)
+        if not strong:
+            return False
+        e = strong.closest_to(u)
+        here = sum(g.position.distance_to(e.position) < config.GUARD_NEAR for g in guards)
+        if e.can_be_attacked and here >= min(config.GUARD_PACK, len(guards)):
+            return False
+        away = u.position.distance_to(e.position)
+        if away < config.GUARD_OFF:
+            halls = self.bot.townhalls.filter(lambda h: h.position.distance_to(e.position) > config.GUARD_OFF)
+            u.move(halls.closest_to(u).position if halls else u.position.towards(e.position, -3))
+        elif away > config.GUARD_NEAR - 1:
+            u.move(e.position)
+        else:
+            u.hold_position()
+        return True
+
+    def _in_front(self, others: Units) -> float:
+        """What stands in front of our bases, with those who went out of sight there a moment ago."""
+        army, ours, now = self.bot.army, self.bot.structures, self.bot.time
+        gone = [u for tag, (u, at) in army._seen.items() if tag not in others.tags and now - at <= config.GUARD_FRONT_SEEN
+                and u.type_id not in WORKERS and not self._intruder(u, True)
+                and ours and ours.closest_distance_to(u.position) < config.ANSWER_NEAR]
+        return army.value(others) + army.value(gone)
+
+    def _intruder(self, e, by_need: bool) -> bool:
+        """In our main, or in the air over it. By need also in the air behind it."""
+        start = self.bot.start_location
+        away = e.position.distance_to(start)
+        if away < 22 and self._in_main_or_air(e):
+            return True
+        halls = self.bot.townhalls if by_need and e.is_flying and away < config.GUARD_BEHIND else None
+        return bool(halls) and halls.closest_distance_to(e.position) >= away - 1
+
+    def _within_reach(self, e) -> bool:
+        """Not a Banshee that hovers behind the edge of our main: one of them held three stalkers and the observer there for 30 s,
+        while the new ones died at the natural one by one."""
+        bot = self.bot
+        return (not e.is_flying or bot.in_pathing_grid(e.position)
+                or bool(bot.structures) and bot.structures.closest_distance_to(e.position) < config.GUARD_FLYER_NEAR)
 
     def _in_main_or_air(self, e) -> bool:
         if e.is_flying:

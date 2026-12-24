@@ -52,6 +52,7 @@ from bot.engage import DIVE_TARGETS, Engage
 from bot.flak import RAIDERS, SHOOTERS, Flak
 from bot.judge import Judge
 from bot.lance import best_line, colossus, reached
+from bot.lockon import walks_away
 from bot.lookouts import WatchLine
 from bot.march import WALKERS, March
 from bot.parts import part
@@ -781,8 +782,10 @@ class Army:
                 # The first few units have nowhere to fall back to: the natural is not even finished, and walking
                 # them up to the main hands it over. Defend what we have, as long as it is close.
                 home = bot.townhalls.center if bot.townhalls else bot.start_location
-                spot = target = known.closest_to(home).position
                 foes = known
+                if config.GUARDS_BY_NEED and bot.pvt is not None and not self.answer.on:
+                    foes = self.answer.front(army, known)
+                spot = target = foes.closest_to(home).position
                 rally = self._place(rally)
                 if not self.answer.on:
                     army = self._shooters_only(army, known)
@@ -1650,6 +1653,8 @@ class Army:
         met = self._met(army, enemies) if tether is not None else None
 
         def control(u: Unit) -> None:
+            if walks_away(bot, u, enemies, blink):
+                return
             if gather is not None:
                 u.move(gather)
                 return
@@ -1767,6 +1772,8 @@ class Army:
         met = self._met(army, enemies) if tether is not None else None
 
         def control(u: Unit) -> None:
+            if walks_away(self.bot, u, enemies, blink):
+                return
             near, close_in = enemies.closer_than(12, u), True
             if tether is not None and near:
                 close_in = near.closest_distance_to(tether) < config.PVP_TETHER

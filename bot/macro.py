@@ -714,13 +714,16 @@ class Macro:
 
     def second_observer_due(self) -> bool:
         """One goes with the army, one stays at home. Against Terran, when an early Starport is all we have seen, two colossi come
-        before it: in two practice games it stood in their way, and the second colossus was out at 6:52 and 7:15 instead of 6:30."""
+        before it: in two practice games it stood in their way, and the second colossus was out at 6:52 and 7:15 instead of 6:30.
+        Once a Banshee has been seen one immortal does. Against Phobos both observers came first, and four Cyclones met no immortal."""
         from bot.build_read import CLOAK_UNITS
 
         bot, plan = self.bot, self.bot.pvt
         if bot.time > config.SECOND_OBSERVER_FROM:
             return True
         if not bot.scouting.read.response.need_detection:
+            return False
+        if plan is not None and self.immortals() + self.colossi() < config.PVT_SECOND_EYES_AFTER:
             return False
         colossi_first = config.PVT_EARLY and plan is not None and plan.first > 0 and self.colossi() < config.PVT_FORGE_AFTER
         return not colossi_first or any(t in bot.scouting.first_seen for t in CLOAK_UNITS)

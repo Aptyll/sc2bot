@@ -17,6 +17,7 @@ from bot.early_positions import (
     cliff_entry,
     ground_distance,
     guard_spot,
+    guards_by_need,
     guards_wanted,
     inside_choke,
 )
@@ -102,7 +103,7 @@ class Units(list):
         return Units(u for u in self if keep(u))
 
     def of_type(self, kind):
-        return self.filter(lambda u: u.type_id == kind)
+        return self.filter(lambda u: u.type_id in kind if isinstance(kind, set) else u.type_id == kind)
 
     def tags_in(self, tags):
         return self.filter(lambda u: u.tag in tags)
@@ -120,11 +121,13 @@ class Units(list):
     def closest_distance_to(self, p):
         return min(u.distance_to(p) for u in self)
 
-    def __getitem__(self, i):
-        return Units(super().__getitem__(i)) if isinstance(i, slice) else super().__getitem__(i)
+
+COST = {U.REAPER: 100, U.MARINE: 50, U.CYCLONE: 250, U.BANSHEE: 250}
 
 
 class Unit:
+    health, shield = 80, 80
+
     def __init__(self, tag, kind, x, visible=True):
         self.tag, self.type_id, self.position = tag, kind, Point2((x, 0))
         self.is_flying, self.can_be_attacked, self.shoots, self.sent_to = kind == U.BANSHEE, visible, None, None
@@ -135,13 +138,19 @@ class Unit:
     def move(self, spot):
         self.sent_to = spot
 
+    def hold_position(self):
+        self.sent_to = None
 
-def raid(banshee, stalkers, air=True):
-    """Who shoots a Banshee that has come to our mineral line at x=0, guarded from x=5."""
-    army = SimpleNamespace(units=lambda: stalkers, detached={}, value=lambda units: 175 * len(units),
-                           rush=SimpleNamespace(all_hands=False),
+
+def raid(banshee, stalkers, air=True, observer=False):
+    """Who shoots a Banshee that has come to our mineral line at x=0, guarded from x=5. Our second base stands at x=40."""
+    army = SimpleNamespace(units=lambda: stalkers, detached={}, value=lambda units: sum(COST.get(u.type_id, 175) for u in units),
+                           rush=SimpleNamespace(all_hands=False), _seen={},
                            guard_attack=lambda u, enemies: setattr(u, "shoots", {e.tag for e in enemies}))
-    bot = SimpleNamespace(army=army, start_location=Point2((0, 0)), time=305.0,
+    halls = Units([Unit(200, U.NEXUS, 0), Unit(201, U.NEXUS, 40)])
+    bot = SimpleNamespace(army=army, start_location=Point2((0, 0)), time=305.0, structures=halls, townhalls=halls,
+                          units=lambda kind: Units([Unit(300, kind, 40)] if observer else []),
+                          in_pathing_grid=lambda p: -20 < p.x < 60, get_terrain_z_height=lambda u: 12.0 if u.position.x < 25 else 10.0,
                           scouting=SimpleNamespace(read=SimpleNamespace(has=lambda signal: air), incoming_army=lambda: None,
                                                    snapshot=lambda: SimpleNamespace(race="Terran")))
     early = EarlyPositions(bot)
@@ -166,9 +175,10 @@ def test_stalkers_next_to_a_banshee_keep_shooting_it_at_our_main():
     stalkers = Units([Unit(1, U.STALKER, 4), Unit(2, U.STALKER, 6)] + [Unit(i, U.STALKER, 24) for i in (3, 4)]
                      + [Unit(i, U.STALKER, 60) for i in (5, 6, 7)])
     early, army, left = raid(Unit(99, U.BANSHEE, 15), stalkers)
-    assert left == [] and early.guards == {1, 2}
+    assert left == [] and early.guards == {1, 2, 3, 4}
     assert {u.tag for u in stalkers if u.shoots} == {1, 2, 3, 4}
     assert set(army.detached) == {1, 2, 3, 4}
+    early.bot.time += 10
     early.leave_to_guards(Units())                 # it is gone: only the guards stay behind
     assert set(army.detached) == {1, 2}
 
@@ -177,6 +187,75 @@ def test_nobody_leaves_the_army_for_a_banshee_they_cannot_shoot():
     stalkers = Units([Unit(1, U.STALKER, 4), Unit(2, U.STALKER, 6)] + [Unit(i, U.STALKER, 24) for i in (3, 4, 5, 6)])
     _, army, _ = raid(Unit(99, U.BANSHEE, 15, visible=False), stalkers)
     assert set(army.detached) == {1, 2}
+
+
+def test_as_many_stalkers_as_the_raid_needs():
+    assert guards_by_need(1, 0, 0, 700) == 1                    # quiet
+    assert guards_by_need(1, 0, 400, 700) == 0                  # a fight in front of our bases, and nobody in the main
+    assert guards_by_need(1, 100, 0, 700) == 1                  # a Reaper
+    assert guards_by_need(1, 100, 400, 625) == 1                # a Reaper, while a Cyclone and three Marines stand at the natural
+    assert guards_by_need(1, 200, 0, 700) == 2                  # two of them
+    assert guards_by_need(1, 250, 900, 1000) == 0               # Reapers and Hellions, and the real fight is in front
+    assert guards_by_need(1, 600, 0, 700) is None               # eight Marines and their Medivac: everybody
+    assert guards_by_need(1, 600, 0, 1800) == 5
+
+
+def test_a_banshee_is_met_by_at_least_three_or_by_everybody():
+    """One by one, 15 stalkers died for seven Banshees in three practice games."""
+    banshee = {"raid": 500, "pack": 3}                          # 250, and it counts double
+    assert guards_by_need(1, **banshee, front=0, ours=1500) == 4
+    assert guards_by_need(1, **banshee, front=500, ours=1100) == 3                  # two Cyclones stand in front
+    assert guards_by_need(1, **banshee, front=500, ours=900) is None                # two would only die there
+    assert guards_by_need(1, **banshee, front=500, ours=900, pressing=500) == 0     # they are shooting at the natural
+
+
+def test_guards_wait_for_each_other_and_for_the_observer():
+    def orders(places, visible=True):
+        stalkers = Units([Unit(i, U.STALKER, x) for i, x in enumerate(places)])
+        raid(Unit(99, U.BANSHEE, 10, visible=visible), stalkers, observer=True)
+        return ["shoots" if u.shoots else u.sent_to.x - u.position.x if u.sent_to is not None else "waits" for u in stalkers]
+
+    assert orders([12, 14, 15, 16]) == ["shoots"] * 4
+    first, second, *late = orders([4, 19.5, 40, 40])
+    assert first < 0 and second == "waits"                      # out of its range, and near it
+    assert all(way < 0 for way in late)                         # the others are on their way
+    assert orders([19, 19.5, 19.5, 19.5], visible=False) == ["waits"] * 4
+
+
+def test_one_reaper_does_not_draw_the_whole_army():
+    """Phobos, 3:42: four of ours ran after it in circles, and a Cyclone and three Marines walked into the natural."""
+    stalkers = Units([Unit(1, U.STALKER, 8), Unit(2, U.STALKER, 38), Unit(3, U.STALKER, 41), Unit(4, U.STALKER, 44)])
+    early, army, _ = raid(None, stalkers, air=False)
+    left = early.leave_to_guards(Units([Unit(99, U.REAPER, 12)]))
+    assert left == [] and set(army.detached) == {1}
+    cyclones = Units([Unit(97, U.CYCLONE, 56), Unit(98, U.CYCLONE, 57)])
+    left = early.leave_to_guards(Units([Unit(99, U.REAPER, 12), *cyclones]))
+    assert left.tags == {97, 98} and set(army.detached) == {1}   # the army faces those in front
+    army._seen = {u.tag: (u, 300.0) for u in cyclones}           # they stepped out of sight five seconds ago
+    stalkers[:] = [stalkers[0], stalkers[1]]
+    left = early.leave_to_guards(Units([Unit(99, U.REAPER, 12)]))
+    assert left == [] and not army.detached
+
+
+def test_a_guard_does_not_wait_under_a_banshee_behind_the_edge_of_our_main():
+    stalkers = Units([Unit(i, U.STALKER, 6) for i in (1, 2)] + [Unit(i, U.STALKER, 40) for i in (3, 4, 5)])
+    early, army, left = raid(Unit(99, U.BANSHEE, -28), stalkers)
+    assert left == [] and set(army.detached) == {1}              # the one on its post watches it, the army stays in front
+    assert not any(u.shoots for u in stalkers)
+    early, army, left = raid(Unit(99, U.BANSHEE, -9), stalkers)
+    assert len(early.guards) == 4
+
+
+def test_those_who_already_meet_a_drop_count_as_guards():
+    stalkers = Units([Unit(i, U.STALKER, 6) for i in range(1, 9)])
+    early, army, _ = raid(None, stalkers, air=False)
+    marines = Units([Unit(90 + i, U.MARINE, 9) for i in range(8)])
+    early.leave_to_guards(marines)
+    assert len(early.guards) == 3
+    early, army, _ = raid(None, stalkers, air=False)
+    army.detached.update({5: "drop", 6: "drop", 7: "drop"})
+    early.leave_to_guards(marines)
+    assert early.guards and len(early.guards) == 1
 
 
 def test_guards_wanted():
