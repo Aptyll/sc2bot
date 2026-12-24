@@ -71,6 +71,11 @@ UNITS_FIRST_BANK = 500            # with more than this banked every gateway is 
 UNITS_FIRST_AT_MOST = 90.0        # seconds: a probe pays for itself in 70, so a longer war needs the economy too...
 LOSING_PAUSE = 30.0               # ...and it is a new one after this long without a lost fight
 NEXUS_WHILE_LOSING = 1500         # a nexus is a whole round of warp-ins: only with this much
+# Tech, gateways and the third nexus wait for the probes that pay for them (Macro.plan_time). A quiet game has at least
+# this many probes at these times; with fewer, it counts as earlier than it is, by PLAN_LAG seconds at most.
+PLAN_BY_PROBES = _flag("BULWARK_PLAN_BY_PROBES", True)
+PLAN_PROBES = ((0, 0), (120, 18), (180, 25), (240, 34), (300, 43), (360, 52), (420, 58))
+PLAN_LAG = 150.0
 BEATEN_WINDOW = 20.0              # seconds: over this time...
 BEATEN_SHARE = 0.2                # ...we lost this share of the army...
 BEATEN_MIN_LOSS = 300             # ...at least this much, and more than we killed

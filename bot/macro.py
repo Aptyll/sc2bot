@@ -47,6 +47,15 @@ PREVIOUS_LEVEL = {
 }
 
 
+def time_of_probes(probes: int) -> float:
+    """When a quiet game has this many probes, in seconds. Infinite with more than config.PLAN_PROBES ends with."""
+    table = config.PLAN_PROBES
+    for (t0, n0), (t1, n1) in zip(table, table[1:]):
+        if probes < n1:
+            return t0 + (t1 - t0) * (probes - n0) / (n1 - n0)
+    return float("inf")
+
+
 class Macro:
     def __init__(self, bot: BulwarkBot) -> None:
         self.bot = bot
@@ -503,10 +512,22 @@ class Macro:
             return self.bot.gas_buildings.amount
         return sum(1 for g in self.bot.gas_buildings if g.vespene_contents > 0)
 
+    def plan_time(self) -> float:
+        """The clock for tech and gateways: how late it would be in a quiet game with this many probes.
+
+        They used to come at fixed times. In a test game that held an early zergling attack we had 30 probes at 5:00
+        instead of 48, and still bought a forge, a stargate, weapons 1 and a 6th gateway. From 5:00 to 6:00 only 22% of
+        the minerals went into the army, and the gateways stood idle.
+        """
+        t = self.bot.time
+        if not config.PLAN_BY_PROBES:
+            return t
+        return min(t, max(t - config.PLAN_LAG, time_of_probes(self.bot.economy.workers_total())))
+
     def gateway_target(self) -> int:
         bot = self.bot
         resp = bot.scouting.read.response
-        t = bot.time
+        t = self.plan_time()
         if t < 100:
             base = 1
         elif t < 170:
@@ -525,7 +546,7 @@ class Macro:
         # sat unused from 3:36 to 4:30 while the army died in ones and twos.
         have = self.count(U.GATEWAY)
         building = have - bot.structures({U.GATEWAY, U.WARPGATE}).ready.amount
-        if (t < 330 and self.under_threat() and bot.minerals >= 250 + 150 * building
+        if ((bot.time < 330 and self.under_threat() or t < bot.time) and bot.minerals >= 250 + 150 * building
                 and not bot.army.waiting_production):
             base = max(base, min(have + 1, 8))
         return base
@@ -560,7 +581,7 @@ class Macro:
             return bot.supply_used >= 17 and self.count(U.GATEWAY) >= 1
         if n == 2:
             earliest = 200 if resp.expand_earlier else 225
-            return bot.time > earliest and army >= self.army_before_third() and not resp.hold_expansion
+            return self.plan_time() > earliest and army >= self.army_before_third() and not resp.hold_expansion
         if n == 3:
             return bot.time > 420 and bot.economy.workers_total() >= 50
         # 5th base and beyond: when we are near the worker cap or bases are running dry.
@@ -675,26 +696,27 @@ class Macro:
         # Later upgrades need one too, so a dead one is replaced.
         twilight = self.blink_wanted() or (
             config.REPLACE_TECH and self.upgrade_state(Up.BLINKTECH) > 0 and not self.under_threat())
-        if t > config.TWILIGHT_TIME and twilight and not self.losing_early():
+        plan = self.plan_time()
+        if plan > config.TWILIGHT_TIME and twilight and not self.losing_early():
             wants.append((U.TWILIGHTCOUNCIL, 1))
-        if t > 270 or (danger and t > 150) or cannons_see:
+        if plan > 270 or (danger and t > 150) or cannons_see:
             wants.append((U.FORGE, 1))
-        if config.PHOENIX_GUARDS and t > self.stargate_time():
+        if config.PHOENIX_GUARDS and plan > self.stargate_time():
             wants.append((U.STARGATE, 1))
-        if t > 330 or resp.need_detection:
+        if plan > 330 or resp.need_detection:
             wants.append((U.ROBOTICSFACILITY, 1))
-        if (bot.midgame.templar and t > config.TEMPLAR_TIME and self.bases >= 3 and not self.under_threat()
+        if (bot.midgame.templar and plan > config.TEMPLAR_TIME and self.bases >= 3 and not self.under_threat()
                 and self.upgrade_state(Up.BLINKTECH) > 0  # Blink first: stalkers are the core
                 and self.spare(0, config.SPARE_GAS, saved_for=U.TEMPLARARCHIVE)):
             wants.append((U.TEMPLARARCHIVE, 1))
         wants.append((U.GATEWAY, gates))
-        if config.LATE_TECH and t > config.LATE_TECH_TIME and self.bases >= 3:
+        if config.LATE_TECH and plan > config.LATE_TECH_TIME and self.bases >= 3:
             if self.wants_colossus():
                 wants.append((U.ROBOTICSBAY, 1))
-            if t > config.LATE_TECH_TIME + 120:
+            if plan > config.LATE_TECH_TIME + 120:
                 wants.append((U.ROBOTICSFACILITY, 2))
         # Second forge so weapons and armor research side by side (herO: armor from a 2nd forge at 6:50-8:10).
-        if self.bases >= 2 and t > config.SECOND_FORGE_TIME and bot.structures(U.FORGE).ready:
+        if self.bases >= 2 and plan > config.SECOND_FORGE_TIME and bot.structures(U.FORGE).ready:
             wants.append((U.FORGE, 2))
             # And a third for shields, from money that has nowhere else to go once we are full.
             if (bot.minerals > config.THIRD_FORGE_BANK and t > config.LATE_TECH_TIME

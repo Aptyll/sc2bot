@@ -27,10 +27,37 @@ def macro(minerals=0, time=900, workers=72):
     m.under_threat = lambda: False
     m.bot = SimpleNamespace(
         time=time, time_formatted="15:00", minerals=minerals, workers=SimpleNamespace(amount=workers),
-        army=SimpleNamespace(rush=NO_RUSH),
+        army=SimpleNamespace(rush=NO_RUSH), economy=SimpleNamespace(workers_total=lambda: workers),
         scouting=SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(extra_gateways=0)), structures={}),
         structures=lambda t: SimpleNamespace(ready=SimpleNamespace(amount=12)))
     return m
+
+
+def test_with_few_probes_the_plan_waits_for_them():
+    def plan(time, workers):
+        return macro(time=time, workers=workers).plan_time()
+
+    for time, workers in ((120, 20), (180, 27), (240, 38), (300, 47), (360, 56), (420, 64), (900, 70)):
+        assert plan(time, workers) == time             # a quiet game runs by the clock
+    assert plan(300, 30) == 180 + 60 * 5 / 9           # an early attack was held: no forge and no stargate yet
+    assert plan(600, 30) == 600 - config.PLAN_LAG      # but it doesn't wait forever
+    assert plan(900, 0) == 900 - config.PLAN_LAG
+
+
+def test_no_more_gateways_than_few_probes_can_feed():
+    def gates(time, workers, minerals=100, waiting=0, have=4):
+        m = macro(minerals, time=time, workers=workers)
+        m.count = lambda t: have
+        m.bot.structures = lambda t: SimpleNamespace(ready=SimpleNamespace(amount=have))
+        m.bot.army.waiting_production = waiting
+        return m.gateway_target()
+
+    assert gates(300, 47) == 5
+    assert gates(300, 28) == 3
+    assert gates(360, 54) == 9
+    assert gates(360, 30) == 3
+    assert gates(300, 28, minerals=300) == 5           # all of them busy and money left: one more
+    assert gates(300, 28, minerals=300, waiting=1) == 3
 
 
 def test_a_bank_buys_more_gateways_up_to_a_limit():
