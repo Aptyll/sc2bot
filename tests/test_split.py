@@ -196,6 +196,12 @@ def test_where_everyone_waits(their_army, seen_at, at_home, y):
     assert place is None if y is None else place.distance_to(Point2((10, y))) < 2
 
 
+def test_nobody_at_home_and_nothing_known():
+    """Everybody was out with the attack: an army worth nothing waits nowhere. It used to be an error."""
+    posts = _posts(None, 0, our_value=0.0)
+    assert posts._watch([HERE, THERE], []) is None and posts.exposed is None
+
+
 def test_marines_come_faster_with_stimpack():
     where = _posts(((79, 40), 4500), 499, unit=U.MARINE)._watch([HERE, THERE], [])
     assert where.distance_to(Point2((10, 40))) < 2

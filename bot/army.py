@@ -41,6 +41,7 @@ from scipy.optimize import linear_sum_assignment
 
 from bot import config, pvp
 from bot.airsupport import AIR_TYPES
+from bot.airwatch import AirWatch
 from bot.answer import Answer, touching_share, xy
 from bot.build_read import LIFTED, TOWNHALLS, WORKERS
 from bot.chase import Chase
@@ -117,7 +118,7 @@ PICKET_OFFSET = 7
 ROLES_OF = {
     "strike": {"strike"}, "home_guard": {"homeguard"}, "runby": {"runby"}, "spies": {"spy"}, "worms": {"worm"}, "hunters": {"hunt"},
     "rovers": {"rover"}, "pickets": {"picket"}, "vision": {"tower", "poke"}, "walk_home": {"homeward"}, "early_posts": {"guard"},
-    "gate": {"gate"},
+    "gate": {"gate"}, "airwatch": {"airwatch"},
 }
 
 
@@ -188,6 +189,7 @@ class Army:
         self.chase = Chase(self.bot)
         self.answer = Answer(self)        # who goes where when our bases are attacked
         self.flak = Flak(self)            # flyers at our bases: who can hit them, and what is missing
+        self.airwatch = AirWatch(self)    # mutalisks: some Stalkers wait for them between the inner mineral lines
         self.way_home = WayHome(self)
         self.strike = Strike(self)
         self._alarm_until = -99.0         # lookouts stay with the army until then
@@ -570,7 +572,7 @@ class Army:
         the loss to Prodoc the army turned round 24 times in two minutes, back and forth between them and the rally point."""
         now, seen, ours = self.bot.time, threats.tags, self.bot.structures
         hidden = [u for tag, (u, at) in self._seen.items() if 0 < now - at <= config.ANSWER_FADE and tag not in seen
-                  and ours and ours.closest_distance_to(u.position) < config.THREAT_RADIUS]
+                  and tag not in self.airwatch.prey and ours and ours.closest_distance_to(u.position) < config.THREAT_RADIUS]
         return Units(list(threats) + hidden, self.bot) if hidden else threats
 
     def _part(self, name: str, fn: Callable, *args: Any, otherwise: Any = None) -> Any:
@@ -659,6 +661,7 @@ class Army:
         run("spies", self.spies.step, not no_lookouts and not threats)
         run("gate", bot.gate.open_up, not no_lookouts and not threats)
         run("runby", self.runby.step, self.value(threats) < config.RUNBY_CALM * ours)
+        threats = run("airwatch", self.airwatch.step, threats, otherwise=threats)
         for_the_army = run("home_guard", self._home_guard, threats, otherwise=threats)
         fighters = self.enemy_fighters()
         run("recall", self.recall.step)
