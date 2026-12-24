@@ -249,3 +249,17 @@ def test_losing_units_to_something_it_cannot_see_it_leaves():
     bot.time += 3
     bot.units.tags = {u.tag for u in ours[4:]}
     assert judge.leaving("strike", ours[4:])
+
+
+def test_nobody_left_in_the_fight_is_no_error():
+    """The last one that fought died, everyone else was on the way to the meeting point: that was an average of no
+    positions, and the army played on without the judge, regrouping and recalls."""
+    ours = crowd(12, 40, 40, True)
+    judge, bot = judge_with(ours, [])
+    judge.look("army", ours)
+    bot.time += 3
+    bot.units.tags = {u.tag for u in ours[4:]}
+    assert judge.look("army", []) is None
+    assert not judge.closing_in("army", Units([], None)) and not judge.leaving("army", Units([], None))
+    bot.time += 0.1
+    assert judge.leaving("army", ours[4:])      # back together: the four are not forgotten
