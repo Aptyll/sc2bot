@@ -45,7 +45,9 @@ The third round is about games that an early attack has set back:
 
 "The army is being beaten" (`Army.beaten`) means one of two things. We lost a fifth of the army within 20 seconds, at least 300, and
 more than we killed. Or, from 6:00 to 7:30, the enemies seen in the last 40 seconds would beat our whole army, by damage
-and health. On paper the first rule was on for 32 s a game in the 14 recent wins and for 180 s in the 9 recent losses.
+and health. On paper the first rule was on for 32 s a game in the 14 recent wins and for 180 s in the 9 recent losses. Against Zerg the
+rating has to be below 0.6: it counts Blink Stalkers at about half of what they do against zerglings (23 of them rated 0.51 came out
+even with 128 zerglings), and probes had stopped at 42 for 90 s with an army that was already bigger.
 
 Why only from 6:00 to 7:30: a probe pays for itself in about 70 seconds, so stopping probes helps only when the fight comes sooner
 than that. In the 63 ladder games, a fight followed within 60 seconds this often:
