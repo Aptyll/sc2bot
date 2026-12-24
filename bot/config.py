@@ -410,14 +410,14 @@ ANSWER_SQUAD = 1.6                # units sent to a raid are worth at least this
 ANSWER_SQUAD_RICH = 2.5           # ...and this much when we can spare them: quicker and cheaper
 ANSWER_RAID = 0.35                # a group that this share of the army beats comfortably never moves the whole army
 ANSWER_RESERVE = 1.3              # what stays for the big group is worth this many times it...
-ANSWER_ALWAYS = 0.12              # ...but this share of the army may always leave for raids
 ANSWER_BUSY = 15.0                # units already in the big fight are taken last (counts as this much more distance)
 ANSWER_REMEMBER = 6.0             # their army went out of sight this many seconds ago or less: keep facing it
 ANSWER_FADE = 3.0                 # an attacker still counts this long after we lost sight of it
 ANSWER_BEHIND = 20.0              # units seen this many seconds ago...
 ANSWER_NEAR = 30.0                # ...this close to a group count for it: it may be the front of their army
 ANSWER_IN_SIGHT = 0.5             # no squad goes to a group of which we see less than this share...
-ANSWER_SAME_ARMY = 20.0           # ...or that stands this close to the big one, on its far side
+ANSWER_BESIDE = 15.0              # ...that stands this close to the big one...
+ANSWER_PAST = 25.0                # ...or this close to it on its far side
 # Strike (bot/strike.py): from the mid game on we attack their outer bases instead of waiting.
 STRIKE_LEVEL = 2                  # 0 off, 1 one base per trip, 2 keep going with reinforcements
 STRIKE_HOLD_MAXED = _flag("BULWARK_STRIKE_HOLD", True)   # with strikes on, no whole-army attack into a bigger army
