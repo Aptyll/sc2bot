@@ -524,6 +524,9 @@ class Army:
         # The last base we have left may be another one than the main: everyone waited on the ramp of a dead main, 45 cells
         # away from the only nexus.
         if not bases or bases.amount == 1 and bases.first.distance_to(bot.start_location) < 5:
+            top = bot.early.ramp_point() if bot.macro.two_gates.above else None
+            if top is not None:
+                return top
             if building:
                 hold = bot.early.hold_point() if building.first.distance_to(bot.natural or enemy) < 5 else None
                 return hold or building.first.position.towards(enemy, 4)
@@ -553,7 +556,7 @@ class Army:
         Otherwise the rally point (front base, or a nexus under construction).
         """
         bot = self.bot
-        coming = bot.scouting.incoming_army()
+        coming = None if bot.macro.two_gates.above else bot.scouting.incoming_army()
         if coming is not None:
             heading, toward = coming.base, coming.center
             if bot.natural is not None and heading.distance_to(bot.natural) < 5:
@@ -742,6 +745,8 @@ class Army:
             self._attack_cooldown_until = bot.time + 60
             self._leaving_until, self._called_home = bot.time + 25, True
         known = self._with_recent(threats) if self.answer.on else threats
+        if self.mode is Mode.DEFEND and bot.macro.two_gates.above:
+            known = run("two_gates", bot.macro.two_gates.who_comes_up, known, otherwise=known)
         if run("posts", self.posts.run, army, known):
             self._observers(army, rally)
             return
@@ -1210,6 +1215,8 @@ class Army:
 
     def _reach(self) -> float:
         """How far from the place where we wait we go for one of them."""
+        if self.bot.macro.two_gates.above:
+            return config.TWO_GATES_REACH
         return config.PVP_TETHER if self.bot.pvt is None else config.PVT_TETHER
 
     def _place(self, rally: Point2) -> Point2:
@@ -1569,8 +1576,9 @@ class Army:
         front = army.of_type({U.ZEALOT, U.IMMORTAL, U.ARCHON})
         mid = army.of_type(U.STALKER)
         back = army.of_type({U.SENTRY, U.COLOSSUS, U.HIGHTEMPLAR, U.DISRUPTOR} | AIR_TYPES)
-        if bot.early.holding(center):
-            spots = bot.early.hold_slots({"front": front.amount, "mid": mid.amount, "back": back.amount})
+        opening = bot.early.opening(center)
+        if opening is not None:
+            spots = bot.early.hold_slots(opening, {"front": front.amount, "mid": mid.amount, "back": back.amount})
             for name, group in (("front", front), ("mid", mid), ("back", back)):
                 free = Units(group, bot)
                 for slot in spots.get(name, []):
@@ -1769,8 +1777,8 @@ class Army:
         def control(u: Unit) -> None:
             near, close_in = enemies.closer_than(12, u), True
             if tether is not None and near:
-                close_in = near.closest_distance_to(tether) < config.PVP_TETHER
-                near = near.filter(lambda e: e.distance_to(tether) < config.PVP_TETHER or u.target_in_range(e))
+                close_in = near.closest_distance_to(tether) < self._reach()
+                near = near.filter(lambda e: e.distance_to(tether) < self._reach() or u.target_in_range(e))
             if self._storm(u, near, close_in=True):
                 return
             goal = min(known, key=lambda p: p.distance_to(u.position)) if known and not near else target
@@ -2267,7 +2275,7 @@ class Army:
         early_zealot_cap = self.early_zealot_cap()
         if core and bot.vespene >= 50 and self.flak.wanted():
             return U.STALKER
-        if core and bot.vespene >= 100 and bot.gate.wants_sentry(sentries):
+        if core and bot.vespene >= 100 and (bot.gate.wants_sentry(sentries) or bot.macro.two_gates.sentry_due()):
             return U.SENTRY
         if self.wants_templar():
             return U.HIGHTEMPLAR
@@ -2299,9 +2307,10 @@ class Army:
         if (techs and best in (U.STALKER, U.SENTRY) and zealot_ok
                 and bot.minerals - bot.reserve_minerals > 400 and not bot.can_spend(best)):
             best = U.ZEALOT
-        # The same whatever waits for gas, also before zealots are allowed freely: better than an idle gateway.
+        # The same whatever waits for gas, also before zealots are allowed freely: better than an idle gateway. Only for gas: with 364 of it
+        # in the bank and 100 to 124 minerals, 11 zealots took the place of stalkers that were a second and a half away.
         idle_bank = config.PVP_HOLD_IDLE_BANK if bot.macro.holding() else config.NO_IDLE_GATES_BANK
-        if (config.NO_IDLE_GATES and core and best in (U.STALKER, U.SENTRY)
+        if (config.NO_IDLE_GATES and core and best in (U.STALKER, U.SENTRY) and bot.vespene - bot.reserve_vespene < gas
                 and bot.minerals - bot.reserve_minerals >= idle_bank and not bot.can_spend(best)):
             best = U.ZEALOT
         # Gas piling up: spend it on stalkers instead of zealots. Not next to immortals: there more stalkers lose fights.
@@ -2426,6 +2435,8 @@ class Army:
             # Enough to hold 12 zerglings together with the probes. 10 of them died in seconds to the banelings and
             # roaches that came next, where 9 stalkers had held.
             return config.RUSH_ZEALOTS
+        if bot.macro.two_gates.on:
+            return bot.macro.two_gates.zealots()
         if bot.macro.under_threat():
             return None
         if not bot.structures(U.CYBERNETICSCORE).ready:
@@ -2437,6 +2448,8 @@ class Army:
     def _affordable(self, t: U) -> bool:
         if t == U.STALKER and self.flak.wanted():
             return self.bot.can_afford(t)       # flyers kill probes and nobody can hit them: nothing else is worth saving for
+        if t == U.SENTRY and self.bot.macro.two_gates.sentry_due():
+            return self.bot.can_afford(t)       # from gas that nothing else needs
         return self.bot.can_spend(t)
 
     async def produce(self) -> None:

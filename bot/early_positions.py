@@ -30,6 +30,7 @@ from sc2.units import Units
 
 from bot import config
 from bot.build_read import WORKERS, Signal
+from bot.per_step import per_step
 from bot.wall import Cell, _footprint, bfs, nearest_walkable
 
 if TYPE_CHECKING:
@@ -226,6 +227,7 @@ class EarlyPositions:
         self.enemy_dist: np.ndarray | None = None   # ground steps to the enemy start
         self.depth: np.ndarray | None = None        # steps behind the natural's opening
         self.middle: Point2 | None = None           # centre of the opening
+        self.ramp: tuple[np.ndarray, Point2] | None = None    # the same two for the top of our ramp
         self.entry: Point2 | None = None            # where a reaper jumps into our main
         self.spot: Point2 | None = None             # where the guard stands
         self.guards: set[int] = set()
@@ -246,6 +248,7 @@ class EarlyPositions:
             gap = wall.gap or wall.line
             self.depth = inside_choke(walk, bot.natural, wall.line, gap)
             self.middle = Point2((sum(x for x, _ in gap) / len(gap) + 0.5, sum(y for _, y in gap) / len(gap) + 0.5))
+        self.ramp = self._top_of_ramp(walk)
         minerals = [m.position for m in bot.mineral_field.closer_than(10, start)]
         if minerals:
             center = Point2((sum(m.x for m in minerals) / len(minerals), sum(m.y for m in minerals) / len(minerals)))
@@ -255,6 +258,17 @@ class EarlyPositions:
             geysers = [g.position for g in bot.vespene_geyser.closer_than(10, start)]
             self.spot = guard_spot(walk, start, minerals, geysers, self.entry or enemy)
         log.info("early positions: choke %s, cliff entry %s, guard at %s", self.middle, self.entry, self.spot)
+
+    def _top_of_ramp(self, walk: np.ndarray) -> tuple[np.ndarray, Point2] | None:
+        """Steps from the upper end of our ramp into the main, and that upper end."""
+        ramp = self.bot.main_base_ramp
+        closed = walk.copy()
+        for p in ramp.points:
+            closed[int(p.y), int(p.x)] = False
+        top = ramp.top_center
+        depth = bfs(closed, [(int(p.x), int(p.y)) for p in ramp.upper])
+        depth[~roomy(walk)] = -1
+        return depth, Point2((top.x + 0.5, top.y + 0.5))
 
     def narrow(self, gate: Stage) -> None:
         """One more pylon closes a part of the opening (bot/gate.py): stand behind what is left of it."""
@@ -281,19 +295,28 @@ class EarlyPositions:
 
     def hold_point(self) -> Point2 | None:
         """The middle of the stalker row behind the natural's opening. None when the map has no choke there."""
-        if self.depth is None or self.middle is None:
-            return None
-        slots = arc_slots(self.depth, self.middle, [(1, DEPTHS["mid"])], 1.0, self._free)
+        return None if self.depth is None or self.middle is None else self._row((self.depth, self.middle))
+
+    @per_step
+    def ramp_point(self) -> Point2 | None:
+        """The same on top of our ramp, for as long as our second base waits (bot/two_gates.py)."""
+        return None if self.ramp is None else self._row(self.ramp)
+
+    def _row(self, opening: tuple[np.ndarray, Point2]) -> Point2 | None:
+        slots = arc_slots(*opening, [(1, DEPTHS["mid"])], 1.0, self._free)
         return slots[0][0] if slots[0] else None
 
-    def holding(self, center: Point2) -> bool:
+    def opening(self, center: Point2) -> tuple[np.ndarray, Point2] | None:
+        """Does the army that waits here stand behind an opening? Then which one: steps from it, and its middle."""
         hold = self.hold_point()
-        return hold is not None and center.distance_to(hold) < 1.5
+        if hold is not None and center.distance_to(hold) < 1.5:
+            return self.depth, self.middle
+        top = self.ramp_point()
+        return self.ramp if top is not None and center.distance_to(top) < 1.5 else None
 
-    def hold_slots(self, counts: dict[str, int]) -> dict[str, list[Point2]]:
+    def hold_slots(self, opening: tuple[np.ndarray, Point2], counts: dict[str, int]) -> dict[str, list[Point2]]:
         names = [n for n in DEPTHS if counts.get(n)]
-        slots = arc_slots(self.depth, self.middle, [(counts[n], DEPTHS[n]) for n in names],
-                          config.FORMATION_SPACING, self._free)
+        slots = arc_slots(*opening, [(counts[n], DEPTHS[n]) for n in names], config.FORMATION_SPACING, self._free)
         return dict(zip(names, slots))
 
     def _free(self, x: int, y: int) -> bool:

@@ -7,6 +7,7 @@ from sc2.units import Units
 
 from bot import config
 from bot.army import Army
+from tests.stand_ins import NO_TWO_GATES
 
 MAIN, NATURAL, THIRD, ENEMY, RAMP, HOLD = (Point2(p) for p in ((40, 45), (68, 42), (100, 38), (140, 110), (52, 52), (74, 48)))
 
@@ -22,7 +23,7 @@ class Nexus:
 def rally(*nexuses, supply=60):
     army = Army.__new__(Army)
     army.bot = bot = NS(start_location=MAIN, natural=NATURAL, main_base_ramp=NS(top_center=RAMP), state=NS(game_loop=0),
-                        scouting=NS(enemy_main_guess=ENEMY),
+                        scouting=NS(enemy_main_guess=ENEMY), macro=NS(two_gates=NO_TWO_GATES),
                         _distance_units_to_pos=lambda units, spot: [u.distance_to(spot) for u in units],
                         early=NS(hold_point=lambda: HOLD, front_base=lambda bases: min(bases, key=lambda b: b.distance_to(ENEMY))))
     halls = [Nexus(i, n) if isinstance(n, Point2) else Nexus(i, *n) for i, n in enumerate(nexuses)]

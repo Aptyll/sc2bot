@@ -32,6 +32,7 @@ from bot.parts import asking, part
 from bot.per_step import per_step
 from bot.power import can_start
 from bot.pvp import hold, tech
+from bot.two_gates import TwoGates
 from bot.wall import _footprint
 
 if TYPE_CHECKING:
@@ -108,6 +109,7 @@ class Macro:
         self._base_blocked: dict[Point2, tuple[float, float]] = {}   # refused by the game since, last refused
         self._base_tries: dict[Point2, list[float]] = {}             # when we sent a probe there
         self._base_paused: dict[Point2, float] = {}                  # left alone until
+        self.two_gates = TwoGates(self)                              # they start two gateways early: units before our second base
 
     # ------------------------------------------------------------- helpers --
     @property
@@ -144,6 +146,7 @@ class Macro:
         self._part("stargates", self.train_stargate)
         self._part("robotics", self.robo_research)
         self._part("cancel", self.cancel_dying)
+        self._part("two_gates", self.two_gates.call_off)
         self._part("walker", self.call_off_walker)
         if self._part("units_first", self.units_first):
             self.units_first_seconds += self.bot.client.game_step / 22.4
@@ -234,8 +237,14 @@ class Macro:
             bot.army.beaten or bot.army.rush.weaker or bot.time - bot.army.outmatched_at < config.BEATEN_SECONDS)
 
     def holding(self) -> bool:
-        """Against Protoss: an attack from two bases is on its way, and we have two that are finished (bot/pvp.py, hold)."""
-        return self.bot.pvp is not None and self.bot.townhalls.ready.amount >= 2 and self._two_base_attack()
+        """Against Protoss: an attack from two bases is on its way, and we have two that are finished (bot/pvp.py, hold).
+
+        If we waited with the second one (bot/two_gates.py) it need not be finished. In a practice game it was begun at 4:53, then came
+        probes and a Twilight Council, and at 5:35 2,850 of ours met 3,900."""
+        if self.bot.pvp is None:
+            return False
+        halls = self.bot.townhalls
+        return (halls.ready.amount >= 2 or self.two_gates.waited and halls.amount == 2) and self._two_base_attack()
 
     @per_step
     def _two_base_attack(self) -> bool:
@@ -258,7 +267,10 @@ class Macro:
         """An early rush kept us on one base, and our army beats what is left of it with ease.
 
         In a practice game against an early pool with Banelings that was so from 3:30 on. But we had just lost a fifth of the
-        army, which blocks a nexus for 90 s: the second base started at 4:42 to 5:07, with 21 probes waiting for it."""
+        army, which blocks a nexus for 90 s: the second base started at 4:42 to 5:07, with 21 probes waiting for it.
+        The same after an attack from one base that we waited for (bot/two_gates.py)."""
+        if self.two_gates.over():
+            return True
         return config.SECOND_BASE_FIRST and self.most_bases < 2 and self.bot.army.rush.ahead
 
     def units_first(self) -> bool:
@@ -328,7 +340,9 @@ class Macro:
         elif (config.PROBES_FROM_BANK and bot.time < config.PROBES_FROM_BANK_UNTIL and self.bases >= 2
               and bot.minerals >= config.PROBES_FROM_BANK_MINERALS):
             wanted = min(config.MAX_WORKERS, wanted + config.PROBES_FROM_BANK_EXTRA)
-        if self.holding():
+        if self.two_gates.few_probes():
+            wanted = min(wanted, config.TWO_GATES_PROBES)
+        elif self.holding():
             wanted = min(wanted, config.PVP_HOLD_PROBES)
         elif self.push_expected() and bot.townhalls.amount == 2:
             wanted = min(wanted, config.PVT_PUSH_PROBES)
@@ -537,7 +551,7 @@ class Macro:
         disruptor comes first."""
         bot = self.bot
         unit = self.robo_unit_wanted() if bot.pvp is not None else None
-        if unit is None or bot.supply_left < 4 or self.losing_early() or self._no_gas_for(unit):
+        if unit is None or bot.supply_left < 4 or self.losing_early() and not self.two_gates.above or self._no_gas_for(unit):
             return None
         return unit if self._robo_free(config.PVP_SAVE_AHEAD) or self._first_robo_soon() else None
 
@@ -736,7 +750,7 @@ class Macro:
                              else self._no_gas_for(U.IMMORTAL) or self.robo_unit_wanted() is not U.IMMORTAL)
         # With an attack on its way the second one comes first too: the observer made it 15 s late for the fight on Ley Lines.
         observer_first = (bot.pvp is None or resp.need_detection or self.eyes_first() is U.OBSERVER or immortal_can_wait
-                          or self.immortals() >= (config.PVP_HOLD_IMMORTALS if self.holding() else 1))
+                          or self.immortals() >= (config.PVP_HOLD_IMMORTALS if self.holding() or self.two_gates.on else 1))
         prism_first = bot.pvp is None or self.immortals() >= min(config.PVP_PRISM_FROM_IMMORTALS, bot.pvp.immortals)
         if bot.pvt is not None:
             prism_first = self.robo_unit_wanted() is None or self.colossi() + self.immortals() >= config.PVT_PRISM_FROM
@@ -949,6 +963,8 @@ class Macro:
         if rush.imminent and not rush.air or bot.scouting.read.response.rushed and bot.time < config.RUSH_LOW_GAS_UNTIL:
             return 2 if self.gas_is_free() else 1
         early = max((n for second, n in config.PVT_GASES if self.plan_time() >= second), default=0) if self.colossi_early() else 0
+        if self.two_gates.on:
+            return 2 if self.count(U.GATEWAY) >= 2 else 1        # stalkers and immortals from 2:00 on
         if self.bases < 2 or bot.time < config.THIRD_GAS_TIME and not early:
             # The second one after the core: it used to be bought 12 s before, and 200 gas then lay unused at 2:30.
             return 1 if bot.supply_used < 20 or (config.CORE_BEFORE_GAS and not self.count(U.CYBERNETICSCORE)) else 2
@@ -1051,7 +1067,8 @@ class Macro:
         if self.bases >= 2 and (bot.army.giving_ground or self.losing_early()):
             return False
         # The same with one base left: with the natural gone, we used to save 400 for the next one mid-attack.
-        if bot.army.rush.weaker or n == 1 and bot.natural is not None and bot.army.rush.covered(bot.natural):
+        weaker = bot.army.rush.weaker and not self.two_gates.over()
+        if weaker or n == 1 and bot.natural is not None and bot.army.rush.covered(bot.natural):
             return False
         # Not from the money for the next round of units. At 500 banked we ordered a nexus, had 100 left, took it back for
         # the units, had 500 again and ordered the next one, twice a second.
@@ -1060,6 +1077,8 @@ class Macro:
         if bot.already_pending(U.NEXUS) or bot.worker_en_route_to_build(U.NEXUS):
             return False
         if n == 1:
+            if self.two_gates.on:
+                return self.two_gates.over()
             cannons = bot.army.rush.cannons
             if (resp.hold_natural or cannons.rushed and not cannons.natural_is_free()) and not bot.army.rush.beaten:
                 return bot.time > 210 and army >= 8
@@ -1151,6 +1170,8 @@ class Macro:
             return await self.build_near_pylon(U.GATEWAY)
         # An early pool or a proxy: more gateways at once, without waiting for the core.
         early_gates = 1 if not (resp.rushed or bot.army.rush.proxied) else 3 if bot.minerals >= 350 else 2
+        if self.two_gates.on and bot.can_afford(U.GATEWAY) and self.two_gates.second_gateway():
+            return await self.build_near_pylon(U.GATEWAY)
         core_money = 0 if resp.rushed or self.count(U.CYBERNETICSCORE) else 150  # against barracks we need stalkers
         if self.count(U.GATEWAY) < early_gates and bot.minerals >= 150 + core_money:
             return await self.build_near_pylon(U.GATEWAY)
@@ -1167,7 +1188,10 @@ class Macro:
             for w in bot.workers.filter(lambda w: w.orders and w.orders[0].ability.id == AbilityId.PROTOSSBUILD_NEXUS):
                 w.stop()  # the nexus was paid for when the probe set out: this gives the 400 back
                 self._forget_base_try(w.order_target)
-        unit = bot.army.rush.units_first()
+        second_base = self.two_gates.over() and self.want_nexus()
+        # Waiting on our ramp, the first immortal comes before two more stalkers: the robotics facility stood idle from 3:05 to 3:33.
+        unit = self.immortal_due() if self.two_gates.above and not self.immortals() else None
+        unit = unit or (bot.army.rush.units_first() if not second_base else None)
         if unit is not None:
             self.saving_for = unit
             return False
@@ -1180,10 +1204,12 @@ class Macro:
                 return True
         # A robotics facility against Protoss never waits: 45 stalkers and one immortal lost to 8 immortals every time.
         # Not even while units come first: the warpgates took all the money, and it stood idle for 38 s at 6:16.
-        unit = self.immortal_due()
+        unit = self.immortal_due() if not second_base else None
         if unit is not None:
             self.saving_for = unit
             return False
+        if self.two_gates.on and not second_base:
+            return await self.two_gates.build()
         if self.holding() and not self.units_first():
             return await self._build_to_hold()
         due = self.robo_due()       # the same against Terran
@@ -1332,7 +1358,8 @@ class Macro:
         self._drop_third()
         gates = self.count(U.GATEWAY)
         building = gates - bot.structures({U.GATEWAY, U.WARPGATE}).ready.amount
-        wanted = (U.GATEWAY if gates < config.PVP_HOLD_GATES else U.ROBOTICSFACILITY if not self.count(U.ROBOTICSFACILITY) else None)
+        enough = config.TWO_GATES_BESIDE_BASE if self.two_gates.above else config.PVP_HOLD_GATES
+        wanted = (U.GATEWAY if gates < enough else U.ROBOTICSFACILITY if not self.count(U.ROBOTICSFACILITY) else None)
         if wanted is not None:
             if bot.can_afford(wanted):
                 return await self.build_near_pylon(wanted)
@@ -1362,7 +1389,8 @@ class Macro:
         for w in bot.workers.filter(lambda w: w.orders and w.orders[0].ability.id == AbilityId.PROTOSSBUILD_NEXUS):
             w.stop()
             self._forget_base_try(w.order_target)
-        if bot.time - self._held_since < config.PVP_HOLD_LOOK or not bot.scouting.read.has(Signal.TIMING_ATTACK):
+        if (bot.time - self._held_since < config.PVP_HOLD_LOOK or not bot.scouting.read.has(Signal.TIMING_ATTACK)
+                or bot.townhalls.ready.amount < 2):         # what is being built is our second one
             return
         for n in bot.townhalls.not_ready:
             if n.build_progress < config.PVP_HOLD_DROP:
