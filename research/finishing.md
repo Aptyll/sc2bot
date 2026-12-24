@@ -74,3 +74,28 @@ below 1.5 a big attack is a coin flip. The damage-and-hit-points measure predict
 
 `tools/ghost.py` plays the bot against a copy of a ladder opponent: same units, bases and workers at the same times as in the
 replay. It does not dodge or cast like the real one, so it is easier to beat; `--strength 1.3` gives it 30% more army.
+
+Old against new on eight copied opponents with 30% more army, same seed, stopped at 18:00:
+
+| Copy of | Old bot | Killed / lost | New bot | Killed / lost |
+| --- | --- | --- | --- | --- |
+| Vesper (31:42) | not finished | 61,450 / 27,750 | won 12:31 | 37,675 / 6,250 |
+| LoveBuzz | not finished | 45,925 / 16,275 | won 15:06 | 32,375 / 10,525 |
+| Blinkstep | won 16:40 | 30,200 / 13,950 | won 15:14 | 27,875 / 9,200 |
+| PaperCuts | won 14:25 | 28,100 / 10,325 | won 13:41 | 26,750 / 6,575 |
+| v1 | won 17:10 | 32,975 / 17,275 | won 16:40 | 35,650 / 16,925 |
+| Prodoc | won 14:35 | 30,675 / 5,500 | won 13:49 | 30,425 / 12,550 |
+| Murmur | won 13:18 | 21,550 / 3,375 | won 13:13 | 21,175 / 4,900 |
+| Voltron | not finished | 37,225 / 16,875 | not finished | 10,475 / 2,950 |
+
+**New: 7 of 8 won, 3.2 killed per 1 lost. Old: 5 of 8 won, 2.6.** One game each, so this shows the direction, not the size. In
+the Voltron copy the new bot stood at full supply with up to 13,000 banked against an army of the same size. Since then a
+big bank lowers the lead it asks for. `tools/finish_lab.py` (an enemy that lifts its last buildings to where nobody can
+walk) was won at 10:07.
+
+What went wrong on the way, so nobody tries it again:
+
+- Attacking at 1.05 times their army: strikes turned round at their army again and again, and the Blinkstep copy was not
+  finished at 18:00 with 23,000 lost, against 9,200 with 1.4.
+- Attacking on an old look: at 8:12 their army was already on its way past ours. A good part of it must have been seen lately.
+- Closing out by kills against losses alone: once it sent everyone, without retreat, into an army that had grown back.
