@@ -422,6 +422,8 @@ class Strike:
         n = group_size(fit.amount, guards.amount, self.pressing, self.units().amount if config.LEAD else 0)
         if self.early:
             n = min(fit.amount, home.amount - len(along) - keep)
+        fit = fit.tags_not_in(self.army.flak.keep(home, home.amount - len(along) - n))
+        n = min(n, fit.amount)
         posts = self.army.posts
         if from_one_post and posts.active:
             halves = [fit.filter(lambda u, g=g: posts.group.get(u.tag) == g) for g in (0, 1)]
@@ -739,6 +741,11 @@ class Strike:
         self._trouble = None
         attackers = [e for e in threats if e.type_id not in WORKERS]
         coming = self.bot.scouting.incoming_army()
+        if coming and army.guarded:
+            # The home guard deals with these. 34 units used to turn around with it, for six Mutalisks.
+            where, worth = army.guarded
+            if coming.center.distance_to(where) < config.GUARDED_NEAR and coming.value <= config.GUARDED_VALUE * worth:
+                coming = None
         if not attackers and coming and self.bot.time - coming.last_seen <= 8.0:
             # Their army walks to our bases and slipped past the strike: go back before it arrives, not after.
             home_value = army.value(army.units().tags_not_in(army.detached))

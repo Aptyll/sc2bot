@@ -130,7 +130,7 @@ def _army(out: int, stalkers: int, sentries: int):
     everyone += [_Unit(100 + i, U.SENTRY) for i in range(sentries)]
     bot = NS(state=NS(upgrades=set()), pvp=None, templar=NS(busy=lambda u: False))
     army = NS(bot=bot, detached={i: "strike" for i in range(out)}, posts=NS(active=False),
-              units=lambda: Units(everyone, bot), rally_point=lambda: Point2((0, 0)))
+              units=lambda: Units(everyone, bot), rally_point=lambda: Point2((0, 0)), flak=NS(keep=lambda home, most: set()))
     return Strike(army)
 
 
