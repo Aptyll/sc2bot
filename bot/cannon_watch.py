@@ -373,7 +373,11 @@ class CannonWatch:
         health = sum(u.health + u.shield for u in army)
         if not self.rush.nest.storming and (fire * GUN_DPS > (config.CANNON_UNITS_ON if before else config.CANNON_UNITS) * health
                                             or self._guarded(order[0].place)):
-            return False
+            # Nobody leaves one that falls in a moment: three Stalkers without a scratch walked away from a cannon with 7 hit points, and
+            # it had its shields back when they came again.
+            order = [p for p in order if before and p.hp < config.CANNON_LAST_BLOW * rate]
+            if not order:
+                return False
         if not before:
             log.info("[%s] cannon rush: %d units go for %d buildings, a %s first, %.0f s under fire", self.bot.time_formatted, army.amount,
                      len(there), order[0].kind.name, fire)

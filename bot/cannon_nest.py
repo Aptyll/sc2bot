@@ -1,8 +1,8 @@
 """Finished cannons beside us: nobody works in their reach, nobody goes there one at a time.
 
 Why this exists (2026-12-24, practice games on three maps against three cannons in the far corner of our main with a Gateway and a
-Robotics Facility behind them, research/early-rushes.md): all three were lost, the first at 4:14, and 143 probes died. The first ones
-mined where the cannons reach them, one after the other. Most of the others ran after a single Zealot or Stalker that stood beside the
+Robotics Facility behind them, research/early-rushes.md): all three were lost, the first at 4:14, and 143 probes died. About half of
+them mined where the cannons reach them, one after the other. The others ran after a single Zealot or Stalker that stood beside the
 cannons. Our units went in one by one, as they were finished: three cannons kill a Stalker in two and a half seconds.
 
 - **Mineral fields and geysers in their reach** are left alone, the others of the same base are not (`fields`, Economy.under_guns).

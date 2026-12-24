@@ -1120,6 +1120,7 @@ CANNON_FIRE = 6.0                 # cannon-seconds that probes stand under fire:
 CANNON_FIRE_ON = 9.0              # once they are there
 CANNON_UNITS = 0.45               # units go when it costs this share of their health, and go on up to the next. What stands there cost more
 CANNON_UNITS_ON = 0.7
+CANNON_LAST_BLOW = 2.5            # who is there finishes a building that falls within so many seconds in any case
 CANNON_ROOM = 4                   # so many Zealots find room beside a cannon that stands between pylons
 CANNON_MELEE_STEP = 1.5           # on their way to a building they attack who is this close
 CANNON_AMONG = 14.0               # enemies this close to those buildings belong to them. Few: worth this share of our army at most

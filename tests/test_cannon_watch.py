@@ -138,7 +138,7 @@ def watch():
     army = SimpleNamespace(worker_defenders=set(), units=Some, enemy_fighters=Some)
     w = CannonWatch(SimpleNamespace(bot=bot, army=army))
     w._seen_at = np.full(100, bot.time - 5.0)
-    w.set = lambda *there: setattr(w, "pieces", lambda: [(SimpleNamespace(name=p.kind.name), p) for p in there])
+    w.set = lambda *there: setattr(w, "pieces", lambda: [(SimpleNamespace(name=p.kind.name, position=p.place), p) for p in there])
     w.set()
     return w
 
@@ -217,6 +217,20 @@ def test_zealots_find_no_room_beside_three_cannons_and_stalkers_do(watch):
     watch.step = watch._at_it.update(units=False)
     watch.set(three[0])
     assert watch.units_go(Going(fighters(4, 2)))            # one alone
+
+
+def test_nobody_leaves_a_cannon_that_falls_in_a_moment(watch):
+    # Persephone, 4:46: 7 hit points left, three Stalkers without a scratch beside it, and all of them went back.
+    watch.rush.nest, watch._send = SimpleNamespace(storming=False), lambda army: None
+    weak = Piece(U.PHOTONCANNON, Point2((65, 25)), 58)
+    watch.set(cannon(60, 25), weak, cannon(62, 29))
+    three = Going(fighters(0, 3))
+    assert not watch.units_go(three)                        # they don't start such a thing
+    watch._at_it["units"] = True
+    assert watch.units_go(three) and watch.goal.position == weak.place
+    watch.goal = None
+    watch.set(cannon(60, 25), cannon(65, 25), cannon(62, 29))
+    assert not watch.units_go(three)
 
 
 def test_the_way_from_one_to_the_next_counts_for_those_who_walk_it():

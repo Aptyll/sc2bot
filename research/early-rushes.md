@@ -396,7 +396,35 @@ cannon at 1:41, with a pylon on either side. Two more bit our probes at the natu
   of them died, but six to ten of our probes did nothing else in that time. Units that shoot now take him first: his
   last cannon was placed at 2:54 and 3:20 on two maps instead of 3:23 and 3:45.
 - **No pylon in reach of a finished cannon**: three in a row went up at the same place and were shot by the same cannon.
-- Not solved: cannons that do get finished in our main. Then he makes units there, and ours go for them a few at a time.
+
+### When the cannons in our main do get finished (`bot/cannon_nest.py`)
+
+The same practice rush, but our probes were told to leave the cannons alone, so three stood in a corner of our main by 3:20, with a
+Gateway and a Robotics Facility behind them. One game per map, up to 10:00:
+
+| | Torches | Persephone | Ultralove |
+|---|---|---|---|
+| Before | lost at 4:14, 36 probes dead | lost at 8:22, 51 dead | lost at 8:01, 56 dead |
+| Now | 56 probes, 6 dead, army 3,236 against 150 | 60 probes, 10 dead, 3,670 against 0 | 64 probes, 10 dead, 5,709 against 0 |
+
+What went wrong before: probes went on mining and taking gas where a cannon reaches them, one died every five seconds. Others attacked
+the one Zealot that stood beside the cannons. Units went in one by one, and no second nexus was begun because a cannon was near.
+
+- **Nobody works in their reach.** The mineral fields and geysers there are left alone, the others of the same base are not. When they
+  reach every field, the probes mine at the place of our next base.
+- **What stands in their reach is no attack.** The army waits between the cannons and our nexus, one step out of reach, shoots who is in
+  range from there and fights who comes out.
+- **Then everybody at once**, when we beat their units and all cannons together (1.4 times their strength), and not while somebody
+  attacks us elsewhere. In there they shoot his units first, then one building after the other.
+- **Zealots count for what they do.** They have to walk up to each cannon, and only about four find room beside one. Counted like
+  Stalkers, eight Zealots looked strong enough for three cannons, killed one, and all of them died.
+- **A cannon that falls in a moment is finished.** Three Stalkers without a scratch walked away from one with 7 hit points.
+- **A lost Cybernetics Core is built again at once**, wherever there is power and nobody shoots, also at our second base. In one lost
+  game the cannons killed it at 3:48 and the next one came at 5:34, because every tidy place was too close to an enemy: 600 gas lay
+  there, and we had only Zealots.
+
+Not solved: a cannon that reaches the nexus itself takes 90 s to kill it, and five units are not there before (Torches: main nexus lost at
+4:33, the game went on from the second base).
 
 ## One Bunker beside our natural
 
