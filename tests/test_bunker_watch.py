@@ -7,6 +7,7 @@ from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 
 from bot import config
+from bot.army import Army
 from bot.build_read import BuildRead, EnemySnapshot
 from bot.bunker_watch import BunkerWatch, bunker_crew, stops_around
 from bot.rush import RushDefense
@@ -173,3 +174,16 @@ def test_the_look_goes_along_the_open_side():
     left, front, right, _ = stops_around(NATURAL, MINERALS)
     assert front.distance_to((50 - config.BUNKER_LOOK_RING, 50)) < 0.01
     assert left.distance_to(right) > config.BUNKER_LOOK_RING
+
+
+def test_a_bunker_out_of_our_sight_counts_as_whole():
+    # The game lists it with 0 health. Our first stalkers went for it, saw it, turned round and went again, three times a second.
+    def strength(health):
+        army = Army.__new__(Army)
+        army._dps = lambda attacker, target: 20.0 if target.type_id is U.BUNKER else 10.0
+        bunker = NS(type_id=U.BUNKER, health=health, shield=0)
+        marine, stalker = NS(type_id=U.MARINE, health=45, shield=0), NS(type_id=U.STALKER, health=80, shield=80)
+        return army._side([marine, bunker], [stalker]).hp, army._side([stalker], [marine, bunker]).dps
+    assert strength(health=0) == strength(health=400)
+    assert strength(health=100)[0] == 145                   # seen, and nearly down
+    assert strength(health=0)[1] > 18                       # we shoot at the bunker most of the time

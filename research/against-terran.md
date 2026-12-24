@@ -594,3 +594,21 @@ A ship that jumped in can't jump home for 71 seconds. It flies, and Stalkers are
 sent them to the ships one by one, as in the lost match. That rule leaves Battlecruisers alone now.
 
 Not tried: Yamato Cannons (they reach further than the distance our Stalkers wait at), and ships that come with Vikings or Marines in Medivacs.
+
+## A Bunker we only remember
+
+BenBotBC beat us a second time (match 5231602, 18:24). His first Bunker beside our natural was cancelled at 1:40, as it should be. The second stood 25 cells away on the road to him, with three or four Marines in it.
+Four Stalkers died there one by one between 4:33 and 4:54, and what followed them met a sieged tank: 1,900 lost for 1,025 before 5:40.
+
+The bot compares both sides before it sends anybody at such a building. The game lists a building out of our sight with 0 health, so on paper the Bunker was four Marines standing in the open, and three units were enough.
+As soon as they saw it, it had 400 health, was far too strong, and they turned round. Out of sight it was weak again.
+The orders in the replay show it: from 4:11 on four to seven a second to attack the Bunker, mixed with orders to walk home.
+
+A building that shoots now counts as whole while we only remember it (`hit_points` in `bot/judge.py`; the forecast of a fight already did that, the simpler sums did not). The match played again against a copy of him, two games each:
+
+| | times they turned round | who goes, and when |
+|---|---|---|
+| before | 61 and 17 | 3 units, from 3:48 on |
+| now | 0 and 0 | 6 units at 4:31, once |
+
+The same sums are used for Planetary Fortresses, Spine Crawlers and Photon Cannons, so an attack on one of these starts with a truer picture too.
