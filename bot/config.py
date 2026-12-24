@@ -796,8 +796,8 @@ ARMY_UNSEEN = 500.0               # ...by this factor plus this much (ladder rep
 ARMY_GROWTH = 900.0               # ...and it grows about this much per minute since we saw the units we count
 ARMY_INFO_SECONDS = 75.0          # without a look at their army, main or natural this recent we know too little
 GREEDY_ARMY_SHARE = 0.9           # before STRIKE_FROM: go only if their army, as far as we know it, is under this share of ours
-PRESS_LEAD = 1.4                  # nearly full and this much more than our guess of their army: go now. On the ladder our
-                                  # attacks killed 1.8 per 1 lost from 1.5 times their army on, and 0.9 below that
+PRESS_LEAD = 1.4                  # nearly full and this much more than our guess of their army: go now. Attacks between 1.5 and
+                                  # 2 times their army killed 2.5 per 1 lost against Zerg, 1.1 against Terran, 0.7 against Protoss
 PRESS_FROM = 7 * 60 + 30
 PRESS_SUPPLY = 183                # really used, room kept free for templar not counted...
 PRESS_LOCATED = 0.5               # ...and this share of their known army seen in the last PRESS_LOCATED_SECONDS: an army
