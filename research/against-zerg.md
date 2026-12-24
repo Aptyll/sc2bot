@@ -101,6 +101,20 @@ Now it builds 70% stalkers as soon as roaches and ravagers are a quarter of what
 | Our army at 6:00 | 2,080, 2,280, 1,850 | 2,810, 2,690, 2,480 |
 | Killed and lost by 9:00 | 20,375 and 10,000 | 22,475 and 7,825 |
 
+**A nydus worm in our main** (`nydus`, from 4:55 on, and `nydus_late`, 8:20). The worst find of the night: the whole army stood 40 steps
+away and left the worm alone for 80 seconds, because the rule against enemy buildings on our side wants twice their army first. 31
+probes and the cybernetics core were gone. Measured in the client: a worm has all 300 hit points at once, opens after 14.3 seconds, and
+has 3 armor until then. A stalker needs 27 seconds of shooting for it, a probe 160. Then one unit walks out every 0.4 seconds.
+
+Now the closest units go the moment it shows, as many as kill it before it opens. Up to 12 probes help only when no units are near
+enough. Whoever stands next to an open worm shoots it first, and no attack of ours leaves while one stands there (`bot/worm.py`,
+`BULWARK_WORMS`).
+
+| Practice game | Before | Now |
+| --- | --- | --- |
+| 5:00, Torches | 31 probes lost, 33 left at 6:30, 2,580 army | four worms, all dead before they opened, no probe lost to them, 64 probes and 4,040 army at 6:30 |
+| 5:00, Pylon | | four worms, one unit came out of the first, no probe lost |
+@@LATE@@
 **Mutalisks in an open fight** are no reason for other units. For the same money 30 stalkers beat 90 zerglings with 12 mutalisks 4 times
 out of 4, killing 3.4 per 1 lost. With 2 or 5 phoenixes or 3 archons instead of some of them it was 1.9 to 2.3. 37 stalkers beat 60
 zerglings with 20 mutalisks 4 times out of 4. What mutalisks cost us in full games is probes.
