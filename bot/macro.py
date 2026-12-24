@@ -355,14 +355,15 @@ class Macro:
         targets: list[Unit] = []
         if self.first_eyes_pending():
             targets += [r for r in bot.structures(U.ROBOTICSFACILITY).ready if not r.is_idle]
-        if bot.pvt is not None and bot.pvt.first and not self.no_time_for_colossi():
+        if (bot.pvt is not None and bot.pvt.first and not self.no_time_for_colossi()
+                or bot.pvz is not None and config.PVZ_EARLY and self.colossi() <= config.PVZ_COLOSSI_FIRST):
             targets += [r for r in bot.structures(U.ROBOTICSFACILITY).ready
                         if r.orders and "COLOSSUS" in r.orders[0].ability.id.name]
+        if self._energy_for_a_colossus() and not targets:
+            casters = casters.filter(lambda n: n.energy >= 100)      # the rest is for the first colossus and the lance
+            if not casters:
+                return
         if self.colossi_early():
-            if self.colossi() < 1 and self.count(U.ROBOTICSBAY) and not targets:
-                casters = casters.filter(lambda n: n.energy >= 100)      # the rest is for the first colossus and the lance
-                if not casters:
-                    return
             targets += [b for b in bot.structures(U.ROBOTICSBAY).ready if b.orders]
         if self.holding():
             targets += [r for r in bot.structures(U.ROBOTICSFACILITY).ready if r.orders and "IMMORTAL" in r.orders[0].ability.id.name]
@@ -394,6 +395,16 @@ class Macro:
             caster = casters.closest_to(t)
             caster(AbilityId.EFFECT_CHRONOBOOSTENERGYCOST, t)
             return
+
+    def _energy_for_a_colossus(self) -> bool:
+        """The first one is begun soon. Against Zerg it went without chrono boost for 16 s in a practice game: all energy was used up."""
+        if self.colossi() >= 1:
+            return False
+        if self.bot.pvz is not None:
+            bay_in, robos = self.bay_in(), self.bot.structures(U.ROBOTICSFACILITY).ready
+            return (self.bot.pvz.colossi > 0 and bool(robos) and bay_in is not None and bay_in < config.PVZ_CHRONO_FOR_BAY
+                    and not self.under_threat())
+        return self.colossi_early() and self.count(U.ROBOTICSBAY) > 0
 
     @staticmethod
     def _is_researching(s: Unit) -> bool:
@@ -604,7 +615,8 @@ class Macro:
                 return U.ROBOTICSFACILITY
             bay = bot.structures(U.ROBOTICSBAY)
             if (plan.bay and plan.colossi and not self.count(U.ROBOTICSBAY) and not self.small_army()
-                    and bot.structures(U.ROBOTICSFACILITY).ready and not self._no_gas_for(U.ROBOTICSBAY)):
+                    and bot.structures(U.ROBOTICSFACILITY).ready and not self._no_gas_for(U.ROBOTICSBAY)
+                    and (bot.pvz is None or not self.third_base_first())):
                 return U.ROBOTICSBAY
             if (bot.pvt is not None and can_start(bay) and self.upgrade_state(Up.EXTENDEDTHERMALLANCE) == 0
                     and self.enough_for_lance() and not self.third_base_first()):
@@ -620,16 +632,18 @@ class Macro:
         return unit if self._robo_free(config.PVT_SAVE_AHEAD) else None
 
     def early_colossus(self, unit: U | None) -> bool:
-        """The first ones against Terran wait for their six supply with the money put aside. Else gateways and probes take every
-        two that come free: the bay stood at 4:32, the first colossus was begun at 5:02."""
-        plan = self.bot.pvt
-        return (config.PVT_FIRST_PUSH and unit is U.COLOSSUS and plan is not None and self.colossi() < plan.first
-                and self.bot.supply_used < config.ROBO_FIRST_SUPPLY)
+        """The first ones against Terran and Zerg wait for their six supply with the money put aside. Else gateways and probes take
+        every two that come free: the bay stood at 4:32, the first colossus was begun at 5:02."""
+        pvt, pvz = self.bot.pvt, self.bot.pvz
+        first = (pvt.first if pvt is not None and config.PVT_FIRST_PUSH
+                 else config.PVZ_COLOSSI_FIRST if pvz is not None and config.PVZ_EARLY else 0)
+        return unit is U.COLOSSUS and self.colossi() < first and self.bot.supply_used < config.ROBO_FIRST_SUPPLY
 
     def third_base_first(self) -> bool:
         """The third nexus is due and not placed yet. It fits in before the first colossus. Once that one held its money back, and then
         its longer range did while it waited for gas, the nexus came at 5:16 in one game, 45 seconds later than in the others."""
-        return self.bases == 2 and self.bot.time < config.PVT_THIRD_FIRST_UNTIL and self.want_nexus()
+        until = config.PVT_THIRD_FIRST_UNTIL if self.bot.pvz is None else config.PVZ_THIRD_FIRST_UNTIL
+        return self.bases == 2 and self.bot.time < until and self.want_nexus()
 
     def colossi_early(self) -> bool:
         """Against Terran: robotics facility and bay come before Twilight Council, forge and a second observer, and more geysers
@@ -719,6 +733,9 @@ class Macro:
         from bot.build_read import CLOAK_UNITS
 
         bot, plan = self.bot, self.bot.pvt
+        if (bot.pvz is not None and bot.time < config.PVZ_SECOND_OBSERVER and not bot.scouting.read.response.need_detection
+                and self.robo_unit_wanted() is U.COLOSSUS):
+            return False
         if bot.time > config.SECOND_OBSERVER_FROM:
             return True
         if not bot.scouting.read.response.need_detection:
@@ -840,7 +857,8 @@ class Macro:
                 return U.DISRUPTOR
             return U.IMMORTAL if self.immortals() < bot.pvp.immortals else None
         if bot.pvz is not None:
-            return U.COLOSSUS if bot.structures(U.ROBOTICSBAY).ready and self.colossi() < bot.pvz.colossi else None
+            bay_in = self.bay_in()
+            return U.COLOSSUS if bay_in is not None and bay_in <= config.PVZ_SAVE_FOR_BAY and self.colossi() < bot.pvz.colossi else None
         if bot.pvt is not None:
             return bot.pvt.next_unit(self.colossi(), self.immortals(), self.bay_in())
         immortals_early = bot.midgame.immortals if bot.midgame_tech and bot.time > config.IMMORTALS_FROM else 0
@@ -869,6 +887,10 @@ class Macro:
         if unit is None:
             return 0
         robos, plan = self.bot.structures(U.ROBOTICSFACILITY).ready, self.bot.pvt
+        if self.bot.pvz is not None and config.PVZ_EARLY and not self._army_now():
+            # We were full at 9:00 with 51 stalkers and one colossus, so the second one came at 10:28.
+            missing = max(0, self.bot.pvz.colossi - self.colossi())
+            return int(min(missing, config.ROOM_PER_ROBO * robos.amount) * self.bot.calculate_supply_cost(unit))
         # Against Terran also for the one that comes after the unit being built.
         n = len(can_start(robos)) if plan is None else robos.amount
         if plan is not None and config.ROOM_FOR_PLAN:
@@ -921,6 +943,8 @@ class Macro:
             return False
         if not bot.structures(U.ROBOTICSFACILITY).ready:
             return False    # the room is for one still to be built
+        if bot.pvz is not None and config.PVZ_EARLY and not self._robo_free(config.PVT_SAVE_AHEAD):
+            return False    # or for the one after the next
         cost = bot.calculate_cost(self.robo_unit_wanted())
         return bot.minerals < cost.minerals or bot.vespene < cost.vespene
 
@@ -1443,9 +1467,10 @@ class Macro:
         return False
 
     def robo_burn(self) -> int:
-        """Supply a robotics facility takes while a pylon is built. Against Terran it is what the next unit really costs, 4 or 6:
-        with 2 we had less than two supply left for 15 to 19 s between 3:20 and 5:10."""
-        unit = self.robo_unit_wanted() if config.PVT_FIRST_PUSH and self.bot.pvt is not None else None
+        """Supply a robotics facility takes while a pylon is built. Against Terran and Zerg it is what the next unit really costs, 4
+        or 6: with 2 we had less than two supply left for 15 to 19 s between 3:20 and 5:10."""
+        early = config.PVT_FIRST_PUSH and self.bot.pvt is not None or config.PVZ_EARLY and self.bot.pvz is not None
+        unit = self.robo_unit_wanted() if early else None
         return 2 if unit is None else int(self.bot.calculate_supply_cost(unit))
 
     async def pylon_for_the_dark(self) -> bool:

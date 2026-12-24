@@ -81,6 +81,23 @@ In the first mutalisk game the bot paid for phoenix guards and colossi at once, 
 first. In the second one the spire was seen only at 7:14, after the bay was bought, and the bay stood idle while more than a third of
 their army flew. **Mutalisks are the case where the colossus tech costs more than it gives.**
 
+**Three of them from 7:15 on.** In a test match on 2026-12-24 Atlas, the ladder's best bot, sent zerglings to several of our bases from 7:10 on and
+came at 8:28 with 70 zerglings and 20 hydralisks. Our first colossus was out at 8:40, the second at 9:58, and we lost at 10:50. That moment played
+on for 150 seconds with today's bot, every army worth the same minerals (the tech stood already):
+
+| Our army at 8:28 | Went well | Killed | Lost | Our army left | Probes left |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 30 stalkers, as it was | 1 of 5 | 10,790 | 13,270 | 724 | 24 |
+| 25 stalkers, 2 colossi | 3 of 5 | 12,770 | 10,040 | 2,238 | 40 |
+| 23 stalkers, 3 colossi | 5 of 5 | 14,440 | 5,630 | 4,354 | 63 |
+| 18 stalkers, 5 colossi | 4 of 4 | 14,050 | 5,788 | 4,310 | 61 |
+
+One moment of one match, so it shows how much colossi are worth against such an army, not how often we meet it. The time for them was there: 230
+to 400 gas lay unused from 4:50 to 6:30, and recorded Masters Zergs have half our army until 8:00 ([human-zergs.md](human-zergs.md)). So the robotics
+facility comes at 4:50 now instead of 5:50, the bay as soon as it stands, and money, chrono boost and supply wait for the first colossi. In practice
+games the first one was out at 7:35 instead of 8:40, the second at 8:20, with as many units as before at 6:30 and 7:00. A bay also puts off the
+Void Rays against roaches until two colossi are out: one tech after the other. `BULWARK_PVZ_EARLY=0` brings the old times back.
+
 ## What a human Zerg might try
 
 **Roaches and ravagers at our door at 4:20** (`ravager_allin` in `tools/zerg_lab.py`, 40% free units). All three quick games were won,
