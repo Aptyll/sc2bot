@@ -31,6 +31,7 @@ from bot.hunters import Hunters
 from bot.macro import Macro
 from bot.midgame import Evidence, MidgamePlan, make_plan, tech_on
 from bot.prism import PrismLogistics
+from bot.probe_safety import ProbeSafety
 from bot.recon import GUARD_TARGETS, Recon
 from bot.scouting import Scouting
 from bot.templar import TemplarControl
@@ -55,6 +56,7 @@ class BulwarkBot(BotAI):
         self.evidence = Evidence()      # most of each enemy unit seen at once
         self.midgame = MidgamePlan()    # extra tech wanted on top of the stalker core
         self.economy = Economy(self)
+        self.safety = ProbeSafety(self)
         self.prism = PrismLogistics(self)
         self.enemy_workers_killed = 0
         self.probes_lost = 0
@@ -124,6 +126,7 @@ class BulwarkBot(BotAI):
         await self._run("recon", self.recon.step)          # hallucinated phoenix rotation, phoenix guards
         await self._run("hunters", self.hunters.step)      # phoenix hunting group
         await self._run("third_base", self.third_base.step)  # probes that open a mineral wall
+        await self._run("safety", self.safety.step)        # which mineral lines are too dangerous right now
         await self._run("economy", self.economy.step)      # every remaining probe mines (speed mining)
         await self._run("macro", self.macro.step)          # probes, pylons, buildings, upgrades, chrono
         await self._run("defense", self.defense.step)      # cannons and batteries
@@ -197,6 +200,7 @@ class BulwarkBot(BotAI):
             "army_value": round(self.army.value(self.army.units())),
             "enemy_workers_killed": self.enemy_workers_killed,
             "probes_lost": self.probes_lost,
+            "probe_flights": [self.safety.left, self.safety.ducked, round(self.safety.closed_seconds)],
             "enemy_bases": self.scouting.snapshot().bases,
             "enemy_types_seen": len(self.scouting.first_seen),
             "enemy_nat_at": self.scouting.enemy_natural_at,
@@ -258,6 +262,7 @@ class BulwarkBot(BotAI):
             self.hunters.on_enemy_destroyed(seen.type_id, seen.position)
         if unit_tag in self._my_worker_tags:
             self.probes_lost += 1
+            self.safety.on_probe_lost(unit_tag)
         self.reserved_workers.discard(unit_tag)
         self.army.on_unit_destroyed(unit_tag)
         self.economy.on_unit_destroyed(unit_tag)
@@ -285,6 +290,7 @@ class BulwarkBot(BotAI):
                 "timeline": self.timeline,
                 "prism": self.prism.history,
                 "strikes": self.army.strike.history,
+                "probe_flights": self.safety.history,
                 "speed_mine_commands": self.economy.speed_mine_commands,
                 "errors": self.errors,
                 "hallucination_lifetimes": [round(x, 1) for x in self.recon.lifetimes],

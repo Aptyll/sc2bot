@@ -41,6 +41,32 @@ EXTRA_WORKERS_AHEAD = 4           # keep building a few probes for the next base
 # An extra nexus beside the natural for more probes was tried too and did not pay: research/early-game.md.
 CHRONO_PROBES_FIRST = _flag("BULWARK_CHRONO_PROBES", True)
 
+# Probes leave a mineral line that is being shot up and come back when it is over (bot/probe_safety.py). Costs are in
+# minerals, times in seconds.
+PROBE_SAFETY = _flag("BULWARK_PROBE_SAFETY", True)
+RAID_CHECK_FRAMES = 4             # look for raiders this often (22.4 frames a second)
+PROBE_WORTH = 100.0               # what a lost probe costs: 50 to replace it, and what it would have mined until then
+PROBE_MINES = 0.93                # minerals per second
+RAID_SECONDS = 20.0               # a raid nobody stops goes on about this long
+RAID_MIN_RATE = 40.0              # raiders that kill less than this per second never stop a base (one reaper or zergling: 25)
+RAID_WIN_RATIO = 1.2              # our units there are this much stronger: the raid ends when they have won
+RAID_DEFENDER_RANGE = 9.0         # units of ours this close to a raider are fighting it
+RAID_LEAD_SECONDS = 1.0           # leave this long before the raiders are in range...
+RAID_LEAD_MAX = 5.0               # ...but not when they are further away than this
+RAID_UNPROVEN = 0.7               # raiders count this much until they have hit a probe...
+RAID_FAR_REACH = 9.0              # ...and not at all if they reach this far: tanks mostly shoot at the army
+RAID_EVIDENCE_SECONDS = 4.0
+RAID_MARGIN = 3.0                 # a closed line opens when nobody is within reach plus this...
+QUIET_SECONDS = 3.0               # ...for this long
+LEAVE_MIN_CREW = 8                # a base with fewer probes is priced as if it had this many
+CROWDED_LOSS = 0.6                # share of the mining lost at a base that has to take everybody
+EXPOSED_SECONDS = 3.0             # the raiders shoot this long before the probes are out of reach
+CHASE_SECONDS = 25.0              # raiders at the next base this soon after the probes ran came after them...
+CHASE_KILLS = 0.5                 # ...and kill this share of what they would kill if the probes stood still
+REOPEN_SHARE = 0.3                # probes come back when staying costs less than this share of what leaving costs
+CROWD_SECONDS = 4.0               # one more probe per patch makes a base this much less attractive to run to
+RAIDERS_ON_THE_WAY = 20.0         # the same for a road with raiders on it
+
 # --------------------------------------------------------------- prism ------
 
 # Warp prism worker transfer. See bot/prism.py for the reasoning.
