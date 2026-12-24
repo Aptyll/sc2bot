@@ -237,3 +237,11 @@ def test_a_hurt_probe_that_dies_is_forgotten(line):
     line.fight.step_out(probe, [adept(24, 18)])
     line.fight.look_after_the_hurt()
     assert not line.fight.resting
+
+
+def test_a_zealot_that_is_still_warping_in_is_not_harmless_for_the_rest_of_the_game():
+    fight = ProbeFight(SimpleNamespace(bot=SimpleNamespace(time=100.0)))
+    zealot, probe = SimpleNamespace(type_id=UnitTypeId.ZEALOT, calculate_damage_vs_target=lambda w: (0, 0, 0)), None
+    assert fight._hit(zealot, probe) == 0
+    zealot.calculate_damage_vs_target = lambda w: (16, 0.86, 0.1)
+    assert fight._hit(zealot, probe) == 16

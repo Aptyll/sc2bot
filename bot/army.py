@@ -248,9 +248,10 @@ class Army:
         key = (attacker.type_id, target.type_id, attacker.attack_upgrade_level, target.armor_upgrade_level)
         if key not in self._dps_cache:
             damage, speed, _ = attacker.calculate_damage_vs_target(target)
-            if not speed and not attacker.can_be_attacked:
-                # A unit we can't detect reads as unfinished, so as harmless. Remembering that made a Dark Templar
-                # count as nothing for the rest of the game, also once an observer showed it.
+            if not speed and not (attacker.can_be_attacked and attacker.is_ready):
+                # python-sc2 says 0 for whoever isn't finished: a stalker that is still warping in, and also a unit we can't detect.
+                # Remembering that made a Dark Templar count as nothing for the rest of the game, and all our stalkers harmless to
+                # zerglings until the next upgrade, when the first one to meet them had just been warped in.
                 plain = attacker.air_dps if target.is_flying else attacker.ground_dps
                 return plain * DPS_FACTOR.get(attacker.type_id, 1.0)
             if not speed and attacker.type_id == U.BUNKER:
@@ -2083,7 +2084,10 @@ class Army:
     def _shot(self, u: Unit, e: Unit) -> float:
         key = (u.type_id, e.type_id, u.attack_upgrade_level, e.armor_upgrade_level, e.has_buff(BuffId.GUARDIANSHIELD))
         if key not in self._shot_cache:
-            self._shot_cache[key] = u.calculate_damage_vs_target(e)[0]
+            damage = u.calculate_damage_vs_target(e)[0]
+            if not damage:
+                return 0.0      # python-sc2 says so for a stalker that is still warping in: not to be remembered for the others
+            self._shot_cache[key] = damage
         return self._shot_cache[key]
 
     def _sentry(self, u: Unit, army: Units, near: Units, target: Point2) -> None:
