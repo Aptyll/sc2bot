@@ -480,7 +480,7 @@ def test_blink_waits_for_the_first_immortals(immortals, air, time, council, blin
 @pytest.mark.parametrize("holding, theirs", [(False, 700.0), (True, 4000.0)])
 def test_the_first_few_in_sight_may_be_the_front_of_their_army(holding, theirs):
     army = Army.__new__(Army)
-    army.bot = SimpleNamespace(scouting=SimpleNamespace(could_be_at=lambda where, seconds: 700.0, army_estimate=lambda: 4000.0),
+    army.bot = SimpleNamespace(pvt=None, scouting=SimpleNamespace(could_be_at=lambda where, seconds: 700.0, army_estimate=lambda: 4000.0),
                                macro=SimpleNamespace(holding=lambda: holding))
     assert army._behind(None) == theirs
 

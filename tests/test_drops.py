@@ -129,6 +129,15 @@ def test_one_that_heals_their_army_is_not():
     assert not sky.look()
 
 
+def test_one_that_flies_ahead_of_its_army_is_not():
+    """Out on the road nobody gets out: who walks beside it there is its army."""
+    away = 20 + config.THREAT_RADIUS + 5
+    for n, drop in ((1, True), (2, False)):
+        sky = Sky(medivac(x=20, y=away), ground=marines(n, 20, away))
+        sky.fly(0, -3.5, 0.5)
+        assert bool(sky.look()) is drop
+
+
 def test_one_that_only_hangs_around_is_not():
     sky = Sky(medivac())
     sky.fly(0, 0, config.DROP_IDLE - 1.0)

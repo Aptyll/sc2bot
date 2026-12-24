@@ -410,12 +410,67 @@ took every two supply that came free. Now (`BULWARK_PVT_FIRST_PUSH=0` for the ol
 |---|---|---|
 | 5:00 | 0 of 4 held | 8 of 8 held (in seven of them the third nexus still waited longer, until 6:10 to 7:14) |
 | 5:30 | | 1 of 1 |
-| 5:30, with 10% and 25% more army | | 0 of 2 |
+| 5:30, with 10% and 25% more army | | 0 of 2, solved in the next section |
 | 6:20 | held | 1 of 1 |
 
 No probe died in the games we held. At 7:40 our army was worth 4,800 to 5,450 against 2,875 to 3,925.
 
 **The price.** Against a Terran on two bases who doesn't attack, our third nexus is placed at 5:35 instead of 4:15 to 4:30. As soon as we see a third base of his nothing waits.
-**Not solved:** a push that is 10% bigger and leaves at 5:30. Stalkers at even cost lose to Marines with Stimpack whatever they do, and there is no money left to move.
 
 **Tried and dropped:** stalkers that stand and shoot too (worse, see the table), and ten or five zealots in the same army (another 800 to 1,200 lost).
+
+## A bigger push, from two bases
+
+10% and 25% more army leaving at 5:30 still beat the version above. Two things were wrong: what we bought, and how we met it.
+
+**What we bought.** Until 5:45 we already had an immortal, a colossus and as much army as we thought he had, so everything else started, right while the push was walking to us: the lance
+(300), the third nexus (400), the Twilight Council and a forge, and more probes than two bases have room for. Now, against a Terran of whom we know two bases (`Macro.push_expected`):
+
+- all this waits until our army is worth 1.2 times what we think he has (`BULWARK_PVT_PUSH_LEAD`; the guess is a tenth to a third too high), until 6:30 at the latest,
+  and never starts while somebody is on the way to us. The lance waits for 1.5 times, or for 5:45,
+- 44 probes are enough for two bases, the third sentry waits, and gateways 3 and 4 come from 4:00 on (300 to 500 minerals lay idle at 5:20),
+- our hallucinated phoenixes look for his third base from 4:00 on. It ends the waiting.
+
+**How we met it.** 4,200 of ours left the opening of the natural for the first three Marines of 3,250. These stepped back while they shot, the stalkers lost sight of the "threat" and turned round,
+and the immortal, the colossus and five zealots stood in front of 25 soldiers alone. Then the stalkers came back in ones and twos: 150 killed, 1,625 lost. Five stalkers were not even there,
+because one Medivac flew ahead of its army and was taken for a drop. Something like this happened in 11 of 24 practice pushes before 6:30. After 6:30 `bot/judge.py` prevents it, and against Protoss
+a rule from the same day does (research/pvp-army.md). Now the same rule holds against Terran (`BULWARK_PVT_WAITS`):
+
+- the army waits in rows at the opening until half of it has somebody within 12, and then goes in together. Before that it only shoots at who is in range or within 11 of its place,
+- it goes out only when it is 1.5 times stronger than everything that could stand behind the first few in sight. That is his whole army, unless we have just seen it on his side of the map,
+- nobody waits for siege tanks or Cyclones within 30 of our buildings: they reach further than we do,
+- a Medivac with two Marines beside it more than 20 from our buildings is with its army, and no drop.
+
+The practice Terran now has `--bases 2` too. Most replays he copies begin a third base at 4:40, which ended our waiting before the push came.
+
+| One game each | killed | lost | at 8:00, ours and his |
+|---|---|---|---|
+| 5:30, 25% more army, two bases | 1,175 | 825 | 5,825 / 5,225 |
+| the same, left at 6:15 | 2,900 | 2,250 | 4,375 / 3,250 |
+| before the waiting rule: 5:30, 25% more, two bases | 1,875 | 7,525 | lost |
+| before the waiting rule, another one | 3,275 | 3,775 | 3,250 / 3,125 |
+| 6:20, 30% more army, two bases | 3,325 | 7,400 | lost |
+
+**Tried and dropped:** the same waiting against a Terran with three bases, until 5:45. The lance was only ready at 7:16, a push at 6:20 with 30% more army won, and in a quiet game our army was smaller at 8:00.
+
+## What human Terrans have
+
+Blizzard's public pack of ladder games between people (summer 2017, patch 3.16.1) has 871 games of a Terran against a Protoss where both have a rating of 4,700 or more, about Masters and up.
+60 of them, picked by chance and watched for the first ten minutes (`tools/` has nothing of this, the game files may not be shared; how to get them stands in the project files, human-games/README.md).
+Army in minerals and gas, without SCVs:
+
+| | games | 25% / half / 75% / 90% / biggest | SCVs (half) | with 1 / 2 / 3 bases begun |
+|---|---|---|---|---|
+| 4:00 | 59 | 350 / 475 / 700 / 750 / 1,250 | 27 | 6 / 52 / 1 |
+| 5:00 | 55 | 550 / 850 / 1,075 / 1,425 / 1,750 | 33 | 3 / 48 / 4 |
+| 6:00 | 50 | 850 / 1,250 / 1,675 / 1,925 / 2,650 | 39 | 0 / 34 / 16 |
+| 7:00 | 44 | 1,375 / 1,850 / 2,350 / 2,900 / 3,400 | 42 | 0 / 18 / 26 |
+| 8:00 | 42 | 1,900 / 2,600 / 3,175 / 3,575 / 3,900 | 47 | 0 / 11 / 31 |
+| 10:00 | 28 | 3,025 / 3,875 / 4,550 / 5,800 / 6,800 | 54 | 0 / 2 / 26 |
+
+So the practice Terran (1,975 at 5:20, 2,600 at 6:00, 4,900 at 8:00) has as much as the strongest of 50 people or more: whoever holds him holds what people of that level bring, if only the amount counts.
+What is different is what they bring and when:
+
+- 44 of 60 came with half of their army or more before 10:00, half of these before 5:35, a quarter before 5:05. Typical before 6:00: 10 to 25 Marines with 1 to 3 siege tanks and a Liberator, with 2 to 4 Cyclones,
+  or with 2 Medivacs and a Widow Mine or two; Marauders are rare before 7:00.
+- 115 attacks of 300 and more near a Protoss base in 53 games, the small ones mostly one or two Medivacs with Marines or Widow Mines, a Liberator, or two to four Cyclones.
