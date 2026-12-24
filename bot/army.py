@@ -1792,7 +1792,7 @@ class Army:
         defenders = bot.workers.tags_in(self.worker_defenders)
         if defenders.amount < wanted:
             for w in self.rush.free_probes().tags_not_in(self.worker_defenders).sorted_by_distance_to(targets.center):
-                if defenders.amount >= wanted:
+                if defenders.amount >= wanted or not early and w.distance_to(targets.center) > config.SWARM_NEAR:
                     break
                 if self.probe_fight.in_danger(w, targets):
                     continue
