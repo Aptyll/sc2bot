@@ -106,11 +106,12 @@ class Macro:
         eco = bot.economy
         # Gas sat at 600-1,000 through every CheatInsane mid-game while minerals were at zero:
         # those probes are worth more on minerals. Step down early, step back up only once gas runs low.
-        if bot.scouting.read.response.rushed and bot.time < config.RUSH_LOW_GAS_UNTIL and bot.vespene > 100:
+        rushed = bot.army.rush.imminent or bot.scouting.read.response.rushed and bot.time < config.RUSH_LOW_GAS_UNTIL
+        if rushed and bot.vespene > 100:
             eco.gas_workers_wanted = 1  # zealots cost no gas
         elif bot.minerals < 400 and bot.vespene > (config.EARLY_GAS_BANK if self.under_threat() else 450):
             eco.gas_workers_wanted = 1 if bot.vespene > 900 else 2
-        elif bot.vespene < 200 and not (bot.scouting.read.response.rushed and bot.time < config.RUSH_LOW_GAS_UNTIL):
+        elif bot.vespene < 200 and not rushed:
             eco.gas_workers_wanted = config.WORKERS_PER_GAS
 
     # --------------------------------------------------------------- probes --
@@ -126,12 +127,15 @@ class Macro:
         # Reads can miss (a CheatInsane ling flood read as "greedy"): being out-armied at home counts too.
         if bot.time - bot.army.outmatched_at < 45 and bot.time < 10 * 60:
             return True
+        if bot.army.rush.weaker:
+            return True
         return self.rebuilding()
 
     def losing_early(self) -> bool:
         """An early attack is here that our first units don't clearly beat: all money into gateways and units."""
         bot = self.bot
-        return bot.time < 6 * 60 and (bot.scouting.read.response.rushed or bot.time - bot.army.outmatched_at < 20)
+        return bot.time < 6 * 60 and (bot.scouting.read.response.rushed or bot.time - bot.army.outmatched_at < 20
+                                      or bot.army.rush.weaker or bot.army.rush.fighting)
 
     def rebuilding(self) -> bool:
         """Our army was mostly wiped out: put everything into units until it is back.
@@ -156,6 +160,8 @@ class Macro:
             wanted = min(wanted, 30 if bot.army.army_supply() < 10 else 38)
         have = bot.workers.amount + bot.already_pending(U.PROBE) + len(bot.prism_cargo_workers())
         if have >= wanted:
+            return
+        if self.saving_for in (U.ZEALOT, U.STALKER, U.SENTRY) and have >= config.IMMINENT_PROBES and bot.minerals < 150:
             return
         for nexus in bot.townhalls.ready.idle:
             if have >= wanted or not bot.can_afford(U.PROBE):
@@ -205,7 +211,7 @@ class Macro:
             if state > 0:
                 return
             self._warpgate_started = False  # the order was lost (building died, not enough money)
-        if not bot.can_afford(Up.WARPGATERESEARCH):
+        if not bot.can_afford(Up.WARPGATERESEARCH) or bot.army.rush.units_first() is not None:
             return
         candidates = list(bot.structures(U.CYBERNETICSCORE).ready.idle) + list(bot.structures(U.GATEWAY).ready.idle)
         if not candidates:
@@ -223,7 +229,7 @@ class Macro:
         if bot.structures(U.TWILIGHTCOUNCIL).ready:
             # Blink first against every race: stalkers are the core of the army.
             if self.upgrade_state(Up.BLINKTECH) == 0:
-                if bot.can_afford(Up.BLINKTECH):
+                if bot.can_afford(Up.BLINKTECH) and not self.losing_early():
                     bot.research(Up.BLINKTECH)
             elif bot.time > config.CHARGE_TIME and self.upgrade_state(Up.CHARGE) == 0 and bot.can_afford(Up.CHARGE):
                 bot.research(Up.CHARGE)
@@ -253,7 +259,14 @@ class Macro:
         if not self.warpgate_done:
             return
         bot = self.bot
-        for g in bot.structures(U.GATEWAY).ready.idle:
+        gates = bot.structures(U.GATEWAY).ready.idle
+        if self.losing_early():
+            # One at a time: with all of them changing at once nothing can be made for 7 s in the middle of the fight.
+            if any(not s.is_idle for s in bot.structures(U.GATEWAY).ready if s.orders and
+                   s.orders[0].ability.id == AbilityId.MORPH_WARPGATE):
+                return
+            gates = gates.take(1)
+        for g in gates:
             # 5.0.16 made the transform cost 25/25; 5.0.17 made it free again. Guard in case of a rollback.
             if bot.minerals < 25 or bot.vespene < 25:
                 return
@@ -354,7 +367,7 @@ class Macro:
     # ----------------------------------------------------------- structures --
     def gas_target(self) -> int:
         bot = self.bot
-        if bot.scouting.read.response.rushed and bot.time < config.RUSH_LOW_GAS_UNTIL:
+        if bot.army.rush.imminent or bot.scouting.read.response.rushed and bot.time < config.RUSH_LOW_GAS_UNTIL:
             return 1
         if self.bases < 2 or bot.time < config.THIRD_GAS_TIME:
             return 1 if bot.supply_used < 20 else 2
@@ -409,6 +422,9 @@ class Macro:
         # Being beaten at home: units first. In restaged ladder losses we kept re-buying a nexus while it burned.
         if self.bases >= 2 and (bot.army.giving_ground or self.losing_early()):
             return False
+        # The same with one base left: with the natural gone, we used to save 400 for the next one mid-attack.
+        if bot.army.rush.weaker:
+            return False
         if bot.already_pending(U.NEXUS) or bot.worker_en_route_to_build(U.NEXUS):
             return False
         if n == 1:
@@ -456,6 +472,10 @@ class Macro:
                 return await self.build_near_pylon(U.CYBERNETICSCORE)
             self.saving_for = U.CYBERNETICSCORE
             return True
+        unit = bot.army.rush.units_first()
+        if unit is not None:
+            self.saving_for = unit
+            return False
         # Save for Blink: production used to eat the money and it finished as late as 10:00.
         if (self.blink_wanted() and not self.losing_early() and bot.structures(U.TWILIGHTCOUNCIL).ready
                 and not bot.can_afford(Up.BLINKTECH)):
@@ -594,6 +614,8 @@ class Macro:
         pos = Point2(spot)
         size = 2 if type_id in self.SMALL_TYPES else 3
         if bot.layout is not None and bot.layout.boxes_in(self._built_cells(), set(_footprint(spot, size))):
+            return False
+        if bot.army.rush.contested(pos):
             return False
         if not await bot.can_place_single(type_id, pos):
             return False
@@ -748,7 +770,7 @@ class Macro:
         if wall is None or wall.pylon is None or bot.townhalls.amount < 2 or bot.time - self._wall_pylon_ordered < 20:
             return False
         spot = Point2(wall.pylon)
-        if bot.structures(U.PYLON).closer_than(1.0, spot):
+        if bot.structures(U.PYLON).closer_than(1.0, spot) or bot.army.rush.contested(spot):
             return False
         if not bot.can_afford(U.PYLON):
             self.saving_for = U.PYLON

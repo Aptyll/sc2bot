@@ -214,6 +214,8 @@ DIVE_MIN_GROUP = 4
 MAX_SENTRIES = 5
 EARLY_ZEALOTS = 2                 # at most this many zealots before EARLY_ZEALOT_UNTIL (none before the core)
 EARLY_ZEALOT_UNTIL = 6 * 60
+FIRST_ZEALOT = _flag("BULWARK_FIRST_ZEALOT", True)   # one zealot while the core builds, except against Terran: the
+                                  # gateway stood idle for 45 s, and proxies and zerglings arrive before the first stalker
 
 # Defensive positioning while nothing attacks (bot/army.py): pickets watch, the main army spreads out.
 PICKETS_FROM = 3 * 60 + 30        # first picket once we have a few stalkers
@@ -272,6 +274,36 @@ THREE_GATES_BY = 125
 EARLY_ROACH_WARREN = 155          # a warren started before this is for an attack, not for the mid game
 RUSH_ZEALOTS = 5
 RUSH_LOW_GAS_UNTIL = 165          # zealots cost no gas
+
+# Rush defense (bot/rush.py): before RUSH_UNTIL, while the enemy army we know of is a match for ours. Ratios are army
+# sizes by damage and hp, 1.0 is an even fight.
+RUSH_DEFENSE = _flag("BULWARK_RUSH", True)
+RUSH_UNTIL = 6 * 60 + 30
+RUSH_MEMORY = 40.0                # count enemy fighters seen this recently, wherever they were
+RUSH_MIN_WORTH = 150              # resources; one reaper or four zerglings are no rush
+RUSH_WEAKER_RATIO = 1.2           # below this: units before probes, tech and the next nexus...
+RUSH_HOLD_SECONDS = 40.0          # ...for this long
+RUSH_FIGHT_SECONDS = 15.0         # enemies at our bases this recently: no saving for a nexus or tech
+RUSH_MELEE_SHARE = 0.7            # zerglings and zealots are this share of the attack: probes can fight it
+RUSH_GROUP_BELOW = 1.3            # weaker than this without probes: everyone fights in the mineral line, probes too...
+RUSH_GROUP_UNTIL = 1.7            # ...until the army alone is this much stronger
+RUSH_STAND = 4.5                  # where: this far from the nexus centre towards the minerals
+RUSH_NO_BUILDING = 10             # no new building this close to enemy fighters
+RUSH_LEASH = 10.0                 # while standing there, nobody chases further than this from it
+RUSH_PROBE_REACH = 7.0            # attackers this close to there are in the mineral line
+RUSH_PROBES_FROM = 60.0           # probes of other bases up to this far away can join
+RUSH_STRIKE_RATIO = 1.6           # the army plus as many probes as make it this much stronger go for the attackers...
+RUSH_STRIKE_SHARE = 0.8           # ...if that takes no more than this share of the probes
+RUSH_STRIKE_REACH = 24.0          # how far from the mineral line
+RUSH_GATHER_SECONDS = 6.0         # they wait for each other at most this long
+RUSH_PROBE_MIN = 0.45             # attackers in the mineral line: its probes fight unless even all of them are this weak
+RUSH_PROBE_HURT = 10              # a probe with no shield and this much health runs to another base
+IMMINENT_UNTIL = 210              # a proxy or early pool read before this: units from every gateway before anything else
+UNITS_FIRST_UNTIL = 240           # any rush read: until then no building is bought while a gateway stands idle
+IMMINENT_PROBES = 19              # probes wait for the next unit too once we have this many
+FLOOD_LINGS = 8                   # zerglings known at once: buy zealots
+FLOOD_HOLD_SECONDS = 75.0
+FLOOD_MIX = {"zealot": 0.70, "stalker": 0.30, "sentry": 0.0}
 
 # Default army mix (fractions of gateway army by count). Build reads shift it. Stalkers with Blink are the
 # core (Noah, 2026-12-22). In three ladder losses stalkers did over 90% of our gateway units' killing and
