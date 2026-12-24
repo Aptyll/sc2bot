@@ -35,7 +35,7 @@ of the time.
 That is why 1.35 by our estimate is enough: it is about 1.5 in truth.
 
 **Scouting phoenixes look at their army first** (`Recon.army_looks` in `bot/recon.py`, `SCOUT_ARMY_*`,
-`BULWARK_SCOUT_ARMY=0` turns it off). The attack needs a recent look, and in ten test games against copies of ladder
+`BULWARK_SCOUT_ARMY=0` turns it off). The attack needs a recent look, and in 7 of 9 test games against copies of ladder
 opponents there was none between 5:00 and 6:45. The second phoenix (5:10 to 5:55) went round expansions that nobody had
 taken: a place never seen counted as the most urgent one. From 4:30 on a phoenix now goes to their army when most of it has
 not been seen for 30 s: where it was last seen, in front of their natural, at the natural, then at their other bases. From
