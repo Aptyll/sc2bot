@@ -144,7 +144,8 @@ and three zealots. We had as much army, but four of our fourteen units stood els
 - **Our stalkers stepped back from three zealots**, each in its own direction, while seven stalkers and an immortal shot at them.
 
 **Stand or step back.** Fights of 2,000 to 2,800 resources a side without upgrades on Magannatha and Pylon. Army left over at the
-end (share of its cost, ours minus theirs), six fights for each number, against an enemy that walks at us / one with our own control:
+end (share of its cost, ours minus theirs), six fights for each number (three in the last three rows), against an enemy that walks
+at us / one with our own control:
 
 | Ours | Theirs | Step back | Stand and shoot |
 | --- | --- | --- | --- |
@@ -153,11 +154,14 @@ end (share of its cost, ours minus theirs), six fights for each number, against 
 | 10 stalkers, 2 sentries, immortal, zealot | 8 stalkers, immortal, 4 zealots | +0.01 / +0.04 | **+0.29 / +0.02** |
 | 10 stalkers, 2 sentries, immortal | 8 stalkers, sentry, immortal, 3 zealots | **-0.05 / -0.16** | -0.26 / -0.18 |
 | 12 stalkers, 2 sentries, immortal | 10 stalkers, 4 adepts, immortal, 2 zealots | **-0.22 / -0.19** | -0.30 / -0.45 |
+| 10 stalkers, 2 sentries, immortal, 2 zealots | 9 stalkers, sentry, immortal, 5 zealots | -0.17 / -0.15 | -0.31 / **+0.06** |
+| 8 stalkers, 2 sentries, 2 immortals | 8 stalkers, immortal, 4 zealots | -0.17 / -0.20 | -0.31 / -0.19 |
+| 14 stalkers, 2 sentries | 10 stalkers, 2 immortals | -0.35 / -0.41 | **-0.25 / -0.36** |
 
 With nobody in front, or against five zealots and more, stepping back was better by 0.3 to 0.7 (on an open field). So before
 6:30 stalkers now stand and shoot when the enemy has no zealots, or when two or more of our zealots and immortals, and half as
 many as they have zealots, stand in front of them and zealots are at most a quarter of their army (`pvp.stand`,
-`BULWARK_PVP_STAND=0`).
+`BULWARK_PVP_STAND=0`). The gain is clear without zealots and with one of ours for each of theirs, and small in between.
 
 **Not after 6:30.** The same rule looked just as good in staged fights with the armies of 8:00 (+0.24 of the army). But in the
 ten closest ladder fights after 7:00, set up again with both armies where they were, it was worse against an enemy with our own
