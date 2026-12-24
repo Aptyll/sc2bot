@@ -2,6 +2,7 @@
 
     python tools/ghost.py replays/ladder/5227404.SC2Replay --seed 1
     BULWARK_LEAD=0 python tools/ghost.py replays/ladder/5227404.SC2Replay --seed 1     # the same with the switch off
+    python tools/ghost.py replays/5224000.SC2Replay --copy Atlas     # from a game of two other bots
 
 The built-in AI does not play like the bots that beat us: this gives the real unit mix, growth and bases of one of them.
 The "ghost" gets every building, worker and unit at the time and place the opponent had it. It is a stand-in, not
@@ -63,14 +64,16 @@ ATTACK_RATIO = 1.15
 STEP = 8
 
 
-def schedule(path: Path, name: str = "Bulwark") -> tuple[str, str, Point2, list[tuple[float, str, float, float]]]:
-    """(map title, race, their start, (time, type, x, y) of everything the opponent of `name` ever had)."""
+def schedule(path: Path, name: str = "Bulwark", copy: str = "") -> tuple[str, str, Point2, list[tuple[float, str, float, float]]]:
+    """(map title, race, their start, (time, type, x, y) of everything the opponent of `name` ever had), or the player `copy`."""
     archive = mpyq.MPQArchive(str(path))
     header = versions.latest().decode_replay_header(archive.header["user_data_header"]["content"])
     protocol = versions.build(header["m_version"]["m_baseBuild"])
     details = protocol.decode_replay_details(archive.read_file("replay.details"))
     names = [p["m_name"].decode() for p in details["m_playerList"]]
     them = 1 if name.lower() in names[1].lower() else 2
+    if copy:
+        them = next(i for i, n in enumerate(names, 1) if copy.lower() in n.lower())
     rows, building, alive = [], {}, {}
     for e in protocol.decode_replay_tracker_events(archive.read_file("replay.tracker.events")):
         kind, t = e["_event"].rsplit(".", 1)[-1], e["_gameloop"] / 22.4
@@ -261,6 +264,7 @@ class Player(BulwarkBot):
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("replay", type=Path)
+    ap.add_argument("--copy", default="", help="name of the player to copy, for a game we did not play in")
     ap.add_argument("--map", help="map file name, if it differs from the replay's title")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--time-limit", type=int, default=1200, help="game seconds")
@@ -273,7 +277,7 @@ def main() -> int:
     ap.add_argument("--save-replay", default=None)
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO if args.debug else logging.WARNING, format="%(message)s")
-    title, race, Ghost.start_them, Ghost.rows = schedule(args.replay)
+    title, race, Ghost.start_them, Ghost.rows = schedule(args.replay, copy=args.copy)
     map_name = args.map or next(p.stem for p in Paths.MAPS.rglob("*.SC2Map") if p.stem.startswith(title.replace(" ", "")))
     Player.limit, Ghost.strength, Ghost.mirror_losses = args.time_limit, args.strength, args.mirror_losses
     ghost, player = Ghost(), Player()

@@ -14,6 +14,12 @@ from bot.scouting import Scouting, Sighting
 from bot.split import Ground
 
 
+class Halls(list):
+    @property
+    def amount(self):
+        return len(self)
+
+
 def _posts(their_place, seen=495.0, value=4000.0, main=(75, 75)):
     posts = Posts.__new__(Posts)
     posts._ground = Ground(np.ones((80, 80), dtype=bool), (5, 5), main)
@@ -114,13 +120,27 @@ def test_new_ways_once_the_mineral_wall_is_gone():
 def test_a_nexus_being_built_does_not_move_the_army_while_theirs_could_come():
     posts = _posts(None)
     halls = [NS(tag=i, position=Point2(p), is_ready=i < 3) for i, p in enumerate([(5, 5), (30, 10), (10, 30), (45, 45)])]
-    posts.bot.townhalls, posts.army.army_supply, posts._key = halls, lambda: 80.0, None
+    posts.bot.townhalls, posts.army.army_supply, posts._outer = halls, lambda: 80.0, {}
     posts.exposed = None
     assert 3 in [h.tag for h in posts.outer()] and posts.bases == 4
     posts.exposed = Point2((30, 14))                        # everyone waits together: their army could come
     assert {h.tag for h in posts.outer()} == {1, 2} and posts.bases == 3
     halls[2].is_ready = False                               # our third base itself is not done: it counts
     assert posts.bases == 3 and len(posts.outer()) == 2 and posts.bases == 4
+
+
+def test_they_do_not_go_to_and_fro_for_a_nexus_being_built():
+    """The two posts we watch are those of finished bases, whether everyone waits together or not."""
+    other, watched = _posts(None), []
+    halls = Halls(NS(tag=i, position=Point2(p), is_ready=i < 3) for i, p in enumerate([(5, 5), (30, 10), (10, 30), (45, 45)]))
+    bot = NS(time=500.0, time_formatted="8:20", scouting=other.bot.scouting, third_base=other.bot.third_base, townhalls=halls)
+    posts = Posts(NS(bot=bot, army_supply=lambda: 80.0, value=lambda units: 100.0, mode=Mode.DEFEND))
+    posts._ground, posts._post = other._ground, lambda base: (base.position, base.position)
+    posts._watch = lambda spots, army: watched.append(set(spots)) or posts.exposed
+    for posts.exposed in (None, Point2((30, 14)), None):
+        posts.refresh(NS(amount=8))
+        assert watched.pop() == {(30, 10), (10, 30)}
+    assert min(posts.middle) > 25                                   # nobody comes: we wait between the new one and the next
 
 
 def test_the_first_few_of_their_army_are_no_raid():
