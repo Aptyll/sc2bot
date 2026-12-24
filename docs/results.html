@@ -24,10 +24,10 @@
   <main class="wrap">
     <div class="intro">
       <h1>Results</h1>
-      <p>Bulwark practised on <a href="https://aiarena.net/">AI Arena</a>, a public league where bots written by people all over the world play each other. Its record: <span data-ladder="text"></span>.</p>
+      <p><span data-ladder="text"></span> in <a href="https://aiarena.net/">AI Arena</a>, a league for bots</p>
     </div>
     <div class="strip" data-ladder="strip"></div>
-    <div class="legend"><span><i style="background:var(--us)"></i>Win</span><span><i style="background:var(--them)"></i>Loss</span><span>One bar per ranked game, oldest first. A thin line starts a new day</span><span data-ladder="note"></span></div>
+    <div class="legend"><span><i style="background:var(--us)"></i>Win</span><span><i style="background:var(--them)"></i>Loss</span><span data-ladder="note"></span></div>
     <details>
       <summary>Every match</summary>
       <div class="scroll" tabindex="0" role="group" aria-label="Every match"><table>
@@ -38,19 +38,19 @@
 
     <h2>Against the ten best bots</h2>
     <div class="best" data-ladder="best"></div>
-    <div class="cap"><p>Test games on 24 December, asked for by us. They don't count for the rating. The number is the bot's place in the league that day.</p></div>
+    <div class="cap"><p>Unranked test games, 24 December</p></div>
 
     <h2 id="atlas">How it beat the best bot</h2>
     <ol class="loop">
-      <li><h3>The normal plan</h3><p>Lost 6 of 6. Atlas had up to 88 workers, Bulwark 66 at most. It could not keep up.</p></li>
-      <li><h3>Attack early</h3><p>Lost. A small first army met 34 fast attackers and was gone.</p></li>
-      <li><h3>Hunt the workers</h3><p>Lost, after a good start. The replay showed two mistakes in our own code.</p></li>
-      <li><h3>Repair, go again</h3><p><b>Won 3 of 3</b>, each in under ten minutes.</p></li>
+      <li><h3>The normal plan</h3><p>Lost 6 of 6</p></li>
+      <li><h3>Attack early</h3><p>Lost</p></li>
+      <li><h3>Hunt the workers</h3><p>Lost, with two mistakes in our code</p></li>
+      <li><h3>Fix both</h3><p><b>Won 3 of 3</b></p></li>
     </ol>
     <div class="two" style="margin-top:36px">
       <div>
         <div class="media" data-clip="atlas-jump" data-alt="Ghostly copies of Bulwark's soldiers run past the enemy base into its workers. The soldiers jump to them and shoot. A counter falls from 34 workers to 14."></div>
-        <div class="cap"><p>Third win. Bright copies run ahead into the workers, then the real soldiers swap places with them.</p></div>
+        <div class="cap"><p>Copies run ahead, then the soldiers swap places with them.</p></div>
       </div>
       <div>
         <div class="bars foe">
@@ -59,48 +59,30 @@
           <div>5:55<b>14</b><i style="--v:28"></i></div>
           <div>6:20<b>5</b><i style="--v:10"></i></div>
         </div>
-        <div class="cap"><p>Workers Atlas had left in the same game, by game time. Without workers there is no money, and without money no new army. <a href="index.html#game">See the whole game</a></p></div>
+        <div class="cap"><p>Workers Atlas had left. <a href="index.html#game">The whole game</a></p></div>
       </div>
     </div>
 
     <h2>What a loss looks like</h2>
     <div class="media" data-clip="full-loss" data-controls data-alt="Map replay of a loss to LiquidZ: the third base falls at 9:41."></div>
-    <div class="cap"><p>22 December, against a bot called LiquidZ (red). By minute 7 it has twice our army, and at 9:41 our third base (gold) falls.</p></div>
+    <div class="cap"><p>LiquidZ (red) has twice our army by 7:00. 22 December.</p></div>
 
-    <h2>Where our units died</h2>
-    <div class="media free"><img src="images/deaths.png" width="1540" height="600" alt="Maps of three losses. Red dots are Bulwark units lost, clustered around its own bases, drawn as gold squares." loading="lazy"></div>
-    <div class="cap"><p>Three losses from the same day. Each red dot is a unit we lost, gold squares are our bases. Three in four died at home, so we worked on defence and on when to fight.</p></div>
-
-    <div class="two" style="margin-top:72px">
-      <div>
-        <h2>Income per worker</h2>
-        <div class="bars">
-          <div>Normal<b>58.6</b><i style="--v:58.6"></i></div>
-          <div>Our first try<b>53.9</b><i style="--v:53.9"></i></div>
-          <div class="hot">Now<b>64.8</b><i style="--v:64.8"></i></div>
-        </div>
-        <div class="cap"><p>Minerals, the game's money, that one worker brings in per minute. Measured with 16 workers.</p></div>
-      </div>
-      <div>
-        <h2>Against the game's own AI</h2>
-        <table class="dots">
-          <thead><tr><th>Level</th><th>Zerg</th><th>Terran</th><th>Protoss</th></tr></thead>
-          <tbody>
-            <tr><td>Elite, the hardest fair one</td><td><i></i><i></i></td><td><i></i><i></i></td><td><i></i><i></i></td></tr>
-            <tr><td>Cheater, the hardest of all</td><td><i></i><i></i></td><td><i></i><i></i></td><td><i></i><i></i></td></tr>
-          </tbody>
-        </table>
-        <div class="cap"><p>12 wins in 12 games on 21 December. The columns are the game's three sides. The cheater sees the whole map and earns extra money.</p></div>
-      </div>
-    </div>
+    <h2>Against the game's own AI</h2>
+    <table class="dots">
+      <thead><tr><th>Level</th><th>Zerg</th><th>Terran</th><th>Protoss</th></tr></thead>
+      <tbody>
+        <tr><td>Hardest fair level</td><td><i></i><i></i></td><td><i></i><i></i></td><td><i></i><i></i></td></tr>
+        <tr><td>Cheater: sees all, earns more</td><td><i></i><i></i></td><td><i></i><i></i></td><td><i></i><i></i></td></tr>
+      </tbody>
+    </table>
+    <div class="cap"><p>12 wins in 12 games, 21 December</p></div>
 
     <h2>What we don't know yet</h2>
     <ul class="split">
-      <li><b>Can it beat a person?</b> No game against a human has been recorded. That is what the project is for.</li>
-      <li><b>Does it play as well on the newest version of the game?</b> The league and our tests run an older one, and the friend plays the new one.</li>
-      <li><b>How to stop Phobos and BenBotBC.</b> These two bots have won all six games against us.</li>
+      <li><b>Can it beat a person?</b> No game recorded yet.</li>
+      <li><b>Does it work in the newest version of the game?</b> Tested on an older one.</li>
+      <li><b>How to stop Phobos and BenBotBC?</b> They won all six games.</li>
     </ul>
-    <p class="muted" style="margin-top:28px">Aptyll set the direction. Claude, an AI assistant, wrote the code and ran the tests. <a href="https://github.com/Aptyll/sc2bot/blob/main/CONTRIBUTING.md">Join in</a></p>
   </main>
   <footer><div class="wrap">Not affiliated with Blizzard Entertainment. <a href="https://github.com/Aptyll/sc2bot">Code on GitHub</a></div></footer>
   <script src="assets/nav.js"></script>
