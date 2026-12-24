@@ -142,15 +142,18 @@ PACKS = _flag("BULWARK_PACKS", True)    # new units follow an attack in groups (
 ATTACK_PACK = 8                   # behind a whole-army attack: at least this many together
 PACK_MAX_RAID = 300.0             # no pack leaves while more than this attacks our bases
 PACK_JOIN_SECONDS = 40.0          # a pack that is not there by then no longer holds up the next one
-# Regroup (bot/regroup.py): after a lost fight new units gather first instead of walking in one by one. Ratios as above.
+# Regroup (bot/regroup.py): an army that would join a fight at home in parts meets first and goes in together.
 REGROUP = _flag("BULWARK_REGROUP", True)
 REGROUP_FROM = 5 * 60             # before this every unit helps at once (bot/early_positions.py)
-REGROUP_BELOW = 0.75              # our whole army together is weaker than this...
-REGROUP_GO = 1.05                 # ...but this strong after the next rounds of units...
-REGROUP_HORIZON = 75.0            # ...within this many seconds: wait for them. The group goes back when it is that strong
-REGROUP_PATIENCE = 100.0          # at the latest after this long
-REGROUP_PAUSE = 30.0              # no new waiting for this long after that
-REGROUP_STAND = 0.7               # they come to us: fight there together from this ratio, below it move to another base
+REGROUP_GAIN = 400.0              # waiting must promise this much more (minerals and gas) than going now...
+REGROUP_DOUBT = 40.0              # ...and this for every second of it: the further ahead, the less sure
+REGROUP_BASE_COST = 25.0          # what they destroy per second while nobody fights them (30 ladder moments)
+REGROUP_THEIR_GROWTH = 20.0       # what joins them per second (their armies grew by 27, some of that stays at home)
+REGROUP_LAW = 1.5                 # how much numbers count in a fight: 2 is the square law, 1 no advantage at all
+REGROUP_FIGHT_SPEED = 0.05        # share of an army that an equal one kills in the first second
+REGROUP_PATIENCE = 90.0           # at the latest after this long the group goes back...
+REGROUP_PAUSE = 25.0              # ...and nobody waits again for this long
+REGROUP_STAND = 0.7               # they come to us: fight there together from this strength, below it move to another base
 REGROUP_CONTACT = 9.0             # an enemy this close: too late to walk away, fight...
 REGROUP_LEAVE = 14.0              # ...until they are this far off again
 REGROUP_DISTANCE = 24.0           # gather at least this far from them (further is better, up to REGROUP_FAR)...

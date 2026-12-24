@@ -134,6 +134,10 @@ class Strike:
         return self.army.units().tags_in(tags)
 
     @property
+    def going_home(self) -> bool:
+        return self.phase is Phase.RETREAT
+
+    @property
     def attacking(self) -> bool:
         return self.phase in (Phase.GATHER, Phase.ATTACK)
 
@@ -420,6 +424,10 @@ class Strike:
         return f"home needs us ({ratio:.2f})" if ratio < config.STRIKE_HOME_RATIO else None
 
     # ------------------------------------------------------------------- end --
+    def called_home(self) -> None:
+        """For tools/restage.py: the group with this role is on its way home because it is needed there."""
+        self.phase, self._since, self._called_home = Phase.RETREAT, self.bot.time, True
+
     def _go_home(self, reason: str) -> None:
         self.phase, self._since, self._called_home = Phase.RETREAT, self.bot.time, False
         killed = self._killed() - self._killed_at_start

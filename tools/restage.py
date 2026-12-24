@@ -194,6 +194,11 @@ class Restaged(BulwarkBot):
             self.army.peak_army_supply = m["peak"] / 85
             for w in self.workers:
                 w.stop()
+            # Many units far from every base: an attack that is on its way home.
+            away = [u for u in self.army.units() if min(u.distance_to(n) for n in self.townhalls) > 40]
+            if len(away) >= 8:
+                self.army.detached |= {u.tag: "strike" for u in away}
+                self.army.strike.called_home()
         await super().on_step(iteration)
         if self.first is None and self.time > m["t0"] + 0.5:
             self.first = self.count()

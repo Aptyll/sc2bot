@@ -1,6 +1,7 @@
 """Cut the moments after a lost fight out of ladder replays, for tools/restage.py. Needs StarCraft II.
 
     python tools/restage_moments.py --last 60 --out /tmp/moments
+    python tools/restage_moments.py --at replays/ladder/5225812.SC2Replay 592 --out /tmp/moments    # any other moment
 
 A moment is when at least 1,000 resources and 35% of our army died within 40 seconds, we killed less than 60% of that,
 what is left is worth at most 65% of their army, and we still have two bases and 30 probes: lost fight, playable
@@ -58,41 +59,56 @@ def tracker(path: Path, me: int) -> tuple[list, list, list[str], str]:
     return banks, levels, [p["m_race"].decode() for p in details["m_playerList"]], details["m_title"].decode()
 
 
-def find(path: Path, title: str) -> list[dict]:
-    me, units, deaths = army_losses.read(path, "Bulwark")
-    end = max((u.died for u in deaths), default=0.0)
+class Game:
+    """What both sides had, lost and killed at any time of a replay."""
 
-    def army(t: float, ours: bool) -> int:
-        return sum(COST.get(u.type, 0) for u in units if u.alive(t) and (u.player == me and u.type in OUR_ARMY if ours
-                                                                         else u.player not in (0, me)))
+    def __init__(self, path: Path, title: str) -> None:
+        self.path, self.title = path, title
+        self.me, self.units, self.deaths = army_losses.read(path, "Bulwark")
+        self.end = max((u.died for u in self.deaths), default=0.0)
+        self.lost_at = [(u.died, COST[u.type]) for u in self.deaths if u.player == self.me and u.type in OUR_ARMY]
+        self.kill_at = [(u.died, COST.get(u.type, 0)) for u in self.deaths
+                        if u.player not in (0, self.me) and u.killed_by == self.me]
 
-    def state(t: float) -> dict:
-        own = [u for u in units if u.player == me]
-        return {"army": army(t, True), "enemy": army(t, False), "bases": sum(u.type == "Nexus" and u.alive(t) for u in own),
+    def army(self, t: float, ours: bool) -> int:
+        return sum(COST.get(u.type, 0) for u in self.units
+                   if u.alive(t) and (u.player == self.me and u.type in OUR_ARMY if ours else u.player not in (0, self.me)))
+
+    def state(self, t: float) -> dict:
+        own = [u for u in self.units if u.player == self.me]
+        return {"army": self.army(t, True), "enemy": self.army(t, False), "bases": sum(u.type == "Nexus" and u.alive(t) for u in own),
                 "probes": sum(u.type == "Probe" and u.alive(t) for u in own)}
 
-    lost_at = [(u.died, COST[u.type]) for u in deaths if u.player == me and u.type in OUR_ARMY]
-    kill_at = [(u.died, COST.get(u.type, 0)) for u in deaths if u.player not in (0, me) and u.killed_by == me]
+    def moment(self, t: float) -> dict:
+        """Everything a moment file holds that is not a position."""
+        me, now = self.me, self.state(t + 0.05)
+        banks, levels, races, _ = tracker(self.path, me)
+        n = [sum(p == who and s <= t for s, p in levels) for who in (me, 3 - me)]
+        later = self.state(t + 180) | {"lost": sum(c for s, c in self.lost_at if t < s <= t + 180),
+                                       "killed": sum(c for s, c in self.kill_at if t < s <= t + 180)}
+        return {"title": self.title, "me": me, "t0": t, "lost": sum(c for s, c in self.lost_at if t - 40 < s <= t),
+                "killed": sum(c for s, c in self.kill_at if t - 40 < s <= t), "before": self.army(t - 40, True), "now": now,
+                "real_later": later, "bank": next((m, g) for s, m, g in reversed(banks) if s <= t), "race": races[2 - me],
+                "map_file": self.title.split(", ")[-2],
+                # Blink, Charge and level 1 from the first one on, as nearly every game has by then; 0 before 6:00.
+                "upgrades": [0 if t < 360 else 1 if k < 4 else 2 if k < 7 else 3 for k in n],
+                "peak": max(self.army(s, True) for s in range(60, int(t), 5))}
+
+
+def find(path: Path, title: str) -> list[dict]:
+    """The moments after a lost fight."""
+    g = Game(path, title)
     out: list[dict] = []
-    for t, _ in lost_at:
-        if t < 300 or t > end - 30 or (out and t - out[-1]["t0"] < 100):
+    for t, _ in g.lost_at:
+        if t < 300 or t > g.end - 30 or (out and t - out[-1]["t0"] < 100):
             continue
-        lost = sum(c for s, c in lost_at if t - 40 < s <= t)
-        killed = sum(c for s, c in kill_at if t - 40 < s <= t)
-        before, now = army(t - 40, True), state(t + 0.05)
-        if (lost < 1000 or lost < 0.35 * before or killed >= 0.6 * lost or now["army"] > 0.65 * now["enemy"]
+        lost = sum(c for s, c in g.lost_at if t - 40 < s <= t)
+        killed = sum(c for s, c in g.kill_at if t - 40 < s <= t)
+        now = g.state(t + 0.05)
+        if (lost < 1000 or lost < 0.35 * g.army(t - 40, True) or killed >= 0.6 * lost or now["army"] > 0.65 * now["enemy"]
                 or now["bases"] < 2 or now["probes"] < 30):
             continue
-        banks, levels, races, _ = tracker(path, me)
-        n = [sum(p == who and s <= t for s, p in levels) for who in (me, 3 - me)]
-        later = state(t + 180) | {"lost": sum(c for s, c in lost_at if t < s <= t + 180),
-                                  "killed": sum(c for s, c in kill_at if t < s <= t + 180)}
-        out.append({"title": title, "me": me, "t0": t, "lost": lost, "killed": killed, "before": before, "now": now, "real_later": later,
-                    "bank": next((m, g) for s, m, g in reversed(banks) if s <= t), "race": races[2 - me],
-                    "map_file": title.split(", ")[-2],
-                    # Blink, Charge and level 1 from the first one on, as nearly every game has by then; 0 before 6:00.
-                    "upgrades": [0 if t < 360 else 1 if k < 4 else 2 if k < 7 else 3 for k in n],
-                    "peak": max(army(s, True) for s in range(60, int(t), 5))})
+        out.append(g.moment(t))
     return out
 
 
@@ -160,11 +176,19 @@ def main() -> int:
     ap.add_argument("--last", type=int, default=60, help="how many ladder games to look at")
     ap.add_argument("--bot", type=int, default=1591)
     ap.add_argument("--out", type=Path, default=ROOT / "replays" / "moments")
+    ap.add_argument("--first", type=int, default=0, help="number of the first file, with --at")
     ap.add_argument("--list", action="store_true", help="only list the moments, without StarCraft II")
     ap.add_argument("--part", type=int, nargs=2, default=(0, 1), metavar=("I", "N"), help="do every N-th game, starting at I (to run several at once)")
+    ap.add_argument("--at", nargs="+", metavar=("REPLAY", "SECONDS"), help="cut these moments out of this replay instead")
     args = ap.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     logger.remove()     # python-sc2 logs every request and answer
+    if args.at:
+        path = Path(args.at[0])
+        title = next(t for p, t in army_losses.download(args.bot, args.last, True) if Path(p).name == path.name)
+        game = Game(path, title)
+        asyncio.run(cut(path, [game.moment(float(t)) for t in sorted(args.at[1:], key=float)], args.out, args.first))
+        return 0
     first = 0
     for game, (path, title) in enumerate(reversed(army_losses.download(args.bot, args.last, True))):
         moments = find(path, title)
