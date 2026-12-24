@@ -149,20 +149,27 @@ class RushDefense:
         if not known:
             self.ratio = None
             return
-        ours = list(army.units())
-        self.ratio = ratio = strength_ratio(army._side(ours, known), army._side(known, ours)) if ours else 0.0
-        needed = config.RUSH_MIN_WORTH
-        if not self._attack_read():
-            # A bigger army that stays at home is no attack. In 63 ladder games a fight followed within a minute 17% of
-            # the time, against 11% when ours was bigger. Counting it cost a quarter of our probes in a normal game.
-            known, needed = self._on_their_way(known), config.RUSH_MIN_WORTH_UNREAD
-            ratio = strength_ratio(army._side(ours, known), army._side(known, ours)) if ours and known else 0.0
-        worth = sum(self._worth(known).values())
-        if worth >= needed and ratio < config.RUSH_WEAKER_RATIO:
-            if bot.time - self.weaker_at > 30:
-                log.info("[%s] rush: %d enemy fighters known, worth %.0f, we are at %.2f of what we need",
-                         bot.time_formatted, len(known), worth, ratio)
-            self.weaker_at = bot.time
+        self.ratio = self._against(known)
+        # Those on our half of the map are on their way. A bigger army that stays at home is no attack, unless the
+        # scouting read one: in 63 ladder games a fight followed within a minute 17% of the time, against 11% when ours
+        # was bigger. Counting it cost a quarter of our probes in a normal game.
+        near = self._on_their_way(known)
+        checks = [(near, config.RUSH_MIN_WORTH_NEAR, config.RUSH_NEAR_RATIO)]
+        if self._attack_read():
+            checks.append((known, config.RUSH_MIN_WORTH, config.RUSH_WEAKER_RATIO))
+        for foes, needed, enough in checks:
+            worth = sum(self._worth(foes).values())
+            if worth >= needed and self._against(foes) < enough:
+                if bot.time - self.weaker_at > 30:
+                    log.info("[%s] rush: %d enemy fighters known, worth %.0f, %d of them near us, ratio %.2f",
+                             bot.time_formatted, len(foes), worth, len(near), self._against(foes))
+                self.weaker_at = bot.time
+                break
+
+    def _against(self, foes: list[Unit]) -> float:
+        """Our whole army against these."""
+        ours = list(self.army.units())
+        return strength_ratio(self.army._side(ours, foes), self.army._side(foes, ours)) if ours else 0.0
 
     def _attack_read(self) -> bool:
         """The scouting says that they build up for an early attack: then their army counts wherever it stands."""
