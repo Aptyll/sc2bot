@@ -1,5 +1,6 @@
 """The launcher of Bulwark.exe finds the game on a PC where python-sc2 doesn't."""
 
+import logging
 import sys
 from contextlib import nullcontext
 from types import SimpleNamespace
@@ -93,3 +94,36 @@ def test_replays_go_elsewhere_when_documents_are_protected(pc, monkeypatch, tmp_
 
 def test_windows_counts_from_1601():
     assert window_layout.filetime(0) == 116_444_736_000_000_000
+
+
+@pytest.fixture
+def loggers():
+    """The log settings of this program, put back after the test."""
+    root = logging.getLogger()
+    handlers, level = root.handlers[:], root.level
+    yield
+    for handler in set(root.handlers) - set(handlers):
+        handler.close()
+    root.handlers[:], root.level = handlers, level
+
+
+def test_the_log_file_has_everything_and_the_console_only_what_went_wrong(loggers, tmp_path, capsys):
+    from loguru import logger
+
+    play.keep_log(tmp_path / "game.log")
+    logging.getLogger("bot.army").info("strike #1: 12 units")
+    logger.info("status in_game")
+    try:
+        raise KeyError(4115)
+    except KeyError:
+        logger.exception("AI step threw an error")
+    kept, console = (tmp_path / "game.log").read_text("utf-8"), capsys.readouterr().err
+    assert "strike #1" in kept and "status in_game" in kept and "KeyError: 4115" in kept
+    assert "strike #1" not in console and "status in_game" not in console and "KeyError: 4115" in console
+
+
+def test_the_exe_knows_which_version_it_is(monkeypatch, tmp_path):
+    assert play.version() == ""
+    (tmp_path / "BUILD.txt").write_text("commit 69435db0123456789\n")
+    monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path), raising=False)
+    assert play.version() == "69435db"
