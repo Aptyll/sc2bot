@@ -22,6 +22,19 @@ There were real leaks all the same. They hurt most when something had already go
 | Buildings shot down before they are finished | 17,525 minerals in 28 games | Cancelled in time (75% back), and not placed where enemies stand | `BULWARK_CANCEL_DYING`, `BULWARK_AVOID_HOT_SPOTS` |
 | At 200 supply thousands pile up | 59% of 10:00 to 15:00 at full supply, 1,680 banked | More gateways to rebuild faster. Using the army is `finishing.md` | `BULWARK_BANK_GATEWAYS` |
 
+The second round came from a review of the build order, counted in 23 games:
+
+| Leak | How big | Now | Switch |
+| --- | --- | --- | --- |
+| Robotics facilities stand idle | 78% of 8:00 to 14:00: gateways take the money first, the last supply later | From 160 supply the next immortal or colossus gets the money first, and its supply stays free | `BULWARK_ROOM_FOR_ROBO` |
+| The nexus probe leaves only once the 400 minerals are there | Every nexus 7 to 13 s late, and 400 minerals tied up on the way | It leaves early and arrives with the money | `BULWARK_WALK_AHEAD` |
+| No pylon at new bases | The 4th base never got one in 15 of 20 games, so new units walk | One per base, ready with the nexus | `BULWARK_PYLON_PER_BASE` |
+| Second gas before the Cybernetics Core | 200 gas unused at 2:30 | After the core | `BULWARK_CORE_BEFORE_GAS` |
+| With few probes left, half of them stay on gas | 3 minutes with gas piling up and no minerals in two of 23 games, one of them lost | Minerals first below 7 probes a geyser | `BULWARK_FEW_PROBES_MINE` |
+| Probes lost at 200 supply never come back | 4 and 6 minutes in two long losses | One place in the supply per nexus stays free for them | `BULWARK_ROOM_FOR_PROBES` |
+| Buildings without power, a dead core or Twilight Council, a gateway without room | Seen in 5 to 8 of 23 games, mostly already lost | New pylon, built again, skipped | `BULWARK_POWER_PYLONS`, `BULWARK_REPLACE_TECH`, `BULWARK_SKIP_FULL` |
+| Shields 1 before weapons 3 | Weapons 3 90 s late in all 13 games that got it | Shields last, from a third forge if money piles up | `BULWARK_SHIELDS_LAST`, `BULWARK_THIRD_FORGE` |
+
 "The army is being beaten" (`Army.beaten`) means one of two things. We lost a fifth of the army within 20 seconds, at least 300, and
 more than we killed. Or, from 6:00, the enemies seen in the last 40 seconds would beat our whole army, by damage and
 health. On paper the first rule was on for 32 s a game in the 14 recent wins and for 180 s in the 9 recent losses.
@@ -35,4 +48,21 @@ health. On paper the first rule was on for 32 s a game in the 14 recent wins and
 
 ## Tests
 
-RESULTS
+All against CheatInsane with the same seed for both versions, unless it says otherwise.
+
+**Round one, 12 pairs of 10-minute games** (4 maps, 3 races). Army built so far, value plus losses:
+
+| | 6:00 | 7:00 | 8:00 | 9:00 | 10:00 |
+| --- | --- | --- | --- | --- | --- |
+| Before | 3,140 | 4,526 | 6,621 | 8,745 | 11,379 |
+| Round one | 3,098 | 5,084 | 7,326 | 9,381 | 11,541 |
+| Better in | | 11 of 12 | 12 of 12 | 11 of 12 | 7 of 12 |
+
+The price is income: 7 probes fewer from 7:00 on, and 4% less collected by 10:00. The attacks that beat us come between 6:30 and 9:00.
+
+**Round two, 6 pairs of openings** (2 maps, 3 races): core at 1:27 instead of 1:32, Warp Gate research 5 s earlier, army supply at 4:00
+14.7 instead of 12.0, probes 36.7 instead of 37.2.
+
+LAB
+
+LONG

@@ -52,7 +52,7 @@ BANK_GATEWAYS_FROM = 1000         # minerals banked before adding any...
 BANK_PER_GATEWAY = 400            # ...and one more for each of these
 BANK_GATEWAYS_MAX = 20
 # And more gas, against every race: after the fight gas is what runs out first. While this many minerals are banked
-# and less gas than minerals, mineral probes fill up geysers that are short of one; from MORE_GAS_MINERALS on we also
+# and less than half as much gas, mineral probes fill up geysers that are short of one; from MORE_GAS_MINERALS on we also
 # take extra geysers.
 BANK_GAS = _flag("BULWARK_BANK_GAS", True)
 BANK_GAS_REFILL = 400

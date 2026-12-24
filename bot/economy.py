@@ -221,7 +221,8 @@ class Economy:
                 unit = self.bot.workers.find_by_tag(w)
                 if unit is not None and not unit.is_carrying_vespene:
                     unit.stop()
-        rich = config.BANK_GAS and self.bot.vespene < self.bot.minerals and self.bot.minerals > config.BANK_GAS_REFILL
+        # Stalkers and immortals cost 2.5 to 2.75 minerals for each gas. With as much gas as minerals we had 27 probes on it.
+        rich = config.BANK_GAS and self.bot.minerals > max(config.BANK_GAS_REFILL, 2 * self.bot.vespene)
         if (self.bot.midgame_tech or rich) and self.bot.time >= config.REFILL_GAS_FROM:
             self._refill_gas(gas)
 
