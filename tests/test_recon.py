@@ -1,7 +1,12 @@
+import math
+from types import SimpleNamespace
+
+import pytest
 from sc2.position import Point2
 
+from bot import config
 from bot.army import formation_slots
-from bot.recon import Recon, _segment_distance
+from bot.recon import Recon, _segment_distance, spread
 
 
 def test_scout_flies_straight_when_healthy():
@@ -52,3 +57,26 @@ def test_formation_spreads_and_orders_rows():
     for i, a in enumerate(every):
         for b in every[i + 1:]:
             assert a.distance_to(b) >= 1.7 - 1e-6
+
+
+def test_spread_shows_a_whole_main_from_a_few_places():
+    cells = [(x, y) for x in range(100, 132) for y in range(100, 128)]
+    looks = spread(cells, 4, 9.0)
+    seen = sum(any(math.dist((x + 0.5, y + 0.5), p) <= 9.0 for p in looks) for x, y in cells)
+    assert len(looks) == 4
+    assert seen >= 0.85 * len(cells)
+    assert spread([], 4, 9.0) == []
+    assert len(spread([(50, 50), (51, 50)], 4, 9.0)) == 1  # one place shows it all
+
+
+@pytest.mark.parametrize("sentries, second", [(3, "recon"), (config.WATCH_FROM_SENTRIES, "watch")])
+def test_a_second_scout_watches_our_side_only_with_a_sentry_to_spare(sentries, second):
+    class Group(list):
+        amount = property(len)
+        tags = property(lambda self: {u.tag for u in self})
+
+    recon = Recon(SimpleNamespace(time=400.0, time_formatted="06:40", units=lambda kind: Group([None] * sentries)))
+    scouts = Group([SimpleNamespace(tag=1), SimpleNamespace(tag=2)])
+    recon.hallucinations = lambda: scouts
+    recon._give_roles(scouts)
+    assert recon.role == {1: "recon", 2: second}
