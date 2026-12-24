@@ -1172,6 +1172,8 @@ PVP_STAND_ZEALOTS = 0.25
 PVP_STAND_REACH = 12.0
 PVP_TETHER = _number("BULWARK_PVP_TETHER", 16)     # an army that is too big for us is not followed further than this from where we wait
 PVP_UPON_US = 12.0                # ...and we step up to it once half of ours have it this close
+PVP_KEEP_PLACE = _number("BULWARK_PVP_KEEP_PLACE", 30)     # "where we wait" is where we stood when they came, for this many seconds. 0: the
+                                  # rally point at the front base, wherever we stood
 # An attack from two bases is on its way: four gateways before 5:30, or an army about as big as ours while they have two bases. All money
 # goes into units and what makes them. Our own bot as such an attacker, 34 to 38 probes and with our unit control, won two of four
 # practice games. We had spent 1,900 of our 6,500 between 3:40 and 6:10 on a third nexus, Blink, a forge and 12 probes more than two
