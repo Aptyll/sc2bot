@@ -186,6 +186,7 @@ def play(name: str, seed: int, limit: int, strength: float, bot_dir: str, env: d
             units = self.army.units()
             now = {"t": round(self.time), "probes": self.workers.amount, "probes_lost": self.probes_lost,
                    "army": round(sum(self.worth(u.type_id) for u in units)), "theirs": round(shared["theirs"]),
+                   "seen": round(self.scouting.enemy_army_value()),
                    "lost": round(score.lost_minerals_army + score.lost_vespene_army),
                    "killed": round(score.killed_minerals_army + score.killed_vespene_army),
                    "bases": self.townhalls.ready.amount, "gates": round(self.macro.count(U.GATEWAY)),
