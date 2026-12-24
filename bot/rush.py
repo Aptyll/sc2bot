@@ -102,6 +102,8 @@ class RushDefense:
         self._base: int | None = None         # the base being fought for
         self.ratio: float | None = None       # our army against the enemy army seen lately; None: nobody seen
         self.clearing: Point2 | None = None   # the enemy building on our side that the army is killing
+        self._biters: dict[int, float] = {}   # enemy workers that hit one of ours, and when they last did
+        self._bitten: dict[int, float] = {}   # hit points of our probes that have an enemy worker next to them
 
     @property
     def early(self) -> bool:
@@ -112,6 +114,7 @@ class RushDefense:
         """Once per step, before anything is decided: how strong are they, against what we have?"""
         if not self.early:
             return
+        self._watch_workers()
         bot, army = self.bot, self.army
         if threats:
             self.under_attack_at = bot.time
@@ -131,8 +134,28 @@ class RushDefense:
                          bot.time_formatted, len(known), worth, ratio)
             self.weaker_at = bot.time
 
+    def _watch_workers(self) -> None:
+        """Which enemy workers hit our probes?
+
+        One or two of them are no rush, so nobody reacted to them. After a practice worker rush that we had beaten, the
+        last enemy probe stayed in our mineral line and killed one of ours every ten seconds for five minutes.
+        """
+        bot = self.bot
+        theirs = bot.enemy_units.of_type(WORKERS)
+        before, self._bitten = self._bitten, {}
+        if not theirs:
+            return
+        for w in bot.workers:
+            biter = theirs.closest_to(w)
+            if biter.distance_to(w) < 2.5:
+                self._bitten[w.tag] = w.health + w.shield
+                if self._bitten[w.tag] < before.get(w.tag, 0.0):
+                    self._biters[biter.tag] = bot.time
+
     def save_refunds(self) -> None:
         """Three quarters of the price come back for an unfinished building that is about to die: 300 for a nexus."""
+        if not config.RUSH_DEFENSE:
+            return
         for s in self.bot.structures.not_ready:
             if (worth_cancelling(s.build_progress, s.health + s.shield, s.health_max + s.shield_max)
                     and self.army.enemy_fighters().closer_than(10, s)):
@@ -372,7 +395,14 @@ class RushDefense:
         w.gather(minerals.closest_to(w), queue=True)
         return True
 
-    # ------------------------------------------- probes against buildings --
+    # ------------------------------------- probes against small trouble --
+    def _biters_here(self) -> list[Unit]:
+        """Enemy workers near our bases that hit our probes a moment ago."""
+        bot = self.bot
+        return [e for e in bot.enemy_units.of_type(WORKERS)
+                if bot.time - self._biters.get(e.tag, -999.0) < config.BITER_MEMORY
+                and bot.townhalls.closest_distance_to(e) < config.BITER_REACH]
+
     def _building_jobs(self) -> list[tuple[Unit, int]]:
         """What probes go for when they build next to our bases, and how many probes each. Most urgent first.
 
@@ -397,11 +427,16 @@ class RushDefense:
         jobs += [(s, config.PROBES_ON_BUILDING) for s in near if s.type_id == U.PYLON]
         return [(t, n) for t, n in jobs if safe(t)]
 
-    def probes_on_buildings(self) -> bool:
-        """A few probes stop what they build next to us. False: nothing to do, or nothing probes could stop."""
+    def small_jobs(self) -> bool:
+        """A few probes against enemy workers that hit ours, and against what they build next to us. False: nothing to
+        do, or nothing probes could stop."""
         bot, members = self.bot, self.army.worker_defenders
-        jobs = self._building_jobs() if bot.townhalls else []
-        room = min(config.PROBES_ON_BUILDINGS, bot.workers.amount - config.PROBES_KEEP_MINING)
+        if not config.RUSH_DEFENSE or not bot.townhalls:
+            return False
+        biters = [(e, config.PROBES_ON_BITER) for e in self._biters_here()]
+        jobs = biters + self._building_jobs()
+        room = max(min(config.PROBES_ON_BUILDINGS, bot.workers.amount - config.PROBES_KEEP_MINING),
+                   min(config.PROBES_ON_BITER * len(biters), bot.workers.amount - 2))
         if not jobs or room <= 0:
             return False
         pool = [w for w in bot.workers if (w.tag in members or w.tag not in bot.reserved_workers) and w.health + w.shield >= 12]
