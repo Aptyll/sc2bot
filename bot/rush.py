@@ -84,9 +84,11 @@ def all_workers(foes: Iterable[Unit]) -> bool:
     return config.BUNCH_WORKERS and len(kinds) >= config.SWARM_FROM and all(kinds)
 
 
-def group_up(ratio: float, before: bool) -> bool:
+def group_up(ratio: float, before: bool, everybody: float = 0.0) -> bool:
     """Fight as one group with the probes? The bar to stop is higher than the bar to start, so nobody turns around
-    every second."""
+    every second. ratio: our units near this base against the attackers. everybody: the same with all of ours, wherever they stand."""
+    if everybody >= config.RUSH_CRUSH * (config.RUSH_CRUSH_UNTIL if before else 1.0):
+        return False
     return ratio < (config.RUSH_GROUP_UNTIL if before else config.RUSH_GROUP_BELOW)
 
 
@@ -538,7 +540,8 @@ class RushDefense:
         self._base = base.tag
         ratio = strength_ratio(side, theirs)
         was = self.grouped
-        self.grouped = group_up(ratio, was) and not self.nest.covers(self._stand_at(base))
+        self.grouped = (group_up(ratio, was) and group_up(ratio, was, self._everybody(army, foes))
+                        and not self.nest.covers(self._stand_at(base)))
         if not self.grouped:
             self._stop()
             return False
@@ -574,6 +577,11 @@ class RushDefense:
         foes = foes or list(ground)
         ours = list(army.closer_than(25, base))
         return foes, self.army._side(ours, foes), self.army._side(foes, ours or list(self.bot.workers[:1]))
+
+    def _everybody(self, army: Units, foes: list[Unit]) -> float:
+        """How much stronger than these attackers all of us are, also those too far away for `_sides`. One zergling in our main while the
+        army stood 30 cells away at the natural counted as stronger than us, and all 14 units and 2 probes ran to it."""
+        return strength_ratio(self.army._side(list(army), foes), self.army._side(foes, list(army)))
 
     def free_probes(self) -> Units:
         """Probes that can fight: those that already do, and those that mine."""

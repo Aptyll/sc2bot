@@ -80,7 +80,7 @@ class Sky:
         self.bot = NS(time=600.0, time_formatted="10:00", state=NS(game_loop=0), structures=halls, townhalls=halls,
                       buried=NS(spots={}), _distance_units_to_pos=lambda units, p: [u.distance_to(p) for u in units])
         self.army = NS(bot=self.bot, _seen={}, value=lambda units: sum(VALUE[u.type_id] for u in units), sent=[],
-                       airwatch=NS(line=lambda h: h.position.offset((0, -4)), way=straight, mined=lambda h: True, prey=frozenset()),
+                       airwatch=NS(line=lambda h: h.position.offset((0, -4)), way=straight, mined=lambda h: True), prey=frozenset,
                        posts=NS(behind=lambda group: 0.0), stay=lambda *a, **k: None)
         self.army._micro = lambda team, target, rally, name: self.army.sent.append((len(team), target))
         self.army.drops = self.drops = Drops(self.army)

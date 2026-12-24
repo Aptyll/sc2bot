@@ -517,3 +517,51 @@ show the mistakes above either.
 
 **Tried and dropped:** the robotics facility on time although Reapers are here. One Reaper counts as "we are outmatched" while we have a single Stalker, and gateway units come first for half a minute. That looks
 like a mistake, but with the facility at 2:45 instead of 3:15 we had two or three Stalkers fewer at 4:30, and all three games went worse.
+
+## Battlecruisers from 7:00
+
+BenBotBC, one of the ten best bots of the ladder, beat us in a test match (5231591, 24 December) with nothing else. Its first Battlecruiser was built at 6:57 and waited at home. We saw it at 7:39.
+At 8:38 two of them jumped into the far corner of our main, one more came every half minute, and whoever was hurt jumped home, was repaired there (about 21 hit points a second) and came back.
+From 6:52 to 8:43 we made no gateway unit at all: the money went into a third nexus, a second robotics facility, a forge and the third Colossus. Then Stalkers came one at a time and died one at a time,
+20 of them for no ship.
+
+**How many Stalkers.** Fights in front of a base, Blink and the first weapons upgrade, 4 or 6 each. A ship leaves for repairs below 42% health, as BenBotBC's did:
+
+| ours | theirs | ships killed per fight | lost |
+|---|---|---|---|
+| 8 Stalkers | 2 ships | 0 | 350 |
+| 10 Stalkers | 2 ships | 0 | 175 to 219 |
+| 12 Stalkers | 3 ships | 0 | 525 |
+| 16 Stalkers | 3 ships | 0 | 88 to 350 |
+| 20 Stalkers | 3 ships | 1.7 | 262 |
+| 14 Stalkers, Zealots, Immortals, Colossi (5,850) | 3 ships | 0 | 350 |
+| 8 Stalkers, 2 Archons | 3 ships | 0 | 525 |
+| 7 Void Rays (2,800) | 3 ships | 0.8 | 0 |
+| 8 Stalkers, 3 Void Rays | 3 ships | 1.2 | 350 |
+| 5 Tempests | 3 ships | 0 | 0 |
+
+So four or five Stalkers for each ship drive them away at a small price if they come together, and seven kill one. Our Stalkers did not fight badly, they were too few and came one by one.
+
+**What the bot does now** (`bot/shipwatch.py`, `BULWARK_SHIPWATCH`):
+
+- From the first Battlecruiser or Fusion Core we see, the gateways make Stalkers, five for every ship we know of and five more. Until these stand the robotics facilities make nothing, and there is no new nexus, forge or bay.
+  A stargate that stands makes up to five Void Rays instead of phoenixes. Blink comes at once.
+- Five Stalkers for each ship we expect, half of all at most, wait between the inner mineral lines. After the first visit they stay there for at least one ship: the next one jumps in the moment it is built.
+- When ships are over our bases every Stalker, Void Ray and Archon within 80 cells comes, but stops out of their reach. Together they go in once there are four Stalkers for each ship (three if nobody else is on the way),
+  and all shoot at the ship that is down first, the walk to it included. Below one and a half for each they step back and wait for more.
+- New Stalkers arrive where the others wait, not beside the ships. Nobody who can't shoot up goes there.
+- If the ships come with their ground army, or our army would lose against it without these Stalkers, there is no watch and everybody fights together.
+
+**Results.** A practice Terran that repeats BenBotBC's match and flies his ships the same way, played until 12:40, three games each:
+
+| | killed | lost | dead probes | army at the end | theirs |
+|---|---|---|---|---|---|
+| Before | 3,475, 3,950, 5,750 | 9,700, 10,425, 11,400 | 78, 64, 35 | 0, 350, 3,200 | 9,175, 8,625, 6,675 |
+| Now | 10,325, 10,725, 10,400 | 2,900, 4,225, 2,450 | 24, 25, 29 | 9,050, 9,050, 9,775 | 2,250, 1,850, 2,175 |
+
+A ship that jumped in can't jump home for 71 seconds. It flies, and Stalkers are faster: nearly all of them died on their way home.
+
+**A trap on the way.** The first version did nothing for a minute in every practice game. The rule that sends a few Stalkers after a raider in our main ("Who goes after a raider", above) took all of them first and
+sent them to the ships one by one, as in the lost match. That rule leaves Battlecruisers alone now.
+
+Not tried: Yamato Cannons (they reach further than the distance our Stalkers wait at), and ships that come with Vikings or Marines in Medivacs.

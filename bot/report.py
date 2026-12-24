@@ -78,6 +78,8 @@ class Report:
             self._once("intruder")
         if bot.army.airwatch.formed:
             self._once("airwatch")
+        if bot.army.shipwatch.fights:
+            self._once("ships")
         if bot.army.drops.count:
             self._once("drop")
         if bot.unblock.times:

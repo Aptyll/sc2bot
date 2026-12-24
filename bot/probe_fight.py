@@ -191,7 +191,10 @@ class ProbeFight:
 
     def _hit(self, foe: Unit, w: Unit) -> float:
         if foe.type_id not in self._hits:
-            self._hits[foe.type_id] = foe.calculate_damage_vs_target(w)[0]
+            damage = foe.calculate_damage_vs_target(w)[0]
+            if not damage:
+                return 0.0      # python-sc2 says so for a zealot that is still warping in: not to be remembered for the others
+            self._hits[foe.type_id] = damage
         return self._hits[foe.type_id]
 
     def step_out(self, w: Unit, foes: Iterable[Unit]) -> None:
