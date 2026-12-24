@@ -11,8 +11,10 @@ with their places, and when both armies fought. Here the opponent gets the same 
 seconds, for free, and sends them at us while the real one was fighting. In between they wait at home.
 
 It is a copy, not the real bot. Units attack-move, use Stim and siege their tanks, and that is all; real ones pull back
-hurt units, drop and flank. `--strength 1.3` (the default) makes up for that with more units. They don't react to us either:
-their units keep coming even if we win, so look at what is left of us, not at who wins.
+hurt units, drop and flank. More units make up for that: `--ratio 1.25` (the default) sends so many that their largest
+attack before 9:20 has 1.25 times the resources that our army usually costs by then. In the real games it had 0.4 to 1.0
+times as much: we lost to armies no bigger than the one we usually have. `--strength 1.6` sends 1.6 units per real unit instead.
+They don't react to us either: their units keep coming even if we win, so look at what is left of us, not at who wins.
 
 --bot-dir runs the Bulwark code of another folder. Copy a version to its own folder before a long batch.
 Each game runs two game clients: 3 games at once is the most for 4 cores and 16 GB.
@@ -30,15 +32,38 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import numpy as np
+
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "tools" / "ladder_attacks.json"
 UPGRADES_AT = {"Speedling-Flood-V0": 210, "Speedling-Flood-V0-2": 210}   # first level of everything, else at 6:00
 SKIP = {"HighTemplar", "Disruptor", "Observer", "WarpPrism"}              # no use without orders the copy can't give
 SPEED = 3.15                                                             # of most ground units
+# What the bot has spent on army units by then, in minerals and gas: 12 quiet games against the built-in AI, 2026-12-24.
+OUR_ARMY = [(180, 220), (240, 940), (300, 2120), (360, 3140), (420, 4530), (480, 6620), (540, 8750), (600, 11380)]
+COST = {
+    "Marine": 50, "Marauder": 125, "Reaper": 100, "Ghost": 275, "Hellion": 100, "HellionTank": 100, "WidowMine": 100,
+    "SiegeTank": 275, "Cyclone": 200, "Thor": 500, "VikingFighter": 225, "Medivac": 200, "Liberator": 275, "Banshee": 250,
+    "Raven": 250, "Battlecruiser": 700,
+    "Zealot": 100, "Stalker": 175, "Sentry": 150, "Adept": 125, "DarkTemplar": 250, "Archon": 400, "Immortal": 375,
+    "Colossus": 500, "Phoenix": 250, "VoidRay": 400, "Oracle": 300, "Tempest": 425, "Carrier": 600,
+    "Zergling": 25, "Baneling": 75, "Roach": 100, "Ravager": 200, "Hydralisk": 150, "LurkerMP": 300, "Mutalisk": 200,
+    "Corruptor": 250, "Infestor": 250, "SwarmHostMP": 175, "Queen": 150, "Ultralisk": 475, "BroodLord": 550, "Viper": 300,
+}
 
 
 def attacks() -> dict[str, dict]:
     return {a["name"]: a for a in json.loads(DATA.read_text())}
+
+
+def strength_for(spec: dict, ratio: float) -> float:
+    """Units per real unit so that their largest attack until 9:20 has `ratio` times the resources of our usual army."""
+    most = 0.0
+    starts = [start for start, _ in spec["fights"] if start <= 560] or [spec["fights"][0][0]]
+    for start in starts:
+        sent = sum(COST.get(unit, 0) for t, unit in spec["units"] if t <= start)
+        most = max(most, sent / float(np.interp(start, *zip(*OUR_ARMY))))
+    return round(ratio / most, 2)
 
 
 # ------------------------------------------------------------------ one game --
@@ -217,7 +242,8 @@ def batch(args) -> None:
         seed, name = job
         log = logs / f"{name}-{seed}.log"
         cmd = [sys.executable, str(Path(__file__).resolve()), "--one", name, str(seed), "--bot-dir", args.bot_dir, "--time-limit",
-               str(last_fight(known[name], args.time_limit)), "--strength", str(args.strength), "--env", *args.env]
+               str(last_fight(known[name], args.time_limit)),
+               "--strength", str(args.strength or strength_for(known[name], args.ratio)), "--env", *args.env]
         with open(log, "w") as f:
             try:
                 subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, env=dict(os.environ, PYTHONHASHSEED="0"),
@@ -258,7 +284,8 @@ def main() -> int:
     ap.add_argument("--seeds", nargs="+", type=int, default=[1])
     ap.add_argument("--parallel", type=int, default=3)
     ap.add_argument("--time-limit", type=int, default=600, help="no game goes on longer than this, in game seconds")
-    ap.add_argument("--strength", type=float, default=1.3, help="units per real unit")
+    ap.add_argument("--ratio", type=float, default=1.25, help="their largest attack against our usual army at that time")
+    ap.add_argument("--strength", type=float, help="units per real unit, instead of --ratio")
     ap.add_argument("--bot-dir", default=str(ROOT), help="folder with the Bulwark version to test")
     ap.add_argument("--env", nargs="*", default=[], help="KEY=VALUE switches for the bot")
     ap.add_argument("--out", default="replays/attacks.jsonl")
@@ -268,7 +295,8 @@ def main() -> int:
     if args.list:
         for a in attacks().values():
             fights = " ".join(f"{s // 60}:{s % 60:02}-{e // 60}:{e % 60:02}" for s, e in a["fights"])
-            print(f"{a['name']:<22} {a['race']:<8} {a['map']:<18} we lost at {a['length']:<6} fights {fights}")
+            print(f"{a['name']:<22} {a['race']:<8} {a['map']:<18} we lost at {a['length']:<6} "
+                  f"units x{strength_for(a, args.ratio):<5} fights {fights}")
     elif args.summary:
         summary(args.summary)
     elif args.one:
