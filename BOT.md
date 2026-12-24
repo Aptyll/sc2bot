@@ -7,12 +7,13 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | --- | --- |
 | `bot/economy.py` | Assigns every probe its own patch (2 per patch, 3 per gas), perfect opening split, rebalances oversaturation, and **speed mining**. |
 | `bot/prism.py` | **Warp prism worker transfers** to each new base. |
-| `bot/scouting.py` | Remembers every enemy unit/structure seen, probe scout at ~15 supply, finds their army (biggest recent group), an incoming push, and siege units near our bases. |
+| `bot/scouting.py` | Remembers every enemy unit/structure seen, finds their army (biggest recent group), an incoming push, when it can arrive (`rush_eta`), and siege units near our bases. |
+| `bot/early_scout.py` | **The probe scout until 4:40:** leaves with the first pylon, tours their main without crossing the mining lanes, backs off before anything can hit it, and goes back in when a rush would show. A second probe searches our half of the map when their main looks too empty. See `research/early-scouting.md`. |
 | `bot/split.py`, `bot/posts.py` | **Army position between fights:** two halves at our two outermost bases when we are ahead, together between them when not. |
 | `bot/rovers.py` | **Roaming stalkers** for vision of the middle, left and right, with a blink escape. |
 | `bot/recon.py` | **Hallucinated phoenix rotation** (sentries cast as energy allows, staggered, so one scout is always up from ~7:00) and **two real phoenix guards** over our mineral lines and drop paths. |
 | `bot/midgame.py`, `bot/templar.py`, `bot/hunters.py` | **On against Terran only** (`BULWARK_TECH=auto` or `none` overrides): High Templar with Storm, Archons, extra immortals and a phoenix hunting group, chosen by scouting. Results per race: `research/mid-game-units.md`. |
-| `bot/build_read.py` | Turns sightings into a read of the opponent's plan (proxy, 12 pool, one base, timing attack, air, cloak, banelings, greed, worker rush) and a response. |
+| `bot/build_read.py` | Turns sightings into a read of the opponent's plan (proxy, 12 pool, zergling flood, one base, timing attack, air, cloak, banelings, greed, worker rush) and a response. |
 | `bot/macro.py` | Probes to 70, supply ahead of production, gas, expansions, gateways, forge/twilight/robo, upgrades, chrono boost. |
 | `bot/wall.py`, `bot/wall_planner.py` | **Natural wall from terrain, any map:** finds the natural's choke as a minimum cut of the ground grid, then puts one gateway and its pylon where they narrow the way in the most, leaving at least 3.5 cells. Tested on 15 maps (`tests/test_wall.py`, `tools/wall_preview.py`). |
 | `bot/base_spots.py` | Asks the game at the start whether a nexus fits on every base spot and moves the wrong ones (Ley Lines, Magannatha, sometimes Torches). Spots that get blocked later are skipped for a while (`Macro.next_base_spot`). |
@@ -30,7 +31,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 - **Opening (race-neutral, safe before the scout returns):** 14 pylon, 15-16 gateway, gas,
   nexus (~1:15), Cybernetics Core (~1:35), second gateway in the main (~2:00), warpgate, stalkers and a
   sentry. No zealots before the core and at most 2 before 6:00 unless a rush is read. An early pool gets
-  2-3 gateways and zealots first, and probes join when that wins the fight. See `research/early-army.md`. No probe harass (dropped 2026-12-21: not worth the probes).
+  2-3 gateways and zealots first, and probes join when that wins the fight. See `research/early-army.md`. Against Terran and
+  Protoss the nexus waits until 1:22 at most while the scout has not seen a gateway or barracks: then they are hidden. No probe harass (dropped 2026-12-21: not worth the probes).
   Against a known Protoss the nexus waits for a second gateway (PvP).
 - **Mid game (herO's skeleton, see `research/pro-study/hero.md`):** third nexus ~3:45-4:00,
   twilight once 8 army supply stands (~3:30) and Blink first against every race (Charge from 9:00), forge and +1 weapons ~4:30, gateways scale with
@@ -46,7 +48,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 - **Upgrades:** first forge ~4:40 (weapons), second forge at 6:00 (armor) so both run together.
 - **No static defense** (Noah, 2026-12-22): no batteries or cannons; vision instead. `BULWARK_STATIC_DEFENSE=1` brings the old natural 2 batteries + 1 cannon, other bases 1 + 1 back for A/B tests. A read of danger adds
   batteries/cannons at the natural, holds the next expansion and adds gateways.
-- **Sentries:** 1 with the core, 2 by 4:30, 3 by ~5:45, so from ~7:00 a hallucinated phoenix is always scouting the enemy half. A 4th and 5th (7:00, 8:20) only while the army is healthy (6 other units per sentry, not under threat); their phoenixes watch the counterattack routes. From 2 sentries on one always keeps 75 energy for Guardian Shield.
+- **Sentries:** 1 with the core, 2 by 4:30, 3 by ~5:45, so from ~7:00 a hallucinated phoenix is always scouting the enemy half. A 4th and 5th (7:00, 8:20) only while the army is healthy (6 other units per sentry, not under threat); from the 4th on every second phoenix watches the counterattack routes instead of their side. From 2 sentries on one always keeps 75 energy for Guardian Shield.
 - **Stargate ~5:00** (4:00 if air or drop units are seen) for 2 phoenix guards.
 - **Stalkers with Blink are the core of the army** (Noah, 2026-12-22): 80% of gateway units, 10% zealots, 10% sentries.
   Zealots fill in when gas runs out, and lead only against an early pool until 5:00. Sentries walk and fight behind the
@@ -95,7 +97,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   measured). Casts are spaced by energy, 75 / (0.7875 x sentries) s apart, so 3 sentries keep one in
   the air at all times. Each scout picks the most useful place to look, scored by how long ago we
   last saw it: their army's last position, tank/contain spots around our bases, their bases and
-  likely next bases, their main. It flies in until it takes fire, backs out of range for 2.5 s and
+  likely next bases, and four places that together show their whole main. It flies in until it takes fire, backs out of range for 2.5 s and
   moves on; at low hp it orbits around anti-air instead. In a fight sentries keep 75 energy for
   Guardian Shield. What it sees goes into the build read and the army's positioning.
 - **Phoenix guards.** Two real phoenixes loop behind our mineral lines and out to the nearest map

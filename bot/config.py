@@ -260,6 +260,7 @@ GATES_BEFORE_WALL = 2             # these gateways go into the main; the one at 
 THIRD_GAS_TIME = 200              # minerals, not gas, are what the first units are short of
 EARLY_GAS_BANK = 250              # until 5:00 no new gas above this, and in a rush its probes go to minerals
 ONE_BASE_FROM = 130               # no second base by now: a rush is likely
+PROXY_HOLDS_NEXUS = _flag("BULWARK_PROXY_HOLDS", True)   # no first nexus while hidden gateways or barracks are read
 FIRST_LOOK_BY = 82                # our nexus waits until then if we have not seen any production of theirs
 ONE_BASE_WAIT_FOR_LOOK = 165          # until then a slow expander gets the benefit of the doubt
 # An early pool: gateways and zealots first, then back to stalkers.
