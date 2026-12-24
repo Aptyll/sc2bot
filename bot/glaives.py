@@ -81,10 +81,10 @@ class Glaives(FourGate):
         super().on_start()
         self.steal.over = True
 
-    def hide(self) -> None:
+    def lead(self) -> None:
         if not self.on:
             self._look_for_greed()
-        super().hide()
+        super().lead()
 
     def _look_for_greed(self) -> None:
         """Until the Twilight Council at 3:38 the normal opening buys nothing that this attack can't use, so the choice waits for our scout."""
