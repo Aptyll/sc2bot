@@ -354,6 +354,7 @@ class Scouting:
         never more than two short."""
         return sum(1 for s in self.structures.values() if s.type_id in TOWNHALLS and s.type_id not in LIFTED)
 
+    @per_step
     def army_estimate(self) -> float:
         """Value of their whole army right now: every unit we have seen and not seen die, plus what we usually miss.
 
