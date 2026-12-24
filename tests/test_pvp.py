@@ -71,7 +71,8 @@ def test_stalkers_stand_and_shoot_behind_zealots_and_immortals(front, theirs, st
 
 def test_an_air_army_brings_the_stalkers_back():
     p = plan(AIR_ARMY, {U.STARGATE: 2, U.FLEETBEACON: 1})
-    assert p.air and p.immortals <= 2 and p.mix["stalker"] > p.mix["zealot"]
+    assert p.air and p.immortals == p.mix["zealot"] == p.disruptors == 0        # they can't shoot up
+    assert p.mix["stalker"] > 0.9 and p.archons
 
 
 def test_a_plan_sticks_until_the_picture_clearly_changes():

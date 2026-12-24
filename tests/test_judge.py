@@ -186,6 +186,41 @@ def test_nobody_runs_into_marines_that_walk_backwards_unless_far_ahead():
     assert judge.look("army", many).way is Way.CLOSE_IN
 
 
+def test_against_carriers_everyone_goes_in_or_leaves():
+    """Stepping back between two shots gets nobody away from their Interceptors."""
+    ours = crowd(13, 40, 40, True)
+    theirs = crowd(15, 54, 40, False, 100)
+
+    def judge_and_way(carriers, home=0.0):
+        for i, u in enumerate(theirs):
+            u.type_id, u.is_flying = (U.CARRIER, True) if i < carriers else (U.STALKER, False)
+        judge, bot = judge_with(ours, theirs)
+        bot.townhalls = Halls(home)
+        judge.forecast = lambda *a, **k: Forecast(1000, 1000, 2000, 2000, 25, 0.9)      # an even fight
+        return judge, judge.look("army", ours).way
+
+    assert judge_and_way(0)[1] is Way.FIGHT
+    assert judge_and_way(4)[1] is Way.CLOSE_IN
+    assert judge_and_way(0, home=60)[1] is Way.LEAVE           # an even fight far from home
+    assert judge_and_way(7, home=60)[1] is Way.CLOSE_IN
+    for carriers in (0, 7):
+        judge, _ = judge_and_way(carriers)
+        judge.forecast = lambda *a, **k: Forecast(2000, 100, 2000, 9000, 25, 0.3)       # a lost one
+        judge.bot.time += 5
+        assert judge.look("army", ours).way is Way.LEAVE
+        assert not judge.closing_in("army", ours)
+        assert judge.closing_in("army", ours, near_home=True) is (carriers == 7)        # nobody leaves our own bases
+
+
+def test_interceptors_are_no_enemies_of_their_own():
+    from bot.army import Army
+
+    army = SimpleNamespace(bot=SimpleNamespace(time=600.0, buried=SimpleNamespace(spots={})), _seen={})
+    swarm = [SimpleNamespace(tag=i, type_id=U.INTERCEPTOR) for i in range(8)]
+    Army._remember_enemies(army, [SimpleNamespace(tag=100, type_id=U.CARRIER), SimpleNamespace(tag=101, type_id=U.PROBE), *swarm])
+    assert set(army._seen) == {100}
+
+
 def test_a_fresh_immortal_takes_a_hundred_more():
     fresh, hurt = crowd(2, 54, 40, False)
     for u in (fresh, hurt):

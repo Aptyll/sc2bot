@@ -282,7 +282,9 @@ class Army:
     def _remember_enemies(self, fighters: Units) -> None:
         now = self.bot.time
         for u in fighters:
-            if u.type_id not in WORKERS:
+            # Interceptors are their Carrier's weapon. Counted as units of their own, 14 Carriers became "122 enemies" once
+            # these were in the air, and the judge called off a fight we were winning.
+            if u.type_id not in WORKERS and (u.type_id != U.INTERCEPTOR or not config.CARRIER_IS_ONE):
                 self._seen[u.tag] = (u, now)
         for tag in [t for t, (_, at) in self._seen.items() if now - at > max(40.0, config.JUDGE_REMEMBER)
                     and t not in self.bot.buried.spots]:
@@ -1057,7 +1059,7 @@ class Army:
         if known:
             # The biggest army ever seen stays big after it died, and the clock guess was 3 times too high after
             # 11:00 on the ladder: the bot sat at 200/200 against almost nothing.
-            enemy_value, lead = bot.scouting.army_estimate(), lead_needed(bot.minerals)
+            enemy_value, lead = bot.scouting.army_estimate(), lead_needed(bot.minerals, self.they_fly())
         # Maxed out still needs a lead on what we know of their army.
         supply = bot.supply_used + self.held_supply()  # room kept for templar counts as filled
         maxed = supply >= config.ATTACK_SUPPLY and our_value >= lead * enemy_value
@@ -1092,7 +1094,11 @@ class Army:
         """Nearly full and ahead (or rich) by what we know of them: time to go with everyone (bot/strike.py)."""
         sc = self.bot.scouting
         return (config.LEAD and sc.army_info_fresh() and sc.army_located()
-                and should_press(our_value, sc.army_estimate(), self.bot.supply_used, self.bot.minerals))
+                and should_press(our_value, sc.army_estimate(), self.bot.supply_used, self.bot.minerals, self.they_fly()))
+
+    def they_fly(self) -> bool:
+        """A Protoss whose army is a fleet: it gets better the longer we wait, and ours at full supply does not."""
+        return self.bot.pvp is not None and self.bot.pvp.air
 
     def _mustering(self, army: Units, where: Point2) -> bool:
         """Gather before an attack leaves. The army may stand in two halves with lookouts all over the map: sent off
@@ -1935,7 +1941,8 @@ class Army:
 
     def _wants_shield(self, u: Unit, army: Units, fighters: Units, near: Units) -> bool:
         """Ranged enemies are about to hit units this sentry would cover, and no other shield is up here."""
-        ranged = near.filter(lambda e: max(e.ground_range, e.air_range) > 2)
+        # Interceptors have a range of 2.0 and hit twice for 5. The shield takes 2 off each hit (measured), more than off anything else.
+        ranged = near.filter(lambda e: max(e.ground_range, e.air_range) > 2 or config.SHIELD_INTERCEPTORS and e.type_id == U.INTERCEPTOR)
         if ranged.amount < config.GUARDIAN_SHIELD_MIN_RANGED:
             return False
         if self.bot.time - self._shield_cast_at < 1.0:

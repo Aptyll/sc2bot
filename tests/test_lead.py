@@ -39,6 +39,15 @@ def test_a_bank_lowers_the_bar():
     assert needed == sorted(needed, reverse=True)
 
 
+def test_a_fleet_is_attacked_before_it_grows():
+    # Practice against 5 to 14 Carriers behind cannons, 11:00 to 15:00: 10,426 against about 13,000 (really 10,782), 3,580 banked.
+    assert should_press(ours=10426, theirs=13000, supply=196, minerals=3580, fleet=True)
+    assert not should_press(ours=10426, theirs=13000, supply=196, minerals=3580)
+    assert not should_press(ours=9000, theirs=13000, supply=196, minerals=3580, fleet=True)         # too big already
+    assert not should_press(ours=10426, theirs=13000, supply=196, minerals=500, fleet=True)         # nothing to rebuild ours with
+    assert not should_press(ours=10426, theirs=11000, supply=150, minerals=3580, fleet=True)        # we still grow
+
+
 def test_estimate_follows_deaths():
     before, after = estimate_army([(175, 0)] * 40), estimate_army([(175, 0)] * 10)
     assert after < before / 2
