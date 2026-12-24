@@ -61,7 +61,36 @@ PRISM_MIN_SAVING = 12.0
 
 # --------------------------------------------------------------- scouting ---
 
-PROBE_SCOUT_SUPPLY = 15           # send a probe scout after the first gateway is placed
+# The probe scout (bot/early_scout.py). It leaves with the first pylon, or at this supply if there is none yet.
+# Off switches for A/B tests.
+EARLY_SCOUT = _flag("BULWARK_EARLY_SCOUT", True)     # bot/early_scout.py; off: the old scout circling their mineral line
+HOLD_NATURAL = _flag("BULWARK_HOLD_NATURAL", True)   # our first nexus waits for the scout, and goes if production is hidden
+MAIN_LOOKS = _flag("BULWARK_MAIN_LOOKS", True)       # hallucinated phoenixes look at the whole enemy main
+EARLY_DETECTION = _flag("BULWARK_EARLY_DETECTION", True)   # robotics and observer first when banshees or dark templar show
+PROBE_SCOUT_SUPPLY = 15
+SCOUT_LOOK_LATE = 12.0            # a second look this late is dropped: the next one is about to come
+SCOUT_LOOK_TIMEOUT = 9.0
+SCOUT_BLOCKED_AFTER = 2.5             # no closer to the next stop for this long: run past the guard or skip the stop
+SCOUT_RUN_SECONDS = 6.0               # how long it then ignores slow units
+HIDDEN_FROM = 30                  # production this far from all of their bases is hidden there for an attack
+SCOUT_COUNT_FROM = 172            # the count of their zerglings is about what we see from here on
+SCOUT_HOME_ZERG = 250              # against a Zerg on two bases
+LINGS_AWAY = 8                      # this many zerglings far from their bases before 4:30 are an attack
+SCOUT_COUNT_AGAIN_UNTIL = 185     # sent before this it still gets there in time to count, later it only stands watch
+SCOUT_REPLACE_UNTIL = 200         # a scout that dies before this against Zerg is replaced once, to stand watch
+SCOUT_HOLD_DISTANCES = (24.0, 38.0, 52.0, 66.0)   # waiting spots, this far from their natural on the way to ours
+SCOUT_MARGIN_SLOW = 2.0           # stay this far outside the range of units slower than a probe...
+SCOUT_MARGIN_FAST = 6.5           # ...and of units that catch it
+SCOUT_HOME_AT = 280               # back to mining from here...
+SCOUT_HOME_AFTER_HALLUCINATION = 210  # ...or once a hallucinated phoenix has taken over
+# Looking for hidden production on our half when their main looks too empty for the time.
+SCOUT_PROXY_FROM = 70
+SCOUT_PROXY_UNTIL = 170
+SCOUT_PROXY_AGAIN = (150, 200)    # or a bit later, when one base still shows a single production building
+SCOUT_PROXY_REACH = 50            # ground steps from our natural, on the ladder they stood 29 to 43 away...
+SCOUT_PROXY_USUAL = (24, 46)      # ...so this ground comes first...
+SCOUT_PROXY_DETOUR = (15, 35)     # ...if it is no more than 15 steps off the way between the naturals, then up to 35
+SCOUT_PROXY_SECONDS = 60
 HALLUCINATION_ENERGY = 75         # Liquipedia, no research needed (checked 2026-12-20)
 GUARDIAN_SHIELD_ENERGY = 75
 GUARDIAN_SHIELD_RADIUS = 4.5
@@ -78,6 +107,10 @@ HALLUCINATION_MIN_GAP = 8.0       # never two casts closer than this
 # while the fighting army is healthy (see Army.sentries_scheduled): after a lost fight, stalkers come first.
 SENTRY_SCHEDULE = [(150, 1), (270, 2), (345, 3), (420, 4), (500, 5)]
 SCOUT_SENTRIES = 3                # sentries always kept for scouting; more only with a healthy army
+WATCH_FROM_SENTRIES = 4           # with this many, a second hallucinated scout watches the counterattack routes
+SCOUT_MAIN_LOOKS = 4              # places in the enemy main a scout visits, spread so that together they show all of it
+SCOUT_MAIN_LOOK_SIGHT = 9.0
+SCOUT_MAIN_WEIGHT = 1.5           # each of them, as much as a known base
 SCOUT_TARGET_TIMEOUT = 18.0       # give up on a scouting target after this long and pick the next one
 SCOUT_RETREAT_SECONDS = 2.5       # after taking fire, back out of range this long before going in again
 SCOUT_CAREFUL_HP = 0.5            # below this share of hp+shields the scout no longer dips into fire
@@ -247,6 +280,8 @@ DIVE_MIN_GROUP = 4
 MAX_SENTRIES = 5
 EARLY_ZEALOTS = 2                 # at most this many zealots before EARLY_ZEALOT_UNTIL (none before the core)
 EARLY_ZEALOT_UNTIL = 6 * 60
+FIRST_ZEALOT = _flag("BULWARK_FIRST_ZEALOT", False)  # one zealot while the core builds, except against Terran, also
+                                  # without any sign of a rush. Costs 5 probes and 3% income at 5:00 in a normal game
 
 # Defensive positioning while nothing attacks (bot/army.py): pickets watch, the main army spreads out.
 PICKETS_FROM = 3 * 60 + 30        # first picket once we have a few stalkers
@@ -297,10 +332,86 @@ GATES_BEFORE_WALL = 2             # these gateways go into the main; the one at 
 THIRD_GAS_TIME = 200              # minerals, not gas, are what the first units are short of
 EARLY_GAS_BANK = 250              # until 5:00 no new gas above this, and in a rush its probes go to minerals
 ONE_BASE_FROM = 130               # no second base by now: a rush is likely
+FIRST_LOOK_BY = 82                # our nexus waits until then if we have not seen any production of theirs
+FAST_STARPORT = 175               # a starport started by then is a banshee opening until we know better (2:31 in the one that beat us)
+FAST_STARPORT_WAIT = 55           # its first banshee is over our probes 120 s after the starport, and an observer takes us 60 to 67 s
+DROP_NATURAL_UNTIL = 140          # a natural started before hidden production was found is cancelled until then...
+DROP_NATURAL_PROGRESS = 0.8       # ...unless it is this far along
+ONE_BASE_WAIT_FOR_LOOK = 165          # until then a slow expander gets the benefit of the doubt
 # An early pool: gateways and zealots first, then back to stalkers.
 EARLY_POOL_UNTIL = 240
+POOL_LOOK_FROM = 115              # a look at their natural from then on can show that an early pool was no rush
+# (before this time, this many zerglings seen in the last minute are a flood). The flood we lost to twice on the
+# ladder had 8 at 2:52, 14 at 3:15 and 22 at 3:30.
+FLOOD_SIZES = ((190, 9), (210, 10), (240, 14), (300, 20))
+FLOOD_SIZE_WITH_WARREN = 14
+LING_FLOOD_UNTIL = 330            # over by then, one way or the other
+TWO_GATES_BY = 75                 # a second gateway or barracks this early, or a third by the time below, is for an attack
+THREE_GATES_BY = 125
+EARLY_ROACH_WARREN = 155          # a warren started before this is for an attack, not for the mid game
 RUSH_ZEALOTS = 5
 RUSH_LOW_GAS_UNTIL = 165          # zealots cost no gas
+RUSH_GAS_UNTIL = 300              # with any rush read, one probe per geyser is enough above this much gas
+RUSH_GAS_BANK = 150
+
+# Rush defense (bot/rush.py): before RUSH_UNTIL, while the enemy army we know of is a match for ours. Ratios are army
+# sizes by damage and hp, 1.0 is an even fight.
+RUSH_DEFENSE = _flag("BULWARK_RUSH", True)                   # switches off everything in bot/rush.py
+RUSH_UNTIL = 6 * 60 + 30
+RUSH_MEMORY = 40.0                # count enemy fighters seen this recently, wherever they were
+RUSH_MIN_WORTH = 150              # resources; one reaper or four zerglings are no rush
+RUSH_MIN_WORTH_NEAR = 200         # the same for enemies on our half of the map...
+RUSH_NEAR_RATIO = 1.5             # ...and those count as a match for us up to here
+RUSH_WEAKER_RATIO = 1.2           # below this: units before probes, tech and the next nexus...
+RUSH_HOLD_SECONDS = 40.0          # ...for this long
+RUSH_FIGHT_SECONDS = 15.0         # enemies at our bases this recently: no saving for a nexus or tech
+RUSH_MELEE_SHARE = 0.7            # zerglings and zealots are this share of the attack: probes can fight it
+RUSH_GROUP_BELOW = 1.3            # weaker than this without probes: everyone fights in the mineral line, probes too...
+RUSH_GROUP_UNTIL = 1.7            # ...until the army alone is this much stronger
+RUSH_KITE = _flag("BULWARK_RUSH_KITE", True)    # stalkers step back from zealots while they reload...
+RUSH_BACK_OFF = 3.5               # ...that are this close
+RUSH_STAND = 4.5                  # where: this far from the nexus centre towards the minerals
+RUSH_AHEAD_SUPPLY = 14            # with this army, and this much stronger than all we saw lately, the economy goes on
+RUSH_AHEAD_FLOOD = 24             # the same once a zergling flood is read
+RUSH_AHEAD_RATIO = 2.0
+CLEAR_UNTIL = 8 * 60              # once clearly stronger, the army kills enemy buildings on our side of the map
+CLEAR_SUPPLY = 14                 # 4 or 5 units took 30 s for a hatchery, and zerglings were at the probes meanwhile
+CLEAR_START = 1.6                 # this much stronger to go, and to keep going
+CLEAR_STOP = 1.1
+CLEAR_LEASH = 16                  # attackers further than this from that building come first
+CLEAR_HOME_PROBES = 8             # it goes on while units at home and at most this many probes beat a raid there
+FOOTHOLD_REACH = 55               # a building of theirs this close to our natural or main is a proxy...
+FOOTHOLD_HALL = 25                # ...and a base of theirs this close is on our land
+PROBES_ON_BUILDINGS = 10          # probes against buildings next to our bases, at most...
+PROBES_KEEP_MINING = 12           # ...and never so many that fewer than this mine
+PROBES_ON_BUILDER = 2             # on each of up to 2 enemy workers building there
+PROBES_ON_BUILDING = 4            # on each unfinished cannon or bunker, and on each pylon
+PROBES_ON_BITER = 3               # on each enemy worker that hits our probes...
+BITER_MEMORY = 6.0                # ...until it hasn't for this long...
+BITER_REACH = 14.0                # ...or is this far from our bases
+GUNS_NEAR = 30.0                  # cannons, bunkers and spine crawlers this close to our main or natural...
+GUN_REACH = 9.5                   # ...shoot at units this far from them (a cannon's range is 7)...
+GUN_REACH_NEXUS = 10.5            # ...and at a nexus
+RUSH_NEAR = 70.0                  # enemies seen this close to our main are part of the attack
+CANCEL_BELOW = 0.06               # an unfinished building with less than this share of its full hp is cancelled
+RUSH_LINGER = 1.5                 # attackers out of sight this long: the group stays together
+RUSH_NO_BUILDING = 10             # no new building this close to enemy fighters...
+RUSH_NO_PYLON = 22                # ...and no pylon at a base outside the main with them this close to it
+RUSH_LEASH = 10.0                 # while standing there, nobody chases further than this from it
+RUSH_PROBE_REACH = 7.0            # attackers this close to there are in the mineral line
+RUSH_PROBES_FROM = 60.0           # probes of other bases up to this far away can join
+RUSH_STRIKE_RATIO = 1.6           # the army plus as many probes as make it this much stronger go for the attackers...
+RUSH_STRIKE_SHARE = 0.8           # ...if that takes no more than this share of the probes
+RUSH_STRIKE_REACH = 24.0          # how far from the mineral line
+RUSH_GATHER_SECONDS = 6.0         # they wait for each other at most this long
+RUSH_PROBE_MIN = 0.45             # attackers in the mineral line: its probes fight unless even all of them are this weak
+RUSH_PROBE_HURT = 10              # a probe with no shield and this much health runs to another base
+IMMINENT_UNTIL = 210              # a proxy or early pool read before this: units from every gateway before anything else
+UNITS_FIRST_UNTIL = 240           # any rush read: until then no building is bought while a gateway stands idle
+IMMINENT_PROBES = 19              # probes wait for the next unit too once we have this many
+FLOOD_LINGS = 8                   # zerglings known at once: buy zealots
+FLOOD_HOLD_SECONDS = 75.0
+FLOOD_MIX = {"zealot": 0.70, "stalker": 0.30, "sentry": 0.0}
 
 # Default army mix (fractions of gateway army by count). Build reads shift it. Stalkers with Blink are the
 # core (Noah, 2026-12-22). In three ladder losses stalkers did over 90% of our gateway units' killing and
