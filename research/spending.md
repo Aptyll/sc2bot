@@ -93,6 +93,26 @@ The army is the same size or slightly bigger all the way to 7:45, the third nexu
 | A place closed off by our own buildings is ordered again and again | A pylon place between two gateways and two pylons 11 times from 6:54 to 12:14, one at a cliff 12 times. The game says yes, the probe walks there, the order vanishes | Skipped. And nothing is begun that would close the way of a probe still walking (`Macro.shut_in`) | `BULWARK_SKIP_SHUT_IN` |
 | Pylons without end from 1,500 minerals on | The game's own supply number stops at 200, so 232 was never reached: 123 pylons in one test game, 52 in the ladder loss to NexusPrime, 28 of them after 10:00 | We count pylons and nexuses ourselves (`Macro.supply_made`) | `BULWARK_SUPPLY_POINT` |
 
+**The savings went at every pylon** (found on 2026-12-24 in a ladder game against Zerg whose second base came late). While we save for a
+nexus or a tech building, the gateways leave that money alone. But each look at what to build starts with the pylon. When it ordered
+one it stopped there, and until the next look, half a second later, nothing was being saved for, so the gateways took what was there.
+In a practice game a pylon at 3:00 had left us 170 minerals for the second nexus, and two units got them. The same happened 14
+seconds later, and the nexus came at 3:37. Now the bot goes on saving (`Macro._go_on_saving`, `BULWARK_KEEP_SAVING`). Three quiet
+openings, one per race, before and now:
+
+| | Terran, Torches | Zerg, Persephone | Protoss, Ley Lines |
+| --- | --- | --- | --- |
+| Third nexus | 4:33, now 4:11 | 4:10, now 3:59 | 4:15, now 3:58 |
+| First colossus or immortal | 5:40, now 5:50 | none by 8:00 | 5:49, now 5:28 |
+| Army at 4:00 | 925, now 775 | 1,275, now 925 | 1,275, now 925 |
+| Army at 5:00 | 1,725, now 1,900 | 2,150, now 2,150 | 1,975, now 1,625 |
+| Army at 6:00 | 2,925, now 2,925 | 3,175, now 3,525 | 3,450, now 3,450 |
+| Army at 7:00 | 4,675, now 4,975 | 5,375, now 5,375 | 5,400, now 5,475 |
+| Probes at 6:00 | 61, now 65 | 64, now 64 | 65, now 65 |
+
+So one or two stalkers fewer around 4:00, and the same army from 6:00 on with the third base 11 to 22 seconds earlier. When an early
+attack is read we don't save for a nexus at all, so this changes nothing there.
+
 "The army is being beaten" (`Army.beaten`) means one of two things. We lost a fifth of the army within 20 seconds, at least 300, and
 more than we killed. Or, from 6:00 to 7:30, the enemies seen in the last 40 seconds would beat our whole army, by damage
 and health. On paper the first rule was on for 32 s a game in the 14 recent wins and for 180 s in the 9 recent losses. Against Zerg the

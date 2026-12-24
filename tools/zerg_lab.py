@@ -86,6 +86,15 @@ STYLES = {
         mix=[(0, {"ZERGLING": 1}), (300, {"ZERGLING": 0.6, "ROACH": 0.4}), (450, {"ZERGLING": 0.35, "HYDRALISK": 0.45, "ROACH": 0.2})],
         upgrades=[(170, "ZERGLINGMOVEMENTSPEED"), (300, "ZERGMELEEWEAPONSLEVEL1"), (310, "ZERGMISSILEWEAPONSLEVEL1"), (470, "EVOLVEGROOVEDSPINES"), (500, "EVOLVEMUSCULARAUGMENTS")],
         waves=[(65, 200), (110, 1e9), (555, 4200)]),
+    # WITHOUTNUMBER again (win 5231083): the same start, but its six zerglings stayed at home until 4:00.
+    "pool_home": Style(
+        build=[(18, "SPAWNINGPOOL"), (115, "HATCHERY"), (150, "EXTRACTOR"), (247, "HATCHERY"), (251, "HYDRALISKDEN"), (285, "EXTRACTOR"), (287, "EVOLUTIONCHAMBER"),
+               (305, "EVOLUTIONCHAMBER"), (376, "ROACHWARREN"), (403, "EXTRACTOR"), (430, "LAIR"), (450, "EXTRACTOR"), (480, "HATCHERY"), (520, "EXTRACTOR")],
+        drones=[(0, 12), (1, 12), (60, 16), (120, 17), (165, 19), (180, 24), (210, 29), (240, 32), (300, 40), (360, 45), (420, 56), (480, 65), (600, 75)],
+        lings=[(60, 6), (240, 8), (270, 20), (330, 26)],
+        mix=[(0, {"ZERGLING": 1}), (300, {"ZERGLING": 0.6, "HYDRALISK": 0.4}), (400, {"ZERGLING": 0.35, "HYDRALISK": 0.45, "ROACH": 0.2})],
+        upgrades=[(170, "ZERGLINGMOVEMENTSPEED"), (300, "ZERGMELEEWEAPONSLEVEL1"), (470, "EVOLVEGROOVEDSPINES"), (500, "EVOLVEMUSCULARAUGMENTS")],
+        waves=[(1, 1e9), (400, 2500), (555, 4200)]),
     # Murmur, sludgement2 (wins): 3 hatcheries by 1:40, zerglings and many hydralisks, 200 supply at 9:00.
     "ling_hydra": Style(
         build=[(45, "HATCHERY"), (62, "SPAWNINGPOOL"), (70, "EXTRACTOR"), (97, "HATCHERY"), (230, "EVOLUTIONCHAMBER"), (240, "EXTRACTOR"), (260, "LAIR"), (270, "ROACHWARREN"), (300, "EXTRACTOR"),

@@ -10,7 +10,7 @@ from bot import config
 from bot.build_read import Signal
 from bot.combat import Side
 from bot.rush import (ZEALOT, RushDefense, all_workers, brings_roaches, group_up, mostly_melee, on_its_way_to_build, on_our_half,
-                      on_our_side, only_an_opening, out_of_reach, probes_to_win, ratio_at_proxy, worth_cancelling)
+                      on_our_side, only_an_opening, out_of_reach, probes_to_win, ratio_at_proxy, stays_home, worth_cancelling)
 
 
 def test_zerglings_and_zealots_are_melee_rushes():
@@ -107,6 +107,19 @@ def test_an_early_pool_is_over_once_its_zerglings_are_beaten():
     assert not only_an_opening(config.POOL_OVER_RATIO - 0.1, 20, expanded=True, before=False)
     assert only_an_opening(config.POOL_OVER_RATIO - 0.1, 2, expanded=False, before=True)    # one more zergling: no way back
     assert not only_an_opening(config.POOL_OVER_UNTIL_RATIO - 0.1, 20, expanded=True, before=True)
+
+
+def test_an_early_pool_that_stays_at_home_is_over_sooner(monkeypatch):
+    seen = dict(time=config.POOL_AT_HOME_FROM, supply=4, expanded=True, fighters=6, coming=0)
+    assert stays_home(**seen)
+    assert stays_home(**{**seen, "coming": 1})                    # it only looks around
+    assert not stays_home(**{**seen, "coming": 6})                # here they come
+    assert not stays_home(**{**seen, "expanded": False})          # what else did the money go into?
+    assert not stays_home(**{**seen, "fighters": 12})
+    assert not stays_home(**{**seen, "supply": 2})
+    assert not stays_home(**{**seen, "time": 100})                # nobody could have started a second base yet
+    monkeypatch.setattr(config, "POOL_AT_HOME", False)
+    assert not stays_home(**seen)
 
 
 def test_the_army_waits_where_no_cannon_reaches():

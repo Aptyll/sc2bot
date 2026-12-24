@@ -35,6 +35,8 @@ from bot.pvp import hold, tech
 from bot.wall import _footprint
 
 if TYPE_CHECKING:
+    from sc2.unit_command import UnitCommand
+
     from bot.main import BulwarkBot
 
 log = logging.getLogger(__name__)
@@ -146,8 +148,22 @@ class Macro:
         if self._part("units_first", self.units_first):
             self.units_first_seconds += self.bot.client.game_step / 22.4
         if self.bot.time - self._last_structure_order > 0.5:
+            before, blink_gas = len(self.bot.actions), self.gas_for_blink
             if await self.build_structures():
                 self._last_structure_order = self.bot.time
+                self._go_on_saving(self.bot.actions[before:], blink_gas)
+
+    def _go_on_saving(self, orders: list[UnitCommand], blink_gas: bool) -> None:
+        """A pylon was ordered before build_structures() came to what we are saving for. The rest of the money is still for that.
+
+        Until its next look, half a second later, nothing was held back, and the gateways took what was there. In a practice game two
+        units got the 170 minerals that a pylon at 3:00 had left us for a nexus, and 14 s later the same again: it came at 3:37."""
+        what = self._saved_for
+        if not config.KEEP_SAVING or self.saving_for is not None or what is None:
+            return
+        if isinstance(what, U) and self.bot.game_data.units[what.value].creation_ability.id in {o.ability for o in orders}:
+            return      # this was it
+        self.saving_for, self.gas_for_blink = what, blink_gas and what is Up.BLINKTECH
 
     def _part(self, name: str, fn: Callable, *args: Any, otherwise: Any = None) -> Any:
         """An error in one of these must not stop the others (bot/parts.py)."""
