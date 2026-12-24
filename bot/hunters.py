@@ -115,7 +115,7 @@ class Hunters:
     # ---------------------------------------------------------------- hunt --
     def _anti_air(self, where: Point2, radius: float = 10.0) -> Units:
         return self.bot.enemy_units.filter(
-            lambda e: e.can_attack_air and not e.is_snapshot and e.distance_to(where) < radius)
+            lambda e: e.can_attack_air and e.distance_to(where) < radius)
 
     def _cover(self, where: Point2, help_radius: float = 10.0) -> float:
         """Value of what can shoot phoenixes there, less when our own army is fighting next to it."""
