@@ -311,6 +311,14 @@ SCOUT_MAIN_LOOKS = 4              # places in the enemy main a scout visits, spr
 SCOUT_MAIN_LOOK_SIGHT = 9.0
 SCOUT_MAIN_WEIGHT = 1.5           # each of them, as much as a known base
 SCOUT_TARGET_TIMEOUT = 18.0       # give up on a scouting target after this long and pick the next one
+# Their army comes before the tour of bases when most of what we know of it has not been seen for this long.
+# The first scout (3:35) keeps going for their main: it tells hidden production and early tech.
+SCOUT_ARMY_FIRST = _flag("BULWARK_SCOUT_ARMY", True)
+SCOUT_ARMY_FROM = 4 * 60 + 30
+SCOUT_ARMY_EVERY = 30.0
+SCOUT_ARMY_CLOSE = 7.0            # how close it flies: from the edge of its sight (10) it counts half of them
+SCOUT_ARMY_SHARE = 0.25           # a group worth less than this share of all we know of is not where their army is
+SCOUT_ARMY_TIMEOUT = 30.0         # it is a long way from our bases to their natural: up to 25 s
 SCOUT_RETREAT_SECONDS = 2.5       # after taking fire, back out of range this long before going in again
 SCOUT_CAREFUL_HP = 0.5            # below this share of hp+shields the scout no longer dips into fire
 
