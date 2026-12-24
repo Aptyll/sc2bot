@@ -183,7 +183,7 @@ def test_the_margin_keeps_us_out_of_a_banshees_range():
 def tank_in_the_dark():
     """Shoots at us from ground we can't see: the game reveals it, python-sc2 calls it a snapshot."""
     return SimpleNamespace(tag=7, type_id=U.SIEGETANKSIEGED, position=Point2((60, 20)), is_snapshot=True,
-                           is_hallucination=False, can_attack=True, is_structure=False)
+                           is_hallucination=False, can_attack=True, is_structure=False, is_flying=False)
 
 
 def test_a_tank_that_shoots_from_the_dark_is_an_enemy():
