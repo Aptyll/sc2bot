@@ -158,6 +158,17 @@ REGROUP_FAR = 45.0
 REGROUP_MOVE_ON = 17.0            # ...and decide again when they get this close
 REGROUP_EVACUATE = 22.0           # probes leave a base we don't hold when they are this close to it
 REGROUP_COUNT_RADIUS = 40.0       # their army: all fighters seen in the last 40 s this close to where the main group is
+# Recall (bot/recall.py): a Nexus brings a group home at once.
+RECALL = _flag("BULWARK_RECALL", True)
+RECALL_FROM = 6 * 60
+RECALL_KEEP_FROM = 7.5 * 60       # from here on the nexus nearest to the army keeps 50 energy for it
+RECALL_MIN_UNITS = 8              # not for fewer
+RECALL_MIN_GAIN = 5.0             # only if they are home this many seconds sooner than on foot
+RECALL_CHASED = 0.25              # enemies near them worth this share of the group: they are being chased
+RECALL_FULL = 18                  # stalkers that fit into one cast
+RECALL_FULL_SHARE = 0.75          # cast at once when it takes this share of what could fit...
+RECALL_BUNCH_SECONDS = 1.0        # ...else bunch up first, at most this long (twice as long when nobody chases them)
+RECALL_TOGETHER = 0.6             # nobody chases them: only if it takes this share of the group
 # Strike (bot/strike.py): from the mid game on we attack their outer bases instead of waiting.
 STRIKE_LEVEL = 2                  # 0 off, 1 one base per trip, 2 keep going with reinforcements
 STRIKE_HOLD_MAXED = _flag("BULWARK_STRIKE_HOLD", True)   # with strikes on, no whole-army attack into a bigger army

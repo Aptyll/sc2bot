@@ -120,6 +120,7 @@ class Strike:
         self._joining: set[int] = set()        # reinforcements still on the way
         self._joining_since = 0.0
         self._raid = 0.0                       # value of the enemies at our bases
+        self._called_home = False              # going home because they are needed there
         self._next_reinforce = 0.0
         self._bases_hit = 0
         self._logged = -99.0
@@ -188,6 +189,7 @@ class Strike:
             reason = self._home_in_trouble(threats)
             if reason:
                 self._go_home(reason)
+                self._called_home = True
         if self.phase is Phase.GATHER:
             self._gather(group)
         elif self.phase is Phase.ATTACK:
@@ -354,6 +356,8 @@ class Strike:
             for u in group.tags_not_in(fighting.tags):
                 u.move(rally)
             return
+        called = self._called_home or self._raid >= config.STRIKE_RECALL_VALUE
+        group = group.tags_not_in(army.recall.bring("strike", group, rally, called))
         army._fall_back(group, army.enemy_fighters(), rally, bot.already_pending_upgrade(Up.BLINKTECH) == 1)
 
     def _reinforce(self, group: Units) -> bool:
@@ -417,7 +421,7 @@ class Strike:
 
     # ------------------------------------------------------------------- end --
     def _go_home(self, reason: str) -> None:
-        self.phase, self._since = Phase.RETREAT, self.bot.time
+        self.phase, self._since, self._called_home = Phase.RETREAT, self.bot.time, False
         killed = self._killed() - self._killed_at_start
         good = killed >= self._lost
         self.next_at = self.bot.time + (config.STRIKE_PAUSE if good else config.STRIKE_PAUSE_BAD)

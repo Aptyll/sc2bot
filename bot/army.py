@@ -39,6 +39,7 @@ from bot.build_read import WORKERS
 from bot.combat import Side, Stance, battery_hp, choose_point, decide, probes_needed, sentry_cap, strength_ratio
 from bot.engage import DIVE_TARGETS, Engage
 from bot.posts import VISION_ROLES, Posts, RoverDuty
+from bot.recall import Recall
 from bot.regroup import Packs, Regroup
 from bot.split import gathered
 from bot.strike import Strike
@@ -137,6 +138,8 @@ class Army:
         self.regroup = Regroup(self)      # after a lost fight: gather first, then go back together
         self.packs = Packs(self)         # new units follow an attack in groups
         self.warpin = WarpIn(self)
+        self.recall = Recall(self)       # a nexus brings a group home at once
+        self._leaving_until = -99.0      # an attack was just called off: everyone is on the way home
         self._home_fight_at = -99.0       # last time a real group of enemies was at our bases
         self._going_to: Point2 | None = None    # home under attack: where the whole army goes
         self.rovers = RoverDuty(self)     # stalkers walking the middle of the map for vision
@@ -455,6 +458,7 @@ class Army:
         self._hunters()
         fighters = self.enemy_fighters()
         self._remember_enemies(fighters)
+        self.recall.step()
         self.strike.step(threats)
         army = self.units().tags_not_in(self.detached)
         self._leash = self._going_to = None
@@ -497,6 +501,7 @@ class Army:
                 log.info("[%s] attack called off, back to defense", bot.time_formatted)
                 self.mode = Mode.DEFEND
                 self._attack_cooldown_until = bot.time + 90
+                self._leaving_until = bot.time + 25
                 target = rally
             if late and threats:
                 self._micro(late, threats.closest_to(rally).position, rally)
@@ -532,6 +537,8 @@ class Army:
             army, waiting = self.regroup.split(army, threats)
         if waiting:
             self._formation(waiting, self.regroup.point)
+        if self.mode is Mode.DEFEND and bot.time < self._leaving_until:
+            army = army.tags_not_in(self.recall.bring("army", army, rally))
         self._micro(army, target, rally)
         self._observers(waiting or army, target)
 
