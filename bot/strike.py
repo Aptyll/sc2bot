@@ -292,7 +292,7 @@ class Strike:
         # Full supply and money in the bank: we rebuild what we lose, so an even trade is good for us.
         rich = bot.supply_used >= 180 and bot.minerals >= config.STRIKE_RICH_BANK
         judge = army.judge
-        verdict = judge.look("strike", list(group)) if judge.on else None
+        verdict = judge.look("strike", list(core)) if judge.on else None
         if judge.on:
             if verdict is not None and not verdict.charge:
                 f = verdict.forecast
@@ -347,7 +347,7 @@ class Strike:
 
     def _retreat(self, group: Units) -> None:
         bot, army = self.bot, self.army
-        rally = army.rally_point()
+        rally = army.way_home.point("strike", group) if army.judge.on else army.rally_point()
         if group.closer_than(14, rally).amount >= 0.7 * group.amount or bot.time - self._since > 60:
             self._finish("home")
             return

@@ -84,18 +84,6 @@ def fighter(u: Unit, foes: list[Unit], value: float, charge_zealots: bool = Fals
     ), spell
 
 
-def threat_groups(enemies: list[tuple[int, Point2, float]], radius: float = 13.0) -> list[set[int]]:
-    """(tag, position, value) -> sets of tags that stand together, built around the most valuable units."""
-    left = sorted(enemies, key=lambda e: -e[2])
-    groups = []
-    while left:
-        anchor = left[0][1]
-        near = [e for e in left if e[1].distance_to(anchor) < radius]
-        groups.append({e[0] for e in near})
-        left = [e for e in left if e[1].distance_to(anchor) >= radius]
-    return groups
-
-
 @dataclass
 class Verdict:
     charge: bool
@@ -109,6 +97,7 @@ class _Group:
     verdict: Verdict | None = None
     charging_since: float = -99.0
     where: Point2 | None = None      # between the two armies, at the last look
+    gap: float = 99.0                # between the closest two units of both sides, at the last look
     wrong_at: float = -99.0          # last time a charge went much worse than the simulation said
     values: dict[int, float] = field(default_factory=dict)       # tag -> value, of everyone in it at the last look
     lost: float = 0.0
@@ -198,8 +187,8 @@ class Judge:
         if g.verdict is not None and now - g.verdict.at < config.JUDGE_EVERY:
             return g.verdict
         self._count(g, group)
-        where = self._contact(group)
-        if where is None and self._bleeding(g, group):
+        contact = self._contact(group)
+        if contact is None and self._bleeding(g, group):
             # Hit by something we don't see: cloaked, burrowed, or up a cliff. Leave, whatever it is.
             middle = Point2.center([u.position for u in group])
             if g.verdict is None or g.verdict.charge:
@@ -210,12 +199,16 @@ class Judge:
             g.where = middle
             g.verdict = Verdict(False, Forecast(0.0, 0.0, 0.0, 0.0, 0.0, 0.5), now)
             return g.verdict
-        if where is None:
+        if contact is None:
+            g.gap = 99.0
             if g.verdict is not None and now - g.verdict.at > config.JUDGE_FORGET:
                 g.verdict = None
             return g.verdict
-        g.where = where
+        where, g.gap = contact
         ours = [u for u in group if u.distance_to(where) < config.JUDGE_RADIUS]
+        if sum(g.values[u.tag] for u in ours) < config.JUDGE_SHARE * sum(g.values.values()):
+            return None     # a few of us met them on the way: nothing to decide for the rest
+        g.where = where
         theirs = self.enemies(where)
         if not ours or not theirs:
             return g.verdict
@@ -271,19 +264,24 @@ class Judge:
         self.hot = [h for h in self.hot if h[1] > self.bot.time]
         return any(h.distance_to(p) < config.JUDGE_HOT_RADIUS for h, _ in self.hot)
 
-    def _contact(self, group: list[Unit]) -> Point2 | None:
-        """The spot between the closest pair of ours and theirs, if they are close enough to start shooting."""
+    def _contact(self, group: list[Unit]) -> tuple[Point2, float] | None:
+        """(the spot between the armies, distance of the closest pair) if they are close enough to start shooting."""
         foes = [u for u, at in self.army._seen.values() if self.bot.time - at <= self._memory(u)]
-        best, where = config.JUDGE_CONTACT, None
         if not foes or not group:
             return None
         a = np.array([u.position_tuple for u in group])
         b = np.array([u.position_tuple for u in foes])
         d = np.hypot(a[:, None, 0] - b[None, :, 0], a[:, None, 1] - b[None, :, 1])
-        i, j = np.unravel_index(d.argmin(), d.shape)
-        if d[i, j] < best:
-            where = Point2(((a[i, 0] + b[j, 0]) / 2, (a[i, 1] + b[j, 1]) / 2))
-        return where
+        gap = d.min(axis=1)
+        close = np.nonzero(gap < config.JUDGE_CONTACT)[0]
+        if not len(close):
+            return None
+        # Where most of us are, not where one straggler ran into them.
+        friends = (np.hypot(a[close, None, 0] - a[None, :, 0], a[close, None, 1] - a[None, :, 1]) < 10).sum(axis=1)
+        i = close[(friends - gap[close] / config.JUDGE_CONTACT).argmax()]
+        j = d[i].argmin()
+        # Plain floats: a Point2 of numpy numbers can't be used in an `if`.
+        return Point2((float(a[i, 0] + b[j, 0]) / 2, float(a[i, 1] + b[j, 1]) / 2)), float(gap.min())
 
     @staticmethod
     def _memory(u: Unit) -> float:
@@ -312,5 +310,10 @@ class Judge:
 
     def targets(self, group: Units) -> list[Point2]:
         """Where the enemies of this fight stand, sieged ones out of sight included."""
-        where = self._contact(list(group))
-        return [e.position for e in self.enemies(where)] if where is not None else []
+        contact = self._contact(list(group))
+        return [e.position for e in self.enemies(contact[0])] if contact is not None else []
+
+    def engaged(self, name: str) -> bool:
+        """The shooting has started, or will within a second."""
+        g = self.groups.get(name)
+        return g is not None and g.gap < config.JUDGE_ENGAGED

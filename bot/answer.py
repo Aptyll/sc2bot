@@ -1,0 +1,223 @@
+"""Who goes where when our bases are attacked: the army meets their army, a few units meet each raid.
+
+The whole army used to walk at one enemy, the one closest to the middle of our bases. A single zergling in the
+natural was enough: every stalker without a target in range turned its back on the real fight and ran for it.
+We saw that in at least five lost ladder games (research/fight-choices.md). In staged fights the same army
+killed 2.4 for every 1 it lost with the enemy army as its target, and 0.7 with a target behind it.
+
+Every step:
+
+1. Enemies that stand together are one group (`split_groups`).
+2. The army goes to the biggest one. It keeps that choice until another group is clearly bigger, and it does not
+   turn round for a raid when the big group steps out of sight for a moment.
+3. Every smaller group gets the nearest units, worth `ANSWER_SQUAD` times as much as the group, as long as the
+   army can spare them.
+
+The functions at the top are plain numbers, so they are unit tested. bot/army.py (`step`) and bot/posts.py (one half
+of the army) call `Answer.send`, which gives the squads their orders and returns the rest with its target.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+import numpy as np
+from sc2.ids.unit_typeid import UnitTypeId as U
+from sc2.position import Point2
+from sc2.unit import Unit
+from sc2.units import Units
+
+from bot import config
+
+if TYPE_CHECKING:
+    from bot.army import Army
+
+log = logging.getLogger(__name__)
+
+# Never sent after a raid: they can't shoot, or are too slow or too valuable to be on their own.
+STAY = {U.SENTRY, U.HIGHTEMPLAR, U.OBSERVER, U.WARPPRISM, U.WARPPRISMPHASING, U.COLOSSUS, U.DISRUPTOR}
+
+
+def split_groups(points: Sequence[tuple[float, float]], link: float) -> list[list[int]]:
+    """Indices of the points that stand together: each is within `link` of another one of its group."""
+    if not points:
+        return []
+    p = np.asarray(points, dtype=float)
+    near = np.hypot(p[:, None, 0] - p[None, :, 0], p[:, None, 1] - p[None, :, 1]) < link
+    left = np.ones(len(p), dtype=bool)
+    groups = []
+    for i in range(len(p)):
+        if not left[i]:
+            continue
+        inside = np.zeros(len(p), dtype=bool)
+        inside[i] = True
+        while True:
+            grown = near[inside].any(axis=0)
+            if (grown == inside).all():
+                break
+            inside = grown
+        left &= ~inside
+        groups.append([int(k) for k in np.nonzero(inside)[0]])
+    return groups
+
+
+def pick_main(values: Sequence[float], was_main: int | None, touching: Sequence[float]) -> int:
+    """Index of the group the army goes for: the most valuable one.
+
+    was_main: the group it went for a moment ago, if it is still there. touching: share of our army that already
+    fights each group. Both count in a group's favour, so the army doesn't turn round for a small difference.
+    """
+    def weight(i: int) -> float:
+        w = values[i] * (1.0 + config.ANSWER_TOUCHING * touching[i])
+        return w * config.ANSWER_KEEP if i == was_main else w
+
+    return max(range(len(values)), key=weight)
+
+
+def squad_budget(ours: float, main: float) -> float:
+    """How much of our army (in resources) may leave for the raids while the biggest group is still there.
+
+    Everything beyond a comfortable win over it, and always a small share: a handful of zerglings kills more in
+    probes than the one stalker less costs in the main fight.
+    """
+    return max(config.ANSWER_ALWAYS * ours, ours - config.ANSWER_RESERVE * main)
+
+
+def touching_share(ours: np.ndarray, group: np.ndarray, distance: float) -> float:
+    """Share of our units that stand within `distance` of someone in the group."""
+    if not len(ours) or not len(group):
+        return 0.0
+    gap = np.hypot(ours[:, None, 0] - group[None, :, 0], ours[:, None, 1] - group[None, :, 1])
+    return float((gap.min(axis=1) < distance).mean())
+
+
+def _xy(units: Sequence[Unit]) -> np.ndarray:
+    return np.array([(u.position.x, u.position.y) for u in units], dtype=float).reshape(-1, 2)
+
+
+def squad_size(worth: Sequence[float], group: float, budget: float) -> int:
+    """How many of our units go to a small group. worth: what each is worth, the first to go first. 0: leave it for now.
+
+    Enough for a cheap win if we can spare them, at least enough to win. Fewer would only be fed to it one by one,
+    then it is better to win the big fight first.
+    """
+    total, enough, rich = 0.0, 0, 0
+    for n, w in enumerate(worth, start=1):
+        if total > budget:
+            break
+        total += w
+        if not enough and total >= config.ANSWER_SQUAD * group:
+            enough = n
+        if total >= config.ANSWER_SQUAD_RICH * group:
+            rich = n
+            break
+    return rich or enough
+
+
+@dataclass
+class Answered:
+    """What is left of the army after the squads went, and where it should go."""
+    rest: Units
+    spot: Point2 | None      # the enemy closest to home in the group the army deals with; None: only raids, stay in position
+    target: Point2 | None    # the one of that group closest to the army
+
+
+@dataclass
+class _Memory:
+    """What we decided a moment ago, for the whole army or for one half of it."""
+    main: set[int] = field(default_factory=set)               # tags of the group the army went for
+    main_value: float = 0.0
+    main_seen: float = -99.0
+    squads: list[tuple[set[int], set[int], int]] = field(default_factory=list)   # (enemy tags, our tags, number)
+
+
+class Answer:
+    def __init__(self, army: Army) -> None:
+        self.army = army
+        self.bot = army.bot
+        self._memory: dict[int, _Memory] = {}
+        self.squads_sent = 0
+
+    @property
+    def on(self) -> bool:
+        return config.ANSWER and self.bot.time >= config.ANSWER_FROM
+
+    def send(self, ours: Units, threats: Units | list[Unit], home: Point2, rally: Point2, key: int = -1) -> Answered:
+        """Send squads after the small groups, and say where everybody else goes.
+
+        key: which half of the army this is, -1 for all of it.
+        """
+        army, now = self.army, self.bot.time
+        mem = self._memory.setdefault(key, _Memory())
+        foes = list(threats)
+        groups = [[foes[i] for i in g] for g in split_groups([e.position for e in foes], config.ANSWER_LINK)]
+        values = [self._worth(g) for g in groups]
+        tags = [{e.tag for e in g} for g in groups]
+        shared = [len(t & mem.main) for t in tags]
+        was_main = shared.index(max(shared)) if max(shared) > 0 else None
+        here = _xy(ours)
+        touching = [touching_share(here, _xy(g), config.ANSWER_CONTACT) for g in groups]
+        main: int | None = pick_main(values, was_main, touching)
+        ours_value = army.value(ours)
+        if config.ANSWER_SQUAD_RICH * values[main] <= config.ANSWER_RAID * ours_value:
+            # Only raids. If their army was here a moment ago and just stepped out of sight, keep facing it.
+            waiting = now - mem.main_seen < config.ANSWER_REMEMBER and values[main] < 0.5 * mem.main_value
+            rest = self._squads(mem, ours, groups, values, tags, None, mem.main_value if waiting else 0.0, rally)
+            if waiting and rest:
+                return Answered(rest, rest.center, rest.center)
+            return Answered(rest, None, None)
+        mem.main, mem.main_value, mem.main_seen = tags[main], values[main], now
+        rest = self._squads(mem, ours, groups, values, tags, main, values[main], rally)
+        group = Units(groups[main], self.bot)
+        return Answered(rest, group.closest_to(home).position, group.closest_to(rest.center if rest else rally).position)
+
+    def _worth(self, group: list[Unit]) -> float:
+        """What a group is worth, with those behind it that we saw a moment ago: the first marines of an army look like a raid."""
+        center = Units(group, self.bot).center
+        known = {e.tag: e for e in self.army._enemies_around(center, radius=15.0, memory=config.ANSWER_BEHIND)}
+        known.update({e.tag: e for e in group})
+        return self.army.value(list(known.values()))
+
+    def _squads(self, mem: _Memory, ours: Units, groups: list[list[Unit]], values: list[float], tags: list[set[int]],
+                main: int | None, main_value: float, rally: Point2) -> Units:
+        army = self.army
+        rest = {u.tag: u for u in ours}
+        busy: set[int] = set()
+        if main is not None:
+            foes, here = _xy(groups[main]), _xy(ours)
+            gap = np.hypot(here[:, None, 0] - foes[None, :, 0], here[:, None, 1] - foes[None, :, 1]).min(axis=1)
+            busy = {u.tag for u, d in zip(ours, gap) if d < config.ANSWER_CONTACT}
+        budget = squad_budget(army.value(ours), main_value)
+        before, mem.squads = mem.squads, []
+        for i in sorted(range(len(groups)), key=lambda k: values[k], reverse=True):
+            if i == main:
+                continue
+            center = Units(groups[i], self.bot).center
+            air = all(e.is_flying for e in groups[i])
+            known = [(mine, number) for theirs, mine, number in before if theirs & tags[i]]
+            sent = {t for mine, _ in known for t in mine}
+            free = [u for u in rest.values() if u.type_id not in STAY and (u.can_attack_air if air else u.can_attack_ground)]
+            free.sort(key=lambda u: u.distance_to(center) + (config.ANSWER_BUSY if u.tag in busy else 0.0)
+                      - (100.0 if u.tag in sent else 0.0))
+            worth = [army.value([u]) for u in free]
+            count = squad_size(worth, values[i], budget)
+            if not count:
+                continue
+            squad = free[:count]
+            budget -= sum(worth[:count])
+            for u in squad:
+                del rest[u.tag]
+            if not known:
+                self.squads_sent += 1
+            number = known[0][1] if known else self.squads_sent
+            mem.squads.append((tags[i], {u.tag for u in squad}, number))
+            if not known:
+                log.info("[%s] %d units go to a group of %d (%.0f) at (%.0f, %.0f), %d stay %s",
+                         self.bot.time_formatted, count, len(groups[i]), values[i], center.x, center.y, len(rest),
+                         "in position" if main is None else "on the big one")
+            mine = Units(squad, self.bot)
+            army._micro(mine, min(groups[i], key=lambda e: e.distance_to(mine.center)).position, rally, name=f"squad {number}")
+        return Units(list(rest.values()), self.bot)

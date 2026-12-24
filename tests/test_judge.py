@@ -1,8 +1,13 @@
 """The fight simulation (bot/fight_sim.py) and the choice it feeds (bot/judge.py)."""
 
+from types import SimpleNamespace
+
 import numpy as np
+from sc2.ids.unit_typeid import UnitTypeId as U
+from sc2.position import Point2
 
 from bot.fight_sim import Fighter, Forecast, simulate
+from bot.judge import Judge
 
 
 def squad(n, x, kind="stalker", y=20.0, **kw):
@@ -56,3 +61,84 @@ def test_no_enemy_costs_nothing():
 def test_score_grows_with_a_better_trade():
     bad, good = Forecast(1000, 200, 2000, 2000, 10, 0.7), Forecast(200, 1000, 2000, 2000, 10, 1.4)
     assert bad.score < 0 < good.score
+
+
+# ---------------------------------------------------------------- the choice, with made-up units --
+class FakeUnit:
+    is_mine = False
+    is_structure = is_flying = is_armored = False
+    is_ready = can_attack_ground = can_attack_air = True
+    ground_range = air_range = 6.0
+    movement_speed, radius, armor, shield = 2.95, 0.6, 1, 80
+
+    def __init__(self, tag, x, y, mine, hp=160):
+        self.tag, self.position, self.is_mine, self.is_enemy, self.health = tag, Point2((x, y)), mine, not mine, hp - 80
+        self.position_tuple = (x, y)
+        self.type_id = U.STALKER
+
+    def distance_to(self, p):
+        return self.position.distance_to(getattr(p, "position", p))
+
+    def calculate_damage_vs_target(self, other):
+        return 13.0, 1.87, 6.0
+
+
+class FakeBot:
+    def __init__(self):
+        self.time, self.time_formatted, self.supply_used, self.minerals = 600.0, "10:00", 150, 0
+        self.enemy_structures = []
+        self.state = SimpleNamespace(upgrades=set(), score=SimpleNamespace(killed_value_units=0, killed_value_structures=0))
+        self.game_info = SimpleNamespace(pathing_grid=SimpleNamespace(data_numpy=np.ones((150, 150))))
+        self.units = SimpleNamespace(tags=set())
+
+    def calculate_unit_value(self, _):
+        return SimpleNamespace(minerals=125, vespene=50)
+
+
+def judge_with(ours, theirs):
+    bot = FakeBot()
+    bot.units.tags = {u.tag for u in ours}
+    army = SimpleNamespace(bot=bot, _seen={u.tag: (u, bot.time) for u in theirs})
+    return Judge(army), bot
+
+
+def crowd(n, x, y, mine, first=0):
+    return [FakeUnit(first + i, x + (i // 6) * 1.3, y + (i % 6) * 1.3, mine) for i in range(n)]
+
+
+def test_goes_in_when_it_wins_and_leaves_when_it_loses():
+    many, few = crowd(24, 40, 40, True), crowd(10, 56, 40, False, 100)
+    judge, _ = judge_with(many, few)
+    assert judge.look("army", many).charge
+    assert judge.groups["army"].where        # usable in an `if`
+    few, many = crowd(8, 40, 40, True), crowd(24, 52, 40, False, 100)
+    judge, bot = judge_with(few, many)
+    assert not judge.look("army", few).charge
+    assert judge.avoid(Point2((46, 40)))        # and does not come back here right away
+    bot.time += 200
+    assert not judge.avoid(Point2((46, 40)))
+
+
+def test_nothing_to_decide_without_an_enemy_near():
+    ours = crowd(20, 40, 40, True)
+    judge, _ = judge_with(ours, crowd(10, 90, 40, False, 100))
+    assert judge.look("army", ours) is None
+    assert not judge.leaving("army", ours)
+
+
+def test_a_straggler_that_meets_them_alone_does_not_decide_for_everyone():
+    ours = crowd(20, 20, 20, True) + [FakeUnit(50, 100, 100, True)]
+    judge, _ = judge_with(ours, crowd(12, 106, 100, False, 100))
+    assert judge.look("strike", ours) is None
+    # The same enemies in front of the group itself: that is a decision.
+    judge, _ = judge_with(ours, crowd(12, 34, 20, False, 100))
+    assert judge.look("strike", ours) is not None
+
+
+def test_losing_units_to_something_it_cannot_see_it_leaves():
+    ours = crowd(12, 40, 40, True)
+    judge, bot = judge_with(ours, [])
+    judge.look("strike", ours)
+    bot.time += 3
+    bot.units.tags = {u.tag for u in ours[4:]}
+    assert judge.leaving("strike", ours[4:])
