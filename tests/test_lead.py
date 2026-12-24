@@ -6,7 +6,7 @@ from sc2.position import Point2
 from bot import config
 from bot.army import guard_need
 from bot.scouting import Sighting, estimate_army
-from bot.strike import Strike, group_size, should_press
+from bot.strike import Strike, group_size, lead_needed, should_press
 
 FULL = config.PRESS_SUPPLY
 
@@ -20,16 +20,20 @@ def test_waits_while_still_growing():
     assert not should_press(ours=9000, theirs=2000, supply=FULL - 10, minerals=0)
 
 
-def test_waits_against_an_equal_army():
+def test_waits_without_a_clear_lead():
+    # On the ladder, attacks with 1.0 to 1.5 times their army killed 36,675 for 38,875 lost.
     assert not should_press(ours=9000, theirs=9000, supply=200, minerals=500)
+    assert not should_press(ours=9000, theirs=7500, supply=200, minerals=500)
 
 
-def test_a_bank_makes_an_even_trade_good():
-    assert should_press(ours=9000, theirs=9000, supply=200, minerals=config.PRESS_BANK)
-    assert not should_press(ours=9000, theirs=13000, supply=200, minerals=config.PRESS_BANK)
-    # Copy of the Voltron game, 13:00 on: 9,043 against 10,675 with up to 22,687 banked, and we stood still.
-    assert should_press(ours=9000, theirs=10675, supply=199, minerals=20000)
-    assert not should_press(ours=9000, theirs=16000, supply=200, minerals=20000)
+def test_a_bank_lowers_the_bar():
+    assert should_press(ours=9000, theirs=7500, supply=200, minerals=config.PRESS_BANK)
+    assert not should_press(ours=9000, theirs=9000, supply=200, minerals=config.PRESS_BANK)
+    # Copy of the Voltron game, 13:00 on: 9,043 against 10,675 (really 9,250) with up to 22,687 banked: we stood still.
+    assert should_press(ours=9100, theirs=10675, supply=199, minerals=20000)
+    assert not should_press(ours=9000, theirs=13000, supply=200, minerals=20000)
+    needed = [lead_needed(m) for m in (0, 2999, 3000, 6000, 10000, 30000)]
+    assert needed == sorted(needed, reverse=True)
 
 
 def test_estimate_follows_deaths():
@@ -42,6 +46,13 @@ def test_pressing_leaves_only_a_few_home():
     assert group_size(available=50, at_home=55, press=True) == 50
     assert group_size(available=55, at_home=55, press=True) == 55 - max(config.PRESS_HOME_MIN, 3)
     assert group_size(available=55, at_home=55) < 45
+
+
+def test_packs_do_not_empty_home():
+    # 40 out, 12 at home: a quarter of all 52 stays, so nobody follows. A quarter of the 12 would leave only 6.
+    assert group_size(available=12, at_home=12, away=40) == 0
+    assert group_size(available=12, at_home=12) == 6
+    assert group_size(available=24, at_home=24, away=40) == 8
 
 
 def test_an_old_look_counts_for_less():

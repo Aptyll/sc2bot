@@ -40,7 +40,7 @@ from bot.combat import Side, Stance, battery_hp, choose_point, decide, probes_ne
 from bot.engage import DIVE_TARGETS, Engage
 from bot.posts import VISION_ROLES, Posts, RoverDuty
 from bot.split import gathered
-from bot.strike import Strike, should_press
+from bot.strike import Strike, lead_needed, should_press
 
 if TYPE_CHECKING:
     from bot.main import BulwarkBot
@@ -683,13 +683,14 @@ class Army:
         # (about 1,000 resources per minute after 3:00). Lost to an unseen Terran army without this.
         expected = min(9000.0, max(0.0, (bot.time / 60 - 3) * 1000))
         enemy_value = max(bot.scouting.enemy_army_value(), bot.scouting.peak_enemy_army_value, expected)
-        if config.LEAD and bot.scouting.army_info_fresh():
+        known, lead = config.LEAD and bot.scouting.army_info_fresh(), 1.2
+        if known:
             # The biggest army ever seen stays big after it died, and the clock guess was 3 times too high after
             # 11:00 on the ladder: the bot sat at 200/200 against almost nothing.
-            enemy_value = bot.scouting.army_estimate()
-        # Maxed out still needs at least an even trade on what we know of their army.
+            enemy_value, lead = bot.scouting.army_estimate(), lead_needed(bot.minerals)
+        # Maxed out still needs a lead on what we know of their army.
         supply = bot.supply_used + self.held_supply()  # room kept for templar counts as filled
-        maxed = supply >= config.ATTACK_SUPPLY and our_value >= 1.2 * enemy_value
+        maxed = supply >= config.ATTACK_SUPPLY and our_value >= lead * enemy_value
         far_ahead = (
             enemy_value > 0
             and our_value >= config.ATTACK_ARMY_RATIO * enemy_value
@@ -697,7 +698,7 @@ class Army:
         )
         # Attrition: maxed with a bank that rebuilds most of the army is a trade we can always afford.
         # CheatInsane games sat at 200 supply with 20,000+ minerals banked and never moved out.
-        remax = supply >= 190 and bot.minerals >= 2500 and bot.vespene >= 500
+        remax = not known and supply >= 190 and bot.minerals >= 2500 and bot.vespene >= 500   # known: in `lead` already
         if self.strike.level >= 2 and config.STRIKE_HOLD_MAXED:
             # Not into a bigger army: that cost 11,000 for 6,000 in one trip. Strikes trade where their army isn't.
             remax = remax and our_value >= enemy_value

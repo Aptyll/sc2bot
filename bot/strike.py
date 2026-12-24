@@ -40,6 +40,7 @@ log = logging.getLogger(__name__)
 ROLE = "strike"
 # Pressing a lead takes everyone, also the slow and the short-ranged ones: they soak up shots and cast shields.
 PRESS_TYPES = {U.STALKER, U.IMMORTAL, U.COLOSSUS, U.ARCHON, U.ZEALOT, U.SENTRY, U.HIGHTEMPLAR}
+SUPPORT = {U.SENTRY, U.HIGHTEMPLAR}
 # Shoots at ground units: counted as part of the defence of a base.
 STATIC_GROUND = {U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.PLANETARYFORTRESS}
 
@@ -70,23 +71,29 @@ def is_greedy(their_bases: int, our_bases: int, their_army: float, our_army: flo
     return their_bases > our_bases or (their_bases >= 3 and their_bases >= our_bases and their_army < 0.6 * our_army)
 
 
-def group_size(available: int, at_home: int, press: bool = False) -> int:
-    """How many of the `available` strikers may go, out of `at_home` army units, so that home keeps enough."""
+def group_size(available: int, at_home: int, press: bool = False, away: int = 0) -> int:
+    """How many of the `available` strikers may go, out of `at_home` army units, so that home keeps enough.
+
+    away: units already out there. Home keeps a share of everything we have: a share of what the last pack left behind
+    ended at 4 to 6 units, most of them sentries, with 46 out on the map."""
     least, share = ((config.PRESS_HOME_MIN, config.PRESS_HOME_SHARE) if press
                     else (config.STRIKE_HOME_MIN, config.STRIKE_HOME_SHARE))
-    keep = max(least, round(share * at_home))
+    keep = max(least, round(share * (at_home + away)))
     return max(0, min(available, at_home - keep))
 
 
-def should_press(ours: float, theirs: float, supply: float, minerals: float) -> bool:
-    """(Nearly) full with a bigger army than theirs, or full with a bank that rebuilds ours. Waiting only helps them:
-    they keep growing and we can't."""
-    if supply < config.PRESS_SUPPLY:
-        return False
+def lead_needed(minerals: float) -> float:
+    """How many times our guess of their army ours must be before everyone goes. A bank that rebuilds ours lowers it."""
     if minerals < config.PRESS_BANK:
-        return ours >= config.PRESS_LEAD * theirs
+        return config.PRESS_LEAD
     huge = min(1.0, (minerals - config.PRESS_BANK) / (config.PRESS_BANK_HUGE - config.PRESS_BANK))
-    return ours >= (config.PRESS_BANK_LEAD - huge * (config.PRESS_BANK_LEAD - config.PRESS_BANK_HUGE_LEAD)) * theirs
+    return config.PRESS_BANK_LEAD - huge * (config.PRESS_BANK_LEAD - config.PRESS_BANK_HUGE_LEAD)
+
+
+def should_press(ours: float, theirs: float, supply: float, minerals: float) -> bool:
+    """(Nearly) full with a clearly bigger army than theirs, or full with a bank that rebuilds ours. Waiting only helps
+    them: they keep growing and we can't."""
+    return supply >= config.PRESS_SUPPLY and ours >= lead_needed(minerals) * theirs
 
 
 def too_far_ahead(distance: dict[int, float], spread: float) -> set[int]:
@@ -287,7 +294,12 @@ class Strike:
         home = self.army.units().tags_not_in(self.army.detached)
         fit = home.of_type(self._striker_types()).filter(
             lambda u: u.shield > (0.3 if self.pressing else 0.6) * u.shield_max)
-        n = group_size(fit.amount, home.amount, self.pressing)
+        guards, along = home, []
+        if config.LEAD:
+            # Sentries and templar hold no base on their own: they don't count as guards, and go along on top.
+            guards, along = home.exclude_type(SUPPORT), list(fit.of_type(SUPPORT))
+            fit = fit.exclude_type(SUPPORT)
+        n = group_size(fit.amount, guards.amount, self.pressing, self.units.amount if config.LEAD else 0)
         posts = self.army.posts
         if from_one_post and posts.active:
             halves = [fit.filter(lambda u, g=g: posts.group.get(u.tag) == g) for g in (0, 1)]
@@ -296,7 +308,7 @@ class Strike:
         if n < minimum:
             return []
         rally = self.army.rally_point()
-        return sorted(fit, key=lambda u: (u.type_id is U.ZEALOT, u.distance_to(rally)))[:n]
+        return sorted(fit, key=lambda u: (u.type_id is U.ZEALOT, u.distance_to(rally)))[:n] + along
 
     # ---------------------------------------------------------------- phases --
     def _gather(self, group: Units) -> None:
