@@ -34,6 +34,17 @@ was 0.9 times our estimate (median) and 1.15 times in the worst tenth. A recent 
 of the time.
 That is why 1.35 by our estimate is enough: it is about 1.5 in truth.
 
+**Scouting phoenixes look at their army first** (`Recon.army_looks` in `bot/recon.py`, `SCOUT_ARMY_*`,
+`BULWARK_SCOUT_ARMY=0` turns it off). The attack needs a recent look, and in ten test games against copies of ladder
+opponents there was none between 5:00 and 6:45. The second phoenix (5:10 to 5:55) went round expansions that nobody had
+taken: a place never seen counted as the most urgent one. From 4:30 on a phoenix now goes to their army when most of it has
+not been seen for 30 s: where it was last seen, in front of their natural, at the natural, then at their other bases. From
+5:00 to 7:30 on the ladder half of their army or more stood in front of the natural in 41% of 128 looks, on our half in 22%
+(our own units see it there), and mostly around the natural otherwise. It flies closer than before (7 instead of 10 away),
+because from the edge of its sight it counted half of them. The first phoenix (3:35) still goes for their main.
+
+LOOKS_TABLE
+
 ## What it did in real games played on
 
 Six moments from ladder losses, set up again as they were (units, buildings, workers, and what our scouts knew), then played
