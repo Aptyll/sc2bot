@@ -9,6 +9,7 @@ import pytest
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 
+from bot import config
 from bot.early_positions import (
     DEPTHS,
     EarlyPositions,
@@ -135,19 +136,29 @@ class Unit:
         self.sent_to = spot
 
 
-def raid(banshee, stalkers):
+def raid(banshee, stalkers, air=True):
     """Who shoots a Banshee that has come to our mineral line at x=0, guarded from x=5."""
     army = SimpleNamespace(units=lambda: stalkers, detached={}, value=lambda units: 175 * len(units),
                            rush=SimpleNamespace(all_hands=False),
                            guard_attack=lambda u, enemies: setattr(u, "shoots", {e.tag for e in enemies}))
     bot = SimpleNamespace(army=army, start_location=Point2((0, 0)), time=305.0,
-                          scouting=SimpleNamespace(read=SimpleNamespace(has=lambda signal: True),
+                          scouting=SimpleNamespace(read=SimpleNamespace(has=lambda signal: air), incoming_army=lambda: None,
                                                    snapshot=lambda: SimpleNamespace(race="Terran")))
     early = EarlyPositions(bot)
     early.spot = Point2((5, 0))
     early.leave_to_guards(Units())                 # quiet: the two closest take up their post
-    left = early.leave_to_guards(Units([banshee]))
+    left = early.leave_to_guards(Units([banshee]) if banshee else Units())
     return early, army, left
+
+
+def test_the_guard_joins_the_army_when_a_push_is_on_its_way():
+    """It is a long walk from the main to the third base."""
+    for air, on_guard in ((False, 0), (True, 2)):        # with Banshees about somebody has to stay
+        early, army, _ = raid(None, Units([Unit(i, U.STALKER, 4 * i) for i in range(1, 9)]), air)
+        assert army.detached
+        early.bot.scouting.incoming_army = lambda: SimpleNamespace(value=config.GUARD_JOINS_VALUE + 1)
+        early.leave_to_guards(Units())
+        assert len(army.detached) == on_guard
 
 
 def test_stalkers_next_to_a_banshee_keep_shooting_it_at_our_main():
