@@ -141,3 +141,41 @@ hardly anything died, and against the Zerg the attacks turned round before new u
 
 It opens only with ground around it from which units reach the fight, so it never drops them below a cliff. It doesn't open while a raid is at our bases, or while fewer units
 are at home than an attack leaves there. What arrives belongs to the attack at once.
+
+## An attack arrives together (2026-12-24)
+
+Stalkers walk 4.1 cells a second, Colossi, Immortals, Sentries and Zealots without Charge 3.15. Over 60 cells that is a gap of 14, and
+nobody stands in it when the first Stalkers meet the enemy. Counted in our 12 won ladder games of the 24th, every fight that began
+further than 25 cells from our bases, 30 in all:
+
+| Share of the attack's worth that was there at first contact | Fights | Lost in the next 15 seconds |
+| --- | ---: | ---: |
+| 75% or less | 12 | 990 on average |
+| more | 18 | 490 on average |
+
+The clearest one: against Voltron at 7:44 thirteen Stalkers fought two dug-in tanks alone, and three Colossi, a third of the attack's
+worth, came 8 seconds later. Other causes play a part in these numbers too, for example a bigger army that meets us halfway.
+
+There was a rule for this, but it counted heads and ignored the last quarter of the units: three Colossi out of 24 units didn't count.
+And it was only for strikes, not for attacks of the whole army.
+
+Now (`bot/march.py`, `BULWARK_MARCH_TOGETHER=0` brings the old rule back) every attack is measured by worth and by walking distance to the target.
+Whoever is further in front of the last tenth of the attack than 9 cells (12 units) to 13 cells (40 units) stands still until the others are closer. Nobody
+waits:
+
+- in a fight: enemies within 14 cells worth a tenth of ours, or something armed that was built there
+- for 6 seconds after a waiting unit was hit, for example by a tank we don't see
+- after 10 seconds of standing, for the next 20
+- on a ramp, or within 15 cells of the target
+- for units more than 30 cells behind the middle: those are the next group
+
+Ladder moments played on with today's bot, once each (`tools/restage.py`), so the killed and lost columns are only a hint:
+
+| Moment | Worth of the attack within 10 cells of one unit on the way, old rule | New rule | Killed / lost, old rule | New rule |
+| --- | ---: | ---: | --- | --- |
+| BigCheese (Terran), 6:56 | 90% | 90% | 4,325 / 350 | 4,325 / 0 |
+| Voltron (Terran), 13:58, whole army | 80% | 84% | 9,775 / 2,000 | 10,275 / 950 |
+| LFUX (Terran), 12:32, whole army | 77%, called off on the way | 92% | 375 / 1,450 | 7,350 / 1,400 |
+
+Against BigCheese the difference is the first contact: four lookouts met the enemy with 16% of the attack there, now 97% was. The attack
+arrived at the same time as before: the lookouts stood still for a few seconds while the others walked on.

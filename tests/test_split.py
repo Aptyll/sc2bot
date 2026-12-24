@@ -114,6 +114,10 @@ def test_gathered_needs_nearly_everyone():
     assert gathered(here + [(90.0, 90.0)] * 3, (50, 50), 12, 0.85)
     assert not gathered(here + [(90.0, 90.0)] * 4, (50, 50), 12, 0.85)
     assert gathered([], (50, 50), 12, 0.85)
+    # Three Colossi are 3 of 24 units, but a third of the army.
+    army = [(50.0, 50.0)] * 21 + [(90.0, 90.0)] * 3
+    assert gathered(army, (50, 50), 12, 0.85)
+    assert not gathered(army, (50, 50), 12, 0.85, [150.0] * 21 + [500.0] * 3)
 
 
 def test_everyone_waits_where_both_posts_are_equally_in_reach():
