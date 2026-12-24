@@ -2,6 +2,7 @@
 
     python tools/ladder_status.py                # print Elo, rank, record and every match
     python tools/ladder_status.py --write        # also update docs/data/ladder.js (the site reads it)
+    python tools/ladder_status.py --tags 10      # the newest matches with the tags our bot gave them (ladder/README.md)
 
 Uses AI Arena's public GraphQL API, so no account or token is needed. A new season is a new
 competition: pass its id with --competition (it is the number in the competition's URL on aiarena.net).
@@ -23,7 +24,9 @@ STEPS_PER_SECOND = 22.4  # game steps per second at "faster" speed
 
 BOT_QUERY = """{node(id:"%s"){... on BotType{name matchParticipations(first:100%s){
   pageInfo{hasNextPage endCursor}
-  edges{node{result resultCause eloChange match{databaseId started result{gameSteps} map{name}
+  edges{node{result resultCause eloChange avgStepTime bot{user{username}}
+    match{databaseId started result{gameSteps} map{name}
+    tags(first:100){edges{node{databaseId tag user{username}}}}
     participant1{databaseId name playsRace{name}} participant2{databaseId name playsRace{name}}}}}}}}}"""
 COMPETITION_QUERY = """{node(id:"%s"){... on CompetitionType{name participants(first:100%s){
   pageInfo{hasNextPage endCursor}
@@ -77,6 +80,23 @@ def match_row(part: dict, bot_id: int) -> dict:
     }
 
 
+def our_tags(part: dict) -> list[str]:
+    """What our bot told about the match (bot/report.py), in the order it did. The enemy's tags are in the same list."""
+    us = part["bot"]["user"]["username"]
+    tags = [(e["node"]["databaseId"], e["node"]["tag"]) for e in part["match"]["tags"]["edges"]
+            if (e["node"]["user"] or {}).get("username") == us]
+    return [tag for _, tag in sorted(tags)]
+
+
+def print_tags(parts: list[dict], bot_id: int, newest: int) -> None:
+    played = sorted((p for p in parts if p["result"]), key=lambda p: p["match"]["started"], reverse=True)
+    for p in played[:newest]:
+        m = match_row(p, bot_id)
+        print(f"{m['started'][:16]}  {m['result']:<5} {m['length']:>5}  {m['opponent']} ({m['race']}), {m['map']}, "
+              f"Elo {p['eloChange'] or 0:+d}, {1000 * (p['avgStepTime'] or 0):.0f} ms per step, match {m['id']}")
+        print(f"    {' '.join(our_tags(p)) or 'no tags'}")
+
+
 def fetch(bot_id: int, competition: int) -> dict:
     arena = Arena()
     name, parts = arena.pages(BOT_QUERY, global_id("BotType", bot_id), "matchParticipations")
@@ -110,7 +130,12 @@ def main() -> None:
     ap.add_argument("--bot", type=int, default=1591)
     ap.add_argument("--competition", type=int, default=38)
     ap.add_argument("--write", action="store_true", help="update docs/data/ladder.js")
+    ap.add_argument("--tags", type=int, metavar="N", help="only the newest N matches, with step times and our tags")
     args = ap.parse_args()
+    if args.tags:
+        _, parts = Arena().pages(BOT_QUERY, global_id("BotType", args.bot), "matchParticipations")
+        print_tags(parts, args.bot, args.tags)
+        return
     data = fetch(args.bot, args.competition)
     print(f"{data['bot']} in {data['season']}: {data['wins']}-{data['losses']}-{data['ties']} (W-L-T), "
           f"{data['crashes']} crashes, Elo {data['elo']}, rank {data['rank']} of {data['bots']}, "
