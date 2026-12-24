@@ -55,6 +55,8 @@ CLOAK_UNITS = {
     U.DARKTEMPLAR, U.LURKERMP, U.LURKERMPBURROWED, U.BANSHEE,
     U.WIDOWMINE, U.WIDOWMINEBURROWED, U.GHOST, U.OBSERVER,
 }
+STARPORT_BUILD_TIME = 35
+ROACH_AFTER_WARREN = 58                        # seconds from the start of a warren to the first roach
 WORKERS = {U.PROBE, U.SCV, U.DRONE}
 GAS = {U.REFINERY, U.REFINERYRICH, U.ASSIMILATOR, U.ASSIMILATORRICH, U.EXTRACTOR, U.EXTRACTORRICH}
 
@@ -233,6 +235,8 @@ def read_build(s: EnemySnapshot) -> BuildRead:
     gates = s.structures.get(U.GATEWAY, 0) + s.structures.get(U.WARPGATE, 0)
     rax = s.structures.get(U.BARRACKS, 0)
     roach = s.started.get(U.ROACHWARREN)
+    if U.ROACH in s.first_seen:  # then their warren is at least this old, even if we never saw it
+        roach = min(roach or 999, s.first_seen[U.ROACH] - ROACH_AFTER_WARREN)
     if gates >= 4 and s.time < 330 and s.bases <= 2:
         add(Signal.TIMING_ATTACK, f"{gates} gateways before 5:30")
     if rax >= 3 and s.time < 300 and s.bases <= 2:
@@ -254,8 +258,10 @@ def read_build(s: EnemySnapshot) -> BuildRead:
     port = s.started.get(U.STARPORT)
     if cloak:
         add(Signal.CLOAK, "cloak tech or units seen")
-    elif (config.EARLY_DETECTION and port is not None and port <= config.FAST_STARPORT
-          and port + config.FAST_STARPORT_WAIT <= s.time < 360 and U.STARPORTREACTOR not in s.structures):
+    elif (config.EARLY_DETECTION and port is not None and port <= config.STARPORT_MATTERS_UNTIL and s.time < 360
+          and U.STARPORTREACTOR not in s.structures
+          # Finished when we first saw it: it can be much older than that.
+          and (s.time >= port + config.STARPORT_TO_ROBO or s.first_seen.get(U.STARPORT, port) >= port + STARPORT_BUILD_TIME)):
         # Medivacs and Vikings can wait, a banshee opening can't, and we may not get to see its tech lab.
         add(Signal.CLOAK, "starport started by %ds" % port)
     if s.structures.get(U.BANELINGNEST, 0) or s.units.get(U.BANELING, 0):
