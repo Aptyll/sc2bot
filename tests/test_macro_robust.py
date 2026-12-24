@@ -46,7 +46,7 @@ def test_warp_gate_is_noticed_although_its_order_showed_up_late():
 def gas_order(ours=(), theirs=()):
     """The geyser a probe is sent to, if any."""
     macro, sent = Macro.__new__(Macro), []
-    macro.live_gases, macro.gas_target = lambda: len(ours), lambda: 2
+    macro.live_gases, macro.gas_target, macro.hot = lambda: len(ours), lambda: 2, lambda place: False
     probe = SimpleNamespace(build_gas=sent.append)
     macro.bot = SimpleNamespace(
         time=400.0, vespene=0, can_afford=lambda what: True, worker_en_route_to_build=lambda what: 0,
