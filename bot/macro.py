@@ -33,10 +33,11 @@ log = logging.getLogger(__name__)
 FORGE_UPGRADES = [
     Up.PROTOSSGROUNDWEAPONSLEVEL1, Up.PROTOSSGROUNDARMORSLEVEL1,
     Up.PROTOSSGROUNDWEAPONSLEVEL2, Up.PROTOSSGROUNDARMORSLEVEL2,
-    # Shields after these: with shields 1 in between, weapons 3 was done at 12:52 instead of about 11:40 on the ladder.
     Up.PROTOSSGROUNDWEAPONSLEVEL3, Up.PROTOSSGROUNDARMORSLEVEL3,
-    Up.PROTOSSSHIELDSLEVEL1, Up.PROTOSSSHIELDSLEVEL2,
+    Up.PROTOSSSHIELDSLEVEL2,
 ]
+# Shields 1 after the ground upgrades: in between, weapons 3 was done at 12:52 instead of about 11:40 on the ladder.
+FORGE_UPGRADES.insert(6 if config.SHIELDS_LAST else 4, Up.PROTOSSSHIELDSLEVEL1)
 PREVIOUS_LEVEL = {
     Up.PROTOSSGROUNDWEAPONSLEVEL2: Up.PROTOSSGROUNDWEAPONSLEVEL1,
     Up.PROTOSSGROUNDWEAPONSLEVEL3: Up.PROTOSSGROUNDWEAPONSLEVEL2,
@@ -426,7 +427,7 @@ class Macro:
         # One splash tech at a time: storm takes the place of colossi. But a Robotics Bay that stands is paid for, and storm
         # is still minutes away then. Two ladder games against Terran had the bay and got neither colossi nor storm.
         return self.enemy_race() in (Race.Terran, Race.Zerg) and (
-            not self.bot.midgame.templar or bool(self.bot.structures(U.ROBOTICSBAY)))
+            not self.bot.midgame.templar or (config.USE_THE_BAY and bool(self.bot.structures(U.ROBOTICSBAY))))
 
     def robo_research(self) -> None:
         bot = self.bot
@@ -541,7 +542,8 @@ class Macro:
         # Cybernetics Core the moment the first gateway finishes: stalkers, sentries (hallucination scouting)
         # and warpgate all wait on it. Only against an early pool one zealot goes first.
         zealot_first = resp.rushed and not bot.units(U.ZEALOT) and not bot.already_pending(U.ZEALOT)
-        if bot.structures({U.GATEWAY, U.WARPGATE}).ready and self.count(U.CYBERNETICSCORE) < 1 and not zealot_first:
+        gates_up = bot.structures({U.GATEWAY, U.WARPGATE} if config.REPLACE_TECH else U.GATEWAY).ready
+        if gates_up and self.count(U.CYBERNETICSCORE) < 1 and not zealot_first:
             if bot.can_afford(U.CYBERNETICSCORE):
                 return await self.build_near_pylon(U.CYBERNETICSCORE)
             self.saving_for = U.CYBERNETICSCORE
@@ -591,7 +593,8 @@ class Macro:
         # money: if we can't afford it yet we save for it instead of spending on something lower.
         wants: list[tuple[U, int]] = [(U.GATEWAY, gates if self.under_threat() else min(gates, 3))]
         # Later upgrades need one too, so a dead one is replaced.
-        twilight = self.blink_wanted() or (self.upgrade_state(Up.BLINKTECH) > 0 and not self.under_threat())
+        twilight = self.blink_wanted() or (
+            config.REPLACE_TECH and self.upgrade_state(Up.BLINKTECH) > 0 and not self.under_threat())
         if t > config.TWILIGHT_TIME and twilight and not self.losing_early():
             wants.append((U.TWILIGHTCOUNCIL, 1))
         if t > 270 or (danger and t > 150) or resp.need_detection:
@@ -680,7 +683,7 @@ class Macro:
     async def pylon_for_the_dark(self) -> bool:
         """A pylon died and buildings lost power: they do nothing until a new one stands beside them."""
         bot = self.bot
-        if bot.time - self._power_pylon_at < 15 or not bot.can_afford(U.PYLON):
+        if not config.POWER_PYLONS or bot.time - self._power_pylon_at < 15 or not bot.can_afford(U.PYLON):
             return False
         dark = bot.structures(self.PLANNED_TYPES + (U.WARPGATE,)).ready.filter(lambda s: not s.is_powered)
         for building in dark:

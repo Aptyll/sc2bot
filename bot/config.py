@@ -83,7 +83,13 @@ ROBO_FIRST_SUPPLY = 160
 PYLON_PER_BASE = _flag("BULWARK_PYLON_PER_BASE", True)    # one at every new base, for warping in there
 PYLON_AT_PROGRESS = 0.75          # ordered when the nexus is this far along: a pylon takes 18 s, a nexus 71 s
 CORE_BEFORE_GAS = _flag("BULWARK_CORE_BEFORE_GAS", True)  # the second geyser waits for the Cybernetics Core
-SKIP_FULL_FROM = 6 * 60           # from here on a building there is no room for does not hold up the ones after it
+# From here on a building there is no room for does not hold up the ones after it.
+SKIP_FULL_FROM = 6 * 60 if _flag("BULWARK_SKIP_FULL", True) else 1e9
+POWER_PYLONS = _flag("BULWARK_POWER_PYLONS", True)        # a pylon for buildings that lost their power
+REPLACE_TECH = _flag("BULWARK_REPLACE_TECH", True)        # a dead Cybernetics Core or Twilight Council is built again
+SHIELDS_LAST = _flag("BULWARK_SHIELDS_LAST", True)        # weapons 3 and armor 3 before shields 1
+USE_THE_BAY = _flag("BULWARK_USE_THE_BAY", True)          # a Robotics Bay we paid for makes colossi, also with a storm plan
+FAR_THIRD_PROBE = _flag("BULWARK_FAR_THIRD_PROBE", True)  # a third probe goes to the patch with the longest trip
 # The probe for a new nexus leaves so that it arrives together with the 400 minerals.
 WALK_AHEAD = _flag("BULWARK_WALK_AHEAD", True)
 PROBE_SPEED = 3.94                # per second (Liquipedia, checked 2026-12-20)
@@ -169,7 +175,8 @@ ENEMY_UNIT_MEMORY_SECONDS = 60.0  # forget an unseen enemy unit after this long
 # --------------------------------------------------------------- defense ----
 
 SECOND_FORGE_TIME = 6 * 60        # 2nd forge: weapons and armor at the same time
-THIRD_FORGE_BANK = 1000           # this many minerals banked after 8:00: one more forge, so shields don't wait for level 3
+# This many minerals banked after 8:00: one more forge, so shields don't wait for level 3.
+THIRD_FORGE_BANK = 1000 if _flag("BULWARK_THIRD_FORGE", True) else 1e9
 
 # Static defense (shield batteries, photon cannons). Off since 2026-12-22 (Noah: vision on the field instead of
 # static defense; the money goes into sentries). BULWARK_STATIC_DEFENSE=1 turns it back on for A/B tests.
