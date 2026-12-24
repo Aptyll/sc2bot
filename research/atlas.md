@@ -13,7 +13,7 @@ From 1,476 games that Protoss bots played against it since October. They won 113
 | 2:31 to 3:57 | five queens |
 | 3:00 | 28 drones and 9 to 25 zerglings by 4:00 |
 | 3:38 | zerglings have their speed |
-| 6:00 | 68 drones, army worth 775 to 1,325 in our games |
+| 6:00 | 68 drones, 7 queens, zerglings worth 775 to 1,325 in our games |
 | 7:10 | raids on several bases at once begin |
 | 7:30 | 85 to 88 drones, we never have more than 66 probes |
 | 10:00 | 70 zerglings and 20 hydralisks |
@@ -25,14 +25,23 @@ From 1,476 games that Protoss bots played against it since October. They won 113
 
 ## Why we lost
 
-From 6:30 to 10:00 we had more army in all five test games of 2026-12-24 (3,500 to 5,275 against 1,425 to 3,100 at 7:00), and it never left
-home: our guess of its army was 2 to 2.5 times too high, so no attack looked good enough. By 10:00 its 88 drones had paid for more.
+From 6:00 to 10:00 we had more army in all five test games of 2026-12-24, and it never left home. But the lead is smaller than it looks: Atlas
+has 7 queens from 6:00 on. With them its army was worth 2,000 to 2,550 against our 2,500 to 3,275 at 6:00 (1.0 to 1.5 times), and 2,650 to
+4,325 against 3,000 to 4,950 at 7:00. Our guess of it was 10 to 40% too high. An early attack leaves only with 1.35 times the army they
+will have 45 seconds later, so none left. By 10:00 its 88 drones had paid for more than our 66 probes.
+
+What a lead is worth, from the recorded games: with 1 to 1.5 times its army at 6:00 (queens counted) a Protoss won 35 of 100 games when it
+killed 600 or more of its economy in the next two minutes, and 3 of 100 when it didn't. With 1.5 to 2 times: 71 and 7.
 
 ## Who beats it, and how
 
-- 186 of these games had an early army in its half. 10 were won: 8 of 15 by Xena (13 Stalkers from gateways on one base by 4:00, the third
+- 186 of these games had an early army in its half by about 4:00. 10 were won: 8 of 15 by Xena (13 Stalkers from gateways on one base by 4:00, the third
   hatchery dead by 4:05, the second one by 5:05), 2 by a bot with nothing but Zealots.
-- Aeolus (12 of 68) and Deimos (16 of 87) attack without a break with Stalkers and Adepts.
+- **Adepts.** Deimos won 22 of 77 games in October and November (0 of 22 in December, when it mostly played something else). With 14 or more
+  Adepts at 5:30 it won 11 of 16, with 13 of them 5 of 11, with 9 to 12 only 4 of 19, with fewer 2 of 29. Resonating Glaives are ready at 5:07 to 5:50, the
+  Adepts kill the drones first (from 47 at 5:30 to 24 at 7:00 in the won games), and the attack never stops. Atlas has nothing but
+  zerglings and queens until 8:30, and an Adept with Glaives does about 20 damage a second to zerglings and drones, a Stalker 10.
+- Aeolus won 12 of 69, 4 of them in December, with 60 to 105 Stalkers and 26 to 46 Adepts, 68 probes at 7:00 and 89 at 9:00.
 - **Gas steal** (building on its geysers, something people do to each other too): one geyser taken is worthless, 1 win in 19 games, because
   since November its drone takes the other one a second later. Both taken before 0:53: 10 games in early November, 8 won, and in 7 of them it
   never built its spawning pool. In the only later one its zerglings had their speed at 4:39 instead of 3:38. Its author keeps working on
