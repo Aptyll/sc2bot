@@ -90,7 +90,12 @@ Against the built-in AI (Persephone, Macro) all 12 warpgates stood idle from 13:
 in the bank since 11:00. The robotics facility was waiting for 100 gas for the next immortal, and money that is held back
 for something may not be spent. A zealot costs no gas, but with 80 gas in the bank and 100 held back it was refused as
 well. Now held-back gas only stops what needs gas (against every race), and against Protoss the gateways switch to zealots
-when more than 400 minerals are left over. LEAKRESULT
+when more than 400 minerals are left over. The same game with the fix (one game each):
+
+| at 14:00 | Killed | Lost | Army left |
+| --- | --- | --- | --- |
+| before | 22,025 | 21,350 | 2,667 |
+| after | 38,350 | 14,275 | 8,393 |
 
 ## Tried and dropped
 
