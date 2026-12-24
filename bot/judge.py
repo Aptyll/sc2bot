@@ -52,6 +52,7 @@ ROOTED = {U.SIEGETANKSIEGED, U.WIDOWMINEBURROWED, U.LURKERMPBURROWED, U.LIBERATO
 UNPACKS = {U.SIEGETANK: U.SIEGETANKSIEGED, U.WIDOWMINE: U.WIDOWMINEBURROWED}
 # Shoot from where they were built.
 ARMED = {U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.PLANETARYFORTRESS}
+BARRIER = 100.0      # what an immortal's barrier takes before its shields do. It comes up by itself at the first hit
 TANK = (40, 30, 13, 2.14, False)
 MINE = SPELLS[U.WIDOWMINEBURROWED]
 
@@ -79,8 +80,11 @@ def fighter(u: Unit, foes: list[Unit], value: float, charge_zealots: bool = Fals
     speed = 0.0 if kind in ROOTED or u.is_structure else 1.4 * u.movement_speed
     if kind is U.ZEALOT and charge_zealots:
         speed = 4.7
+    hp = u.health + u.shield
+    if kind is U.IMMORTAL and u.shield_percentage == 1:
+        hp += BARRIER
     return Fighter(
-        kind=kind.name, x=u.position.x, y=u.position.y, hp=u.health + u.shield, value=value, speed=speed, radius=u.radius,
+        kind=kind.name, x=u.position.x, y=u.position.y, hp=hp, value=value, speed=speed, radius=u.radius,
         flying=u.is_flying, range_ground=ground, range_air=air, cooldown=cooldown,
         min_range=2.0 if kind is U.SIEGETANKSIEGED else 0.0, splash=splash, splash_share=share,
         dies_on_hit=kind is U.BANELING,
