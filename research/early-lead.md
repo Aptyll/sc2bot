@@ -101,5 +101,18 @@ fours, all but two. Leaving, they shoot what is in range.
 Six ladder moments played on for 200 seconds, one run each, this time against an army whose ranged units step back from our
 zealots and workers that run from them:
 
-EPTABLE
+| Game | Moment | Before: killed / lost, ahead | Now: killed / lost, ahead |
+| --- | --- | --- | --- |
+| Slenderina (Protoss) | 5:03 | 375 / 100, +4,181 | 1,925 / 200, **+7,639** (their only base gone at 6:30) |
+| yenniku (Terran) | 6:46 | 4,225 / 950, +2,336 | 4,400 / 1,150, +2,297 |
+| PaperCuts (Terran) | 5:27 | 4,200 / 4,000, +4,214 | 4,075 / 2,975, +4,448 |
+| Enyo (Zerg) | 5:39 | 5,175 / 1,525, +3,274 | 5,150 / 2,100, +3,182 |
+| Voltron (Terran) | 5:51 | 325 / 100, +2,847 | 275 / 0, +2,677 |
+| Enyo (Zerg) | 5:58 | 9,450 / 1,175, +7,589 | 8,300 / 2,125, +5,398 |
 
+One clear win and four about equal. In the last one both versions called the attack off at 6:23. The old one then went out
+again at 7:15, the new one had no fresh look at their army and stayed. Single runs: equal ones differ by that much too.
+
+One full game with everything in it, against the copy of that opponent: won at 9:54, 10,800 killed for 925 lost, no errors.
+Its first attack still did little (5:50 to 6:41, 100 killed for 350 lost): it turned to the closer base at 6:23 and was called
+off by the fight forecast at 6:41, with six more units ten seconds away.
