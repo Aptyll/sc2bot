@@ -20,6 +20,7 @@ shape; these keep coming until the end.
 | `proxygate`, `proxyrax` | the same with 3 gateways or barracks, too weak to prove anything (see below) |
 | `hellions`, `fourgate` | standard early attacks |
 | `workers` | all 12 workers attack at 0:02 |
+| `workers_crafty` | the same, moved like a person's: they meet at our natural first (see "All their workers") |
 | `cannons` | photon cannons in front of our natural and in our main, and nothing else |
 | `cannons_expand` | five photon cannons at our natural from 1:10 on, a second base behind them, then immortals |
 | `pylon_block` | a normal game with a pylon on the spot of our second nexus at 1:00 |
@@ -268,6 +269,30 @@ The idea: close the way into our natural behind the first few attackers. Measure
 So the bot would almost never use them there. In an entrance closed down to one or two cells they decide the fight (see "Shutting the
 entrance"). One thing found on the way: on Pylon our own pylon and gateway touch only at a corner, and zealots, marines and
 zerglings walk through between them.
+
+## All their workers
+
+Sending all 12 workers at the start is an old way to beat a computer opponent. The practice rush `workers` does it badly: they arrive one by
+one and hit whatever is closest. A person lets them meet at our natural, walks them through each other onto one of our mineral patches, hits the
+weakest probe in reach with all of them, and walks hurt ones home through the crowd. That is `workers_crafty` now.
+
+The bot held that too, in every game, but it was closer than it looked: 15 probes against 12 workers, and in one game 6 probes were left at 1:15.
+Each probe went for the enemy next to it, and those that had just hit stood where they were hit next. Against zerglings our probes already
+bunch up on one mineral patch, hit the weakest one in reach and step back while the weapon cools down (research/probe-safety.md). They do that
+against a worker rush now (`BULWARK_BUNCH_WORKERS=0` switches it off). The same six openings (12-24), all 12 attackers dead each time (once 9 of
+12, the rest walked home):
+
+| Map, race | Probes lost before | Bunched up |
+|---|---|---|
+| Torches, Terran | 10 | 6 |
+| Pylon, Zerg | 7 | 4 |
+| Torches, Protoss | 6 | 3 |
+| Persephone, Terran | 5 | 2 |
+| Ley Lines, Terran | 4 | 3 |
+| Magannatha, Terran | 3 | 2 |
+| `workers_crafty` on Torches and Persephone | 7, 5 | 4, 2 |
+
+Only while 5 or more of them attack, and nobody else does: the last ones are chased, and SCVs in front of marines are met as before.
 
 ## Something on the spot of our second nexus
 
