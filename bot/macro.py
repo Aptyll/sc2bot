@@ -1164,6 +1164,8 @@ class Macro:
         if (config.PYLON_FROM_BANK and bot.minerals >= config.PYLON_BANK and bot.time > config.PYLON_BANK_TIME
                 and self.saving_for is not U.NEXUS):
             burn, limit = burn + 8, limit + 1
+        # Pylons or a nexus died: everything that is missing at once. Three at a time took 75 s, with 955 minerals in the bank.
+        limit += min(config.PYLONS_AT_ONCE, max(0, -int(bot.supply_left)) // 8)
         if bot.supply_left - at_risk + pending * 8 < burn and pending < limit:
             return await self.build_pylon()
         return False
