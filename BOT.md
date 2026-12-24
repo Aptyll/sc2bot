@@ -152,6 +152,9 @@ Results up to 2026-12-22. Samples are small.
   lead is required. Attacks that left straight from the two halves arrived in pieces and traded badly against Terran
   (0.66 killed per lost in 6 games); with everyone gathering first it is 1.68 in 12 games, against 1.09 in 18 without the
   split. The difference to the version without is not statistically certain (p = 0.2).
+- **An army in two places** (2026-12-24): `python tools/called_home.py` plays 90 real ladder attacks again while 60% of our army is out.
+  With the recall we killed 1.46 per 1 lost instead of 1.04 (12 fights), see [research/army-losses.md](research/army-losses.md). `tools/restage.py`
+  plays any moment of a ladder replay on with today's bot, but one run says little: two runs of the same moment differ by up to 3,600.
 
 ## Known gaps / next ideas
 
