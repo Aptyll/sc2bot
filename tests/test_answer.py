@@ -80,3 +80,5 @@ def test_no_squad_for_a_part_of_their_army():
     assert not same(ours, main, [FakeUnit(40, 42, 50)], STALKER)              # got past us, into the mineral line
     assert not same(ours, main, [FakeUnit(40, 100, 90)], STALKER)             # another base
     assert same(ours, main, [FakeUnit(40, 100, 90)], 12 * STALKER)            # the first one of many: nothing for a squad
+    assert same(ours, None, [FakeUnit(40, 60, 50)], 12 * STALKER)             # also when none of the many is in sight
+    assert not same(ours, None, [FakeUnit(40, 60, 50)], STALKER)
