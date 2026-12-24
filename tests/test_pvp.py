@@ -23,7 +23,7 @@ def test_robos_come_one_by_one():
     assert plan(time=config.PVP_SECOND_ROBO_TIME, bases=3).robos == 2
 
 
-def test_the_army_changes_once_supply_is_nearly_full():
+def test_zealots_and_archons_come_after_the_first_stalkers():
     early, late = plan(GROUND_ARMY, time=config.PVP_LATE_FROM - 1), plan(GROUND_ARMY)
     assert not early.mix and early.archons == 0 and early.immortals == config.PVP_IMMORTALS     # stalkers and immortals
     assert late.archons == config.PVP_ARCHONS and late.mix["stalker"] >= late.mix["zealot"] > 0.3

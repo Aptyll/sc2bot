@@ -1,4 +1,4 @@
-"""Which army we build against Protoss: immortals next to the Blink stalkers, from the first robotics facility on.
+"""Which army we build against Protoss: Blink stalkers and immortals first, then charging zealots and archons.
 
 In our seven ladder losses to Protoss (up to 2026-12-24) enemy immortals did half of all the killing, 113,000 of
 225,000 resources. We met them with 40 to 46 stalkers and no more than one immortal: stalkers are armored, and an
@@ -8,9 +8,9 @@ Staged fights at equal supply say the same (research/pvp-army.md).
 - A robotics facility goes up from 3:20 (as in most games of the top Protoss bots), a second one after the third nexus
   starts, and both train immortals without a break. Supply for the next ones is kept free: stalkers used to fill all
   200 by 9:30.
-- Stalkers stay the body of the army until supply is nearly full.
-- From then on losses are replaced by the best army for 200 supply we found: fewer stalkers, charging zealots in
-  front (not armored, so immortals waste their shots on them) and archons from the gas that piles up.
+- About 20 stalkers first. From 7:20 on zealots come in front of them, with charge from about 8:15 (they are not
+  armored, so immortals waste their shots on them), and archons from the gas that piles up. Of all armies for 200
+  supply that we staged, this mix did best against each of six enemy armies.
 - When their army is in the air, immortals and zealots can't hit it: the stalker army instead.
 
 Pure logic (no game connection), so it is unit tested. bot/macro.py and bot/army.py act on the plan.
