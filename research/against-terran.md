@@ -481,7 +481,7 @@ Phobos, one of the ten best bots of the ladder, beat us by 6:00 in a test match 
 Banshee at 4:30, three to five Cyclones from then on. People do this too: two to four Cyclones are a usual first attack in the human games above.
 
 **Lock On.** A Cyclone takes hold of a unit from 7 cells away and deals 400 damage in 14 seconds, up to a distance of 15. It drives away from Zealots and Stalkers while it does that.
-Our units fought on until they were dead. Now a Stalker or Sentry in its grip walks towards our main, behind the others, until it is free, about two seconds (`bot/lockon.py`, `BULWARK_LOCKON_BACK`).
+Our units fought on until they were dead. Now a Stalker, Zealot or Sentry in its grip walks towards our main, behind the others, until it is free, about two seconds (`bot/lockon.py`, `BULWARK_LOCKON_BACK`).
 With Blink it blinks. The same Cyclone is in the live game again since patch 5.0.14.
 
 Small fights in front of our third base, the Cyclones hold their distance as well as a computer can (lab script, 6 to 9 fights each):
@@ -498,7 +498,8 @@ What we tried around it, in the same fights:
 
 - waiting at our place until they come: worse than going for them (694 killed for 1,214 lost instead of 1,000 for 317), so nobody waits for Cyclones, as before,
 - Immortals that walk away too: worse, they are too slow (542 for 946 instead of 917 for 579),
-- Zealots that stay at the base instead of running after the Cyclones: much worse (208 for 1,350 instead of 917 for 933), they keep them busy,
+- Zealots that walk away too: better with many of them (4 Stalkers, 5 Zealots, Sentry, 15 fights: 917 for 658 instead of 800 for 1,008), the same with two, so they do,
+- Zealots that stay at the base instead of running after the Cyclones: much worse (208 for 1,350), they keep them busy,
 - going in without stepping back between shots: about the same.
 
 **Who goes after a raider.** One Reaper in our main drew all four of our units in circles for 28 seconds while the others took the natural. Later a Banshee over ground where nobody can walk held

@@ -51,7 +51,7 @@ def test_who_is_locked_on_goes_home_until_it_is_free():
     assert order(Ours(40), 48) == (0, 0)
     assert order(Ours(40)) == (0, 0)                                    # it stands in the fog
     assert not order(Ours(40, held=False), 48)
-    assert not order(Ours(40, kind=U.ZEALOT), 48)                       # too slow to get away
+    assert not order(Ours(40, kind=U.IMMORTAL), 48)                     # too slow to get away
 
 
 def test_a_stalker_with_blink_blinks_out_of_it():

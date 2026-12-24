@@ -21,7 +21,7 @@ from bot.shots import loaded
 if TYPE_CHECKING:
     from bot.main import BulwarkBot
 
-QUICK = {U.STALKER, U.SENTRY, U.ADEPT, U.HIGHTEMPLAR, U.ARCHON}      # zealots and immortals are too slow to get away: they fight on
+QUICK = {U.ZEALOT, U.STALKER, U.SENTRY, U.ADEPT, U.HIGHTEMPLAR, U.ARCHON}      # immortals are too slow to get away: they fight on
 
 
 def way_out(u: Point2, cyclones: list[Point2], home: Point2) -> Point2:
