@@ -221,6 +221,7 @@ class EarlyPositions:
         self.entry: Point2 | None = None            # where a reaper jumps into our main
         self.spot: Point2 | None = None             # where the guard stands
         self.guards: set[int] = set()
+        self._helpers: set[int] = set()             # stalkers that shoot an intruder next to them along with the guards
 
     def on_start(self) -> None:
         bot = self.bot
@@ -279,6 +280,9 @@ class EarlyPositions:
         """Assign the mineral line guards and drive them. Returns the threats the army has to deal with."""
         bot = self.bot
         army = bot.army
+        for tag in self._helpers:
+            army.detached.pop(tag, None)
+        self._helpers = set()
         if self.spot is None:
             return threats
         stalkers = army.units().of_type(U.STALKER)
@@ -316,7 +320,17 @@ class EarlyPositions:
                 u.move(self.spot)
         # A stalker alone lets some reapers get away. With only a few other units there is no line to hold yet.
         rest = army.units().tags_not_in(self.guards)
-        return others if rest.amount >= config.GUARD_ALONE_FROM_ARMY else threats
+        if rest.amount < config.GUARD_ALONE_FROM_ARMY:
+            return threats
+        # Whoever is next to the intruder helps. Four stalkers were shooting at a Banshee when it came close enough to
+        # our main to be the guards' business. They walked back to their posts, it cloaked and killed 28 probes.
+        targets = intruders.filter(lambda e: e.can_be_attacked)
+        for u in free if targets else ():
+            if targets.closest_distance_to(u) < config.GUARD_HELP_RADIUS:
+                self._helpers.add(u.tag)
+                army.detached[u.tag] = "guard"
+                army.guard_attack(u, targets)
+        return others
 
     def _in_main_or_air(self, e) -> bool:
         if e.is_flying:
