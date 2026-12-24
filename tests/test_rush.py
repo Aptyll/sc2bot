@@ -1,11 +1,15 @@
 """Decisions of the early rush defense (bot/rush.py) that need no running game."""
 
+from types import SimpleNamespace
+
+from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 
 from bot import config
 from bot.combat import Side
-from bot.rush import group_up, mostly_melee, on_our_side, out_of_reach, probes_to_win, worth_cancelling
+from bot.rush import (group_up, mostly_melee, on_its_way_to_build, on_our_half, on_our_side, out_of_reach,
+                      probes_to_win, worth_cancelling)
 
 
 def test_zerglings_and_zealots_are_melee_rushes():
@@ -61,3 +65,17 @@ def test_the_army_waits_where_no_cannon_reaches():
     assert out_of_reach([natural, ramp, main], []) == natural
     assert out_of_reach([natural, ramp, main], [Point2((44, 40))]) == ramp
     assert out_of_reach([natural, ramp, main], [Point2((44, 40)), Point2((42, 66)), Point2((40, 78))]) == ramp
+
+
+def test_a_probe_with_a_building_order_is_left_alone():
+    def probe(*names):
+        return SimpleNamespace(orders=[SimpleNamespace(ability=SimpleNamespace(id=AbilityId[n])) for n in names])
+    assert on_its_way_to_build(probe("PROTOSSBUILD_NEXUS"))
+    assert not on_its_way_to_build(probe("HARVEST_GATHER"))
+    assert not on_its_way_to_build(probe())
+
+
+def test_an_army_on_its_way_is_on_our_half():
+    ours, theirs = [Point2((30, 30)), Point2((30, 55))], [Point2((150, 130)), Point2((150, 105))]
+    assert on_our_half(Point2((70, 60)), ours, theirs)
+    assert not on_our_half(Point2((140, 100)), ours, theirs)     # a stalker in front of their natural

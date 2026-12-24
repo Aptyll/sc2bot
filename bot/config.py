@@ -221,8 +221,8 @@ DIVE_MIN_GROUP = 4
 MAX_SENTRIES = 5
 EARLY_ZEALOTS = 2                 # at most this many zealots before EARLY_ZEALOT_UNTIL (none before the core)
 EARLY_ZEALOT_UNTIL = 6 * 60
-FIRST_ZEALOT = _flag("BULWARK_FIRST_ZEALOT", True)   # one zealot while the core builds, except against Terran: the
-                                  # gateway stood idle for 45 s, and proxies and zerglings arrive before the first stalker
+FIRST_ZEALOT = _flag("BULWARK_FIRST_ZEALOT", False)  # one zealot while the core builds, except against Terran, also
+                                  # without any sign of a rush. Costs 5 probes and 3% income at 5:00 in a normal game
 
 # Defensive positioning while nothing attacks (bot/army.py): pickets watch, the main army spreads out.
 PICKETS_FROM = 3 * 60 + 30        # first picket once we have a few stalkers
@@ -294,6 +294,8 @@ RUSH_DEFENSE = _flag("BULWARK_RUSH", True)                   # switches off ever
 RUSH_UNTIL = 6 * 60 + 30
 RUSH_MEMORY = 40.0                # count enemy fighters seen this recently, wherever they were
 RUSH_MIN_WORTH = 150              # resources; one reaper or four zerglings are no rush
+RUSH_MIN_WORTH_NEAR = 200         # the same for enemies on our half of the map...
+RUSH_NEAR_RATIO = 1.5             # ...and those count as a match for us up to here
 RUSH_WEAKER_RATIO = 1.2           # below this: units before probes, tech and the next nexus...
 RUSH_HOLD_SECONDS = 40.0          # ...for this long
 RUSH_FIGHT_SECONDS = 15.0         # enemies at our bases this recently: no saving for a nexus or tech
@@ -311,6 +313,7 @@ CLEAR_SUPPLY = 14                 # 4 or 5 units took 30 s for a hatchery, and z
 CLEAR_START = 1.6                 # this much stronger to go, and to keep going
 CLEAR_STOP = 1.1
 CLEAR_LEASH = 16                  # attackers further than this from that building come first
+CLEAR_HOME_PROBES = 8             # it goes on while units at home and at most this many probes beat a raid there
 FOOTHOLD_REACH = 55               # a building of theirs this close to our natural or main is a proxy...
 FOOTHOLD_HALL = 25                # ...and a base of theirs this close is on our land
 PROBES_ON_BUILDINGS = 10          # probes against buildings next to our bases, at most...

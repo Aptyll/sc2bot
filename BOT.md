@@ -31,7 +31,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 
 - **Opening (race-neutral, safe before the scout returns):** 14 pylon, 15-16 gateway, gas,
   nexus (~1:15), Cybernetics Core (~1:35), second gateway in the main (~2:00), warpgate, stalkers and a
-  sentry. One zealot while the core builds (none against Terran) and at most 2 before 6:00 unless a rush is read.
+  sentry. At most 2 zealots before 6:00 unless a rush is read.
   An early pool or a proxy gets a second gateway at once and units before everything else, and probes join when that
   wins the fight. See `research/early-army.md` and `research/early-rushes.md`. Against Terran and Protoss the nexus waits
   until 1:22 at most while the scout has not seen a gateway or barracks: then they are hidden, and a nexus that has just

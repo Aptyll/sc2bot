@@ -460,13 +460,17 @@ class Army:
         if self.in_combat:
             self._last_combat = bot.time
 
+        gone = self.rush.clear_out(army, threats) if self.mode is Mode.DEFEND else None
+        if gone:
+            army = army.tags_not_in(gone.tags)
+            threats = threats.filter(lambda e: e.distance_to(self.rush.clearing) > config.CLEAR_LEASH)
         if self.mode is Mode.DEFEND and self.rush.fight(army, threats):
             return
         self._worker_defense(threats, army)
-        if self.mode is Mode.DEFEND and self.rush.clear_out(army, threats):
-            self._observers(army, self.rush.clearing)
-            return
         if self.mode is Mode.DEFEND and self.rush.stay_clear(army, threats):
+            return
+        if gone and not army:
+            self._observers(gone, self.rush.clearing)
             return
         self._choose_mode(army)
 
@@ -1174,7 +1178,7 @@ class Army:
             return
         defenders = bot.workers.tags_in(self.worker_defenders)
         if defenders.amount < wanted:
-            for w in bot.workers.tags_not_in(self.worker_defenders | bot.reserved_workers).sorted_by_distance_to(targets.center):
+            for w in self.rush.free_probes().tags_not_in(self.worker_defenders).sorted_by_distance_to(targets.center):
                 if defenders.amount >= wanted:
                     break
                 self.worker_defenders.add(w.tag)
