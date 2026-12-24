@@ -79,6 +79,9 @@ the rest: did they attack, and with how much?
   and up to 8 probes can handle a raid, and it fights those it meets on its way. Each gateway counts as one more zealot that
   comes out alone. Counted as if all came at once, 9 to 12 units turned around in front of 3 zealots 3 to 6 times a game.
   Stalkers shoot at the pylon while zealots are still coming, because without it no gateway makes another one.
+- **Their gateways first, then their base.** The early attack (`Strike._ahead_early`, from 5:00 on) once left with 8 of 9
+  units while four gateways stood next to our natural, and 7 probes died. It now waits until nothing of theirs stands on
+  our side of the map.
 - **Nobody walks off alone.** No lookouts and no guards while a rush goes on (four of eight units stood somewhere on the
   map), and everyone gathers out of reach of finished cannons.
 
@@ -89,10 +92,10 @@ One game per map, until 6:30. "Lost" is probes.
 | Rush | Before (9a96566, b06e0ed) | Now, with the scouting of early-scouting.md |
 |---|---|---|
 | Zergling flood | held 0 of 7 | held 7 of 7; the last version held 3 of 3, lost 2 to 3 |
-| 4 hidden gateways | not played | held 7 of 7 twice, lost 0 to 4 and 0; the version that went live 3 of 3, lost 0, 1, 0; with the new clean-up 5 of 5, lost 0 |
+| 4 hidden gateways | not played | held 7 of 7 twice, lost 0 to 4 and 0; the version that went live 3 of 3, lost 0, 1, 0; with the new clean-up 9 of 9, lost 0 in five games and 2, 2, 6, 7 in the others |
 | 3 hidden gateways | held 0 of 4; on Torches it never attacked | held 6 of 6, lost 0 to 15 (*) |
-| Firo's hidden barracks and SCVs, his own map | lost 8, 36, 35, 29 | lost 0 to 2 |
-| The same on other maps (`scvrax`) | not played | held 5 of 5, lost 1, 1, 1, 1, 6; 8 of 9 in early-scouting.md |
+| Firo's hidden barracks and SCVs, his own map | lost 8, 36, 35, 29 | lost 1, 1, 1, two bases and 12 stalkers at 6:30 |
+| The same on other maps (`scvrax`) | not played | held 7 of 7, lost 1 in six games and 6 in the other; 10 of 11 in early-scouting.md |
 | Cannons | held 0 of 3 | held 3 of 3, lost 0, 5, 11 (*) |
 | 12 workers at 0:02 | held 1 of 3 | held 3 of 3, lost 6, 6, 7 (*) |
 | Pool, roaches, marines at home | held 7 of 7 each, lost 1 to 26 | held 7 of 7 each, lost 0 or 1 (*) |
