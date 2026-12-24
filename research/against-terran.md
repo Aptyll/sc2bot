@@ -298,11 +298,17 @@ facility at 8:11.
 
 - From 6:00 on the assimilators of a new base start 28 seconds before its nexus is done, not 10 to 25 seconds after it (`BULWARK_GAS_AHEAD=0`, all races). Not those of the third
   base: with them done early 240 to 390 gas lay unused from 5:40 to 6:20, and we had mined 200 minerals less by 6:40.
+- The fourth geyser really comes at 3:45, as planned in the section before. In 7 of 12 games it came at 4:33 to 5:20, because the old rule "no new geyser with 250 gas in the bank" held
+  it back at that moment. Those games had 11 to 14 stalkers and up to 6 zealots at 6:40, the others 15 to 17 stalkers and no zealot, at the same cost.
 - The second observer waits for the second colossus while an early Starport is all we have seen. In two of six games it came first, and that colossus was out at 6:52 and 7:15 instead of 6:30.
 - No second robotics facility while an army is on its way to us: its first unit is out 75 seconds later.
 - A third nexus that is due comes before the first colossus. In one game the bay stood early, the colossus and then its longer range held the money back, and the nexus came at 5:16
   instead of 4:30.
 - From 160 supply on zealots are no longer made, so minerals that wait for gas buy the fourth nexus. It used to wait for 1,000 in the bank as long as their army was about as big as ours.
+
+**Not in on the first few.** In 3 of 28 pushes our army went in on the first 5 to 8 of them, clearly weaker than us, while 20 more were a second behind and out of sight. Those three
+lost 1,150 to 1,650 more than they killed in the next 25 seconds, the 13 where we kept our distance from the start killed 350 more than they lost. So during the first 4 seconds of a
+fight at our own bases nobody goes in on Marines and Marauders (`BULWARK_FIRST_LOOK=0` for the old rule).
 
 **Split against what they have by now.** At 5:35 our army split into two halves because we had last seen a small army of theirs. The rule now counts what they probably made since
 (`BULWARK_SPLIT_GUESS=0` for the old one).

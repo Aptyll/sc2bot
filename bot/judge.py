@@ -126,6 +126,7 @@ class _Group:
     wrong_at: float = -99.0          # last time a fight went much worse than the simulation said
     join_at: float = -99.0           # last time the head of the column stepped back to wait for the rest
     fleet: bool = False              # Carriers are a good part of what they have there
+    met: float = -99.0               # when this fight began
     values: dict[int, float] = field(default_factory=dict)       # tag -> value, of everyone in it at the last look
     lost: float = 0.0
     trail: list = field(default_factory=list)                    # (time, lost so far, killed so far)
@@ -292,6 +293,8 @@ class Judge:
         theirs = self.enemies(where)
         if not ours or not theirs:
             return g.verdict
+        if g.verdict is None:
+            g.met = now
         if (sum(self._value(e) for e in theirs) < config.JUDGE_TRIVIAL * sum(g.values[u.tag] for u in ours)
                 and max(e.ground_range for e in theirs) < 7 and not any(
                     e.type_id in SPELLS or e.type_id in UNPACKS or config.FORTS and e.type_id in ARMED for e in theirs)):
@@ -321,6 +324,9 @@ class Judge:
                     - (config.JUDGE_CLOSE_IN_KEEP if before is Way.CLOSE_IN else 0.0))
         g.fleet = fleet >= 0.5
         way = Way.LEAVE if score + extra < stay else Way.CLOSE_IN if score >= close_in or g.fleet else Way.FIGHT
+        if (way is Way.CLOSE_IN and not g.fleet and now - g.met < config.JUDGE_FIRST_LOOK and not self._away(where)
+                and self._bio(theirs + unseen)):
+            way = Way.FIGHT     # the first few of a push: the others are a second behind them
         if before is not None and (way is Way.LEAVE) != (before is Way.LEAVE) and now - g.since < config.JUDGE_MIN_SECONDS:
             way = before
         if before is Way.JOIN and not followers and now - g.wrong_at < config.JUDGE_LEAVE_SECONDS:

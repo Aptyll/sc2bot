@@ -1554,7 +1554,7 @@ class Macro:
             return False
         if not bot.can_afford(U.ASSIMILATOR):
             return False
-        if bot.time < 300 and bot.gas_buildings and bot.vespene > config.EARLY_GAS_BANK:
+        if bot.time < 300 and bot.gas_buildings and bot.vespene > config.EARLY_GAS_BANK and not self.colossi_early():
             return False  # minerals are what the first units are short of
         for nexus in self.gas_bases():
             if nexus.tag in bot.economy.closed | bot.economy.raided:

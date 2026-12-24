@@ -182,8 +182,13 @@ def test_nobody_runs_into_marines_that_walk_backwards_unless_far_ahead():
     for u in theirs:
         u.type_id = U.MARINE
     many = crowd(30, 40, 40, True)
-    judge, _ = judge_with(many, theirs)
+    judge, bot = judge_with(many, theirs)
+    assert judge.look("army", many).way is Way.FIGHT        # the first few of a push? More may be right behind them
+    bot.time += config.JUDGE_FIRST_LOOK + 0.1
     assert judge.look("army", many).way is Way.CLOSE_IN
+    judge, bot = judge_with(many, theirs)
+    bot.townhalls = Halls(60)
+    assert judge.look("army", many).way is Way.CLOSE_IN     # far from home there is no push to wait for
 
 
 def test_against_carriers_everyone_goes_in_or_leaves():
