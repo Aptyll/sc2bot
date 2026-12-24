@@ -1092,6 +1092,7 @@ INTRUDER_BASE_NEAR = 45.0         # a base this close to one of ours, and closer
 INTRUDER_BASE_GUARD = 400.0       # ...with at most this much army beside it (a queen, two zealots)
 INTRUDER_WALK = 90.0              # they come from this far, on foot: the army waits at the outer bases, the pylon is in the main
 INTRUDER_LOOK_EVERY = 3.0
+INTRUDER_SEARCH_EVERY = 1.0       # buildings don't run away, and measuring from all of theirs to all of ours takes time
 FOOTHOLD_REACH = 55               # a building of theirs this close to our natural or main is a proxy...
 FOOTHOLD_HALL = 25                # ...and a base of theirs this close is on our land
 PROBES_ON_BUILDINGS = 10          # probes against buildings next to our bases, at most...

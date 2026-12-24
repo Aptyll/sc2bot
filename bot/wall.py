@@ -72,6 +72,8 @@ def bfs(walk: np.ndarray, starts: list[Cell]) -> np.ndarray:
 def nearest_walkable(walk: np.ndarray, c: Cell, radius: int = 6) -> Cell | None:
     x0, y0 = c
     h, w = walk.shape
+    if 0 <= x0 < w and 0 <= y0 < h and walk[y0, x0]:
+        return x0, y0
     best, best_d = None, 1e9
     for y in range(max(0, y0 - radius), min(h, y0 + radius + 1)):
         for x in range(max(0, x0 - radius), min(w, x0 + radius + 1)):

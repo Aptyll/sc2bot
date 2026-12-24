@@ -68,7 +68,7 @@ def spies(*theirs, time=600.0, armed_near=()):
     bot = SimpleNamespace(time=time, townhalls=Things([nexus]), structures=Things([nexus, thing(2, U.GATEWAY, 20.0)]),
                           enemy_structures=Things(theirs), enemy_units=Things(), enemy_start_locations=[Point2((150.0, 0.0))])
     s = Spies.__new__(Spies)
-    s.bot, s._prey = bot, {}
+    s.bot, s._prey, s._building, s._searched = bot, {}, None, -99.0
     s.army = SimpleNamespace(_enemies_around=lambda where, radius: [f for f in armed_near if math.dist(f.position, where) < radius],
                              value=lambda units: 125.0 * len(units))
     return s
@@ -95,7 +95,11 @@ def test_one_building_after_the_other():
     s = spies(far, close)
     assert s._targets() == [close]
     s._prey = {500: 11}
+    assert s._targets() == [close]                                               # chosen again once a second
+    s.bot.time += config.INTRUDER_SEARCH_EVERY
     assert s._targets() == [far]                                                 # five stalkers are on it already
+    s.bot.enemy_structures = Things([close])                                     # dead: the next one at once
+    assert s._targets() == [close]
 
 
 def test_an_enemy_base_on_our_side_has_to_go():
