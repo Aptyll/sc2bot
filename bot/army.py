@@ -1167,7 +1167,7 @@ class Army:
                 if wanted:
                     targets = close
         if not targets:
-            if not early or not self.rush.probes_on_buildings():
+            if not early or not self.rush.small_jobs():
                 self._release_defenders()
             return
         defenders = bot.workers.tags_in(self.worker_defenders)

@@ -288,7 +288,7 @@ RUSH_GAS_BANK = 150
 
 # Rush defense (bot/rush.py): before RUSH_UNTIL, while the enemy army we know of is a match for ours. Ratios are army
 # sizes by damage and hp, 1.0 is an even fight.
-RUSH_DEFENSE = _flag("BULWARK_RUSH", True)
+RUSH_DEFENSE = _flag("BULWARK_RUSH", True)                   # switches off everything in bot/rush.py
 RUSH_UNTIL = 6 * 60 + 30
 RUSH_MEMORY = 40.0                # count enemy fighters seen this recently, wherever they were
 RUSH_MIN_WORTH = 150              # resources; one reaper or four zerglings are no rush
@@ -313,6 +313,9 @@ PROBES_ON_BUILDINGS = 10          # probes against buildings next to our bases, 
 PROBES_KEEP_MINING = 12           # ...and never so many that fewer than this mine
 PROBES_ON_BUILDER = 2             # on each of up to 2 enemy workers building there
 PROBES_ON_BUILDING = 4            # on each unfinished cannon or bunker, and on each pylon
+PROBES_ON_BITER = 3               # on each enemy worker that hits our probes...
+BITER_MEMORY = 6.0                # ...until it hasn't for this long...
+BITER_REACH = 14.0                # ...or is this far from our bases
 RUSH_NEAR = 70.0                  # enemies seen this close to our main are part of the attack
 CANCEL_BELOW = 0.06               # an unfinished building with less than this share of its full hp is cancelled
 RUSH_LINGER = 1.5                 # attackers out of sight this long: the group stays together
