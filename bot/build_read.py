@@ -247,7 +247,8 @@ def read_build(s: EnemySnapshot) -> BuildRead:
     # Our first nexus is due at 1:10, while the scout walks through their main. By 1:08 it has seen a gateway or
     # barracks in nearly every normal game. If not, the 400 minerals wait until the tour is over: with hidden
     # gateways the proxy read came 3 seconds after we had placed the nexus.
-    if s.race != "Zerg" and 55 <= s.time < config.FIRST_LOOK_BY and production_at_home(s) == 0:
+    if (config.PROXY_HOLDS_NEXUS and s.race != "Zerg" and 55 <= s.time < config.FIRST_LOOK_BY
+            and production_at_home(s) == 0):
         r.response.hold_expansion = True
     return r
 
@@ -262,7 +263,7 @@ def _respond(r: BuildRead, time: float) -> None:
         resp.extra_cannons_natural += 1
         resp.extra_gateways += 1
     # Only a rush that can kill a fresh nexus delays the natural; a one-base read just adds defense.
-    if r.has(Signal.PROXY) or r.has(Signal.EARLY_POOL):
+    if r.has(Signal.EARLY_POOL) or r.has(Signal.PROXY) and config.PROXY_HOLDS_NEXUS:
         resp.hold_expansion = True
     if r.has(Signal.EARLY_POOL):
         resp.rushed = True
