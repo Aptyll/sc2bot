@@ -602,8 +602,9 @@ class Worker(Thing):
         self.sent.append(("stop",))
 
 
-def two_bases(workers, closed=(), blocked=()):
-    """A main at x=0 with patches 11-14 and a natural at x=40 with patches 21-24. blocked: raiders stand on the way there."""
+def two_bases(workers, closed=(), blocked=(), detours=()):
+    """A main at x=0 with patches 11-14 and a natural at x=40 with patches 21-24. blocked: raiders stand on the way there.
+    detours: nexus tag -> how much longer the walk from there is than the straight line."""
     halls = Units([Thing(MAIN, 0), Thing(NATURAL, 40)])
     minerals = Units([Thing(10 + i, -6, i) for i in range(1, 5)] + [Thing(20 + i, 46, i) for i in range(1, 5)])
     bot = SimpleNamespace(townhalls=halls, mineral_field=minerals, gas_buildings=Units(), workers=Units(workers),
@@ -618,6 +619,7 @@ def two_bases(workers, closed=(), blocked=()):
         return min(opened, key=lambda p: (eco._patch_counts().get(p, 0), p)) if opened else None
 
     bot.safety = SimpleNamespace(shelter=shelter, way_is_safe=lambda pos, to: to not in blocked, steered={},
+                                 detour=lambda where, nexus: dict(detours).get(nexus, 0.0),
                                  can_build=lambda start, where: NATURAL not in blocked or (start.x < 20) == (where.x < 20))
     return eco
 
@@ -702,6 +704,27 @@ def test_builders_come_from_a_base_with_an_open_road():
     eco.patch_of = {101: 11}
     eco.step()
     assert eco.pick_worker(Point2((36, 0))) is None          # nobody gets there
+
+
+def test_builders_do_not_come_from_below_the_cliff():
+    """Incorporeal: six building places in the main are 15 from the third base and 20 from the main nexus, but those probes had
+    to walk around the cliff. Every pylon and gateway there was begun 20 to 24 s after the order."""
+    up, below = Worker(100, -4, target=11), Worker(101, 36, target=21)
+    for detours, builder in (((), below), (((NATURAL, 60.0),), up)):
+        eco = two_bases([up, below], detours=detours)
+        eco.patch_of = {100: 11, 101: 21}
+        eco.step()
+        assert eco.pick_worker(Point2((18, 0))) is builder
+
+
+def test_the_detour_around_a_cliff():
+    cliff = np.ones((61, 120), dtype=bool)
+    cliff[:50, 70] = False                       # open only at the top, between the natural (50, 30) and the third base (90, 30)
+    road = Road((52, 30), THIRD, ground=cliff)
+    road.safety.step()
+    assert road.safety.detour(Point2((60, 30)), NATURAL) < 1
+    assert 25 < road.safety.detour(Point2((68, 30)), THIRD) < 45
+    assert road.safety.detour(Point2((68, 30)), 99) == 0.0       # a nexus we know nothing about
 
 
 def test_reserved_probes_are_never_moved():

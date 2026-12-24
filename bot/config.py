@@ -176,6 +176,11 @@ SUPPLY_WITH_SPARES = 232
 PYLON_FROM_BANK = _flag("BULWARK_PYLON_FROM_BANK", True)
 PYLON_BANK = 250
 PYLON_BANK_TIME = 180             # before that the money is for the first nexus and the core
+SKIP_SHUT_IN = _flag("BULWARK_SKIP_SHUT_IN", True)   # no building order where our own buildings leave no way in for the probe
+SHUT_IN_CELLS = 40                # closed ground of up to this many cells is a hole, more is a part of the map
+# The builder is the probe with the shortest walk. It used to be the closest one in a straight line: on every ladder map 1 to 10
+# of about 30 building places in the main lie closer to a base below the cliff, and a probe from there takes 8 to 13 s longer.
+BUILDERS_ON_FOOT = _flag("BULWARK_BUILDERS_ON_FOOT", True)
 # The warp prism that moves probes to new bases (250 minerals) waits until that money is to spare. It used to be bought
 # at 7:40, when 250 minerals are two of our 25 stalkers.
 PRISM_FROM_BANK = _flag("BULWARK_PRISM_LATE", True)

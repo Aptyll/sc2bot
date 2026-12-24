@@ -177,7 +177,8 @@ def pylon_wanted(cap, used, pending=0, nexus_progress=(), minerals=200, time=540
     m.bot.townhalls = SimpleNamespace(
         ready=SimpleNamespace(amount=3),
         not_ready=SimpleNamespace(filter=lambda f: SimpleNamespace(amount=sum(map(f, halls)))))
-    m.bot.supply_cap, m.bot.supply_used, m.bot.supply_left = cap, used, cap - used
+    m.supply_made = lambda: cap
+    m.bot.supply_cap, m.bot.supply_used, m.bot.supply_left = min(cap, 200), used, min(cap, 200) - used    # the game stops at 200
     m.bot.already_pending = lambda t: pending
     m.bot.structures = lambda t: SimpleNamespace(ready=SimpleNamespace(amount=gates), __bool__=lambda s: True)
     asyncio.run(m.pylons())
@@ -192,6 +193,14 @@ def test_pylons_stop_at_200_supply():
     assert not pylon_wanted(204, 200)
     assert pylon_wanted(204, 200, minerals=3000)               # spares, once money is no object
     assert not pylon_wanted(235, 200, minerals=3000)
+
+
+def test_our_own_count_of_supply_goes_past_200():
+    """The game's stops there. With 1,500 minerals banked we never had enough: 123 pylons in one test game, 52 on the ladder."""
+    m = macro()
+    m.bot.townhalls = SimpleNamespace(ready=SimpleNamespace(amount=3))
+    m.bot.structures = lambda t: SimpleNamespace(ready=SimpleNamespace(amount=24 if t is U.PYLON else 0))
+    assert m.supply_made() == 3 * 15 + 24 * 8
 
 
 def test_one_more_pylon_while_money_lies_there():
