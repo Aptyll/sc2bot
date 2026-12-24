@@ -1271,7 +1271,9 @@ class Army:
         targets = Units([], bot)
         wanted = 0
         if early and bot.townhalls:
-            th = bot.townhalls
+            # Where the probes have run from the raiders (bot/probe_safety.py), nobody is sent back one by one: in a
+            # replayed ladder raid nearly every probe that died after the others had left was one of those.
+            th = bot.townhalls.tags_not_in(bot.economy.closed) or bot.townhalls
             # Probes only fight what has to come up to them. Against roaches, marines, stalkers... pulled probes
             # just die (lost a game to that).
             close = threats.filter(lambda e: th.closest_distance_to(e) < 10 and not e.is_flying)

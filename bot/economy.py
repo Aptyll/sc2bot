@@ -50,6 +50,9 @@ class Economy:
         self.gas_of: dict[int, int] = {}       # worker tag -> assimilator tag
         self.speed_mining = True
         self.unsafe_bases: set[int] = set()    # nexus tags the army is not holding: probes work elsewhere
+        self.closed: set[int] = set()          # nexus tags whose mineral line is being shot up (bot/probe_safety.py)
+        self.raided: set[int] = set()          # nexus tags with a weak raider: the probes stay, nobody new goes there
+        self.refill_gas_until = 0.0            # probes that ran away were taken off gas: fill the geysers up again
         self.gas_workers_wanted = config.WORKERS_PER_GAS
         self.speed_mine_commands = 0           # for measuring "worker APM"
 
@@ -76,7 +79,27 @@ class Economy:
 
     def mineral_slots_free(self) -> int:
         counts = self._patch_counts()
-        return sum(max(0, config.WORKERS_PER_PATCH - counts.get(t, 0)) for t in self._base_of_patch)
+        free = sum(max(0, config.WORKERS_PER_PATCH - counts.get(t, 0)) for t in self._base_of_patch)
+        return free + 8 * config.WORKERS_PER_PATCH * len(self.closed)    # they are coming back
+
+    def base_of(self, patch_tag: int) -> int | None:
+        nexus = self._base_of_patch.get(patch_tag)
+        return None if nexus is None else nexus.tag
+
+    def patches_open(self) -> dict[int, int]:
+        """Mineral field tag -> nexus tag, without the lines that are closed because of a raid."""
+        return {p: n.tag for p, n in self._base_of_patch.items() if n.tag not in self.closed}
+
+    def patches_at(self, nexus_tag: int) -> int:
+        return sum(1 for n in self._base_of_patch.values() if n.tag == nexus_tag)
+
+    def patch_position(self, patch_tag: int) -> Point2:
+        return self._minerals[patch_tag].position
+
+    def send(self, w: Unit, patch_tag: int) -> None:
+        """This probe mines at another patch from now on."""
+        self.gas_of.pop(w.tag, None)
+        self.patch_of[w.tag] = patch_tag
 
     def workers_total(self) -> int:
         """All our probes. The game hides the ones inside an assimilator, about one per geyser."""
@@ -87,6 +110,7 @@ class Economy:
         """Our mineral probes will not have enough patches by the time another nexus is up."""
         lasting = sum(config.WORKERS_PER_PATCH for t in self._base_of_patch
                       if self._minerals[t].mineral_contents > config.PATCH_NEARLY_DRY)
+        lasting += 8 * config.WORKERS_PER_PATCH * len(self.closed)    # a raid: the probes go back there
         return len(self.patch_of) > lasting
 
     def pick_worker(self, near: Point2) -> Unit | None:
@@ -116,8 +140,9 @@ class Economy:
     def step(self) -> None:
         bot = self.bot
         nexuses = bot.townhalls.ready
-        safe = nexuses.tags_not_in(self.unsafe_bases)
-        given_up = nexuses.tags_in(self.unsafe_bases) if safe else nexuses.tags_in(set())
+        away = self.unsafe_bases | self.closed
+        safe = nexuses.tags_not_in(away)
+        given_up = nexuses.tags_in(away) if safe else nexuses.tags_in(set())
         nexuses = safe or nexuses
         self._minerals = {m.tag: m for m in bot.mineral_field}
         self._base_of_patch = {}
@@ -188,7 +213,9 @@ class Economy:
                 self.gas_of[w.tag] = g.tag
                 self.patch_of.pop(w.tag, None)
                 return
-        tag = self._best_patch(w.position)
+        tag = self.bot.safety.shelter(w.position) if self.closed else None
+        if tag is None:
+            tag = self._best_patch(w.position)
         if tag is not None:
             self.patch_of[w.tag] = tag
             self.gas_of.pop(w.tag, None)
@@ -198,8 +225,9 @@ class Economy:
             return None
         counts = self._patch_counts()
         crowded = (config.WORKERS_PER_PATCH + 3,) if self.unsafe_bases else ()  # crowded beats dead
+        quiet = [t for t, n in self._base_of_patch.items() if n.tag not in self.raided] or self._base_of_patch
         for limit in (config.WORKERS_PER_PATCH, config.WORKERS_PER_PATCH + 1, *crowded):
-            free = [t for t in self._base_of_patch if counts.get(t, 0) < limit]
+            free = [t for t in quiet if counts.get(t, 0) < limit]
             if not free:
                 continue
             # Closest base with room, then the patch closest to that nexus (shorter trips).
@@ -223,7 +251,8 @@ class Economy:
                     unit.stop()
         # Stalkers and immortals cost 2.5 to 2.75 minerals for each gas. With as much gas as minerals we had 27 probes on it.
         rich = config.BANK_GAS and self.bot.minerals > max(config.BANK_GAS_REFILL, 2 * self.bot.vespene)
-        if (self.bot.midgame_tech or rich) and self.bot.time >= config.REFILL_GAS_FROM:
+        if ((self.bot.midgame_tech or rich) and self.bot.time >= config.REFILL_GAS_FROM
+                or self.bot.time < self.refill_gas_until):
             self._refill_gas(gas)
 
     def _refill_gas(self, gas: dict[int, Unit]) -> None:
@@ -251,7 +280,8 @@ class Economy:
     def _rebalance_oversaturation(self) -> None:
         """Move a 3rd-per-patch worker to a base that still has a free 2-per-patch slot."""
         counts = self._patch_counts()
-        has_room = any(counts.get(t, 0) < config.WORKERS_PER_PATCH for t in self._base_of_patch)
+        has_room = any(counts.get(t, 0) < config.WORKERS_PER_PATCH for t, n in self._base_of_patch.items()
+                       if n.tag not in self.raided)
         if not has_room:
             return
         for w, p in list(self.patch_of.items()):
@@ -279,6 +309,10 @@ class Economy:
         mineral = self._minerals[patch_tag]
         orders = w.orders
         first = order_id(w)
+        if self.closed and w.is_carrying_resource and (first not in (RETURN, MOVE) or w.order_target in self.closed):
+            # Plain "return cargo" goes to the closest nexus, which may be the one they are running from.
+            w(AbilityId.SMART, self._base_of_patch[patch_tag])
+            return
         if w.is_carrying_minerals:
             if first == MOVE and len(orders) == 2:
                 return  # our own move + queued return is running
