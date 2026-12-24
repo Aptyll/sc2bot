@@ -527,7 +527,8 @@ def test_the_second_immortal_comes_before_the_observer_when_an_attack_is_coming(
 class Soldier(SimpleNamespace):
     """At (x, 0). Reaches 6 cells, notes the last order."""
     def __init__(self, type_id, x, tag=1):
-        super().__init__(type_id=type_id, position=Point2((x, 0)), tag=tag, is_flying=type_id in (U.PHOENIX, U.ORACLE), order=None)
+        super().__init__(type_id=type_id, position=Point2((x, 0)), tag=tag, is_flying=type_id in (U.PHOENIX, U.ORACLE), order=None,
+                         ground_range=0.1 if type_id is U.ZEALOT else 6)
 
     def distance_to(self, other):
         return self.position.distance_to(getattr(other, "position", other))
@@ -573,7 +574,7 @@ def test_a_probe_or_a_phoenix_that_looks_at_us_is_no_fight(theirs, fight):
 
 def test_an_army_that_is_too_big_is_not_followed_from_the_place_where_we_wait():
     place = Point2((0, 0))
-    army, ours, foes = early([Soldier(U.ZEALOT, 2), Soldier(U.ZEALOT, 15)], [Soldier(U.STALKER, 19), Soldier(U.STALKER, 40)])
+    army, ours, foes = early([Soldier(U.ZEALOT, 2), Soldier(U.ZEALOT, 15)], [Soldier(U.STALKER, 17.5), Soldier(U.STALKER, 40)])
     army._close_in(ours, foes, place, place, False, follow=False, tether=place)
     assert ours[0].order == place and ours[1].order == foes[0].position      # near nobody: stays. In reach of one: fights it
     foes[0].position = Point2((23, 0))                                       # 23 from our place, a step away from the second one
@@ -589,6 +590,23 @@ def test_we_step_up_to_them_near_our_place_only(closest, upon):
     assert army._upon_us(ours, foes, closest) is upon
     foes[0].position = Point2((config.PVP_TETHER + 1, 0))                    # they step back
     assert not army._upon_us(ours, foes, config.PVP_TETHER + 1)
+
+
+def test_zealots_wait_with_the_others_until_two_shooters_reach_the_enemy(monkeypatch):
+    place, near, far = Point2((0, 0)), Soldier(U.ZEALOT, 9, tag=1), Soldier(U.STALKER, 13, tag=2)
+    army, ours, foes = early([Soldier(U.ZEALOT, 2), Soldier(U.STALKER, 0), Soldier(U.STALKER, 1)], [near, far])
+    army._stalker = lambda *order, **options: None
+    goes = lambda: (army._close_in(ours, foes, place, place, False, follow=False, tether=place), ours[0].order)[1]
+    assert goes() == place                                                   # one of the two reaches it with a step, the other doesn't
+    near.position = Point2((7, 0))
+    assert goes() == near.position
+    ours.pop()                                                               # one shooter is not enough...
+    assert goes() == place
+    near.position = Point2((4, 0))                                           # ...unless it is upon the Zealot
+    assert goes() == near.position
+    near.position = Point2((9, 0))
+    monkeypatch.setattr(config, "PVP_ZEALOTS_WAIT", 0)
+    assert goes() == near.position
 
 
 def test_we_fall_back_to_where_we_stood_not_to_another_base(monkeypatch):

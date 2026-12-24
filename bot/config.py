@@ -1183,6 +1183,8 @@ PVP_STAND_ZEALOTS = 0.25
 PVP_STAND_REACH = 12.0
 PVP_TETHER = _number("BULWARK_PVP_TETHER", 16)     # an army that is too big for us is not followed further than this from where we wait
 PVP_UPON_US = 12.0                # ...and we step up to it once half of ours have it this close
+PVP_ZEALOTS_WAIT = _number("BULWARK_PVP_ZEALOTS_WAIT", 7.5)      # until then a Zealot goes only for those that two of our shooters have this close...
+PVP_ZEALOT_REACH = 3.0            # ...or that are this close to itself. 0 above: it runs at everybody within 12
 PVP_KEEP_PLACE = _number("BULWARK_PVP_KEEP_PLACE", 30)     # "where we wait" is where we stood when they came, for this many seconds. 0: the
                                   # rally point at the front base, wherever we stood
 # An attack from two bases is on its way: four gateways before 5:30, or an army about as big as ours while they have two bases. All money

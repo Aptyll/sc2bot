@@ -250,6 +250,25 @@ Eight more with the last rule of point 4, two on each of Incorporeal, Persephone
 had nothing left before 8:00. The attack with a robotics facility on Magannatha won one of its two: 5,325 of ours against 4,750 met it in
 front of our second base, and five Zealots ran ahead of everybody else.
 
+**The first seconds, set up again.** A whole game is one fight and a lot of luck. So 20 of these attacks (4:46 to 6:31, all three kinds, six
+maps) were set up again four seconds before the armies met: the same units in the same places, both sides complete bots with their own unit
+control, nobody builds anything, 45 seconds. Share of our army left minus share of theirs:
+
+| 20 fights a round | Round 1 | Round 2 |
+| --- | --- | --- |
+| as it was | -0.00, 9 won | +0.02, 10 won |
+| **Zealots wait for the others** | **+0.08, 13 won** | **+0.07, 13 won** |
+| 16 probes help | +0.06, 12 won, 5 probes fewer at the end | |
+| everybody steps up to them from 16 cells instead of 12 | +0.01, 8 of 19 won | |
+| Zealots wait, and everybody steps up from 9 | +0.10, 12 of 18 won, no better than the first in the same fights | |
+
+While our army waits for a bigger one, a Zealot used to run at everybody within 12 cells, alone. Now it goes only for those that two of our
+shooters have within 7.5 cells, or that are upon it (`BULWARK_PVP_ZEALOTS_WAIT=0` is the old rule). Fight by fight that is 0.06 better with
+a standard error of 0.02. Played back, the Zealots now stand in line with the stalkers when it begins. Once the fight has come to half of our
+army everybody goes in as before, and after 6:30 nothing changes: there the same idea failed three times
+([army-losses.md](army-losses.md)). The four fights lost in both rounds are attacks of six gateways that met 0.79 to 0.95 times
+their army. In a real game new units arrive in those 45 seconds.
+
 Six gateways alone were no problem before either. Two of our versions in between lost such a game, and that led to the last rules of
 point 4. Single games differ a lot from one to the next, so this shows that the two attacks that beat us no longer do, and no more.
 
