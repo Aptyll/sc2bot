@@ -58,12 +58,14 @@ class Beating:
     def __init__(self) -> None:
         self._totals: deque[tuple[float, float, float]] = deque()   # time, army value lost and killed so far
         self.at = -999.0                                            # last time it rang
+        self.share = 0.0                                            # of the army died in this time, whoever is winning
 
     def update(self, now: float, army: float, lost: float, killed: float) -> None:
         self._totals.append((now, lost, killed))
         while now - self._totals[0][0] > config.BEATEN_WINDOW:
             self._totals.popleft()
         lost, killed = lost - self._totals[0][1], killed - self._totals[0][2]
+        self.share = lost / max(1.0, army + lost)
         if lost >= config.BEATEN_MIN_LOSS and lost >= config.BEATEN_SHARE * (army + lost) and lost > killed:
             self.at = now
 

@@ -76,6 +76,12 @@ def air_share(units: Counter, structures: Counter) -> float:
     return air / max(air + ground, config.PVP_AIR_MIN_EVIDENCE)
 
 
+def tech(plan: PvpPlan) -> dict[U, int]:
+    """Every tech building this army needs in the end, also the ones it is too early for: they all need a place in the main."""
+    return {U.ROBOTICSFACILITY: 1 if plan.air else 2, U.ROBOTICSBAY: int(config.PVP_DISRUPTORS > 0 and not plan.air),
+            U.TEMPLARARCHIVE: 1, U.STARGATE: int(config.PHOENIX_GUARDS > 0)}
+
+
 def plan(time: float, bases: int, units: Counter, structures: Counter, had: PvpPlan | None) -> PvpPlan:
     """units: the most of each unit we have known of at one time; structures: known buildings."""
     share = air_share(units, structures)

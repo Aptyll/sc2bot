@@ -251,7 +251,7 @@ class Army:
     def _look_for_a_beating(self, ours: float) -> None:
         """Sets `beaten`: we just lost a good part of the army, or the enemies we know of would beat all of it."""
         bot, score = self.bot, self.bot.state.score
-        self.beating.update(bot.time, ours, score.lost_minerals_army + score.lost_vespene_army,
+        self.beating.update(bot.time, ours, score.lost_minerals_army + score.lost_vespene_army - self.runby.lost,
                             score.killed_minerals_army + score.killed_vespene_army)
         if bot.time >= self._next_comparison:
             self._next_comparison = bot.time + 1.0
@@ -263,6 +263,10 @@ class Army:
                 self._weaker_at = bot.time
         self.beaten = (self.beating.on(bot.time, ours, bot.scouting.enemy_army_value())
                        or bot.time - self._weaker_at < config.WEAKER_SECONDS)
+
+    def at_war(self) -> bool:
+        """A good part of our army died just now, whoever is winning."""
+        return self.beating.share >= config.WAR_SHARE
 
     def _remember_enemies(self, fighters: Units) -> None:
         now = self.bot.time
@@ -571,7 +575,9 @@ class Army:
     async def step(self) -> None:
         bot = self.bot
         bot.air.update()
-        self.detached = {t: r for t, r in self.detached.items() if bot.units.find_by_tag(t) is not None}
+        alive = {t: r for t, r in self.detached.items() if bot.units.find_by_tag(t) is not None}
+        self.runby.count_losses(alive)
+        self.detached = alive
         self._remember_enemies(self.enemy_fighters())
         self.probe_fight.look_after_the_hurt()
         self.rush.look(self.threats())
@@ -2067,7 +2073,8 @@ class Army:
         robos, macro = self.bot.structures(U.ROBOTICSFACILITY), self.bot.macro
         units, early = robos.ready.amount, macro.room_for_plan()
         if early:
-            units = config.PVP_ROOM_PER_ROBO * sum(1 for r in robos if r.is_powered or not r.is_ready)     # also one being built
+            able = sum(1 for r in robos if r.is_powered or not r.is_ready)      # also one being built
+            units = min(config.PVP_ROOM_PER_ROBO * able, config.PVP_ROOM_ROBO_UNITS)
         disruptors = plan.disruptors if early or self.bot.structures(U.ROBOTICSBAY).ready else 0
         missing = max(0, plan.immortals - macro.immortals()) + max(0, disruptors - macro.disruptors())
         return int(4 * min(units, missing))

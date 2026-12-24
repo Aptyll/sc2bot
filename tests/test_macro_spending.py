@@ -817,7 +817,7 @@ def test_a_bigger_army_seen_lately_means_units_first(monkeypatch):
             time=400.0, enemy_race=race, scouting=SimpleNamespace(enemy_army_value=lambda: 0),
             state=SimpleNamespace(score=SimpleNamespace(lost_minerals_army=0, lost_vespene_army=0,
                                                         killed_minerals_army=0, killed_vespene_army=0)))
-        army.beating = SimpleNamespace(update=lambda *a: None, on=lambda *a: False)
+        army.beating, army.runby = SimpleNamespace(update=lambda *a: None, on=lambda *a: False), SimpleNamespace(lost=0.0)
         army._next_comparison, army._weaker_at = 0.0, -999.0
         army._seen = {1: ("an army", 400.0 - seen_ago)}
         army.units, army._side = lambda: [], lambda mine, theirs: None

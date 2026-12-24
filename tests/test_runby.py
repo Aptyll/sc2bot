@@ -245,3 +245,13 @@ def test_a_bad_raid_makes_the_next_one_wait():
         army.runby.step(True)
         assert army.runby.goal is None and army.runby._killed == 250 * killed
         assert army.runby._next == pytest.approx(army.bot.time + pause)
+
+
+def test_zealots_that_die_on_a_raid_are_counted_apart():
+    army = an_army()
+    army.detached = {0: ROLE, 1: ROLE, 2: ROLE, 3: "rover"}
+    army.runby.count_losses({0: ROLE, 1: ROLE})             # one of the raid and the rover are dead
+    assert army.runby.lost == 100.0
+    army.detached = {0: ROLE, 1: ROLE}
+    army.runby.count_losses(army.detached)
+    assert army.runby.lost == 100.0

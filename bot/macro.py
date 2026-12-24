@@ -29,6 +29,7 @@ from bot.front import front_of, pylon_places
 from bot.geometry import away_from_minerals
 from bot.per_step import per_step
 from bot.power import can_start
+from bot.pvp import tech
 from bot.wall import _footprint
 
 if TYPE_CHECKING:
@@ -702,10 +703,17 @@ class Macro:
 
     def room_for_plan(self) -> bool:
         """Against Protoss, once the late mix has begun: the last supply is for the units that are worth more, while there is gas
-        for them. Not after a lost fight or while something bigger than our army is coming: then every zealot counts."""
+        for them. Not in the middle of a war or while something bigger than our army is coming: then every zealot counts."""
         bot = self.bot
         return (config.PVP_ROOM and bot.pvp is not None and bot.time >= config.PVP_LATE_FROM and not self._army_now()
-                and not self._no_gas_for(U.IMMORTAL))
+                and not bot.army.at_war() and not self._no_gas_for(U.IMMORTAL))
+
+    def bank_robos(self) -> int:
+        """Against Protoss: robotics facilities beyond the plan, from a bank that two of them can't use."""
+        bot = self.bot
+        if bot.pvp is None or bot.pvp.air or bot.time < 600 or self._no_gas_for(U.IMMORTAL):
+            return 0
+        return sum(bot.minerals >= bank for bank in config.PVP_BANK_ROBOS)
 
     def phoenix_supply(self) -> int:
         """The same for the phoenixes against Terran and Protoss, once there is a stargate: they took the room of the colossi."""
@@ -1015,7 +1023,7 @@ class Macro:
         # money: if we can't afford it yet we save for it instead of spending on something lower.
         wants: list[tuple[U, int]] = [(U.GATEWAY, gates if self.under_threat() else min(gates, 3))]
         plan = bot.pvp or bot.pvt or bot.pvz
-        robos = plan.robos if plan is not None else 0
+        robos = plan.robos + self.bank_robos() if plan is not None else 0
         if robos and not self.losing_early():
             wants.insert(1 if self.under_threat() else 0, (U.ROBOTICSFACILITY, 1))
         # Later upgrades need one too, so a dead one is replaced.
@@ -1660,12 +1668,15 @@ class Macro:
         return await self.build_outside_plan(type_id)
 
     def _keep_for_tech(self, type_id: U) -> bool:
-        """The last free spot in the main is not for a gateway or forge while a splash tech building is to come.
+        """The last free spots in the main are not for a gateway or forge while tech buildings are to come.
 
-        11 gateways used to fill the main by 6:10, and the Templar Archives or Robotics Bay then had nowhere to go.
+        11 gateways used to fill the main by 6:10, and the Templar Archives or Robotics Bay then had nowhere to go. Against
+        Protoss the archives still came at 10:40 instead of 8:00 that way, and in one game never, with 3,000 gas in the bank.
         """
         if type_id not in (U.GATEWAY, U.FORGE) or self.count(U.GATEWAY) < 3:
             return False
+        if self.bot.pvp is not None:
+            return self._free_spots() <= sum(max(0, n - self.count(t)) for t, n in tech(self.bot.pvp).items())
         if self.bot.pvz is not None:
             to_come = max(0, 2 - self.count(U.STARGATE)) + (not self.count(U.FLEETBEACON))
             return self._free_spots() <= to_come

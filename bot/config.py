@@ -945,7 +945,13 @@ PVP_IMMORTALS = 10                # keep this many; supply for the next ones sta
 # from PVP_LATE_FROM on the gateways leave room for this many units of each robotics facility, this many archons, and the phoenix guards.
 PVP_ROOM = _flag("BULWARK_PVP_ROOM", True)
 PVP_ROOM_PER_ROBO = int(_number("BULWARK_PVP_ROOM_PER_ROBO", 3))
+PVP_ROOM_ROBO_UNITS = 6           # for no more than this many units of all robotics facilities together
 PVP_ROOM_ARCHONS = 2
+# Not while a war is on: in a test game 36 supply stayed free for minutes while the armies ground each other down, on 8,900 minerals.
+WAR_SHARE = 0.1                   # this share of our army died in the last BEATEN_WINDOW seconds: every gateway fills what is free
+# With this many minerals banked from 10:00 on, a third and a fourth robotics facility. Gas is what runs out then, and an immortal
+# costs a third of an archon's: they come back twice as fast after a fight.
+PVP_BANK_ROBOS = (2000, 4000) if _flag("BULWARK_PVP_BANK_ROBOS", True) else ()
 PVP_CHRONO_IMMORTALS = True       # after Blink, before probes
 PVP_SAVE_AHEAD = 0.75             # save for the next immortal once the current one is this far along
 PVP_GAS_COMING = 100              # gas per minute: with less than this nothing waits for the next immortal
