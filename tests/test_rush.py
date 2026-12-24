@@ -60,6 +60,14 @@ def test_the_group_does_not_form_and_break_up_around_one_number():
     assert not group_up(config.RUSH_GROUP_UNTIL + 0.1, before=True)
 
 
+def test_one_zergling_far_from_our_army_does_not_call_everybody():
+    # 4:47 on Torches: it was in our main, all 14 units stood at the natural, so nobody near counted as nobody at all.
+    assert group_up(0.0, before=False, everybody=1.1)            # 36 zerglings: a real rush
+    assert not group_up(0.0, before=False, everybody=40.0)
+    assert group_up(0.0, before=True, everybody=config.RUSH_CRUSH + 0.1)
+    assert not group_up(0.0, before=True, everybody=config.RUSH_CRUSH * config.RUSH_CRUSH_UNTIL + 0.1)
+
+
 def test_only_as_many_probes_as_needed():
     army, probe, enemy = Side(20.0, 320.0), Side(4.7, 40.0), Side(56.0, 450.0)
     few = probes_to_win(army, probe, enemy, 30, 1.0)
