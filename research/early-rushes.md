@@ -48,8 +48,7 @@ was rebuilt from the replay by one of the loss studies; it only runs on Incorpor
   seen in the last 40 s, by damage and hit points. Below 1.2 we are "weaker": no nexus, Blink, lookouts or mineral line
   guard, and gateways turn into warpgates one at a time.
 - **Units first.** While a rush is read before 4:00, a unit for an idle gateway comes before any building, warpgate or
-  probe. Once our army is twice what we saw, the normal
-  economy goes on.
+  probe. Once our army is twice what we saw, the normal economy goes on.
 - **Zealots against many zerglings**, no sentries: 70% zealots, 30% stalkers.
 - **One group.** Against zerglings and zealots that are a match for us, units and the fewest probes that win the fight
   gather in the mineral line and strike together. If even most probes don't win it, the probes keep mining and everyone
