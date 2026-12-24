@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import logging
 import math
+from collections.abc import Container
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import TYPE_CHECKING
@@ -330,6 +331,8 @@ class Judge:
             # With twice their army a fight that costs both the same leaves us alone in their base. At this score everybody dies:
             everybody = math.log2(max(f.theirs, 1.0) / max(f.ours, 1.0))
             stay = min(stay, everybody + config.JUDGE_LEAD_MARGIN + (stay - config.JUDGE_GO))
+            if before not in (None, Way.LEAVE):
+                stay = min(stay, everybody - config.JUDGE_LEAD_IN)
         # Zerglings, roaches and ultralisks pay for every step back we take while reloading, and they run down whoever
         # leaves: keeping the distance is worth more against them than the simulation knows.
         short = self._short_ranged(theirs + unseen)
@@ -346,7 +349,7 @@ class Judge:
             way = Way.FIGHT     # the first few of a push: the others are a second behind them
         if before is not None and (way is Way.LEAVE) != (before is Way.LEAVE) and now - g.since < config.JUDGE_MIN_SECONDS:
             way = before
-        if before is Way.JOIN and not followers and now - g.wrong_at < config.JUDGE_LEAVE_SECONDS:
+        if before is Way.JOIN and not followers and (config.JUDGE_JOINED or now - g.wrong_at < config.JUDGE_LEAVE_SECONDS):
             g.wrong_at, g.trail = -99.0, g.trail[-1:]       # they are here: what the small group lost is no longer the measure
         if way is not Way.LEAVE and short < 1.0 and self._going_wrong(g, f, others):
             g.wrong_at = now
@@ -645,10 +648,10 @@ class Judge:
         v = self.look(name, list(group))
         return v is not None and v.way is Way.LEAVE
 
-    def targets(self, group: Units) -> list[Point2]:
+    def targets(self, group: Units, without: Container[int] = ()) -> list[Point2]:
         """Where the enemies of this fight stand, sieged ones out of sight included."""
         contact = self._contact(list(group))
-        return [e.position for e in self.enemies(contact[0])] if contact is not None else []
+        return [e.position for e in self.enemies(contact[0]) if e.tag not in without] if contact is not None else []
 
     def decides(self, name: str) -> bool:
         """Right now this group has enemies near that it can shoot, and we gave an answer for that fight."""

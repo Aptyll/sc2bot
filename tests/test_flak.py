@@ -43,7 +43,7 @@ def an_army(units, raid, mode=Mode.DEFEND, since=10.0):
     army.units, army.threats = lambda: ours, lambda: Units(raid, army.bot)
     army.value = lambda group: sum(VALUE[u.type_id] for u in group)
     army.pending = lambda t: 0
-    army.detached, army.mode, army._raid_at = {}, mode, 0.0
+    army.detached, army.mode, army._raid_at, army.guarded, army._seen = {}, mode, 0.0, None, {}
     army.strike = NS(attacking=mode is Mode.DEFEND)
     army._raid_value, army.rally_point = army.value, lambda: BASE
     army.flak, army.drops, army.answer = Flak(army), NO_DROPS, NS(on=True)
@@ -159,6 +159,22 @@ def test_a_raid_the_guard_deals_with_does_not_turn_the_attack_around():
     assert "heading for us" in strike._home_in_trouble(left)
     army.guarded, coming = None, ComingArmy(BASE, BASE, 1250.0, army.bot.time)  # nobody turned back for it
     assert "heading for us" in strike._home_in_trouble(left)
+
+
+def test_an_attack_does_not_turn_round_for_the_army_it_is_fighting():
+    # They came out to meet us: 3,425 "heading for our bases", right in front of 37 of ours that had just killed 900 for 200.
+    between = Point2((100, 20))
+    army = an_army(crowd(U.STALKER, 40, between, 0), [])
+    army.detached = {t: "strike" for t in range(40)}
+    army._seen = {e.tag: (e, army.bot.time) for e in crowd(U.BANSHEE, 16, between.offset((8, 0)), 900)}
+    strike = Strike(army)
+    coming = ComingArmy(BASE, between.offset((8, 0)), 4000.0, army.bot.time)
+    army.bot.scouting.incoming_army = lambda: coming
+    assert strike._home_in_trouble([]) is None
+    coming = ComingArmy(BASE, between.offset((8, 0)), 9000.0, army.bot.time)     # most of them are somewhere else already
+    assert "heading for us" in strike._home_in_trouble([])
+    coming = ComingArmy(BASE, between.offset((-40, 0)), 4000.0, army.bot.time)   # another group, past us
+    assert "heading for us" in strike._home_in_trouble([])
 
 
 @pytest.mark.parametrize("raided", [False, True])

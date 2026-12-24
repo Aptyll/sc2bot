@@ -8,7 +8,7 @@ from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 
 from bot import config
-from bot.march import March, head_of_column
+from bot.march import March, head_of_column, hunters, minds
 from bot.split import WalkMap
 
 TARGET = Point2((50, 50))
@@ -82,7 +82,8 @@ def on_the_way():
     m = march()
     m.bot.time, m.bot.time_formatted = 400.0, "06:40"
     ground = NS(map=WalkMap(np.ones((100, 100), dtype=bool)))
-    m.bot.army = NS(value=lambda units: 175.0 * len(units), posts=NS(ground=ground), _seen={})
+    m.bot.army = NS(value=lambda units: 175.0 * len(units), posts=NS(ground=ground), _seen={},
+                    _part=lambda name, fn, *args, otherwise=None: fn(*args))
     return m
 
 
@@ -131,3 +132,82 @@ def test_nobody_waits_in_front_of_a_bunker_or_at_the_target(on_the_way):
     m.bot.scouting.structures = {}
     m.bot.state.game_loop += 1
     assert m.waiting("strike", column(80, 79, 78, 50, 49, 48), GOAL) == set()
+
+
+# ------------------------------------------------------------------ a single enemy beside the way --
+def soldier(tag, x, y, kind=U.STALKER, flying=False, speed=4.13):
+    p = Point2((x, y))
+    gap = lambda other: p.distance_to(getattr(other, "position", other))
+    return NS(tag=tag, position=p, type_id=kind, is_flying=flying, movement_speed=speed, can_attack_ground=True,
+              can_attack_air=kind is not U.IMMORTAL, distance_to=gap, target_in_range=lambda e: gap(e) < 7)
+
+
+WORTH = {U.STALKER: 175.0, U.IMMORTAL: 375.0, U.ZEALOT: 100.0, U.PHOENIX: 250.0}
+
+
+def go_for(ours, foes, known=None):
+    return hunters(ours, foes, known or foes, lambda u: WORTH[u.type_id])
+
+
+def test_one_zealot_beside_the_way_gets_two_stalkers_not_half_the_army():
+    # Practice Protoss, 6:55: 13 of 37 units, four Immortals among them, went after it. The others met the whole army alone.
+    ours = [soldier(i, 40, 20 + i) for i in range(20)] + [soldier(100 + i, 42, 24 + 2 * i, U.IMMORTAL, speed=3.15) for i in range(5)]
+    zealot = soldier(900, 51, 28, U.ZEALOT, speed=3.15)
+    lures = go_for(ours, [zealot])
+    assert lures == {900: {8, 7}} or lures == {900: {8, 9}}      # the closest who are faster than it
+    assert [minds(u, zealot, lures) for u in ours if u.tag in (0, 8, 100)] == [False, True, False]
+    # Who has it in range shoots, whoever that is.
+    close = soldier(101, 46, 28, U.IMMORTAL)
+    assert minds(close, zealot, lures)
+
+
+def test_the_first_of_an_army_are_no_lure():
+    ours = [soldier(i, 40, 20 + i) for i in range(20)]
+    army = [soldier(900 + i, 52, 20 + i) for i in range(8)]
+    assert go_for(ours, army) == {}
+    # Two in sight, six more beside them a moment ago.
+    assert go_for(ours, army[:2], army) == {}
+    assert set(go_for(ours, army[:2], army[:2])) == {900, 901}
+    # Against a small group nobody is worth next to nothing.
+    assert go_for(ours[:5], army[:1]) == {}
+
+
+def test_only_who_can_hit_it_goes_for_it():
+    ours = [soldier(i, 40, 20 + i, U.IMMORTAL, speed=3.15) for i in range(10)] + [soldier(100 + i, 34, 20 + i) for i in range(10)]
+    assert go_for(ours, [soldier(900, 50, 25, U.PHOENIX, flying=True, speed=5.95)])[900] == {104, 105, 106}
+
+
+def test_one_answer_per_step(on_the_way, monkeypatch):
+    m = on_the_way
+    m.bot.army.value = lambda units: sum(WORTH[u.type_id] for u in units)
+    ours, zealot = [soldier(i, 40, 20 + i) for i in range(20)], soldier(900, 51, 28, U.ZEALOT)
+    m.bot.army._seen = {900: (zealot, m.bot.time)}
+    first = m.lures("strike", ours, [zealot])
+    assert len(first[900]) == 2
+    assert m.lures("strike", ours[:3], [zealot]) is first       # the ones that fight are asked for again
+    m.bot.time += 0.2
+    monkeypatch.setattr(config, "LURES", False)
+    assert m.lures("strike", ours, [zealot]) == {}
+
+
+# ------------------------------------------------------------------ their base before their army up the ramp --
+def test_nobody_follows_up_a_ramp_while_the_base_below_still_stands(on_the_way, monkeypatch):
+    # Practice Protoss, 6:48: 27 of ours followed 3,000 to the main above and lost 1,900 for 500. The Nexus was never hit.
+    m = on_the_way
+    m.bot.get_terrain_z_height = lambda p: 10.0 if getattr(p, "position", p).x < 40 else 8.0
+    hall = soldier(1, 60, 50, U.NEXUS)
+    above, beside, flyer, far = soldier(2, 38, 50), soldier(3, 52, 50), soldier(4, 38, 52, U.PHOENIX, flying=True), soldier(5, 20, 50)
+    m.bot.army._seen = {e.tag: (e, m.bot.time - 2) for e in (above, beside, flyer, far)}
+    assert m.up_a_ramp(hall) == {2}
+    assert m.up_a_ramp(None) == set()
+    ours = [soldier(100 + i, 56, 40 + i) for i in range(20)] + [soldier(200, 44, 50)]
+    m.bot.army.value = lambda units: 5 * sum(WORTH[u.type_id] for u in units)      # nobody here is a lure
+    monkeypatch.setattr(config, "LURE_MOST", 0.0)
+    lures = m.lures("strike", ours, [above, beside], hall)
+    assert [minds(u, above, lures) for u in ours[-2:]] == [False, True]             # whoever has it in range shoots
+    assert minds(ours[0], beside, lures)
+    m.bot.time += 10            # out of sight for long: no reason to hold back
+    assert m.up_a_ramp(hall) == set()
+    m.bot.army._seen = {2: (above, m.bot.time)}
+    monkeypatch.setattr(config, "HALL_FIRST", False)
+    assert m.up_a_ramp(hall) == set()

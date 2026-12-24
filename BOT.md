@@ -147,7 +147,9 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   real terrain. Clearly stronger, everyone goes in and nobody steps back (against Marines and Marauders only far stronger: they walk backwards faster than
   we follow, `BULWARK_CLOSE_IN_BIO`). About even, stalkers keep their distance while they reload. Weaker,
   everyone leaves together, shooting on the way, to one base; at our own bases nobody runs. After leaving, attacks go somewhere else for 90 s.
-  Away from home with more than about 1.4 times what they have there, an even trade is good enough to stay (`BULWARK_JUDGE_LEAD`).
+  Away from home with more than about 1.4 times what they have there, an even trade is good enough to stay (`BULWARK_JUDGE_LEAD`), and
+  once we have gone in, only real losses turn us round (`BULWARK_JUDGE_LEAD_IN=0` for the old rule). What the head of a column lost while
+  it waited for the others doesn't count against all of them (`BULWARK_JOINED`).
   A Planetary Fortress, bunkers, cannons and spines are part of that fight, also without units beside them; the workers that repair
   them are shot first (`BULWARK_FORTS`).
   At full supply, with money banked and more bases than they have, even a losing trade is good enough if our gateways replace it within a
@@ -204,6 +206,10 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 - **Arrives together** (`bot/march.py`, `BULWARK_MARCH_TOGETHER=0`): Stalkers are a third faster than Colossi, Immortals and Sentries. Those in
   front stand still until all but the last tenth of the attack, measured by worth, is within 9 cells of walking (12 units) to 13 cells (40 units). Nobody waits in a
   fight, under fire, on a ramp or for longer than 10 seconds. Why: [research/mid-game-strikes.md](research/mid-game-strikes.md).
+- **Stays on its way** (`bot/march.py`, `BULWARK_LURES=0`): an enemy that is nearly alone and worth less than a tenth of the attack gets
+  the two or three closest of ours. Everybody else shoots when it is in range, and walks on.
+- **Takes the base first** (`BULWARK_HALL_FIRST=0`): in front of a town hall nobody follows their army up or down a ramp. Whoever has no enemy
+  in reach shoots at the town hall, which is gone in about five seconds.
 - **Early strikes:** from 5:00, when what we can send is worth 1.35 times everything they will have when we get there (what our
   scouts know, and they have just looked, plus 45 seconds of building, `BULWARK_EARLY_WALK`), everyone but two units attacks,
   the lookouts too (`BULWARK_EARLY_EVERYONE`).

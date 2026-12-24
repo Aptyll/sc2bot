@@ -30,7 +30,8 @@ from sc2.units import Units
 from bot import config
 from bot.build_read import LIFTED, TOWNHALLS, WORKERS
 from bot.combat import strength_ratio
-from bot.judge import Way
+from bot.judge import Verdict, Way
+from bot.march import minds
 from bot.posts import VISION_ROLES
 from bot.pvz import LURKERS
 from bot.regroup import main_group
@@ -38,6 +39,7 @@ from bot.scouting import NOT_ARMY
 
 if TYPE_CHECKING:
     from bot.army import Army
+    from bot.scouting import ComingArmy
 
 log = logging.getLogger(__name__)
 
@@ -531,7 +533,7 @@ class Strike:
         if self.phase is Phase.RETREAT:
             pass
         elif bad_trade(self._lost, self._killed() - self._killed_at_start, self._start_value,
-                       judge.bank_pays(self._lost) if judge.on else 0.0):
+                       judge.bank_pays(self._lost) if judge.on else 0.0) and not self._winning_now(group, verdict):
             self._go_home("bad trade")
         elif core.amount < self._fewest() // 2:
             self._go_home("group too small")
@@ -574,9 +576,10 @@ class Strike:
         self._stepped = bot.time
         rally = army.rally_point()
         hall = [s for s in bot.enemy_structures if s.type_id in TOWNHALLS and s.distance_to(self.target) < 3]
-        fighting = self._fighting(group)
+        there = hall[0] if hall and not hall[0].is_snapshot and middle.distance_to(self.target) < config.HALL_NEAR else None
+        fighting = self._fighting(group, there)
         walk_past = config.WALK_PAST or self.early and config.EARLY_HITS
-        if verdict is not None and verdict.way is Way.CLOSE_IN:
+        if verdict is not None and verdict.way is Way.CLOSE_IN and not army.march.up_a_ramp(there):
             fighting = group.tags_not_in(self._joining) or group     # everyone goes in, not only who has a target already
         army._micro(fighting, self.target, rally, away=True, name="strike")
         for u in group.tags_not_in(fighting.tags):
@@ -701,6 +704,14 @@ class Strike:
             return middle.towards(self.target, 4)
         return self.target.towards(middle, 13)
 
+    def _winning_now(self, group: Units, verdict: Verdict | None) -> bool:
+        """What we lost so far is gone, whether we stay or leave. Is what is left clearly stronger than what they have?"""
+        if not config.TRADE_LOOKS_AHEAD or not self.army.judge.on:
+            return False
+        if verdict is not None:
+            return verdict.way is Way.CLOSE_IN
+        return early_lead(self.army.value(group), self.bot.scouting.army_estimate())
+
     def _still_ahead(self, group: Units) -> bool:
         """On the way over: scouts may find the rest of their army. Better to hear it now than from the army itself.
         Only what somebody saw counts: the guess grows by 15 a second, and a small group turned back halfway for that alone.
@@ -708,17 +719,18 @@ class Strike:
         sc = self.bot.scouting
         return self.army.value(group) >= config.EARLY_LEAD_TURN * (sc.army_seen() if config.EARLY_HITS else sc.army_estimate())
 
-    def _fighting(self, group: Units) -> Units:
-        """Units with something to shoot at nearby. The army's own micro (bot/army.py) controls these."""
+    def _fighting(self, group: Units, hall: Unit | None = None) -> Units:
+        """Units with something to shoot at nearby. The army's own micro (bot/army.py) controls these. hall: we are there."""
         enemies = self.army.enemy_fighters()
         if config.HIDDEN_COUNT:      # we stay although something hidden is here (_blind): on with it, instead of stepping aside
             enemies = enemies.filter(lambda e: e.can_be_attacked)
+        lures = self.army.march.lures("strike", group, enemies, hall)
         if self.early and config.EARLY_HITS:
             # Workers only once they can be hit: whoever turned to one 10 away left the group for it.
             soldiers, workers = enemies.exclude_type(WORKERS), enemies.of_type(WORKERS)
-            return group.filter(lambda u: bool(soldiers.closer_than(12, u))
+            return group.filter(lambda u: any(minds(u, e, lures) for e in soldiers.closer_than(12, u))
                                 or any(u.target_in_range(w, 0.5) for w in workers))
-        return group.filter(lambda u: bool(enemies.closer_than(12, u)))
+        return group.filter(lambda u: any(minds(u, e, lures) for e in enemies.closer_than(12, u)))
 
     def _retreat(self, group: Units) -> None:
         bot, army = self.bot, self.army
@@ -809,6 +821,8 @@ class Strike:
             where, worth = army.guarded
             if coming.center.distance_to(where) < config.GUARDED_NEAR and coming.value <= config.GUARDED_VALUE * worth:
                 coming = None
+        if coming and self._meets(coming):
+            coming = None
         if not attackers and coming and self.bot.time - coming.last_seen <= 8.0:
             # Their army walks to our bases and slipped past the strike: go back before it arrives, not after.
             home_value = army.value(army.units().tags_not_in(army.detached))
@@ -822,6 +836,12 @@ class Strike:
         ratio = strength_ratio(army._side(home, attackers).plus(static.dps, static.hp),
                                army._side(attackers, home or attackers))
         return f"home needs us ({ratio:.2f})" if ratio < config.STRIKE_HOME_RATIO else None
+
+    def _meets(self, coming: ComingArmy) -> bool:
+        """This army came out to meet us and is in a fight with us, so bot/judge.py decides. In a practice attack played on twice
+        37 of ours turned round twice, 900 killed for 200 lost, because the 3,425 in front of them walked towards our bases."""
+        here = [e for e in self.army._fought() if e.position.distance_to(coming.center) < config.FOUGHT_NEAR]
+        return bool(here) and self.army.value(here) >= config.FOUGHT_SHARE * coming.value
 
     # ------------------------------------------------------------------- end --
     def called_home(self) -> None:
