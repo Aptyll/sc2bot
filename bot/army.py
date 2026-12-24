@@ -504,7 +504,7 @@ class Army:
         gone = self.rush.clear_out(army, threats) if self.mode is Mode.DEFEND else None
         if gone:
             army = army.tags_not_in(gone.tags)
-            threats = threats.filter(lambda e: e.distance_to(self.rush.clearing) > config.CLEAR_LEASH)
+            threats = self.rush.raid
         if self.mode is Mode.DEFEND and self.rush.fight(army, threats):
             return
         self._worker_defense(threats, army)

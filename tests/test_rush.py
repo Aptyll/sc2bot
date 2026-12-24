@@ -8,8 +8,8 @@ from sc2.position import Point2
 
 from bot import config
 from bot.combat import Side
-from bot.rush import (group_up, mostly_melee, on_its_way_to_build, on_our_half, on_our_side, out_of_reach,
-                      probes_to_win, worth_cancelling)
+from bot.rush import (ZEALOT, group_up, mostly_melee, on_its_way_to_build, on_our_half, on_our_side, out_of_reach,
+                      probes_to_win, ratio_at_proxy, worth_cancelling)
 
 
 def test_zerglings_and_zealots_are_melee_rushes():
@@ -52,6 +52,18 @@ def test_proxies_and_hatcheries_next_to_us_are_on_our_side():
     assert not on_our_side(45, 110, hall=True)     # their third on a small map
     assert not on_our_side(50, 60, hall=False)     # half way between us
     assert not on_our_side(100, 5, hall=False)
+
+
+def zealots(n: int) -> Side:
+    return Side(ZEALOT.dps * n, ZEALOT.hp * n)
+
+
+def test_units_from_gateways_come_out_one_at_a_time():
+    """Three zealots and four gateways are not seven zealots: the group goes on instead of turning around."""
+    assert ratio_at_proxy(zealots(7), zealots(3), 4) > config.CLEAR_START
+    assert ratio_at_proxy(zealots(7), zealots(7), 0) == 1.0
+    assert ratio_at_proxy(zealots(7), zealots(7), 4) < config.CLEAR_STOP
+    assert ratio_at_proxy(zealots(2), Side(), 4) < config.CLEAR_STOP      # two units don't walk into four gateways
 
 
 def test_only_a_dying_building_is_cancelled():

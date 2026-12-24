@@ -100,6 +100,16 @@ def probes_to_win(army: Side, probe: Side, enemy: Side, available: int, ratio: f
     return None
 
 
+def ratio_at_proxy(ours: Side, there: Side, makers: int) -> float:
+    """How much stronger we are than the enemies there plus one more unit from each gateway or barracks.
+
+    Those come out one at a time and die one at a time, so under the square law each adds the square of itself, not of
+    the whole: three zealots and four gateways fight like 3.6 zealots. Counted as seven at once, groups of 7 to 12 units
+    turned around in front of four hidden gateways up to seven times a game, and all four still stood at 6:30.
+    """
+    return strength_ratio(ours, Side(there.dps * there.hp + makers * ZEALOT.dps * ZEALOT.hp, 1.0))
+
+
 def on_its_way_to_build(w: Unit) -> bool:
     """This probe carries a building order: pulled into a fight, it would never place the building."""
     return bool(w.orders) and w.orders[0].ability.id.name.startswith("PROTOSSBUILD")
@@ -122,6 +132,7 @@ class RushDefense:
         self.ratio: float | None = None       # our army against the enemy army seen lately; None: nobody seen
         self.clearing: Point2 | None = None   # the enemy building on our side that a group is killing
         self._gone: set[int] = set()          # that group
+        self.raid = Units([], self.bot)       # the attackers it leaves to the units at home
         self._proxy: Point2 | None = None     # an enemy building on our side, whether we can kill it yet or not
         self._guns: list[Point2] = []         # their finished cannons, bunkers and spine crawlers near our bases
         self._biters: dict[int, float] = {}   # enemy workers that hit one of ours, and when they last did
@@ -628,6 +639,7 @@ class RushDefense:
 
         Units made after that stay at home. They and a few probes handle a zealot or two that slip by. The whole group
         used to turn around for each of them: 9 to 12 units walked to four gateways and back 14 times in two minutes.
+        Those it meets on its way are its own business.
         """
         bot, a = self.bot, self.army
         nobody = Units([], bot)
@@ -636,8 +648,10 @@ class RushDefense:
         if self.clearing is not None:
             stay = army.tags_not_in(self._gone)
             army = army.tags_in(self._gone)
+            raid = raid.filter(lambda e: not army.closer_than(config.CLEAR_MEET, e))
             go = spot is not None and bool(army) and (not raid or self._home_copes(raid, stay))
         else:
+            army = army.ready          # one that is still warping in would follow all alone
             go = (spot is not None and not raid and not self.grouped
                   and sum(bot.calculate_supply_cost(u.type_id) for u in army) >= config.CLEAR_SUPPLY)
         if not go:
@@ -649,9 +663,7 @@ class RushDefense:
                      for s in bot.scouting.structures.values())
         if foes:
             theirs = a._side(foes, list(army)).plus(BUNKER_DPS * sum(s.type_id == U.BUNKER for s in armed))
-            # Each gateway or barracks there puts one more unit into the fight before it falls.
-            theirs = theirs.plus(ZEALOT.dps * makers, ZEALOT.hp * makers)
-            ratio = strength_ratio(a._side(list(army), foes), theirs)
+            ratio = ratio_at_proxy(a._side(list(army), foes), theirs, makers)
             if ratio < (config.CLEAR_STOP if self.clearing else config.CLEAR_START):
                 if self.clearing:
                     log.info("[%s] rush: too many of them at %s (%.2f), back home", bot.time_formatted, spot.rounded, ratio)
@@ -661,14 +673,25 @@ class RushDefense:
             log.info("[%s] rush: %d units kill their building at %s", bot.time_formatted, army.amount, spot.rounded)
             self._gone = army.tags
         self.clearing = spot
+        self.raid = raid
         fighters = a.enemy_fighters()
         building = next((s for s in bot.enemy_structures if s.distance_to(spot) < 1), None)
-        busy = army.filter(lambda u: building is None or u.distance_to(spot) > 12 or bool(fighters.closer_than(10, u)))
+        busy = army.filter(lambda u: building is None or u.distance_to(spot) > 12
+                           or bool(fighters.closer_than(self._room(u, building), u)))
         if busy:
             a._micro(busy, spot, a.rally_point(), away=True)
         for u in army.tags_not_in(busy.tags):
             u.attack(building)
         return army
+
+    @staticmethod
+    def _room(u: Unit, building: Unit) -> float:
+        """A unit goes for the building while no enemy fighter is closer than this.
+
+        Gateways stop at once when their pylon is gone, so stalkers shoot at it while zealots are still coming. They
+        used to step back from each zealot instead, and four gateways replaced those as fast as they died.
+        """
+        return config.CLEAR_PYLON_ROOM if building.type_id == U.PYLON and u.ground_range > 3 else config.CLEAR_ROOM
 
     def _home_copes(self, raid: Units, stay: Units) -> bool:
         """Can the units at home and a few probes beat this raid while the group is away?"""
