@@ -16,6 +16,9 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/midgame.py`, `bot/templar.py`, `bot/hunters.py` | **On against Terran only** (`BULWARK_TECH=auto` or `none` overrides): High Templar with Storm, Archons, extra immortals and a phoenix hunting group, chosen by scouting. Results per race: `research/mid-game-units.md`. |
 | `bot/pvz.py` | **What to build against Zerg:** stalkers first, then Void Rays if the enemy is mostly roaches, and Carriers once 28 stalkers stand. `BULWARK_PVZ=0` turns it off. Results: `research/against-zerg.md`. |
 | `bot/airsupport.py` | How Void Rays, Carriers and Tempests fight: behind the stalkers' front line, what can shoot up first, out when their shields are gone. Carriers step back while their interceptors keep hitting. |
+| `bot/pvp.py` | **Army against Protoss:** immortals from an early robotics facility, later zealots with charge and archons beside the stalkers, stalkers again when their army flies. `BULWARK_PVP_ARMY=0` turns it off. Results: `research/pvp-army.md`. |
+| `bot/pvt.py` | **Army against Terran:** colossi and immortals from two robotics facilities beside the stalkers, immortals only against many Vikings, stalkers when their army flies. `BULWARK_PVT_ROBO=0` turns it off. Results: `research/against-terran.md`. |
+| `bot/lance.py` | Colossi: aim where the beam burns the most, keep their distance while they reload. `BULWARK_LANCE=0` turns it off. |
 | `bot/build_read.py` | Turns sightings into a read of the opponent's plan (proxy, 12 pool, zergling flood, one base, timing attack, air, cloak, banelings, greed, worker rush) and a response. |
 | `bot/macro.py` | Probes to 70, supply ahead of production, gas, expansions, gateways, forge/twilight/robo, upgrades, chrono boost. While the army is being beaten (`Army.beaten`) only units and pylons are bought. Buildings about to die are cancelled. What leaked and what was fixed: `research/spending.md`. |
 | `bot/wall.py`, `bot/wall_planner.py` | **Natural wall from terrain, any map:** finds the natural's choke as a minimum cut of the ground grid, then puts one gateway and its pylon where they narrow the way in the most, leaving at least 3.5 cells. Tested on 15 maps (`tests/test_wall.py`, `tools/wall_preview.py`). |
@@ -200,7 +203,8 @@ Results up to 2026-12-22. Samples are small.
 
 - No forcefields. The natural wall is partial (at least 3.5 cells left open) on purpose: the army has to get out.
 - The prism is only used for logistics; warp-ins happen at the pylon from which the army is reached first.
-- The build read shifts the gateway mix and static defense. Tech is fixed against Terran and Protoss: phoenix guards at
-  ~5:00, immortals and colossi (vs Terran) from 8:00. Against Zerg it follows what scouting sees (`bot/pvz.py`).
+- The build read shifts the gateway mix and static defense. Against Protoss immortals follow a fixed plan (`bot/pvp.py`),
+  against Terran so do immortals and colossi (`bot/pvt.py`), both with phoenix guards at ~5:00. Against Zerg the tech
+  follows what scouting sees (`bot/pvz.py`).
 - The played-out fight (`bot/fight_sim.py`) knows nothing about blink, storms, forcefields, stim or enemy micro, and only the enemies we have seen.
 - No resign logic; the bot plays every game out.

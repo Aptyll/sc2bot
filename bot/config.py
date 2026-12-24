@@ -702,6 +702,33 @@ PVP_IMMORTALS_VS_AIR = 2
 PVP_MIX_VS_AIR = {"stalker": 0.80, "zealot": 0.10, "sentry": 0.10}
 PVP_MEMORY_SECONDS = 180.0        # judge their army by the most of each unit seen at once in this time
 
+# Against Terran (bot/pvt.py): colossi and immortals next to the stalkers. Measured in staged fights: research/against-terran.md.
+PVT_ROBO = _flag("BULWARK_PVT_ROBO", True)
+PVT_FROM = 4 * 60                 # nothing changes before this
+PVT_ROBO_TIME = 5 * 60
+PVT_BAY = (6 * 60, 44, 2)         # Robotics Bay: second, army supply that must stand, bases
+PVT_SECOND_ROBO = (8 * 60, 80, 3)
+PVT_COLOSSI = 6
+PVT_IMMORTALS = 5
+PVT_ROBO_ARMY = 24                # with less army supply than this no money is held back for a robotics facility
+PVT_SAVE_AHEAD = 0.8              # save for its next unit once the current one is this far along
+PVT_COLOSSI_BEFORE_STORM = 3      # Templar Archives after this many colossi...
+PVT_STORM_GAS = 800               # ...or with this much gas left over
+PVT_VIKINGS = 6                   # from this many Vikings on: immortals instead of colossi
+PVT_AIR_SHARE = 0.4               # this much of their army flies: stalkers instead of both...
+PVT_AIR_LEAVE = 0.25              # ...until it is below this again
+PVT_AIR_MIN_EVIDENCE = 4000.0     # count their army as at least this much: with 2,500 a few early Banshees were an air army
+PVT_IMMORTALS_VS_AIR = 1
+PVT_MIX = {"stalker": 0.90, "zealot": 0.0, "sentry": 0.10}     # zealots only from minerals that no gas goes with
+
+# Colossi (bot/lance.py)
+LANCE_CONTROL = _flag("BULWARK_LANCE", True)
+LANCE_SIDE = 1.4                  # the beam burns this far to each side of its target
+LANCE_DEPTH = 0.15
+LANCE_DAMAGE = 24.0               # both beams, with an upgrade or two
+LANCE_KILL_BONUS = 0.5
+LANCE_KEEP_AWAY = 1.5             # while reloading, step back from units this close to being able to shoot
+
 # High Templar (bot/templar.py)
 STORM_ENERGY = 75
 FEEDBACK_ENERGY = 50
