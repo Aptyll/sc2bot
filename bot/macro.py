@@ -49,7 +49,8 @@ PREVIOUS_LEVEL = {
 }
 
 
-LUXURIES = {U.FORGE, U.STARGATE, U.FLEETBEACON, U.ROBOTICSBAY, U.TEMPLARARCHIVE}    # not with a small army (Macro.small_army)
+# Not with a small army (Macro.small_army).
+LUXURIES = {U.FORGE, U.STARGATE, U.FLEETBEACON, U.ROBOTICSBAY, U.TEMPLARARCHIVE}
 
 
 def time_of_probes(probes: int) -> float:
