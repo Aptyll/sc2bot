@@ -12,6 +12,8 @@ from bot.economy import Economy
 from bot.probe_safety import (
     GAME_SPEED,
     PROBE_HP,
+    Line,
+    ProbeSafety,
     bases_to_close,
     falls_in,
     kill_rate,
@@ -51,9 +53,9 @@ def test_weapon_dps_counts_the_bonus_against_light_units():
     assert weapon_dps([]) == 0
 
 
-def leaves(raiders, killed=0, watched=1.0, crew=20, seconds=config.RAID_SECONDS, fast=0.0, chased=False):
+def leaves(raiders, killed=0, watched=1.0, crew=20, seconds=config.RAID_SECONDS, fast=0.0, follow=config.FOLLOW_OTHERS):
     rate = kill_rate(raiders, killed, watched)
-    return stay_cost(crew, rate, seconds) > leave_cost(crew, rate, fast, seconds, WALK, chased) + config.LEAVE_MARGIN
+    return stay_cost(crew, rate, seconds) > leave_cost(crew, rate, fast, seconds, WALK, follow) + config.LEAVE_MARGIN
 
 
 STALKER = (13 / 1.34, 160.0)      # dps against light units, hp
@@ -69,19 +71,21 @@ def test_raiders_kill_less_than_their_weapons_could_and_more_when_we_saw_it():
     assert kill_rate(5.0, 0, 0) == 5.0             # never more than the weapons can do
 
 
-def test_a_banshee_nobody_can_see_empties_the_line_after_the_first_probe():
+def test_a_banshee_nobody_can_see_empties_the_line_when_it_starts_killing():
     # The game this was built for: 28 probes in 52 s, with eight stalkers standing next to it.
-    assert not leaves(BANSHEE, crew=22)
-    assert leaves(BANSHEE, killed=1, crew=22)
+    hidden = dict(crew=22, seconds=config.HIDDEN_SECONDS, fast=1.0)
+    assert not leaves(BANSHEE, follow=config.FOLLOW_HUNTERS, **hidden)
+    assert leaves(BANSHEE, killed=2, watched=4.0, follow=config.FOLLOW_HUNTERS, **hidden)
+
+
+def test_from_raiders_that_follow_and_are_as_fast_they_do_not_run():
+    # Two cloaked banshees flew after the probes from base to base: as many died as if they had stayed, and none mined.
+    assert not leaves(2 * BANSHEE, killed=4, watched=6.0, seconds=config.HIDDEN_SECONDS, fast=1.0, follow=1.0)
 
 
 def test_a_banshee_our_stalkers_can_shoot_does_not():
     seconds = config.FIGHT_DRAGS_ON * seconds_to_win(stalkers(8, 1.0), 27, 140)
     assert not leaves(BANSHEE, killed=1, crew=16, seconds=seconds)
-
-
-def test_when_one_banshee_follows_a_big_crowd_they_stay_put():
-    assert not leaves(BANSHEE, killed=1, crew=40, chased=True)
 
 
 def test_a_drop_nobody_stops_empties_the_line_at_once():
@@ -162,6 +166,17 @@ def test_a_falling_nexus():
     assert falls_in([(100.0, 2000.0), (101.0, 2000.0)]) == math.inf
     assert falls_in([(100.0, 1500.0), (101.0, 1510.0)]) == math.inf    # shields coming back
     assert falls_in([(100.0, 2000.0)]) == falls_in([]) == math.inf
+
+
+def test_a_killed_probe_counts_where_it_died():
+    # A probe that is shot ducks to the next base. Its death used to be counted there, so the others never left.
+    safety = ProbeSafety(SimpleNamespace(time=100.0))
+    safety.lines = {MAIN: Line(nexus=(0.0, 0.0)), NATURAL: Line(nexus=(40.0, 0.0))}
+    safety._home = {7: NATURAL}
+    safety._probes = {7: (5.0, Point2((-4, 2)))}
+    safety.on_probe_lost(7)
+    assert safety.lines[MAIN].deaths == [100.0]
+    assert safety.lines[NATURAL].deaths == []
 
 
 def test_shelter_is_the_near_base_unless_it_is_packed_or_raiders_are_on_the_road():

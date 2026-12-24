@@ -41,6 +41,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
+SNAPSHOT = 2                      # DisplayType of the game's protocol
 PROBE_HP = 40.0                   # 20 shields and 20 health
 PROBE_SPEED = 3.94
 GAME_SPEED = 1.4                  # the game data counts in "normal" seconds, bot.time in "faster" ones
@@ -61,6 +62,8 @@ RAID_REACH = {
     U.ORACLE: 4.0, U.VOIDRAY: 6.0, U.LIBERATORAG: 12.0, U.BANELING: 2.0, U.WIDOWMINE: 5.0, U.WIDOWMINEBURROWED: 5.0,
     U.DISRUPTOR: 8.0, U.DISRUPTORPHASED: 2.5, U.HIGHTEMPLAR: 8.0,
 }
+# Units made for killing workers. They tend to go where the probes go, until we have seen that these ones don't.
+HUNTERS = {U.REAPER, U.HELLION, U.BANSHEE, U.ORACLE, U.MUTALISK, U.ADEPT, U.ADEPTPHASESHIFT, U.DARKTEMPLAR, U.PHOENIX}
 FIGHTERS = {
     U.ZEALOT, U.STALKER, U.SENTRY, U.ADEPT, U.IMMORTAL, U.COLOSSUS, U.HIGHTEMPLAR, U.ARCHON, U.DARKTEMPLAR,
     U.PHOENIX, U.VOIDRAY, U.ORACLE, U.TEMPEST, U.CARRIER,
@@ -124,25 +127,25 @@ def stay_cost(crew: int, rate: float, seconds: float) -> float:
     return min(rate * max(0.0, seconds), crew * config.PROBE_WORTH)
 
 
-def leave_cost(crew: int, rate: float, fast_share: float, seconds: float, walk: float, chased: bool = False,
+def leave_cost(crew: int, rate: float, fast_share: float, seconds: float, walk: float, follow: float = 0.0,
                past_raiders: bool = False) -> float:
     """What it costs, in minerals, if every probe of a base leaves for another one, `walk` seconds away.
 
-    They mine nothing on the way there and back, and little in between because the other base is full. The raiders
-    still get some of them, more if they are faster than a probe (fast_share: how much of `rate` those do) or if the
-    way leads past them (past_raiders: they came up our only ramp).
-    `chased`: the probes ran a moment ago and the raiders came after them. Running again only helps for as long as
-    they need to catch up.
+    If the raiders let them go: the probes mine nothing on the way there and back, and little in between because the
+    other base is full. The raiders still get some of them, more if they are faster than a probe (fast_share: how much
+    of `rate` those do) or if the way leads past them (past_raiders: they came up our only ramp).
+    If the raiders come after them (follow: how likely that is): the walk was for nothing, and only raiders that are
+    slower than a probe kill fewer of them.
     """
     mining = max(crew, config.LEAVE_MIN_CREW) * config.PROBE_MINES
-    if chased:
-        shot = seconds * (config.CHASE_KILLS + (config.CHASE_KILLS_FAST - config.CHASE_KILLS) * fast_share)
-        idle = seconds
-    else:
-        shot = config.EXPOSED_SECONDS + (config.EXPOSED_FAST - config.EXPOSED_SECONDS) * fast_share
-        shot = min(seconds, shot + (config.EXPOSED_ROAD if past_raiders else 0.0))
-        idle = 2 * min(walk, seconds) + config.CROWDED_LOSS * max(0.0, seconds - walk)
-    return mining * idle + min(rate * shot, 0.6 * crew * config.PROBE_WORTH)
+    walking = mining * 2 * min(walk, seconds)
+    shot = config.EXPOSED_SECONDS + (config.EXPOSED_FAST - config.EXPOSED_SECONDS) * fast_share
+    shot = min(seconds, shot + (config.EXPOSED_ROAD if past_raiders else 0.0))
+    crowded = mining * config.CROWDED_LOSS * max(0.0, seconds - walk)
+    alone = walking + crowded + min(rate * shot, 0.6 * crew * config.PROBE_WORTH)
+    share = config.CHASE_KILLS + (config.CHASE_KILLS_FAST - config.CHASE_KILLS) * fast_share
+    chased = walking + share * stay_cost(crew, rate, seconds)
+    return (1.0 - follow) * alone + follow * chased
 
 
 def stay_away_cost(crew: int, seconds: float) -> float:
@@ -189,6 +192,7 @@ def shelter_seconds(walk: float, load: float, through_raiders: bool, guarded: bo
 @dataclass
 class Line:
     """The mineral line of one base."""
+    nexus: tuple[float, float] = (0.0, 0.0)
     spots: list[tuple[float, float]] = field(default_factory=list)
     height: float = 0.0
     seen_at: float = -99.0        # a raider was in reach
@@ -198,17 +202,28 @@ class Line:
     hull: list[tuple[float, float]] = field(default_factory=list)   # (time, health and shield of the nexus), last few seconds
     deaths: list[float] = field(default_factory=list)  # when probes working here died, the last few seconds
     theory: float = 0.0           # what the raiders' weapons could kill per second (when it closed)
+    judged: tuple[float, float] = (0.0, 0.0)           # worth of the probes they kill per second, how long it will go on
+    costs: tuple[float, float] = (0.0, 0.0)            # what it costs if probes work here, and if they do not
     closed_at: float = -99.0
     crew: int = 0                 # probes working here (when it closed)
     lost: int = 0
     why: str = ""
 
 
+@dataclass
+class Flight:
+    """Probes left a base. Did the raiders come after them?"""
+    at: float
+    base: int
+    raiders: dict[int, U]         # tag -> type
+    followed: set[U] = field(default_factory=set)
+
+
 class ProbeSafety:
     def __init__(self, bot: BulwarkBot) -> None:
         self.bot = bot
         self.lines: dict[int, Line] = {}
-        self._hp: dict[int, float] = {}
+        self._probes: dict[int, tuple[float, Point2]] = {}   # probe tag -> (health and shield, where) at the last look
         self._walk = None                                    # walkable cells of the map
         self._fields: dict[int, list[list[float]]] = {}      # nexus tag -> walking distance to it from everywhere
         self._roads: dict[tuple[int, int], tuple[float, bool]] = {}
@@ -217,7 +232,8 @@ class ProbeSafety:
         self._home: dict[int, int] = {}                      # probe tag -> nexus it works at
         self.raiders: dict[int, list[Unit]] = {}             # nexus tag -> enemies in reach of its mineral line
         self._armed: list[Unit] = []                         # every enemy near a base that could kill probes
-        self._left_at = -99.0
+        self.follow: dict[U, float] = {}                     # unit type -> chance that it comes after fleeing probes
+        self._flights: list[Flight] = []
         self.left = 0             # times a mineral line was emptied
         self.ducked = 0
         self.closed_seconds = 0.0
@@ -239,10 +255,11 @@ class ProbeSafety:
         stay: dict[int, float] = {}
         leave: dict[int, float] = {}
         for tag in halls:
-            line = self.lines[tag]
+            self.raiders[tag] = self._in_reach(self.lines[tag], near, config.RAID_MARGIN if tag in eco.closed else 0.0)
+        self._learn(now)
+        for tag in halls:
+            line, close = self.lines[tag], self.raiders[tag]
             is_closed = tag in eco.closed
-            close = self._in_reach(line, near, config.RAID_MARGIN if is_closed else 0.0)
-            self.raiders[tag] = close
             if close:
                 if now - line.seen_at > config.QUIET_SECONDS:
                     line.since, line.raiders = now, set()
@@ -252,7 +269,7 @@ class ProbeSafety:
                 self.closed_seconds += config.RAID_CHECK_FRAMES / 22.4
             else:
                 line.crew = sum(1 for b in self._home.values() if b == tag)
-            rate, fast_share, seconds = self._judge(line, close, is_closed)
+            rate, fast_share, follow, seconds = self._judge(line, close, is_closed)
             walk, past = self._way_out(tag, halls) if close or is_closed else (0.0, False)
             if is_closed:
                 # They are away. If they turn back now, they meet what is left of the raid when they arrive.
@@ -263,16 +280,17 @@ class ProbeSafety:
                     stay[tag], leave[tag] = config.LEAVE_MIN_CREW * config.PROBE_WORTH / 2, 0.0
             else:
                 stay[tag] = stay_cost(line.crew, rate, seconds)
-                chased = now - self._left_at < config.CHASE_SECONDS
-                leave[tag] = leave_cost(line.crew, rate, fast_share, seconds, walk, chased, past)
+                leave[tag] = leave_cost(line.crew, rate, fast_share, seconds, walk, follow, past)
             line.hull = [x for x in line.hull if now - x[0] < config.HULL_SECONDS] + [(now, halls[tag].health + halls[tag].shield)]
             if falls_in(line.hull) < config.NEXUS_FALLS_IN:
                 # They shoot the nexus now and the probes next, and the walk has to be made anyway.
                 stay[tag], leave[tag] = (line.crew + 1) * config.PROBE_WORTH, 0.0
+            line.judged, line.costs = (rate, seconds), (stay[tag], leave[tag])
         closed = bases_to_close(stay, leave, eco.closed & halls.keys())
         for tag in closed - eco.closed:
             self._log_close(tag, halls[tag], stay[tag], leave[tag])
         for tag in (eco.closed & halls.keys()) - closed:
+            eco.refill_gas_until = now + config.REFILL_GAS_SECONDS
             self._log_open(tag, halls[tag])
         eco.closed = closed
         eco.raided = {t for t in halls if self.raiders[t] and t not in closed}
@@ -289,7 +307,8 @@ class ProbeSafety:
         self._fields[nexus.tag] = walk_distance(self._walk, nexus.position)     # about 0.1 s, once per base
         fields = [r.position for r in bot.mineral_field.closer_than(10, nexus)]
         fields += [r.position for r in bot.vespene_geyser.closer_than(10, nexus)]
-        return Line(spots=[(p.x, p.y) for p in fields], height=bot.get_terrain_z_height(nexus.position))
+        return Line(nexus=(nexus.position.x, nexus.position.y), spots=[(p.x, p.y) for p in fields],
+                    height=bot.get_terrain_z_height(nexus.position))
 
     def _way_out(self, tag: int, halls: dict[int, Unit]) -> tuple[float, bool]:
         """(seconds to walk to the best other base, do raiders stand on the way)."""
@@ -313,24 +332,33 @@ class ProbeSafety:
         self._home = {w: eco.base_of(p) for w, p in eco.patch_of.items() if eco.base_of(p) in halls}
         self._home.update({w: gas_base[g] for w, g in eco.gas_of.items() if g in gas_base})
 
+    def _line_at(self, pos: Point2) -> Line | None:
+        """The base a probe is at. Not the base it works for: one that ducks belongs to the next base already."""
+        near = [(math.dist(pos, line.nexus), i) for i, line in enumerate(self.lines.values())]
+        dist, i = min(near, default=(99.0, 0))
+        return list(self.lines.values())[i] if dist < 13 else None
+
     def _hurt(self) -> list[Unit]:
         """Mining probes that lost shields or health since the last look."""
-        now, before, out = self.bot.time, self._hp, []
-        self._hp = {}
+        now, before, out = self.bot.time, self._probes, []
+        self._probes = {}
         for w in self.bot.workers:
             hp = w.health + w.shield
-            self._hp[w.tag] = hp
-            home = self._home.get(w.tag)
-            if home is not None and hp < before.get(w.tag, hp) - 0.5 and w.tag not in self.bot.reserved_workers:
-                self.lines[home].hit_at = now
-                out.append(w)
+            self._probes[w.tag] = (hp, w.position)
+            if hp < before.get(w.tag, (hp, None))[0] - 0.5:
+                line = self._line_at(w.position)
+                if line is not None:
+                    line.hit_at = now
+                if w.tag in self._home and w.tag not in self.bot.reserved_workers:
+                    out.append(w)
         return out
 
     def on_probe_lost(self, tag: int) -> None:
-        home = self._home.pop(tag, None)
-        self._hp.pop(tag, None)
-        if home in self.lines:
-            line, now = self.lines[home], self.bot.time
+        _, pos = self._probes.pop(tag, (0.0, None))
+        self._home.pop(tag, None)
+        line = None if pos is None else self._line_at(pos)
+        if line is not None:
+            now = self.bot.time
             line.hit_at = now
             line.lost += 1
             line.deaths = [t for t in line.deaths if now - t < config.RAID_EVIDENCE_SECONDS] + [now]
@@ -340,12 +368,29 @@ class ProbeSafety:
             line.raiders.discard(tag)
 
     # ------------------------------------------------------------- raiders --
+    def _learn(self, now: float) -> None:
+        """Do raiders come after the probes that left? What a unit type did once in this game, it will do again."""
+        for f in list(self._flights):
+            still = {u.tag for u in self.raiders.get(f.base, ())}
+            for base, units in self.raiders.items():
+                if base != f.base:
+                    f.followed |= {f.raiders[u.tag] for u in units if u.tag in f.raiders and u.tag not in still}
+            for kind in f.followed:
+                self.follow[kind] = 1.0
+            if now - f.at > config.FOLLOW_SECONDS:
+                for kind in set(f.raiders.values()) - f.followed:
+                    self.follow[kind] = self._follow(kind) / 2
+                self._flights.remove(f)
+
+    def _follow(self, kind: U) -> float:
+        return self.follow.get(kind, config.FOLLOW_HUNTERS if kind in HUNTERS else config.FOLLOW_OTHERS)
+
     def _raiders_near(self, halls: dict[int, Unit]) -> list[tuple[Unit, float, float]]:
         """Enemies near our bases that kill probes: (unit, how far they reach within a second, dps)."""
         out = []
         spots = [(h.position.x, h.position.y) for h in halls.values()]
         for u in self.bot.enemy_units:
-            if u.is_snapshot or u.is_hallucination or u.type_id in WORKERS:
+            if u.is_hallucination or u.type_id in WORKERS or _only_remembered(u):
                 continue
             x, y = u.position
             if all(abs(x - hx) > 32 or abs(y - hy) > 32 for hx, hy in spots):
@@ -376,15 +421,16 @@ class ProbeSafety:
             out.append(u)
         return out
 
-    def _judge(self, line: Line, close: list[Unit], is_closed: bool) -> tuple[float, float, float]:
-        """(worth of the probes these raiders kill per second, share of it done by fast ones, how long it will go on)."""
+    def _judge(self, line: Line, close: list[Unit], is_closed: bool) -> tuple[float, float, float, float]:
+        """(worth of the probes these raiders kill per second, share of it done by fast ones, chance that they come after
+        fleeing probes, how long it will go on)."""
         if not close:
-            return 0.0, 0.0, 0.0
+            return 0.0, 0.0, 0.0, 0.0
         now = self.bot.time
         worth = config.PROBE_WORTH / PROBE_HP
         dps = {u.tag: self._dps(u) for u in close}
         if sum(dps.values()) * worth < config.RAID_MIN_RATE:
-            return 0.0, 0.0, 0.0        # too weak to stop a base: only ducking
+            return 0.0, 0.0, 0.0, 0.0        # too weak to stop a base: only ducking
         hit = now - line.hit_at < config.RAID_EVIDENCE_SECONDS
 
         def theory(units: list[Unit]) -> float:
@@ -401,20 +447,23 @@ class ProbeSafety:
             killed, watched = self._evidence(line, line.closed_at)
             killed *= min(1.0, total / line.theory) if line.theory else 0.0
         rate = kill_rate(total, killed, watched)
-        fast = theory([u for u in close if u.movement_speed * GAME_SPEED > PROBE_SPEED * 1.1])
+        fast = theory([u for u in close if u.movement_speed * GAME_SPEED > PROBE_SPEED * 0.95])
+        follow = sum(dps[u.tag] * self._follow(u.type_id) for u in close) / sum(dps.values())
         ours = self._defenders(close)
         seen = [u for u in close if u.can_be_attacked and any(_can_shoot(o, u) for o, _ in ours)]
         tags = {u.tag for u in seen}
-        if theory([u for u in close if u.tag not in tags]) >= config.RAID_MIN_RATE:
+        if theory([u for u in close if not u.can_be_attacked]) >= config.RAID_MIN_RATE:
+            seconds = config.HIDDEN_SECONDS          # we cannot even see them, and until we can nobody stops them
+        elif theory([u for u in close if u.tag not in tags]) >= config.RAID_MIN_RATE:
             seconds = config.RAID_SECONDS            # part of it cannot be stopped by what we have there
         else:
             army = self.bot.army
             them = army._side(seen, [o for o, _ in ours])
             us = [(arrives, side.dps * GAME_SPEED, side.hp) for o, arrives in ours if (side := army._side([o], seen)).dps > 0]
-            seconds = config.FIGHT_DRAGS_ON * seconds_to_win(us, them.dps * GAME_SPEED, them.hp)
+            seconds = min(config.RAID_SECONDS, config.FIGHT_DRAGS_ON * seconds_to_win(us, them.dps * GAME_SPEED, them.hp))
         # The longer it has been going on, the longer it will: fights take longer than the plain numbers say.
-        seconds = min(config.RAID_SECONDS, max(seconds, (now - line.since) * config.RAID_GOES_ON))
-        return rate, fast / total if total else 0.0, seconds
+        seconds = max(seconds, min(config.RAID_SECONDS, (now - line.since) * config.RAID_GOES_ON))
+        return rate, fast / total if total else 0.0, follow, seconds
 
     @staticmethod
     def _evidence(line: Line, at: float) -> tuple[float, float]:
@@ -525,7 +574,7 @@ class ProbeSafety:
             kinds[u.type_id.name.lower()] = kinds.get(u.type_id.name.lower(), 0) + 1
         line.closed_at, line.lost, line.why = self.bot.time, 0, ", ".join(f"{n} {k}" for k, n in sorted(kinds.items()))
         self.left += 1
-        self._left_at = self.bot.time
+        self._flights.append(Flight(self.bot.time, tag, {u.tag: u.type_id for u in self.raiders[tag]}))
         log.info("[%s] %d probes leave the base at (%.0f, %.0f): %s would cost %.0f minerals, leaving %.0f",
                  self.bot.time_formatted, line.crew, *nexus.position, line.why or "a raid", stay, leave)
 
@@ -535,6 +584,15 @@ class ProbeSafety:
         self.history.append({"t": round(line.closed_at), "seconds": round(seconds, 1), "probes": line.crew,
                              "lost": line.lost, "why": line.why})
         log.info("[%s] probes go back to the base at (%.0f, %.0f) after %.0f s", self.bot.time_formatted, *nexus.position, seconds)
+
+
+def _only_remembered(u: Unit) -> bool:
+    """Is this where we last saw it, not where it is?
+
+    Unit.is_snapshot does not tell: on the ladder's game version it asks whether we see the ground below the unit. That
+    dropped a cloaked Banshee behind our mineral line for its first six seconds, and it killed three probes in them.
+    """
+    return u._proto.display_type == SNAPSHOT
 
 
 def _can_shoot(ours: Unit, enemy: Unit) -> bool:

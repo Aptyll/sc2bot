@@ -52,6 +52,7 @@ class Economy:
         self.unsafe_bases: set[int] = set()    # nexus tags the army is not holding: probes work elsewhere
         self.closed: set[int] = set()          # nexus tags whose mineral line is being shot up (bot/probe_safety.py)
         self.raided: set[int] = set()          # nexus tags with a weak raider: the probes stay, nobody new goes there
+        self.refill_gas_until = 0.0            # probes that ran away were taken off gas: fill the geysers up again
         self.gas_workers_wanted = config.WORKERS_PER_GAS
         self.speed_mine_commands = 0           # for measuring "worker APM"
 
@@ -231,7 +232,7 @@ class Economy:
                 unit = self.bot.workers.find_by_tag(w)
                 if unit is not None and not unit.is_carrying_vespene:
                     unit.stop()
-        if self.bot.midgame_tech and self.bot.time >= config.REFILL_GAS_FROM:
+        if (self.bot.midgame_tech and self.bot.time >= config.REFILL_GAS_FROM) or self.bot.time < self.refill_gas_until:
             self._refill_gas(gas)
 
     def _refill_gas(self, gas: dict[int, Unit]) -> None:
