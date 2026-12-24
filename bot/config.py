@@ -659,6 +659,11 @@ JUDGE_CLOSE_IN_BIO = _number("BULWARK_CLOSE_IN_BIO", 1.0)      # 0: the old rule
 JUDGE_FIRST_LOOK = _number("BULWARK_FIRST_LOOK", 4.0)
 JUDGE_AWAY = 0.4                  # further than JUDGE_HOME from our bases a fight goes this much worse than its score...
 JUDGE_HARD = 0.6                  # ...and against Immortals, tanks and the like (at least 30% of them) this much more
+# Those two are from fights before PR 177, and against Protoss our attacks no longer go that much worse. 28 attacks at 6:30 to 9:40 played
+# on for a minute: log2(killed / lost) was 1.6 on average, the score without the handicap said 1.7, and with it 0.7 to 0.9. Ten attacks
+# that had gone home, played on both ways: staying was better in nine, by 2,000 (killed minus lost). With 0.4 and 0.6 it is as before.
+PVP_JUDGE_AWAY = _number("BULWARK_PVP_AWAY", 0.2)
+PVP_JUDGE_HARD = _number("BULWARK_PVP_HARD", 0.2)
 CARRIER_IS_ONE = _flag("BULWARK_CARRIER_IS_ONE", True)  # Interceptors belong to their Carrier and are no enemies of their own
 # Against Carriers (from 20% of what they have there) in or out, nothing in between: whoever steps back between two shots still has the
 # Interceptors on him. 50 stalkers, 4 sentries and 3 archons against 14 Carriers with company: stepping back all of ours died for half
@@ -695,7 +700,12 @@ JUDGE_JOINED = _flag("BULWARK_JOINED", True)
 JUDGE_JOIN_STEP = 15.0            # the head steps back this far
 JUDGE_CHECK_SECONDS = 12.0        # a fight that over this long...
 JUDGE_WRONG_SHARE = 0.2           # ...lost this share of the group...
-JUDGE_WRONG_TRADE = 2.0           # ...and this many times what it killed is called off, whatever the simulation says
+JUDGE_WRONG_TRADE = 2.0           # ...and this many times what it killed is called off...
+# ...unless the forecast is still good enough after we took off how badly it went so far (JUDGE_TREND). The first ones of a long column
+# always lose more than they kill: 36 units (6,160) met 3,850 behind a narrow way at 6:59, lost 1,575 for 525 in six seconds and
+# turned round. Played on from there, twice each: 5,400 killed for 650 lost when they stayed, 3,640 for 825 when they left. 0: whatever
+# the forecast says.
+JUDGE_WRONG_ASKS = _flag("BULWARK_WRONG_ASKS", True)
 # ...and one that goes better than forecast is not called off so easily: this times log2(killed / lost) of the same seconds,
 # less what the forecast had promised. Of 472 moments in ladder fights away from home it would have kept us in 8, which went
 # on at 1.44 killed per lost.
