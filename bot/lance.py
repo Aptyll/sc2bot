@@ -15,6 +15,7 @@ from sc2.unit import Unit
 from sc2.units import Units
 
 from bot import config
+from bot.shots import loaded
 
 
 def lance_gain(me: tuple[float, float], target: tuple, enemies: list[tuple], damage: float) -> float:
@@ -48,13 +49,13 @@ def best_line(bot, u: Unit, in_range: Units, near: Units) -> Unit:
 def colossus(bot, u: Unit, near: Units, target: Point2) -> None:
     ground = near.filter(lambda e: not e.is_flying)
     in_range = ground.filter(lambda e: u.target_in_range(e))
-    if u.weapon_cooldown == 0 and in_range:
+    if in_range and loaded(u):
         u.attack(best_line(bot, u, in_range, ground))
         return
     # Flyers (Vikings) are faster than we are: running from them only costs shots.
     close = ground.filter(lambda e: e.can_attack_ground and e.ground_range < u.ground_range
                           and e.distance_to(u) < e.ground_range + e.radius + u.radius + config.LANCE_KEEP_AWAY)
-    if close and u.weapon_cooldown > 0:
+    if close and not loaded(u):
         away = u.position.towards(Point2.center([e.position for e in close]), -2)
         if bot.in_map_bounds(away):
             u.move(away)
