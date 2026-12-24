@@ -8,7 +8,7 @@ from sc2.position import Point2
 
 from bot import config
 from bot.army import closest_places, formation_slots
-from bot.recon import Recon, _segment_distance, spread, worst_place
+from bot.recon import Recon, ScoutJob, _segment_distance, spread, worst_place
 
 
 def test_scout_flies_straight_when_healthy():
@@ -107,7 +107,7 @@ def test_the_army_is_called_to_one_place_the_base_with_most_enemies():
     assert worst_place(mutalisks + zerglings[:8], [main, natural], before=Point2((22, 26))).distance_to(natural) < 5
 
 
-def _over_there(known=(), last=None, now=330.0, bases=()):
+def _over_there(known=(), last=None, now=330.0, bases=(), worth=500.0):
     """A Recon with their main at (150, 50), their natural at (130, 50) and ours at (30, 50).
     known: (value, seconds since seen) of each of their units. last: the middle of the group seen last. bases: their others."""
     from bot.scouting import Scouting
@@ -115,11 +115,11 @@ def _over_there(known=(), last=None, now=330.0, bases=()):
     main, natural, home = Point2((150, 50)), Point2((130, 50)), Point2((10, 50))
     sc = SimpleNamespace(
         army_book={i: SimpleNamespace(value=v, last_seen=now - ago) for i, (v, ago) in enumerate(known)},
-        enemy_army_cluster=lambda max_age: None if last is None else (last, 500.0, now - 40),
+        enemy_army_cluster=lambda max_age: None if last is None else (last, worth, now - 40),
         enemy_natural=lambda: natural, enemy_main_guess=main, location_seen={},
         structures={i: SimpleNamespace(type_id=U.HATCHERY, position=p) for i, p in enumerate((main, natural, *bases))})
     sc.army_located = lambda seconds: Scouting.army_located(sc, seconds)
-    bot = SimpleNamespace(time=now, scouting=sc, start_location=home, is_visible=lambda p: True,
+    bot = SimpleNamespace(time=now, time_formatted="05:30", scouting=sc, start_location=home, is_visible=lambda p: True,
                           army=SimpleNamespace(rally_point=lambda: Point2((40, 50))))
     sc.bot = bot
     recon = Recon(bot)
@@ -133,16 +133,27 @@ def test_a_scout_looks_at_their_army_before_the_tour_of_bases():
     job = recon._pick_target(scout)
     assert job.kind == "find" and job.target == Point2((118, 50))       # in front of their natural
     assert not recon._done(scout, job)                                  # in sight is not close enough to count them
-    recon._mark_seen(job.target)
-    assert recon._pick_target(scout).target == Point2((130, 50))        # nobody there: the natural itself
-    recon._mark_seen(Point2((130, 50)))
+    recon._looked(job)
+    job = recon._pick_target(scout)
+    assert job.target == Point2((130, 50))                              # nobody there: the natural itself
+    recon._looked(job)
     assert recon._pick_target(scout).kind == "base"                     # nor there: on with the tour
+    recon.bot.time += config.SCOUT_ARMY_EVERY + 1
+    assert recon._pick_target(scout).target == Point2((118, 50))        # half a minute later: once more
 
 
 def test_a_scout_goes_where_their_army_was_last_seen():
     assert _over_there(known=[(500, 40)], last=Point2((110, 80))).army_looks()[0] == Point2((110, 80))
     on_our_side = _over_there(known=[(500, 40)], last=Point2((45, 60)))
     assert on_our_side.army_looks()[0] == Point2((118, 50))             # our half is watched by our own units
+
+
+def test_a_scout_does_not_follow_one_zergling():
+    lone = _over_there(known=[(500, 40)], last=Point2((110, 80)), worth=50.0)
+    assert lone.army_looks()[0] == Point2((118, 50))                    # 50 of the 500 we know of: not their army
+    recon = _over_there(known=[(500, 40)], last=Point2((110, 80)))
+    recon._looked(ScoutJob(Point2((107, 78)), "find", recon.bot.time))
+    assert recon.army_looks()[0] == Point2((118, 50))                   # looked at a moment ago, moved a little since
 
 
 @pytest.mark.parametrize("known, looks", [([(500, 5)], 0), ([(500, 5), (900, 60)], 2), ([], 2)])

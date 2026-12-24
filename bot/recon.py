@@ -67,6 +67,7 @@ class Recon:
         self.last_hp: dict[int, float] = {}
         self.hurt_until: dict[int, float] = {}
         self.poi_seen: dict[tuple[int, int], float] = {}
+        self.looks: list[tuple[Point2, float]] = []  # where scouts looked in the last seconds, and when
         self._main_looks: tuple[Point2, list[Point2]] | None = None  # their main, and where to look at it from
         self._next_freshness = 540.0
         self.last_cast = -math.inf
@@ -274,23 +275,36 @@ class Recon:
         if (not config.SCOUT_ARMY_FIRST or bot.time < config.SCOUT_ARMY_FROM
                 or (sc.army_book and sc.army_located(config.SCOUT_ARMY_EVERY))):
             return []
-        last = sc.enemy_army_cluster(max_age=config.ENEMY_UNIT_MEMORY_SECONDS)
         main, us = sc.enemy_main_guess, bot.army.rally_point()
         natural = sc.enemy_natural() or main
-        looks = [last[0]] if last is not None else []
+        group = self._their_group(config.ENEMY_UNIT_MEMORY_SECONDS)
+        looks = [group] if group is not None else []
         looks += [natural.towards(us, 12), natural]
         others = [s.position for s in sc.structures.values() if s.type_id in TOWNHALLS_SET]
         looks += sorted((p for p in others if min(p.distance_to(main), p.distance_to(natural)) > 5), key=us.distance_to)
-        return [p for p in looks if self.enemy_side(p)]
+        return [p for p in looks if self.enemy_side(p) and not self._looked_lately(p)]
+
+    def _their_group(self, max_age: float) -> Point2 | None:
+        """The middle of their biggest group seen in the last max_age seconds, unless it is only a unit or two of many."""
+        sc = self.bot.scouting
+        group = sc.enemy_army_cluster(max_age=max_age)
+        if group is None or group[1] < config.SCOUT_ARMY_SHARE * sum(s.value for s in sc.army_book.values()):
+            return None
+        return group[0] if self.enemy_side(group[0]) else None
+
+    def _looked_lately(self, p: Point2) -> bool:
+        """Also when what we looked at has moved a few steps since: a scout once followed a zergling around."""
+        return any(self.bot.time - t <= config.SCOUT_ARMY_EVERY and p.distance_to(q) <= config.SCOUT_ARMY_CLOSE
+                   for q, t in self.looks)
 
     def _pick_target(self, ph: Unit) -> ScoutJob:
         bot = self.bot
         now = bot.time
         taken = {self._poi_key(j.target) for t, j in self.jobs.items() if t != ph.tag}
         if self.role.get(ph.tag) != "watch" and not any(j.kind == "find" for t, j in self.jobs.items() if t != ph.tag):
-            for p in self.army_looks():
-                if now - self.poi_seen.get(self._poi_key(p), -120.0) > config.SCOUT_ARMY_EVERY:
-                    return ScoutJob(p, "find", now)
+            looks = self.army_looks()
+            if looks:
+                return ScoutJob(looks[0], "find", now)
         best, best_score = None, -math.inf
         pois = self.watch_points() if self.role.get(ph.tag) == "watch" else self.points_of_interest()
         for p, kind, weight in pois:
@@ -315,11 +329,13 @@ class Recon:
     def _looked(self, job: ScoutJob) -> None:
         """A scout is done with a place."""
         self._mark_seen(job.target)
+        now = self.bot.time
+        self.looks = [(p, t) for p, t in self.looks if now - t <= config.SCOUT_ARMY_EVERY] + [(job.target, now)]
         if job.kind == "find":
             book = self.bot.scouting.army_book.values()
             log.info("[%s] scout looked for their army at (%.0f, %.0f): saw %.0f of the %.0f we know of",
                      self.bot.time_formatted, job.target.x, job.target.y,
-                     sum(s.value for s in book if self.bot.time - s.last_seen < 5), sum(s.value for s in book))
+                     sum(s.value for s in book if now - s.last_seen < 5), sum(s.value for s in book))
 
     # ------------------------------------------------------------ scouting --
     def air_threats(self) -> list[tuple[Point2, float]]:
@@ -352,9 +368,9 @@ class Recon:
                 self.jobs.pop(ph.tag, None)
                 job = None
         if job is not None and job.kind == "find":
-            met = bot.scouting.enemy_army_cluster(max_age=0.5)
-            if met is not None and self.enemy_side(met[0]):
-                job.target = met[0]         # they are here, not where we thought: count them
+            met = self._their_group(max_age=0.5)
+            if met is not None:
+                job.target = met            # they are here, not where we thought: count them
         if job is None or self._done(ph, job):
             if job is not None:
                 self._looked(job)
