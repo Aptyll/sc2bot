@@ -231,6 +231,31 @@ RAIDERS_ON_THE_WAY = 20.0         # the same for a road with raiders on it
 GUARD_BONUS = 5.0                 # and this much more if our army stands there, with at least...
 GUARD_UNITS = 3                   # ...this many units
 
+# Nobody changes bases past raiders. Whoever has to go walks around them, or waits at a quiet spot (bot/safe_way.py).
+SAFE_WAYS = _flag("BULWARK_SAFE_WAYS", True)
+ROAD_MARGIN = 1.5                 # a road is under fire this much further from a raider than it can shoot...
+ROAD_REACH_MAX = 9.0              # ...but no further than this: tanks have better things to shoot at
+ROAD_MIN_RATE = 75.0              # raiders that would kill less than this per second don't block a road: one Banshee, two Zerglings
+ROAD_FAR = 14.0                   # a probe further than this from the nexus it works for is on its way there
+ROAD_MEMORY = 15.0                # raiders we lost sight of still count for this long: a fallen nexus sees nothing
+WAY_SHARE = 0.6                   # raiders kill this share of what they could when probes pass. Fighting ones too: 5 busy
+                                  # Marauders shot 7 passing probes in 4 seconds
+WAY_EDGE = 3.0                    # they move: this much further out it is still dangerous...
+WAY_EDGE_SHARE = 0.25             # ...by this share
+WAY_LOOK = 12                     # cells: walk towards a point this far ahead
+GHOST_AHEAD = 6                   # cells: a way starts like the one to a mineral field if after this many...
+GHOST_OFF = 2.5                   # ...they are no further apart than this
+GHOST_LOOK = 96                   # cells: how far ahead units look for a straight line
+GHOST_BRAKE = 4                   # cells: on the last steps probes walk normally, or they would run past the end
+HIDE_SECONDS = 25.0               # what waiting costs a probe, in seconds of work. Five on a patch: 17
+HIDE_GAP = 10.0                   # raiders may turn on probes that wait less than this from where they can shoot...
+HIDE_THREAT = 1.5                 # ...which costs what they kill in this many seconds, less and less with the distance
+HIDE_FORWARD = 0.5                # a spot further from home than our outermost base costs this per second of walking
+HIDE_SLACK = 1.0                  # a waiting probe moves on only if that saves more than this many seconds
+HIDE_LONGEST = 25.0               # after this long it goes to work anywhere it can reach...
+HIDE_RISK = 60.0                  # ...unless a group would lose this much on the way
+BUILDER_MIN_RATE = 100.0          # no probe goes to build something past raiders that kill this much per second
+
 # The probes of a base attack one or two raiders together where that is cheaper than mining on or leaving.
 PROBES_STAND = _flag("BULWARK_PROBES_STAND", True)
 STAND_MARGIN = 20.0               # only when it saves this much

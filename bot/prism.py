@@ -56,6 +56,7 @@ class Stage(Enum):
 @dataclass
 class Transfer:
     workers: set[int]
+    nexus: int
     destination: Point2
     started: float
     ground_distance: float
@@ -123,6 +124,9 @@ class PrismLogistics:
         target = bot.townhalls.ready.find_by_tag(nexus_tag)
         if target is None:
             return
+        if self._raid_at(nexus_tag):
+            self._pending_targets.append(nexus_tag)      # when it is over
+            return
         # Source: the base with the most probes on minerals (not the new one).
         best_src, best_workers = None, []
         for th in bot.townhalls.ready:
@@ -152,12 +156,36 @@ class PrismLogistics:
         chosen = {u.tag for u in units[:count]}
         if len(chosen) < 3:
             return
-        minerals = bot.mineral_field.closer_than(10, target)
-        dest = minerals.center.towards(target.position, 2.5) if minerals else target.position
         bot.reserved_workers.update(chosen)
-        self.job = Transfer(chosen, dest, bot.time, ground)
+        self.job = Transfer(chosen, nexus_tag, self._drop_point(target), bot.time, ground)
         log.info("[%s] prism transfer of %d probes, ground path %.0f, mode %s",
                  bot.time_formatted, len(chosen), ground, config.PRISM_TRANSFER_MODE)
+
+    def _drop_point(self, nexus: Unit) -> Point2:
+        """In its mineral line."""
+        minerals = self.bot.mineral_field.closer_than(10, nexus)
+        return minerals.center.towards(nexus.position, 2.5) if minerals else nexus.position
+
+    def _raid_at(self, nexus_tag: int) -> bool:
+        eco = self.bot.economy
+        return nexus_tag in eco.closed | eco.raided or self.bot.townhalls.find_by_tag(nexus_tag) is None
+
+    def _turn_back(self, prism: Unit, walking: list[Unit], aboard: set[int]) -> None:
+        """Enemies where the probes were going: those aboard go to the closest base without any, the others stay."""
+        job = self.job
+        assert job is not None
+        quiet = [h for h in self.bot.townhalls.ready if not self._raid_at(h.tag)]
+        if not aboard or not quiet:
+            self._finish("raid at the new base")
+            return
+        for w in walking:
+            job.workers.discard(w.tag)
+            self.bot.reserved_workers.discard(w.tag)
+            w.stop()
+        nexus = min(quiet, key=lambda h: h.distance_to(prism))
+        job.nexus, job.destination = nexus.tag, self._drop_point(nexus)
+        log.info("[%s] prism transfer turns back, enemies at the new base", self.bot.time_formatted)
+        self._set_stage(Stage.FLY)
 
     # ------------------------------------------------------------ execution --
     def _workers(self) -> list[Unit]:
@@ -169,6 +197,10 @@ class PrismLogistics:
         assert job is not None
         walking = self._workers()
         aboard = prism.passengers_tags & job.workers
+        if self._raid_at(job.nexus):
+            self._turn_back(prism, walking, aboard)
+            if self.job is None:
+                return
 
         if job.stage is Stage.PICKUP:
             waited = self.bot.time - job.started

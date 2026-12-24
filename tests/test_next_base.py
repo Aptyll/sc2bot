@@ -133,6 +133,7 @@ def walker(macro, minerals, income, probe_at):
     bot.state = SimpleNamespace(score=SimpleNamespace(collection_rate_minerals=income))
     bot.reserved_workers = set()
     bot.economy = SimpleNamespace(pick_worker=lambda near: probe)
+    bot.safety = SimpleNamespace(can_build=lambda start, where: True)
     bot.workers = SimpleNamespace(find_by_tag=lambda tag: probe if tag == probe.tag else None)
     return probe
 
@@ -164,6 +165,16 @@ def test_the_probe_goes_back_to_work_when_the_nexus_is_off(macro):
     macro.bot.time += 2
     macro.call_off_walker()
     assert not macro.bot.reserved_workers and not probe.went
+
+
+def test_the_nexus_probe_does_not_walk_into_enemies(macro):
+    probe = walker(macro, 390, 1200, NATURAL)
+    macro._walk_ahead(THIRD)
+    macro.bot.safety.can_build = lambda start, where: False
+    macro._walk_ahead(THIRD)
+    assert not macro.bot.reserved_workers and not probe.went
+    macro.bot.economy.pick_worker = lambda near: None
+    assert not macro.expand(THIRD) and not probe.built
 
 
 def test_a_road_where_probes_die_leads_to_another_base(macro):
