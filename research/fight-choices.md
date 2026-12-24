@@ -41,13 +41,22 @@ What the fight really was, in 193 first contacts from 63 ladder games, against w
 | Enemies in sight | 23% | 0.35 |
 | Seen in the last 10 seconds (the first version) | 40% | 0.50 |
 | Seen in the last 60 seconds and close enough to have walked here | 89% | 0.71 |
-| **The same, last 120 seconds** | **100%** | **0.73** |
+| The same, last 120 seconds | 100% | 0.73 |
+
+"Close enough" meant 30 cells and 3.5 more for each second since then, so after half a minute the whole map. Whoever was seen far away mostly stayed there: in
+all 1,687 contacts (also during a fight) counting no more than 10 seconds of walking is off by 634 resources on average instead of 723, and it takes a small
+group for an army 118 times instead of 170. That is the rule now.
 
 | Score | Everyone |
 | --- | --- |
 | 0.4 and up (1.0 against short-ranged enemies) | **goes in**. Nobody steps back, so everyone shoots |
 | in between | **keeps the distance**, the old micro: step back while reloading |
 | below 0 (-0.5 once fighting) | **leaves**, all together, shooting whenever a shot is ready. Not at our own base: behind us are only probes |
+
+- **Further than 20 from our bases it takes 0.4 more** to go on, and up to 0.6 more on top against Immortals, tanks, Colossi, Archons and Lurkers (see
+  "The first ladder loss" below).
+- **A charge stays a charge.** One look differs from the next by 0.5 and more, because units walk in and out of the circle. In 14 test games the army changed from
+  charging to stepping back 54 times, often after one second. Now half of the last score stays in, and a charge ends at 0 instead of 0.3.
 
 - Short-ranged enemies (zerglings, roaches, zealots, banelings) move both bars away from the middle by up to 0.6: they pay for every step
   back, and they run down whoever leaves. In a test game 61 units that went in against ultralisks and banelings lost 29 in 15 seconds.
@@ -137,3 +146,43 @@ move such a game by 10,000. **The ladder decides.** Compare trades from 6:30 on 
   that is mostly out of sight.
 - In an even fight one to three units at a time still left for single enemies, because 12% of the army was always free to go: 13 times in 46 seconds in a
   copy of a ladder attack (Slenderina). Now only what is left over beyond 1.3 times the big group may leave.
+
+## The first ladder loss with it: NexusPrime
+
+Protoss, 23:06, 249 army units lost. At 9:46 a strike of 50 met their army of 31 at a ramp, 63 cells from our closest base. The forecast said 0.6 to 0.9: go in. After ten seconds it said
+0, the army stepped back to the foot of the ramp and stayed there. A third of it shot, 6 Immortals did the rest: 6,575 lost for 2,650. Four more attacks went the same way.
+
+So how good is the forecast in real ladder fights? 248 big ones of the 63 games, all fought by the bot before this change:
+
+| Where | Fights | Score said | It was (log2 of killed / lost) |
+| --- | ---: | ---: | ---: |
+| within 20 of one of our bases | 93 | 0.20 | 0.44 |
+| 20 to 40 away | 59 | 0.81 | -0.01 |
+| further | 96 | 1.46 | 0.34 |
+
+At home it is right. Out there it promises too much. Taken apart over 205 fights with a score between -0.5 and 2 (errors from drawing whole games again):
+
+| | Result against the score |
+| --- | ---: |
+| further than 20 from our bases | -0.4 +- 0.2 |
+| at least 15% of their army are Immortals | -0.6 +- 0.2 |
+| at least 20% are tanks, Colossi, Archons, Disruptors or Lurkers | -0.5 +- 0.3 |
+| they stand on higher ground | -0.2 +- 0.4, so nothing we can see |
+
+- New units explain little of it: within 25 seconds they add 31% to their side and 17% to ours.
+- The simulation of the fight itself is not wrong: the same units on the same spots, both sides attacking, did better than the score out there. What the ladder bots do with
+  Immortals and tanks, and what our army did far from home (arriving in parts, turning back halfway), is not in it.
+- What asking for more would have changed in the 276 away fights, with the numbers for each game taken from the other games:
+
+| Start a fight away from home at | Taken | Killed per lost | Declined | Killed per lost |
+| --- | ---: | ---: | ---: | ---: |
+| score 0, as before | 231 | 1.27 | 45 | 0.86 |
+| **score 0 after these corrections** | 194 | **1.50** | 82 | 0.81 |
+
+- With the Immortal's Barrier in the simulation (100 more hit points while its shields are full) the numbers stay the same: 0.4 and 0.6 decline 80 of the 276, 0.79 killed per lost.
+- **The steadier charge** was played in 35 staged ladder fights: 2.70 killed per lost against 2.37 before, 203 resources better per fight (standard error 112). The army
+  turned round a third as often.
+- **Tried and dropped:** letting units walk 3.5 cells a second when `answer.py` looks for the army behind a raid. It finds 18 more of the 138 fronts, and takes 45 more of the 344 real raids for one.
+- **Tried and dropped:** learning from the earlier fights of the same game. How much worse than its score one fight went says next to nothing about the next one (correlation 0.08 to 0.14).
+
+These numbers come from fights of the old bot, which stepped back in every fight. The new one may do better out there. If it does, `JUDGE_AWAY` and `JUDGE_HARD` in `bot/config.py` are the numbers to lower.

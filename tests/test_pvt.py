@@ -100,7 +100,7 @@ def robotics(progress=None, colossi=0, bay=True, gas=300, gas_income=700, supply
     """A Macro against Terran with one robotics facility: idle, or this far with its unit."""
     robo = SimpleNamespace(is_idle=progress is None, is_powered=powered,
                            orders=[] if progress is None else [SimpleNamespace(progress=progress)])
-    buildings = {U.ROBOTICSFACILITY: _Buildings([robo]), U.ROBOTICSBAY: _Buildings([SimpleNamespace(is_idle=True)] * bay)}
+    buildings = {U.ROBOTICSFACILITY: _Buildings([robo]), U.ROBOTICSBAY: _Buildings([SimpleNamespace(is_idle=True, is_powered=True)] * bay)}
     m = Macro.__new__(Macro)
     m.losing_early, m.units_first, m.upgrade_state = lambda: losing_early, lambda: False, lambda up: lance
     m.colossi, m.immortals, m.small_army = lambda: colossi, lambda: colossi, lambda: small_army

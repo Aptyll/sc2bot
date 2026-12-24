@@ -48,7 +48,7 @@ class WayHome:
             self._walk = self.bot.game_info.pathing_grid.data_numpy > 0
         field = self._fields.get(base)
         if field is None:
-            field = self._fields[base] = bfs(self._walk, [(int(base.x), int(base.y))])      # 30 ms, once per base
+            field = self._fields[base] = bfs(self._walk, [(int(base.x), int(base.y))])      # 4 ms, once per base
         cell = nearest_walkable(self._walk, (int(p.x), int(p.y)), radius=4)
         steps = -1 if cell is None else int(field[cell[1], cell[0]])
         return float(steps) if steps >= 0 else 100.0 + p.distance_to(base)

@@ -11,7 +11,7 @@ from sc2.units import Units
 from bot import config
 from bot.army import Army
 from bot.fight_sim import Fighter, Forecast, simulate
-from bot.judge import Judge, Way
+from bot.judge import Judge, Way, fighter
 from bot.main import BulwarkBot
 
 
@@ -74,7 +74,7 @@ class FakeUnit:
     is_structure = is_flying = is_armored = False
     is_ready = can_attack_ground = can_attack_air = can_be_attacked = True
     ground_range = air_range = 6.0
-    movement_speed, radius, armor, shield = 2.95, 0.6, 1, 80
+    movement_speed, radius, armor, shield, shield_percentage = 2.95, 0.6, 1, 80, 0.9
 
     def __init__(self, tag, x, y, mine, hp=160):
         self.tag, self.position, self.is_mine, self.is_enemy, self.health = tag, Point2((x, y)), mine, not mine, hp - 80
@@ -88,7 +88,18 @@ class FakeUnit:
         return 13.0, 1.87, 6.0
 
 
+class Halls:
+    """Our bases. home: how far every fight is from the closest one."""
+    def __init__(self, home=0.0):
+        self.home = home
+
+    def closest_distance_to(self, _):
+        return self.home
+
+
 class FakeBot:
+    townhalls = Halls()
+
     def __init__(self):
         self.time, self.time_formatted, self.supply_used, self.minerals = 600.0, "10:00", 150, 0
         self.enemy_structures = []
@@ -143,6 +154,15 @@ def test_short_ranged_enemies_are_fought_at_a_distance_when_others_make_us_leave
     assert judge.look("army", ours).way is not Way.LEAVE
 
 
+def test_a_fresh_immortal_takes_a_hundred_more():
+    fresh, hurt = crowd(2, 54, 40, False)
+    for u in (fresh, hurt):
+        u.type_id, u.shield_percentage = U.IMMORTAL, 1.0
+    hurt.shield, hurt.shield_percentage = 60, 0.6
+    assert fighter(fresh, [], 375.0)[0].hp == 80 + 80 + 100       # the barrier comes up at the first hit
+    assert fighter(hurt, [], 375.0)[0].hp == 80 + 60              # and has already been used
+
+
 def test_the_head_of_a_long_column_waits_for_the_rest():
     head, tail = crowd(9, 60, 40, True), crowd(14, 14, 40, True, 50)
     judge, bot = judge_with(head + tail, crowd(14, 72, 40, False, 100))
@@ -172,6 +192,49 @@ def test_their_units_out_of_sight_count_if_they_could_be_here():
         judge, bot = judge_with(ours, head)
         judge.army._seen |= {u.tag: (u, bot.time - age) for u in rest}
         assert judge.look("army", ours).way is Way.CLOSE_IN
+
+
+def test_an_army_seen_far_away_stayed_there():
+    ours, head, rest = crowd(16, 40, 40, True), crowd(5, 54, 40, False, 100), crowd(20, 120, 40, False, 200)
+    judge, bot = judge_with(ours, head)
+    judge.army._seen |= {u.tag: (u, bot.time - 60) for u in rest}
+    assert judge.look("army", ours).way is Way.CLOSE_IN
+
+
+def test_far_from_home_it_takes_better_odds():
+    """On the ladder these went worse than the simulation says, and worse still against Immortals and tanks."""
+    ours, theirs = crowd(15, 40, 40, True), crowd(16, 54, 40, False, 100)
+
+    def way(home, theirs=theirs):
+        judge, bot = judge_with(ours, theirs)
+        bot.townhalls = Halls(home)
+        return judge.look("strike", ours).way
+
+    assert way(10) is Way.FIGHT
+    assert way(60) is Way.LEAVE
+    few = theirs[:13]
+    assert way(60, few) is Way.CLOSE_IN
+    for u in few[:4]:
+        u.type_id = U.IMMORTAL
+    assert way(60, few) is Way.LEAVE
+    assert way(10, few) is Way.CLOSE_IN
+
+
+def test_one_bad_look_does_not_turn_a_charge_round():
+    ours, theirs = crowd(24, 40, 40, True), crowd(16, 54, 40, False, 100)
+    judge, bot = judge_with(ours, theirs[:12])
+    assert judge.look("army", ours).way is Way.CLOSE_IN
+    before = judge.groups["army"].score
+    bot.time += 1.1
+    judge.army._seen = {u.tag: (u, bot.time) for u in theirs}       # four more came into sight
+    verdict = judge.look("army", ours)
+    assert verdict.forecast.score < judge.groups["army"].score < before     # half of the last look stays in
+    judge.groups["army"].score = 0.2
+    judge.forecast = lambda *a, **k: Forecast(1000, 900, 4000, 3000, 25, 0.8)
+    assert judge.forecast().score < 0.4
+    bot.time += 1.1
+    judge.army._seen = {u.tag: (u, bot.time) for u in theirs}
+    assert judge.look("army", ours).way is Way.CLOSE_IN     # not good enough to go in, good enough to stay in
 
 
 def test_an_even_fight_is_not_worth_leaving_our_bases_for():
