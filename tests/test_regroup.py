@@ -130,7 +130,7 @@ class Remembered:
         self.position = Point2((x, y))
 
     def distance_to(self, other):
-        assert not hasattr(other, "position"), "index out of bounds"
+        assert not isinstance(other, Remembered), "index out of bounds"
         return self.position.distance_to(other)
 
 
