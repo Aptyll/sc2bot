@@ -40,6 +40,9 @@ between shots and walks out of storms.
   hold up here: they stand behind, live long and collect kills, but they add too little damage to a fight at equal cost.
 - In full games against copies of two ladder Terrans the first version had its first colossus out only between 9:35 and 10:50:
   the stalkers took the gas, and the bay stood behind them in the queue. Now the bay comes before more units once 44 army
-  supply stands (7:03 and 7:16 in the same games, instead of 7:51), and the Templar Archives wait for three colossi.
+  supply stands (7:03 and 7:16 in the same games, instead of 7:44 and 7:51), and the Templar Archives wait for three
+  colossi. The first colossus now comes out at 9:00 to 9:05, and a facility waits 2 to 12 s for its next unit until the
+  army is full at about 10:20. The warp prism that carries probes took a facility's place for 36 s right before the big
+  fight at 10:00, so it waits for eight colossi and immortals.
 - What this leaves out: the bay and the lance cost 600 resources once, colossi arrive one by one, and these fights are
   fights the ladder bots chose, not a masters player with ten Vikings. From 6 Vikings on the bot builds only immortals.
