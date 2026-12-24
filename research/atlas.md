@@ -1,8 +1,8 @@
 # Beating Atlas
 
 Atlas is the best bot on the AI Arena ladder (a Zerg, about 2,380 Elo, we have about 1,700). Our first eight games against it were lost, at
-9:39 to 15:05. The next two were won, at 9:46 and 9:42, with the Adept attack below. This page is what its recorded games say, and what we do
-about it. Started 2026-12-24.
+9:39 to 15:05. The next three were won, at 9:46, 9:42 and 9:39, with the Adept attack below. This page is what its recorded games say, and
+what we do about it. Started 2026-12-24.
 
 ## What it does
 
@@ -98,6 +98,11 @@ drones instead of tearing down buildings, the last seven waited at home for an e
 queens went for our 16. Twelve seconds later eight Adepts and 16 zerglings were left, and the next eight Adepts were there. 46 drones at 5:05,
 37 at 5:20, 2 at 6:20. Its three main bases were dead at 6:33, 6:49 and 7:04. In both matches none of the Adepts that jumped died in the
 next six seconds (16 jumps).
+
+**Third win** (5231613, 2026-12-24, 9:39 on Persephone, the map where practice went worst). The first 14 were at its third base at 5:07, at
+the second at 5:24 and in the main at 5:40 without losing one. Its zerglings had gone for the nine Adepts that came behind them: eight of
+these died, for 32 zerglings, while the first group shot 20 drones. Then everything it had came for the first group in the main: ten Adepts
+died from 6:01 to 6:09, and 58 zerglings. 50 drones at 5:07, 11 at 5:56, 5 at 6:20, and 3 zerglings.
 
 **Leaving later with more** (20 at about 4:46): six practice games each on three maps against copies that have 60 zerglings at 5:00. At 5:40 both ways
 had killed about 12,900 worth, the 20 had lost 4,375 and the 16 7,000, but as many drones lived (35 a game), and both were done at about the
