@@ -165,6 +165,19 @@ def _posts(their_army, seen_at, at_home=False, our_value=7000.0, now=500.0, unit
     return posts
 
 
+def test_we_split_against_the_army_they_have_by_now(monkeypatch):
+    """An army of 1,900 seen at home 35 s ago is one of 3,000 when it comes: our 2,600 stay together."""
+    s = Scouting.__new__(Scouting)
+    s.bot = SimpleNamespace(time=335.0, state=SimpleNamespace(game_loop=1))
+    s.units = {i: Sighting(U.MARAUDER, Point2((70, 70)), 300.0, 125.0) for i in range(15)}
+    s.army_book, s.peak_enemy_army_value = dict(s.units), 1875.0
+    posts = Posts.__new__(Posts)
+    posts.bot = SimpleNamespace(time=335.0, scouting=s)
+    assert 2800 < posts.enemy_estimate() < 3300
+    monkeypatch.setattr(config, "SPLIT_GUESS", False)
+    assert posts.enemy_estimate() == 1875
+
+
 HERE, THERE = Point2((10, 10)), Point2((10, 70))
 
 
