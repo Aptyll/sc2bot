@@ -74,7 +74,10 @@ bot of an hour before on the same maps:
 
 One game each, and games with the same seed drift apart, so this shows that it works, not how much it gains. The first colossus is
 out between 8:50 and 9:20: the robotics facility comes at about 5:45, but a bay has to wait while a flood is at the door.
-With mutalisks the bot paid for phoenix guards and colossi at once, right before the first flood. Now the guards come first.
+With mutalisks the bot paid for phoenix guards and colossi at once, right before the first flood. Now the guards come first. In a
+second mutalisk game with that rule the spire was seen only at 7:14, after the bay was bought. The bay then stood idle while a
+third of their army flew: 31,475 killed, 10,900 lost, their last 6 drones left at 15:00. **Mutalisks are the case where the colossus
+tech costs more than it gives.**
 
 ## Full practice games
 
