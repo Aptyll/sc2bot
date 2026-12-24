@@ -182,6 +182,30 @@ Same map and seed for both, won / open / lost:
 We killed 2.47 per 1 lost instead of 1.97 and lost 45 probes a game instead of 57. Nearly all of the gain is against roaches. **Ten games
 are a lean, not proof.** In six of them the plan still differed in small things (phoenix guards, robotics). The ladder decides.
 
+## A hard exam
+
+`python tools/zerg_lab.py --bonus 1.0` gives every attack wave twice its units. One game each, version of 07:12 UTC:
+
+| Practice Zerg | Map | Result |
+| --- | --- | --- |
+| Roach timing attack | Torches | won at 10:01 |
+| Roach flood | Magannatha | won at 10:35 |
+| Zergling opening, then everything | Ley Lines | won at 12:13 |
+| Roaches, then hydralisks | Incorporeal | about even at 14:00 |
+| Zerglings and mutalisks | Persephone | lost at 9:27, broken by 110 to 180 zerglings from 6:45 on |
+| Zerglings, then hydralisks | Pylon | lost at 11:43, broken by 123 zerglings and 41 hydralisks at 8:00 |
+
+The usual 40% for zerglings and mutalisks: won at 10:37 and 11:37, lost once at 14:19 (31 probes gone at 7:30, while the army walked from base to
+base). So the weak spot is a swarm of zerglings before the first colossus is out. What we tried against it is in the next section.
+
+**A Zerg that plays like a good human** (`macro_max`): three bases by 2:20, 70 drones at 6:00, only defends, and wants to attack once it is full, at
+8:20 and again at 11:30. No free units. Its first attack, 4,800 to 4,950 worth of army, ran into 7,600 to 8,800 of ours. By 9:00 it had lost 5,350 to 7,975 for 700 to
+1,550, we were at its bases, and won all three games at 10:21, 10:41 and 11:38.
+
+**The live game** (5.0.17) differs from the version we test on (4.10) in ways that should not change this plan: colossi do the same damage to
+zerglings, hatcheries cost less and give more supply, larvae come a little faster, and carapace upgrades cost more. Not tested, only read in the
+patch notes.
+
 ## Tried and dropped
 
 - **Zealots, immortals and colossi stay with the stalkers in an even fight**, going only for enemies a stalker can reach too (our
@@ -190,6 +214,19 @@ are a lean, not proof.** In six of them the plan still differed in small things 
 - **Stalkers from spare gas in a zergling flood:** TYPHON's 23 zerglings stayed at home while we made 20 zealots until 6:30, with 300 gas in the
   bank. Stalkers from the sixth or from the ninth zealot on left less army at 6:30 in all six practice floods (2,390 to 3,240 against 3,140 to
   3,950), and the gas stayed in the bank anyway: minerals are what we are short of then.
+- **Better ways to stand against a swarm of zerglings.** The hard exam above broke us with 110 to 180 speedlings at 6:45. 25 Blink stalkers in
+  the open beat 110 of them 4 times out of 4 and 150 not once, and everything we tried instead was the same or worse. Four fights each unless noted:
+  - *Stand and shoot* instead of stepping back while reloading: 110 beaten just as often, 150 never, with 17% of the zerglings left either way.
+  - *A tight ball round the middle of the army:* 1 of 8 against 110.
+  - *Standing in the mineral line*, where they can't come from every side: 0 of 4 against 150, 0.35 killed per 1 lost. The bot's own micro on the
+    same spot in front of the nexus: 0.76.
+  - *Adepts with Resonating Glaives, zealots with +1 weapons, or half stalkers and half of these*, for the same minerals: 110 beaten, 150 never.
+  - *A swarm that runs in as many small groups counts as one army, and nobody leaves the big fight for a part of it.* In a lost practice game 31
+    small squads left the army within 40 seconds, so this looked like the reason. Nine floods played on from the same moment: 1.40 killed per 1
+    lost instead of 1.78, worse in seven. The squads are right.
+  - *Archons do help:* 22 stalkers and 2 archons beat 150 three times out of four, 20 and 4 always, and in the floods of 9:30 four archons do almost
+    what two colossi do. But by 6:50 the gas that lies unused (200 to 400 from 5:00 on) pays for the archives and one archon, and from 7:30 on
+    nothing is left over. Colossi stay the plan.
 - **Flyers first** (Stargates at 4:15 to 5:40): won against roaches, but the first zergling flood met 14 stalkers instead of 28 and
   the game was lost twice out of two.
 - **Stalkers only, no flyers at all:** strong until about 10:00, then the gas stayed in the bank. Against the roach flood we were
