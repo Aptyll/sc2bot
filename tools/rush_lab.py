@@ -48,6 +48,7 @@ class Rush:
     proxy: bool = False                         # production goes up near our natural
     hunt_workers: bool = False                  # run past the army and kill probes
     drones: int = 0                             # workers that join the first wave
+    hidden: str | None = None                   # only these attack, and banshees cloak near us
     hatch_at: float = 0.0                       # when a hatchery goes up in our natural (0 = never), then a spine crawler
     drones_at: float = 0.0                      # those workers leave at this time, without waiting for a wave
     at_home: int = 0                            # with proxy: this many production buildings still go up at home
@@ -56,6 +57,26 @@ class Rush:
 
 
 RUSHES = {
+    # Normal openings that never attack before the time limit: how often do we see a rush that is not there?
+    "zerg_third": Rush("Zerg", 40, [(46, "HATCHERY"), (60, "EXTRACTOR"), (66, "SPAWNINGPOOL"), (165, "HATCHERY")],
+                       [("ZERGLING", 6)], 99, 99, gas=3, queens=4),
+    "zerg_twobase": Rush("Zerg", 34, [(50, "HATCHERY"), (58, "SPAWNINGPOOL"), (62, "EXTRACTOR"), (225, "HATCHERY")],
+                         [("ZERGLING", 6)], 99, 99, gas=3, queens=3),
+    "terran_expand": Rush("Terran", 40, [(14, "SUPPLYDEPOT"), (40, "BARRACKS"), (46, "REFINERY"), (100, "COMMANDCENTER"),
+                                         (130, "FACTORY")], [("MARINE", 6)], 99, 99, gas=3),
+    "terran_slow": Rush("Terran", 34, [(14, "SUPPLYDEPOT"), (40, "BARRACKS"), (46, "REFINERY"), (95, "FACTORY"),
+                                       (155, "COMMANDCENTER")], [("HELLION", 2), ("MARINE", 6)], 99, 99, gas=3),
+    "protoss_expand": Rush("Protoss", 40, [(18, "PYLON"), (36, "GATEWAY"), (44, "ASSIMILATOR"), (82, "NEXUS"),
+                                           (90, "CYBERNETICSCORE"), (100, "ASSIMILATOR"), (150, "GATEWAY")],
+                           [("STALKER", 4), ("ZEALOT", 2)], 99, 99, gas=3),
+    # Invisible units. "banshee" has yenniku's times (starport 2:31, tech lab 3:09, first banshee 4:25), "dts" is a common
+    # two-base opening (dark shrine at about 2:50, first dark templar at about 4:40).
+    "banshee": Rush("Terran", 34, [(14, "SUPPLYDEPOT"), (27, "REFINERY"), (40, "BARRACKS"), (102, "FACTORY"), (108, "REFINERY"),
+                                   (149, "STARPORT"), (165, "COMMANDCENTER"), (185, "STARPORTTECHLAB")],
+                    [("BANSHEE", 3), ("MARINE", 6)], 1, 1, gas=3, hunt_workers=True, hidden="BANSHEE"),
+    "dts": Rush("Protoss", 34, [(18, "PYLON"), (36, "GATEWAY"), (44, "ASSIMILATOR"), (78, "NEXUS"), (88, "CYBERNETICSCORE"),
+                                (95, "ASSIMILATOR"), (128, "TWILIGHTCOUNCIL"), (165, "DARKSHRINE"), (200, "GATEWAY")],
+                [("DARKTEMPLAR", 4), ("STALKER", 2)], 1, 1, gas=3, hunt_workers=True, hidden="DARKTEMPLAR"),
     # Copies of ladder losses. Build times are from the replays.
     "pool": Rush("Zerg", 14, [(17, "SPAWNINGPOOL")], [("ZERGLING", None)], 12, 6, hunt_workers=True),                             # supavibe-random 4:41
     "pool8": Rush("Zerg", 14, [(17, "SPAWNINGPOOL")], [("ZERGLING", None)], 10, 6, hunt_workers=True, drones=8, hatch_at=65),   # the real supavibe-random 4:41
@@ -90,6 +111,7 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
     from sc2 import maps
     from sc2.bot_ai import BotAI
     from sc2.data import Race
+    from sc2.ids.ability_id import AbilityId
     from sc2.ids.unit_typeid import UnitTypeId as U
     from sc2.ids.upgrade_id import UpgradeId
     from sc2.main import run_game
@@ -104,7 +126,8 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
     worker = {"Zerg": U.DRONE, "Terran": U.SCV, "Protoss": U.PROBE}[spec.race]
     army_types = {U[n] for n, _ in spec.units}
     gas_types = {"EXTRACTOR", "REFINERY", "ASSIMILATOR"}
-    production = {U.BARRACKS, U.FACTORY, U.GATEWAY}
+    production = {U.BARRACKS, U.FACTORY, U.GATEWAY, U.STARPORT}
+    made_at = {U.MARINE: U.BARRACKS, U.HELLION: U.FACTORY, U.BANSHEE: U.STARPORT}
     shared = {"army": 0.0, "first_wave_at": None}
 
     class Rusher(BotAI):
@@ -291,6 +314,12 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             if not self.can_afford(t) or self.time < spec.build[self.done][0] or self.tech_requirement_progress(t) < 1:
                 return
             home = self.start_location
+            if t == U.STARPORTTECHLAB:
+                port = self.structures(U.STARPORT).ready.idle
+                if port:
+                    port.first.build(t)
+                    self.done, self.ordered_at = self.done + 1, self.time
+                return
             if spec.build[self.done][1] in gas_types:
                 free = [g for g in self.vespene_geyser.closer_than(10, home) if not self.gas_buildings.closer_than(1, g)]
                 w = self.select_build_worker(home)
@@ -352,7 +381,7 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                     t = U[name]
                     if cap is not None and self.units(t).amount + self.already_pending(t) >= cap:
                         continue
-                    if (t == U.HELLION) != (m.type_id == U.FACTORY) and spec.race == "Terran":
+                    if spec.race == "Terran" and made_at.get(t) != m.type_id:
                         continue
                     if self.tech_requirement_progress(t) < 1 or not self.can_afford(t) or self.supply_left < 2:
                         continue
@@ -381,6 +410,14 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
 
         def attack_waves(self, iteration: int) -> None:
             army = self.units.of_type(army_types)
+            if spec.hidden:
+                army = army.of_type(U[spec.hidden])
+                lab = self.structures(U.STARPORTTECHLAB).ready.idle
+                if lab and not self.already_pending_upgrade(UpgradeId.BANSHEECLOAK) and self.can_afford(UpgradeId.BANSHEECLOAK):
+                    lab.first.research(UpgradeId.BANSHEECLOAK)
+                for b in army.of_type(U.BANSHEE):
+                    if self.enemy_units.closer_than(12, b) and b.energy >= 25 and not b.is_cloaked and self.already_pending_upgrade(UpgradeId.BANSHEECLOAK) == 1:
+                        b(AbilityId.BEHAVIOR_CLOAKON_BANSHEE)
             waiting = army.tags_not_in(self.sent)
             if spec.drones_at and self.time >= spec.drones_at and not self.fighters:
                 self.fighters = self.workers.take(spec.drones).tags
@@ -447,6 +484,7 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                    "collected": round(self.state.score.collected_minerals + self.state.score.collected_vespene),
                    "read": self.scouting.read.summary()}
             Reporter.final = now
+            now["step_ms"] = [round(x, 1) for x in self.step_time[1:3]] if iteration > 5 else None
             if self.time >= self.next_line:
                 self.next_line += 15
                 Reporter.lines.append(now)
