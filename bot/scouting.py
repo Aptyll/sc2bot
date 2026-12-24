@@ -446,7 +446,8 @@ class Scouting:
 
     # ------------------------------------------------------------ probe scout --
     async def step(self) -> None:
-        self.scout.step()
+        if not self.bot.four_gate.on:       # then we know whom we play, and two other probes are over there
+            self.scout.step()
 
     def fighters_known(self) -> int:
         """Enemy fighting units seen in the last minute."""

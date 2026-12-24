@@ -33,6 +33,7 @@ from bot.buried import Buried
 from bot.dodge import Dodge
 from bot.early_positions import EarlyPositions
 from bot.economy import Economy
+from bot.four_gate import FourGate
 from bot.gate import Gate
 from bot.hunters import Hunters
 from bot.macro import Macro
@@ -86,6 +87,7 @@ class BulwarkBot(BotAI):
         self.defense = StaticDefense(self)
         self.early = EarlyPositions(self)
         self.gate = Gate(self)
+        self.four_gate = FourGate(self)     # an attack at 3:20 from one base, against a few opponents
         self.army = Army(self)
         self.macro = Macro(self)
         self.third_base = ThirdBaseTaker(self)
@@ -164,6 +166,7 @@ class BulwarkBot(BotAI):
             log.info("probe scout planned (%.0f ms)", (time.perf_counter() - t0) * 1000)
         except Exception:
             log.exception("planning the probe scout failed; no early scouting")
+        self.four_gate.on_start()
         log.info("Bulwark starting on %s vs %s", self.game_info.map_name, self.enemy_race)
         # What exists now stays for the whole game. Python's garbage collection went through all of it again and again:
         # a pause of 30 to 45 ms, half of the time between two looks at normal speed.
@@ -198,6 +201,7 @@ class BulwarkBot(BotAI):
         # So each part runs isolated: a bug in one logs an error instead of losing the game.
         self._tick()
         self._my_worker_tags = set(self.workers.tags)
+        await self._run("four_gate", self.four_gate.hide)  # our gas buildings in their main are no base of ours
         await self._run("memory", self.scouting.update_memory)
         await self._run("unblock", self.unblock.look)      # before the build read, which takes a pylon at our natural for a proxy
         await self._run("midgame", self._plan_midgame)

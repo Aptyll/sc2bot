@@ -134,6 +134,8 @@ class Macro:
     # ---------------------------------------------------------------- step --
     async def step(self) -> None:
         self.most_bases = max(self.most_bases, self.bot.townhalls.ready.amount)
+        if self.bot.four_gate.opening:
+            return await self._asking("four_gate", self.bot.four_gate.spend)
         self._part("losing", self._time_the_losing)
         self._part("gas", self.balance_gas)
         self._part("train_probes", self.train_probes)
