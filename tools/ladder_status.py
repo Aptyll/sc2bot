@@ -77,6 +77,7 @@ def match_row(part: dict, bot_id: int) -> dict:
         "result": part["result"],
         "length": f"{seconds // 60}:{seconds % 60:02d}",
         "ranked": part["eloChange"] is not None,
+        "change": part["eloChange"] or 0,
     }
 
 
