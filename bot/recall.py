@@ -25,6 +25,7 @@ from sc2.units import Units
 
 from bot import config
 from bot.build_read import WORKERS
+from bot.strike import ROLE
 
 if TYPE_CHECKING:
     from bot.army import Army
@@ -158,9 +159,10 @@ class Recall:
                 self._away, self._next = set(), now + 5.0
                 self.times -= 1
         if self._away and now > self._home_at + 0.2:
-            # They are home: part of the army there from now on, whatever they were before.
+            # They are home: no longer on a strike, but part of the army there.
             for tag in self._away:
-                self.army.detached.pop(tag, None)
+                if self.army.detached.get(tag) == ROLE:
+                    del self.army.detached[tag]
             self._away = set()
 
     # --------------------------------------------------------------- choices --
