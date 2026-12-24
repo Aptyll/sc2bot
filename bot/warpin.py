@@ -19,7 +19,6 @@ from sc2.position import Point2
 from sc2.unit import Unit
 
 from bot import config
-from bot.split import walk_distance
 from bot.wall import nearest_walkable
 
 if TYPE_CHECKING:
@@ -40,7 +39,7 @@ def arrival(walk: float, fast: bool) -> float:
 
 
 class WarpIn:
-    """Picks the pylon. Walking distances are searched once per meeting place (about 0.1 s) and kept."""
+    """Picks the pylon. Walking distances are searched once per meeting place (3 ms) and kept."""
 
     def __init__(self, army: Army) -> None:
         self.army = army
@@ -50,14 +49,14 @@ class WarpIn:
 
     def walk(self, start: Point2, goal: Point2) -> float:
         """Walking distance from a pylon to where the unit is needed."""
-        grid = self.army.posts.ground.walk
+        ground = self.army.posts.ground
         key = (int(goal.x // 3), int(goal.y // 3))
         if key not in self._fields:
             if len(self._fields) >= 40:
                 self._fields.pop(next(iter(self._fields)))
-            self._fields[key] = walk_distance(grid, goal)
+            self._fields[key] = ground.map.distance(goal)
         if start not in self._cells:
-            self._cells[start] = nearest_walkable(grid, (int(start.x), int(start.y)), radius=8)
+            self._cells[start] = nearest_walkable(ground.walk, (int(start.x), int(start.y)), radius=8)
         c = self._cells[start]
         return math.inf if c is None else self._fields[key][c[1]][c[0]]
 
