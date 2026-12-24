@@ -613,8 +613,8 @@ JUDGE_CLOSE_IN_SHORT = 0.6        # ...and the bar to go in this much higher: th
 # backwards between two shots, and with Stimpack nothing of ours keeps up. Staged fights against a push at 6:20, killed minus lost:
 # +125 as the bot was, +1,170 when it never goes in. Against an enemy that only attack-moves both are the same (+1,450, +1,430).
 JUDGE_CLOSE_IN_BIO = _number("BULWARK_CLOSE_IN_BIO", 1.0)      # 0: the old rule
-# Nor does anybody go in on them during the first seconds of a fight at our bases. In 3 of 28 practice pushes our army went in on the first 5 to 8
-# while 20 more were a second behind: 1,150 to 1,650 more lost than killed in 25 s each. Where it kept its distance from the start: 350 more killed.
+# Nor does anybody go in on them during the first seconds of a fight at our bases. In 3 of 33 practice pushes our army went in on the 13 to 17 it
+# knew of while as many again were a second behind: 1,150 to 1,650 more lost than killed in 25 s. Where it kept its distance from the start: +350.
 JUDGE_FIRST_LOOK = _number("BULWARK_FIRST_LOOK", 4.0)
 JUDGE_AWAY = 0.4                  # further than JUDGE_HOME from our bases a fight goes this much worse than its score...
 JUDGE_HARD = 0.6                  # ...and against Immortals, tanks and the like (at least 30% of them) this much more

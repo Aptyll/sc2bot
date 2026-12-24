@@ -306,9 +306,10 @@ facility at 8:11.
   instead of 4:30.
 - From 160 supply on zealots are no longer made, so minerals that wait for gas buy the fourth nexus. It used to wait for 1,000 in the bank as long as their army was about as big as ours.
 
-**Not in on the first few.** In 3 of 28 pushes our army went in on the first 5 to 8 of them, clearly weaker than us, while 20 more were a second behind and out of sight. Those three
-lost 1,150 to 1,650 more than they killed in the next 25 seconds, the 13 where we kept our distance from the start killed 350 more than they lost. So during the first 4 seconds of a
-fight at our own bases nobody goes in on Marines and Marauders (`BULWARK_FIRST_LOOK=0` for the old rule).
+**Not in on the first few.** In 3 of 33 pushes our army went in on the 13 to 17 units it knew of, clearly weaker than us, while as many again were a second behind them and out of
+sight. Those three lost 1,150 to 1,650 more than they killed in the next 25 seconds. The 13 pushes where we kept our distance from the start killed 350 more than they lost (the versions
+differ, so not all of that gap is this rule's). Now nobody goes in on Marines and Marauders during the first 4 seconds of a fight at our own bases (`BULWARK_FIRST_LOOK=0` for the
+old rule).
 
 **Split against what they have by now.** At 5:35 our army split into two halves because we had last seen a small army of theirs. The rule now counts what they probably made since
 (`BULWARK_SPLIT_GUESS=0` for the old one).
