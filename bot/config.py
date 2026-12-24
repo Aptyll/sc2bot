@@ -80,6 +80,11 @@ WEAKER_FROM, WEAKER_UNTIL = 6 * 60, 7.5 * 60
 WEAKER_MIN_WORTH = 1000           # they are worth at least this much
 WEAKER_RATIO = 1.0                # by damage and health, 1.0 is an even fight
 WEAKER_SECONDS = 10.0
+# When only gas is missing, what costs none goes on: geysers, the next nexus, gateways, zealots. And nothing else takes the
+# gas that Blink waits for. With two geysers everything stood still for 75 s: six idle warpgates, 970 minerals banked.
+ONLY_GAS_WAITS = _flag("BULWARK_ONLY_GAS_WAITS", True)
+BLINK_SPARE_MINERALS = 300        # with this much banked it is the gas that is missing
+GAS_FOR_UNITS = (50, 200)         # units first, with less gas than this and at least these minerals: a geyser too
 # The robotics facility's turn: supply for its next unit stays free, and from this supply on its money comes first.
 ROOM_FOR_ROBO = _flag("BULWARK_ROOM_FOR_ROBO", True)
 ROBO_FIRST_SUPPLY = 160

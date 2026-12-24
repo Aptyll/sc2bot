@@ -18,6 +18,7 @@ from collections import Counter
 from sc2.bot_ai import BotAI
 from sc2.data import Result
 from sc2.ids.unit_typeid import UnitTypeId as U
+from sc2.ids.upgrade_id import UpgradeId
 from sc2.unit import Unit
 
 from bot import config
@@ -121,6 +122,8 @@ class BulwarkBot(BotAI):
             self.reserve_minerals, self.reserve_vespene = cost.minerals, cost.vespene
         else:
             self.reserve_minerals = self.reserve_vespene = 0
+        if self.macro.gas_for_blink:
+            self.reserve_vespene = max(self.reserve_vespene, self.calculate_cost(UpgradeId.BLINKTECH).vespene)
         if self.macro.last_probes():
             self.reserve_minerals += 50
 

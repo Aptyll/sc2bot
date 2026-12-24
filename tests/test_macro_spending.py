@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 from sc2.data import Race
 from sc2.ids.unit_typeid import UnitTypeId as U
+from sc2.ids.upgrade_id import UpgradeId as Up
 from sc2.position import Point2
 
 from bot import config
@@ -142,7 +143,7 @@ def test_pylons_stop_at_200_supply():
 # --------------------------------------------------------------- who gets the money first --
 def spender(minerals, saving=None, reserve=0, beaten=False, outmatched_at=-999.0, probes=60):
     m = macro(minerals, time=430, workers=probes)
-    m.saving_for = saving
+    m.saving_for, m.gas_for_blink = saving, False
     costs = {U.PROBE: 50, U.PHOENIX: 150, U.NEXUS: 400}
     m.bot.can_afford = lambda t: m.bot.minerals >= costs[t]
     m.bot.can_spend = lambda t: m.bot.minerals - costs[t] >= reserve
@@ -276,12 +277,18 @@ def test_weapons_and_armor_before_shields():
     assert order.index("PROTOSSGROUNDARMORSLEVEL3") < order.index("PROTOSSSHIELDSLEVEL1")
 
 
-def ordered(time, room_for, have, shields=1.0, minerals=2000):
-    """What build_structures() sends a probe for, when only `room_for` can be placed. `have`: building -> how many."""
+def ordered(time, room_for, have, shields=1.0, minerals=2000, blink_gas=None):
+    """What build_structures() sends a probe for, when only `room_for` can be placed. `have`: building -> how many.
+    `blink_gas`: Blink isn't paid for yet, and we have this much gas."""
+    return build(time, room_for, have, shields, minerals, blink_gas)[1]
+
+
+def build(time, room_for, have, shields=1.0, minerals=2000, blink_gas=None):
     m = macro(minerals, time=time)
     m.saving_for = None
     m.count = lambda t: have.get(t, 0)
-    m.units_first = m.losing_early = m.blink_wanted = m.want_nexus = m.robo_waits = m._core_due = lambda: False
+    m.units_first = m.losing_early = m.want_nexus = m.robo_waits = m._core_due = lambda: False
+    m.blink_wanted = lambda: blink_gas is not None
     m.gateway_target = lambda: 12
     m.upgrade_state = lambda up: shields if "SHIELDS" in up.name else 1.0
     m.stargate_time = lambda: 9999
@@ -295,11 +302,13 @@ def ordered(time, room_for, have, shields=1.0, minerals=2000):
             built.append(t)
         return t in room_for
 
-    m.pylons = m.wall_pylon = m.assimilators = nothing
+    m.pylons = m.wall_pylon = nothing
+    m.assimilators = nothing if blink_gas is None else lambda: near_pylon(U.ASSIMILATOR)
     m.build_near_pylon = near_pylon
     m.wants_colossus = lambda: False
     m.bot.supply_used, m.bot.supply_left, m.bot.townhalls = 150, 30, SimpleNamespace(amount=4)
-    m.bot.can_afford = lambda t: True
+    m.bot.can_afford = lambda t: t is not Up.BLINKTECH or blink_gas >= 150
+    m.bot.calculate_cost = lambda t: SimpleNamespace(vespene=0 if t in (U.GATEWAY, U.FORGE) else 100)
     m.bot.army = SimpleNamespace(production_starved=lambda: False)
     m.bot.midgame = SimpleNamespace(templar=False)
     m.bot.units = lambda t: []
@@ -307,7 +316,7 @@ def ordered(time, room_for, have, shields=1.0, minerals=2000):
     r.rushed, r.need_detection = False, False
     m.bot.structures = lambda t: SimpleNamespace(ready=[1])
     asyncio.run(m.build_structures())
-    return built
+    return m, built
 
 
 def test_a_gateway_without_room_does_not_stop_the_rest():
@@ -315,6 +324,80 @@ def test_a_gateway_without_room_does_not_stop_the_rest():
     assert ordered(700, {U.GATEWAY, U.FORGE}, have) == [U.GATEWAY]
     assert ordered(700, {U.FORGE, U.ROBOTICSFACILITY}, have) == [U.ROBOTICSFACILITY]
     assert ordered(300, {U.FORGE}, {**have, U.GATEWAY: 2}) == []      # in the opening the order stays strict
+
+
+def test_only_the_gas_waits_for_blink():
+    have = {U.GATEWAY: 6, U.CYBERNETICSCORE: 1, U.TWILIGHTCOUNCIL: 1, U.FORGE: 1}
+    m, built = build(440, {U.ASSIMILATOR, U.GATEWAY}, have, minerals=650, blink_gas=75)
+    assert built == [U.ASSIMILATOR] and m.gas_for_blink                 # two geysers: the reason the gas was missing
+    assert ordered(440, {U.GATEWAY, U.ROBOTICSFACILITY}, have, minerals=650, blink_gas=75) == [U.GATEWAY]
+    assert ordered(440, {U.ROBOTICSFACILITY}, have, minerals=650, blink_gas=75) == []    # that one costs gas
+    m, built = build(440, {U.ASSIMILATOR, U.GATEWAY}, have, minerals=200, blink_gas=75)
+    assert built == [] and m.saving_for is Up.BLINKTECH and not m.gas_for_blink          # minerals are short as well
+
+
+def test_nothing_else_takes_the_gas_for_blink():
+    m = spender(500)
+    m.gas_for_blink = True
+    m.bot.can_spend = lambda t: False
+    m.bot.can_afford = lambda t: True
+    assert m.may_buy(Up.BLINKTECH)
+    assert not m.may_buy(U.PHOENIX)
+    m.gas_for_blink = False
+    assert m.may_buy(U.PHOENIX)
+
+
+def next_unit(minerals, vespene, sentries=3, gas_for_blink=False):
+    """Army.desired_type() with 12 stalkers and few zealots, three sentries wanted by now."""
+    from sc2.units import Units
+
+    a = Army.__new__(Army)
+    kinds = [U.STALKER] * 12 + [U.SENTRY] * sentries + [U.ZEALOT]
+    a.units = lambda: Units([SimpleNamespace(type_id=t) for t in kinds], None)
+    a.army_supply, a.sentries_scheduled = lambda: 32, lambda: 3
+    a.early_zealot_cap, a.wants_templar = lambda: None, lambda: False
+    held = 150 if gas_for_blink else 0
+    a.bot = SimpleNamespace(
+        time=430, minerals=minerals, vespene=vespene, reserve_minerals=held, midgame_tech=False,
+        scouting=SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(mix={"stalker": 0.8, "zealot": 0.1, "sentry": 0.1}))),
+        structures=lambda t: SimpleNamespace(ready=[1]), already_pending=lambda t: 0,
+        can_spend=lambda t: vespene - held >= (100 if t == U.SENTRY else 50),
+        macro=SimpleNamespace(under_threat=lambda: False, losing_early=lambda: False, gas_for_blink=gas_for_blink))
+    return a.desired_type()
+
+
+def test_zealots_from_minerals_that_would_wait_for_gas():
+    assert next_unit(700, 120) == U.STALKER
+    assert next_unit(700, 120, gas_for_blink=True) == U.ZEALOT       # six warpgates used to stand idle here
+    assert next_unit(500, 120, gas_for_blink=True) == U.STALKER      # not much banked: the stalkers can wait
+    assert next_unit(350, 70, sentries=2) == U.ZEALOT                # a sentry costs 100 gas
+    assert next_unit(350, 120, sentries=2) == U.SENTRY
+
+
+def test_a_geyser_for_the_units_when_gas_is_what_they_wait_for():
+    def geysers(minerals, vespene):
+        m, tried = macro(minerals, time=380), []
+
+        async def nothing():
+            return False
+
+        async def assimilators():
+            tried.append(1)
+            return True
+
+        m.saving_for, m.pylons, m.assimilators = None, nothing, assimilators
+        m.units_first, m._core_due = lambda: True, lambda: False
+        r = m.bot.scouting.read.response
+        r.rushed = False
+        m.bot.vespene, m.bot.supply_used, m.bot.supply_left, m.bot.can_afford = vespene, 60, 20, lambda t: True
+        m.bot.structures = lambda t: SimpleNamespace(ready=SimpleNamespace(amount=12))
+        m.bot.workers = SimpleNamespace(amount=32, filter=lambda f: [])
+        m.bot.army = SimpleNamespace(waiting_production=1)
+        asyncio.run(m.build_structures())
+        return len(tried)
+    assert geysers(235, 4) == 1
+    assert geysers(150, 4) == 0       # the minerals are units first
+    assert geysers(235, 120) == 0     # there is gas
 
 
 def test_a_third_forge_only_from_the_bank():

@@ -1274,11 +1274,12 @@ class Army:
         # Not enough gas: zealots keep the minerals working (only once the early cap allows them).
         zealot_ok = early_zealot_cap is None or zealots < early_zealot_cap
         floor = 100 if bot.macro.losing_early() else 300
-        if best in (U.STALKER, U.SENTRY) and bot.vespene < 50 and bot.minerals > floor and zealot_ok:
+        gas = 100 if best == U.SENTRY and config.ONLY_GAS_WAITS else 50
+        if best in (U.STALKER, U.SENTRY) and bot.vespene < gas and bot.minerals > floor and zealot_ok:
             best = U.ZEALOT
-        # Gas is short or held back for templar tech, an immortal or a phoenix: don't let minerals pile up.
-        if (bot.midgame_tech and best in (U.STALKER, U.SENTRY) and zealot_ok and bot.minerals - bot.reserve_minerals > 400
-                and not bot.can_spend(best)):
+        # Gas is short or held back for Blink, templar tech, an immortal or a phoenix: don't let minerals pile up.
+        if ((bot.midgame_tech or bot.macro.gas_for_blink) and best in (U.STALKER, U.SENTRY) and zealot_ok
+                and bot.minerals - bot.reserve_minerals > 400 and not bot.can_spend(best)):
             best = U.ZEALOT
         # Gas piling up: spend it on stalkers instead of zealots.
         if best == U.ZEALOT and core and bot.vespene > 400:

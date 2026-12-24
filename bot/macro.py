@@ -69,6 +69,7 @@ class Macro:
         self._base_pylon_at: dict[int, float] = {}                   # nexus -> when we last ordered its first pylon
         self._power_pylon_at = -99.0
         self._saved_for: U | Up | None = None                        # what `saving_for` was half a second ago
+        self.gas_for_blink = False           # only its gas is missing: kept aside, the minerals are free
         self._walker: int | None = None                              # probe on its way to a nexus we can't pay for yet
         self._walker_wanted = -99.0
         # Nexus spots that do not work. All keyed by the spot.
@@ -174,8 +175,10 @@ class Macro:
         return bool(bot.townhalls.ready) and bot.time > 60 and bot.workers.amount < config.LAST_PROBES
 
     def may_buy(self, what: U | Up) -> bool:
-        """Affordable, and not with the money for the next nexus: the army waits for that one too."""
-        if config.ALL_WAIT_FOR_NEXUS and self.saving_for is U.NEXUS:
+        """Affordable, and not with the money for the next nexus or the gas for Blink: the army waits for those too."""
+        if self.gas_for_blink and what is Up.BLINKTECH:
+            return self.bot.can_afford(what)
+        if self.gas_for_blink or config.ALL_WAIT_FOR_NEXUS and self.saving_for is U.NEXUS:
             return self.bot.can_spend(what)
         return self.bot.can_afford(what)
 
@@ -538,6 +541,7 @@ class Macro:
     async def build_structures(self) -> bool:
         bot = self.bot
         self._saved_for, self.saving_for = self.saving_for, None
+        self.gas_for_blink = False
         resp = bot.scouting.read.response
         t = bot.time
 
@@ -568,7 +572,12 @@ class Macro:
             for w in bot.workers.filter(lambda w: w.orders and w.orders[0].ability.id == AbilityId.PROTOSSBUILD_NEXUS):
                 w.stop()  # the nexus was paid for when the probe set out: this gives the 400 back
                 self._forget_base_try(w.order_target)
-            # Only what makes units sooner: another gateway, when all of them are busy and there is money for both.
+            # Only what makes units sooner. A geyser when stalkers wait for gas: we stayed on two of them until 8:30.
+            gas, minerals = config.GAS_FOR_UNITS
+            if (config.ONLY_GAS_WAITS and bot.vespene < gas and bot.minerals >= minerals
+                    and await self.assimilators()):
+                return True
+            # And another gateway, when all of them are busy and there is money for both.
             building = self.count(U.GATEWAY) - bot.structures({U.GATEWAY, U.WARPGATE}).ready.amount
             if (not bot.army.waiting_production and bot.minerals >= 250 + 150 * building
                     and self.count(U.GATEWAY) < self.gateway_target()):
@@ -578,7 +587,9 @@ class Macro:
         if (self.blink_wanted() and not self.losing_early() and bot.structures(U.TWILIGHTCOUNCIL).ready
                 and not bot.can_afford(Up.BLINKTECH)):
             self.saving_for = Up.BLINKTECH
-            return False
+            self.gas_for_blink = config.ONLY_GAS_WAITS and bot.minerals >= config.BLINK_SPARE_MINERALS
+            if not self.gas_for_blink:
+                return False
         if self.robo_waits():
             self.saving_for = self.robo_unit_wanted()
             return False
@@ -639,6 +650,8 @@ class Macro:
                 wants.append((U.FORGE, 3))
         for type_id, n in wants:
             if self.count(type_id) >= n:
+                continue
+            if self.gas_for_blink and bot.calculate_cost(type_id).vespene:
                 continue
             # Idle gateways get the money before more gateways (past 2) or a 2nd forge. The first forge,
             # twilight and robo still go through unless an all-in is coming: delaying them all cost
