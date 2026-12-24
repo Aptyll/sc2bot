@@ -58,6 +58,9 @@ class Posts:
         self._exposed_at = self._watched_at = -99.0
         self.joins = 0                       # times a big attack brought both halves together
         self.raids = 0                       # times one half was enough
+        self.their_place: Point2 | None = None      # where we saw most of their army last
+        self._looked_at = -99.0
+        self._roads: dict[tuple, list[tuple[float, float]]] = {}
 
     @property
     def ground(self) -> Ground:
@@ -190,6 +193,32 @@ class Posts:
         sc = self.bot.scouting
         expected = config.SPLIT_EXPECTED_PER_MINUTE * max(0.0, self.bot.time / 60 - 3)
         return max(sc.enemy_army_value(), 0.7 * sc.peak_enemy_army_value, expected)
+
+    def road(self, post: Point2) -> list[tuple[float, float]]:
+        """The way their army takes to this place, from the place on, a point per cell: from where we last saw most of it, or from
+        their main while we don't know where it is."""
+        now = self.bot.time
+        if now - self._looked_at >= 1.0:
+            self._looked_at = now
+            cluster = self.bot.scouting.enemy_army_cluster(max_age=config.ROAD_MEMORY)
+            least = max(config.INCOMING_VALUE, config.ROAD_SHARE * self.army.value(self.army.units()))
+            if cluster is None or cluster[1] < least:
+                self.their_place = None
+            elif self.their_place is None or self.their_place.distance_to(cluster[0]) > config.ROAD_STEP:
+                self.their_place = cluster[0]
+        if self.their_place is None:
+            return self.ground.path_to_enemy(post)
+        key = (post.rounded, self.their_place)
+        if key not in self._roads:
+            if len(self._roads) >= 12:
+                self._roads.clear()
+            self._roads[key] = self.ground.walk_between(post, self.their_place)
+        return self._roads[key] or self.ground.path_to_enemy(post)
+
+    def facing_to(self, post: Point2) -> Point2 | None:
+        """Where they come from: a point on their road some way in front of this place."""
+        road = self.road(post)
+        return Point2(road[min(config.ROAD_AHEAD, len(road) - 1)]) if len(road) > 6 else None
 
     def _way(self, a: Point2, b: Point2) -> list[tuple[float, float]]:
         if (a, b) != self._way_key:

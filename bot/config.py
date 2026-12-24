@@ -505,7 +505,7 @@ LINE_UP_VALUE = 600.0             # this much is an army...
 LINE_UP_SHARE = 0.25              # ...if it is also worth this share of ours
 LINE_UP_SEEN = 45.0               # who stands this close to us counts
 LINE_UP_FAR = _number("BULWARK_LINE_UP_FAR", 24.0)     # we take our places when the first one is this close: 5 s for stimmed marines
-LINE_UP_EVERY = 0.7               # seconds between two looks where they come from
+LINE_UP_TURN = 20.0               # degrees: the arc turns when they come from this far beside where it points
 LINE_UP_RANGE = _number("BULWARK_LINE_UP_RANGE", 6.0)  # from the edge of their group to our front row once they are here
 LINE_UP_SPACING = 1.4             # between two units...
 LINE_UP_SENTRIES = 6.0            # ...and two sentries: a shield reaches 4.5
@@ -710,6 +710,16 @@ PICKET_MIN_ARMY = 12 if GATHER else 4              # main army keeps at least th
 MAX_PICKETS = 3
 PICKET_FLEE_RATIO = 1.2           # a picket leaves when the enemy near it is worth this much more
 FORMATION_SPACING = 1.7           # spacing between units in the idle formation (splash: tanks, banelings, storms)
+# Where their army comes from (Posts.road): the walk from where we last saw most of it to where ours waits. A lookout stands on it,
+# and the army faces along it. Before, both looked towards the enemy main.
+FACE_THE_ROAD = _flag("BULWARK_FACE_THE_ROAD", True)
+ROAD_MEMORY = 90.0                # seconds since we saw it
+ROAD_SHARE = 0.25                 # worth this much of our army, otherwise it is only a group
+ROAD_STEP = 6.0                   # it has to move this far before we look at the road again
+ROAD_AHEAD = 14                   # cells: this far in front of the army is the point it faces
+ROAD_PICKET = 34                  # cells from our army to the lookout: 7 s until stimmed marines are there
+ROAD_PICKET_OFF = 18              # cells from the lookout to the middle of their army: they see 9 to 10 far
+ROAD_PICKET_LEAST = 14
 INCOMING_RADIUS = 45.0            # an enemy army seen this close to our bases, and coming closer, is a push
 INCOMING_VALUE = 300.0            # smaller groups are a raid...
 INCOMING_SHARE = 0.1              # ...and so are groups worth less than this share of our army

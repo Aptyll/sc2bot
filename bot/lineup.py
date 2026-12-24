@@ -4,11 +4,11 @@ When an army was close, everybody without an enemy near got the same target, the
 Marine and arrived one behind the other. In six recorded pushes of a practice Terran who fights like a person, 50 of his
 units shot in the first five seconds and 0 to 7 of ours: 1,300 to 1,500 lost for 250 killed.
 
-So while their army is on its way and nobody can shoot yet, ours takes its places around the spot where they will be:
-Zealots and Archons in front, Stalkers and Immortals in two rows, Sentries between them so that Guardian Shield covers the
-front row, Colossi and Templar behind. Everybody stays there and shoots what comes in range. It is over when enough of us
-have somebody in reach, when they hit us from further away than we can answer, when a base is hit, or when they don't come.
-Then the usual orders of bot/army.py (`_micro`) take over.
+So against Terran our army waits in an arc across the road their army takes (`stand`; Posts.road knows the road): Zealots and
+Archons in front, Stalkers and Immortals in rows, Sentries between them so that Guardian Shield covers the front row, Colossi
+and Templar behind. When they come close (`run`), the arc turns to them, and everybody stays there and shoots what comes in
+range. It is over when enough of us have somebody in reach, when they hit us from further away than we can answer, when a base
+is hit, or when they don't come. Then the usual orders of bot/army.py (`_micro`) take over.
 
 The functions at the top are plain geometry, so they are unit tested.
 """
@@ -18,6 +18,7 @@ from __future__ import annotations
 import logging
 import math
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -73,8 +74,29 @@ def gaps(ours: np.ndarray, theirs: np.ndarray) -> np.ndarray:
     return np.hypot(ours[:, None, 0] - theirs[None, :, 0], ours[:, None, 1] - theirs[None, :, 1]).min(axis=1)
 
 
+def _turn(a: Point2, b: Point2) -> float:
+    """Degrees between two directions."""
+    d = abs(math.degrees(math.atan2(a.y, a.x) - math.atan2(b.y, b.x))) % 360
+    return min(d, 360 - d)
+
+
 def _xy(units: Sequence[Unit]) -> np.ndarray:
     return np.array([(u.position.x, u.position.y) for u in units], dtype=float).reshape(-1, 2)
+
+
+def give(units: Sequence[Unit], places: Sequence[Pos]) -> dict[int, Point2]:
+    """Unit tag -> place, so that all of them together walk the least."""
+    if not units or not places:
+        return {}
+    away = _xy(units)[:, None] - np.array(places)[None]
+    return {units[i].tag: Point2(places[k]) for i, k in zip(*linear_sum_assignment((away ** 2).sum(axis=2)))}
+
+
+@dataclass
+class Arc:
+    middle: Point2                  # of the front row
+    focus: Point2                   # where they will be
+    places: dict[int, Point2]       # unit tag -> its place
 
 
 class LineUp:
@@ -83,9 +105,8 @@ class LineUp:
         self.bot = army.bot
         self.on = config.LINE_UP
         self.count = 0
-        self.middle: Point2 | None = None       # of our front row, None: we are not lined up
-        self._places: dict[int, Point2] = {}
-        self._planned_at = -99.0
+        self.middle: Point2 | None = None       # of our front row, None: nobody is coming
+        self._arcs: dict[int, Arc] = {}         # -1: everybody, 0 and 1: the halves at two bases
         self._since = -99.0                     # when it began
         self._near_at = -99.0                   # when an army was this close last...
         self._over = False                      # ...and we are done with lining up against it
@@ -93,18 +114,32 @@ class LineUp:
         self._health = 0.0
         self._came: list[tuple[float, float]] = []      # (time, distance) of the last two seconds
 
+    def _wanted(self, army: Units) -> bool:
+        return (self.on and self.bot.time >= config.LINE_UP_FROM and army.amount >= config.LINE_UP_UNITS
+                and self.bot.macro.enemy_race() is Race.Terran)
+
+    def stand(self, army: Units, center: Point2, facing: Point2, group: int = -1) -> bool:
+        """Nothing is near: wait in the arc. False: not our job, or there is no room for one here."""
+        if not self._wanted(army) or center.distance_to(facing) < 2:
+            return False
+        middle = center.towards(facing, 1.5)
+        arc = self._arc(army, middle, middle.towards(facing, config.LINE_UP_RANGE + SPREAD_MOST), config.FORMATION_SPACING, group)
+        if arc is None:
+            return False
+        for u in army:
+            if u.distance_to(arc.places[u.tag]) > 1.2:
+                u.move(arc.places[u.tag])
+        return True
+
     def run(self, army: Units) -> bool:
-        """Gives everybody in the army an order. False: nothing to line up against, or not any more."""
-        if (self.on and self.bot.time >= config.LINE_UP_FROM and self.bot.macro.enemy_race() is Race.Terran
-                and self._stands(army)):
+        """An army comes: gives everybody an order. False: nothing to line up against, or not any more."""
+        if self._wanted(army) and self.bot.townhalls and self._stands(army):
             return True
-        self.middle, self._places = None, {}
+        self.middle = None
         return False
 
     def _stands(self, army: Units) -> bool:
         bot, now = self.bot, self.bot.time
-        if army.amount < config.LINE_UP_UNITS or not bot.townhalls:
-            return False
         body = self.army._body(army)
         center = Point2.center([u.position for u in body])
         foes = [e for e in self.army._enemies_around(center, config.LINE_UP_SEEN, memory=4.0) if not e.is_flying and not e.is_structure]
@@ -113,7 +148,7 @@ class LineUp:
         here, there = _xy(body), _xy(foes)
         away = gaps(there, here)
         gap, first = float(away.min()), foes[int(away.argmin())].position
-        if gap > config.LINE_UP_FAR:
+        if gap > config.LINE_UP_FAR + (0 if self.middle is None else 6):
             return False
         if now - self._near_at > config.LINE_UP_AGAIN:
             self._over, self._hit_at, self._since, self._health, self._came = False, None, now, 0.0, []
@@ -127,12 +162,22 @@ class LineUp:
             if self.middle is not None:
                 log.info("[%s] line up: over, %s", bot.time_formatted, why)
             return False
+        group = [e.position for e in foes if e.position.distance_to(first) < 9]
+        them = Point2.center(group)
         if self.middle is None:
             self.count += 1
-        if self.middle is None or now - self._planned_at >= config.LINE_UP_EVERY or any(u.tag not in self._places for u in army):
-            self._planned_at = now
-            self._plan(army, center, [e.position for e in foes if e.position.distance_to(first) < 9], gap)
-        self._order(army)
+            self.middle = self._middle(center, them, gap)
+            waited = self._arcs.get(-1)
+            if waited is not None and waited.middle.distance_to(self.middle) < 6:
+                self.middle = waited.middle     # we stand there already
+            log.info("[%s] line up at (%.0f, %.0f) against an army at (%.0f, %.0f), %.0f away", bot.time_formatted,
+                     *self.middle, *them, gap)
+        spread = min(SPREAD_MOST, sum(p.distance_to(them) for p in group) / len(group))
+        arc = self._arc(army, self.middle, self.middle.towards(them, config.LINE_UP_RANGE + spread), config.LINE_UP_SPACING)
+        if arc is None:
+            self._over = True
+            return False
+        self._order(army, arc)
         return True
 
     def _is_an_army(self, foes: list[Unit], army: Units) -> bool:
@@ -163,16 +208,14 @@ class LineUp:
             return "they don't come"
         return None
 
-    def _plan(self, army: Units, center: Point2, group: list[Point2], gap: float) -> None:
+    def _arc(self, army: Units, middle: Point2, focus: Point2, spacing: float, group: int = -1) -> Arc | None:
+        """Everybody gets a place. They keep it until somebody is new or the arc turns: moving them around while the first shots
+        fall is worse than an arc that points a little to the side. None: there is no room."""
+        old = self._arcs.get(group)
+        if (old is not None and all(u.tag in old.places for u in army) and old.middle.distance_to(middle) < 3
+                and _turn(old.focus - old.middle, focus - middle) < config.LINE_UP_TURN):
+            return old
         bot = self.bot
-        them = Point2.center(group)
-        if self.middle is None:
-            self.middle = self._middle(center, them, gap)
-            log.info("[%s] line up at (%.0f, %.0f) against an army at (%.0f, %.0f), %.0f away", bot.time_formatted,
-                     *self.middle, *them, gap)
-        middle = self.middle
-        spread = min(SPREAD_MOST, sum(p.distance_to(them) for p in group) / len(group))
-        focus = middle.towards(them, config.LINE_UP_RANGE + spread)
         height = bot.get_terrain_z_height(middle)
 
         def free(x: float, y: float) -> bool:
@@ -184,19 +227,20 @@ class LineUp:
             kind = ("front" if u.type_id in FRONT else "rows" if u.type_id in ROWS else "sentries" if u.type_id is U.SENTRY
                     else "behind")
             kinds[kind].append(u)
-        gap_ = config.LINE_UP_SPACING
-        wide = config.LINE_UP_ANGLE
-        behind = middle.towards(them, -gap_)
+        wide, radius = config.LINE_UP_ANGLE, middle.distance_to(focus)
+        behind = middle.towards(focus, -spacing)
         sentries = arc_places(focus, behind, len(kinds["sentries"]), config.LINE_UP_SENTRIES, wide, free)
-        rows = arc_places(focus, middle, len(kinds["rows"]), gap_, wide, free, sentries)
-        deep = max((math.dist(p, focus) for p in rows), default=middle.distance_to(focus)) - middle.distance_to(focus)
-        self._places = {}
-        self._give(kinds["front"], arc_places(focus, middle.towards(them, 1.5), len(kinds["front"]), 1.2, wide, free))
-        self._give(kinds["sentries"], sentries)
-        self._give(kinds["rows"], rows)
-        self._give(kinds["behind"], arc_places(focus, middle.towards(them, -deep - 1.6), len(kinds["behind"]), 2.5, wide, free))
-        for u in army:
-            self._places.setdefault(u.tag, behind)      # more units than places
+        rows = arc_places(focus, middle, len(kinds["rows"]), spacing, wide, free, sentries)
+        if len(rows) < len(kinds["rows"]):
+            return None
+        deep = max((math.dist(p, focus) for p in rows), default=radius) - radius
+        places = {u.tag: behind for u in army}      # if there are more units than places
+        places |= give(kinds["front"], arc_places(focus, middle.towards(focus, 1.5), len(kinds["front"]), 1.2, wide, free))
+        places |= give(kinds["sentries"], sentries)
+        places |= give(kinds["rows"], rows)
+        places |= give(kinds["behind"], arc_places(focus, middle.towards(focus, -deep - 1.6), len(kinds["behind"]), 2.5, wide, free))
+        self._arcs[group] = Arc(middle, focus, places)
+        return self._arcs[group]
 
     def _middle(self, center: Point2, them: Point2, gap: float) -> Point2:
         """Where the front row stands: in front of the base they come for if we get there before them, else where we are."""
@@ -207,21 +251,13 @@ class LineUp:
             return center.towards(goal, walk)
         return center.towards(them, 2.5)
 
-    def _give(self, units: list[Unit], places: list[Pos]) -> None:
-        """Everybody gets one so that all of them together walk the least."""
-        if not units or not places:
-            return
-        away = _xy(units)[:, None] - np.array(places)[None]
-        for i, k in zip(*linear_sum_assignment((away ** 2).sum(axis=2))):
-            self._places[units[i].tag] = Point2(places[k])
-
-    def _order(self, army: Units) -> None:
+    def _order(self, army: Units, arc: Arc) -> None:
         a, bot = self.army, self.bot
         enemies = a.enemy_fighters().filter(lambda e: e.can_be_attacked)
         fighters = army.exclude_type(U.SENTRY)
         for u in army:
             near = enemies.closer_than(13, u)
-            place = self._places[u.tag]
+            place = arc.places[u.tag]
             if near:
                 if u.type_id is U.SENTRY and a.cast_shield(u, army, fighters, near):
                     continue

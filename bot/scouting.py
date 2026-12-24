@@ -402,15 +402,12 @@ class Scouting:
                     if s.type_id not in WORKERS and s.type_id not in NOT_ARMY and now - s.last_seen <= max_age]
         if not fighters:
             return None
-        best = None
-        for a in fighters:
-            group = [s for s in fighters if s.position.distance_to(a.position) < 12]
-            value = sum(s.value for s in group)
-            if best is None or value > best[1]:
-                n = len(group)
-                center = Point2((sum(s.position.x for s in group) / n, sum(s.position.y for s in group) / n))
-                best = (center, value, max(s.last_seen for s in group))
-        return best
+        where = np.array([(s.position.x, s.position.y) for s in fighters])
+        value = np.array([s.value for s in fighters])
+        together = np.hypot(*(where[:, None] - where[None, :]).transpose(2, 0, 1)) < 12
+        group = together[int((together @ value).argmax())]
+        center = Point2(tuple(float(c) for c in where[group].mean(axis=0)))
+        return center, float(value[group].sum()), max(s.last_seen for s, inside in zip(fighters, group) if inside)
 
     def could_be_at(self, where: Point2, max_age: float) -> float:
         """Value of the enemy fighters seen in the last `max_age` seconds that stand here, or had the time to walk here since."""

@@ -1144,11 +1144,10 @@ class Army:
 
     # -------------------------------------------------------------- pickets --
     def picket_spots(self) -> list[Point2]:
-        """Places one stalker each should watch: our next expansion, the attack path, the base after next."""
+        """Places one stalker each should watch: the road their army takes, our next expansion, the base after next."""
         bot = self.bot
         enemy_main = bot.scouting.enemy_main_guess
         rally = self.rally_point()
-        enat = bot.scouting.enemy_natural() or enemy_main
         known = [s.position for s in bot.scouting.structures.values()]
         free = [
             loc for loc in bot.expansion_locations_list
@@ -1157,20 +1156,35 @@ class Army:
             and loc.distance_to(bot.start_location) < loc.distance_to(enemy_main)
         ]
         free.sort(key=lambda loc: loc.distance_to(bot.start_location))
+        future = [loc.towards(enemy_main, PICKET_OFFSET) for loc in free[:2]]
+        roads = self._road_spots(rally)
+        # Their army in the middle of the map is seconds away, a base we don't have yet can wait.
+        first = roads if self.posts.their_place is not None else []
         spots: list[Point2] = []
-        if free:
-            spots.append(free[0].towards(enemy_main, PICKET_OFFSET))
-        # On the road their army takes to each army post. Further out once the army can spare the unit.
-        share = 0.5 if self.units().amount >= 16 else 0.35
-        for post in self.posts.posts or [rally]:
-            road = self.posts.ground.path_to_enemy(post)
-            path = (Point2(road[int(share * (len(road) - 1))]) if road
-                    else rally.towards(enat, rally.distance_to(enat) * share))
-            if not any(path.distance_to(p) < 10 for p in spots):
-                spots.append(path)
-        if len(free) > 1:
-            spots.append(free[1].towards(enemy_main, PICKET_OFFSET))
+        for spot in [*first, *future[:1], *roads, *future[1:]]:
+            if not any(spot.distance_to(p) < 10 for p in spots):
+                spots.append(spot)
         return spots[: config.MAX_PICKETS]
+
+    def _road_spots(self, rally: Point2) -> list[Point2]:
+        """On the road their army takes to each army post.
+
+        From where we last saw it: a push of 70 units once walked the last 40 cells between three of our lookouts, who watched the
+        road from the enemy main, and we saw it 3 cells before it hit us. Nobody knows where it is: the road from their main, further
+        out once the army can spare the unit.
+        """
+        posts, out = self.posts, []
+        for post in posts.posts or [posts.middle or rally]:
+            road = posts.road(post)
+            if posts.their_place is not None:
+                k = min(config.ROAD_PICKET, len(road) - 1 - config.ROAD_PICKET_OFF)
+                if k < config.ROAD_PICKET_LEAST:
+                    continue        # so close that the army sees them itself
+            else:
+                k = int((0.5 if self.units().amount >= 16 else 0.35) * (len(road) - 1))
+            if road:
+                out.append(Point2(road[k]))
+        return out
 
     def _release_pickets(self) -> None:
         for tag in [t for t, r in self.detached.items() if r == "picket"]:
@@ -1277,7 +1291,6 @@ class Army:
         if bot.time - self._formation_at.get(group, -99.0) < 1.0:
             return
         self._formation_at[group] = bot.time
-        enemy = facing or bot.scouting.enemy_main_guess
         front = army.of_type({U.ZEALOT, U.IMMORTAL, U.ARCHON})
         mid = army.of_type(U.STALKER)
         back = army.of_type({U.SENTRY, U.COLOSSUS, U.HIGHTEMPLAR, U.DISRUPTOR} | AIR_TYPES)
@@ -1293,6 +1306,9 @@ class Army:
                 for u in free:  # more units than spots: stay close
                     if u.distance_to(center) > 5:
                         u.move(center)
+            return
+        enemy = config.FACE_THE_ROAD and self.posts.facing_to(center) or facing or bot.scouting.enemy_main_guess
+        if self.line_up.stand(army, center, enemy, group):
             return
         groups = [g for g in (front, mid, back) if g]
         slots = self.formation_slots(center, enemy, [g.amount for g in groups])
