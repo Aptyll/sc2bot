@@ -70,6 +70,7 @@ from bot.skirmish import Skirmish
 from bot.spies import Spies
 from bot.split import gathered
 from bot.strike import Strike, lead_needed, should_press
+from bot.tempests import TempestHunt
 from bot.warpin import WarpIn
 from bot.way_home import WayHome
 from bot.worm import Worms
@@ -124,7 +125,7 @@ PICKET_OFFSET = 7
 ROLES_OF = {
     "strike": {"strike"}, "home_guard": {"homeguard"}, "runby": {"runby"}, "spies": {"spy"}, "worms": {"worm"}, "hunters": {"hunt"},
     "rovers": {"rover"}, "pickets": {"picket"}, "vision": {"tower", "poke"}, "walk_home": {"homeward"}, "early_posts": {"guard"},
-    "gate": {"gate"}, "airwatch": {"airwatch"}, "shipwatch": {"shipwatch"}, "drops": {"dropguard"},
+    "gate": {"gate"}, "airwatch": {"airwatch"}, "shipwatch": {"shipwatch"}, "drops": {"dropguard"}, "tempests": {"tempests"},
 }
 
 
@@ -200,6 +201,7 @@ class Army:
         self.drops = Drops(self)          # loaded transports on their way into our bases
         self.airwatch = AirWatch(self)    # mutalisks: some Stalkers wait for them between the inner mineral lines
         self.shipwatch = ShipWatch(self)  # the same for Battlecruisers, and Stalkers before everything else
+        self.tempests = TempestHunt(self)  # Stalkers that go after Tempests until those are dead
         self.way_home = WayHome(self)
         self.strike = Strike(self)
         self._alarm_until = -99.0         # lookouts stay with the army until then
@@ -618,7 +620,7 @@ class Army:
 
     def prey(self) -> frozenset[int]:
         """Enemies that a group of its own deals with. Everybody else takes no notice of them."""
-        return self.airwatch.prey | self.shipwatch.prey
+        return self.airwatch.prey | self.shipwatch.prey | self.tempests.prey
 
     def _with_recent(self, threats: Units) -> Units:
         """The threats, and those that went out of sight a moment ago. One step into the fog used to end the alarm: in
@@ -718,6 +720,7 @@ class Army:
         run("drops", self.drops.meet, threats)
         threats = run("airwatch", self.airwatch.step, threats, otherwise=threats)
         threats = run("shipwatch", self.shipwatch.step, threats, otherwise=threats)
+        threats = run("tempests", self.tempests.step, threats, otherwise=threats)
         for_the_army = run("home_guard", self._home_guard, threats, otherwise=threats)
         fighters = self._without_onlookers(self.enemy_fighters())
         run("recall", self.recall.step)

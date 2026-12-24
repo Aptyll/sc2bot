@@ -1569,6 +1569,22 @@ SHIP_WITH_ARMY = 0.6              # a ground army beside them, worth this share 
 SHIP_BUSY = 3.0                   # once the watch had to help the army it does so for this many seconds at least
 SHIP_GROUND = 0.5                 # one at another base, worth this share of them: only as many as needed go for the ships
 SHIP_PYLON_SPARE = 8              # supply more than usual: pylons are what they shoot after the probes
+
+# Tempests that keep out of our reach (bot/tempests.py): all free Stalkers go after them and don't turn round.
+TEMPEST_HUNT = _flag("BULWARK_TEMPEST_HUNT", True)
+TEMPEST_GO = 1.3                  # go when we are this many times stronger than what is there, cannons and batteries too...
+TEMPEST_STAY = 0.7                # ...and go on down to this
+TEMPEST_FROM = 34.0               # they are near us when this close to one of our buildings...
+TEMPEST_REACH = 13.0              # ...or to one of our units
+TEMPEST_CALL = 45.0               # Stalkers within this come along...
+TEMPEST_NEAR = 18.0               # ...and these count as there: this close to the first of us
+TEMPEST_MEMORY = 4.0              # seconds we go on for when they are out of sight
+TEMPEST_WITH_ARMY = 0.6           # others beside them, worth this share of them: that is their army, and it meets all of ours
+TEMPEST_ELSEWHERE = 0.3           # attackers somewhere else, worth this share of the hunters: nobody leaves
+TEMPEST_PATIENCE = 12.0           # nobody has hit one for this long: they are where we can't follow...
+TEMPEST_REST = 10.0               # ...and we stay at home for this long
+TEMPEST_SHOT = 7.8                # a Stalker shoots this far at one, from center to center
+TEMPEST_HURT = 0.6                # with no shields and less than this share of its health a Stalker blinks out
 # Loaded Medivacs, Warp Prisms and Overlords that come without their army (bot/drops.py).
 DROPS = _flag("BULWARK_DROPS", True)
 DROP_LOAD = 400.0                 # a full one: eight Marines, four Zealots, sixteen Zerglings
