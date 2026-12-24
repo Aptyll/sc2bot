@@ -180,6 +180,8 @@ class Macro:
         if not casters:
             return
         targets: list[Unit] = []
+        if bot.scouting.read.response.need_detection and not bot.units({U.OBSERVER, U.OBSERVERSIEGEMODE}):
+            targets += [r for r in bot.structures(U.ROBOTICSFACILITY).ready if not r.is_idle]
         if self.under_threat():
             targets += [g for g in bot.structures({U.WARPGATE, U.GATEWAY}).ready if not g.is_idle or g.type_id == U.WARPGATE]
         targets += [s for s in bot.structures(U.TWILIGHTCOUNCIL).ready
@@ -304,8 +306,9 @@ class Macro:
             observers = bot.units({U.OBSERVER, U.OBSERVERSIEGEMODE}).amount + bot.already_pending(U.OBSERVER)
             prisms = bot.units({U.WARPPRISM, U.WARPPRISMPHASING}).filter(lambda u: not u.is_hallucination).amount
             prisms += bot.already_pending(U.WARPPRISM)
-            if observers < self._observers_wanted and bot.can_afford(U.OBSERVER):
-                robo.train(U.OBSERVER)
+            if observers < self._observers_wanted and (observers < 1 or bot.can_afford(U.OBSERVER)):
+                if bot.can_afford(U.OBSERVER):  # the first one is waited for: a prism used to go first when gas was short
+                    robo.train(U.OBSERVER)
             elif prisms < 1 and bot.time > 300 and bot.can_afford(U.WARPPRISM):
                 robo.train(U.WARPPRISM)
             else:
@@ -516,7 +519,11 @@ class Macro:
             wants.append((U.FORGE, 1))
         if config.PHOENIX_GUARDS and t > self.stargate_time():
             wants.append((U.STARGATE, 1))
-        if t > 330 or resp.need_detection:
+        if resp.need_detection:
+            # First of all, even with idle gateways. It used to come after forge and stargate: yenniku's banshee killed 29
+            # probes in 48 s before our observer was there.
+            wants.insert(0, (U.ROBOTICSFACILITY, 1))
+        elif t > 330:
             wants.append((U.ROBOTICSFACILITY, 1))
         if (bot.midgame.templar and t > config.TEMPLAR_TIME and self.bases >= 3 and not self.under_threat()
                 and self.upgrade_state(Up.BLINKTECH) > 0  # Blink first: stalkers are the core
@@ -541,7 +548,8 @@ class Macro:
                                       U.TEMPLARARCHIVE)
                           and self.count(type_id) < (2 if type_id == U.FORGE else 1))
             early_gate = type_id == U.GATEWAY and self.count(U.GATEWAY) < 2
-            if bot.army.production_starved() and not early_gate and not (
+            blind = type_id == U.ROBOTICSFACILITY and resp.need_detection
+            if bot.army.production_starved() and not early_gate and not blind and not (
                     first_tech and (type_id == U.TWILIGHTCOUNCIL or not self.under_threat())):
                 continue
             if not bot.can_afford(type_id):
