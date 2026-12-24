@@ -35,7 +35,7 @@ from sc2.unit import Unit
 from sc2.units import Units
 
 from bot import config
-from bot.build_read import LIFTED, WORKERS
+from bot.build_read import LIFTED, TOWNHALLS, WORKERS
 from bot.combat import Side, Stance, battery_hp, choose_point, decide, probes_needed, sentry_cap, strength_ratio
 from bot.engage import DIVE_TARGETS, Engage
 from bot.posts import VISION_ROLES, Posts, RoverDuty
@@ -766,6 +766,10 @@ class Army:
         if config.LEAD:
             # Buildings that lifted off may hang where we can't walk: the army would stand under them forever.
             structures = [s for s in structures if s.type_id not in LIFTED or bot.in_pathing_grid(s.position)]
+            if self.closing_out():
+                # Bases first: with the workers dead nothing new comes. Closest building first took 4 to 6 minutes on
+                # the ladder, with a full army against next to nothing, because their economy kept going.
+                structures = [s for s in structures if s.type_id in TOWNHALLS] or structures
         if structures:
             return min(structures, key=lambda s: s.position.distance_to(origin)).position
         # Nothing known left: hunt. Go to the base location we have not looked at for the longest.
