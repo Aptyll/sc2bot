@@ -195,6 +195,14 @@ def test_a_fresh_natural_is_dropped_once_hidden_barracks_are_found():
     assert not read_build(snap(time=93, bases=1, structures=lone, structures_near_us=hidden)).response.drop_natural
 
 
+def test_a_fresh_natural_is_dropped_when_the_money_is_missing_at_their_home():
+    one = Counter({U.COMMANDCENTER: 1, U.BARRACKS: 1})
+    kw = dict(time=96, bases=1, natural_seen_at=92, main_share_since=lambda since: 0.7)
+    assert read_build(snap(structures=one, **kw)).response.drop_natural
+    assert not read_build(snap(structures=one + Counter({U.REFINERY: 1}), **kw)).response.drop_natural
+    assert not read_build(snap(structures=one, searched_our_half=True, **kw)).response.drop_natural
+
+
 def test_hidden_production_is_a_proxy_and_does_not_make_their_main_look_normal():
     s = snap(time=150, bases=1, structures=Counter({U.COMMANDCENTER: 1, U.BARRACKS: 2}), structures_near_us=Counter({U.BARRACKS: 2}))
     assert read_build(s).has(Signal.PROXY)

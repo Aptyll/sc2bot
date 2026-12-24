@@ -259,9 +259,9 @@ def read_build(s: EnemySnapshot) -> BuildRead:
     # gateways the proxy read came 3 seconds after we had placed the nexus.
     if config.HOLD_NATURAL and s.race != "Zerg" and 55 <= s.time < config.FIRST_LOOK_BY and production_at_home(s) == 0:
         r.response.hold_natural = True
-    # Two or more of them, and we know where: this is no feint.
-    if (config.HOLD_NATURAL and r.has(Signal.PROXY) and s.time < config.DROP_NATURAL_UNTIL
-            and _count(s.structures_near_us, PRODUCTION) and _count(s.structures, PRODUCTION) >= 2):
+    # Two or more of them with one that we have seen near us, or the money is missing at home: this is no feint.
+    found = _count(s.structures_near_us, PRODUCTION) and _count(s.structures, PRODUCTION) >= 2
+    if config.HOLD_NATURAL and r.has(Signal.PROXY) and s.time < config.DROP_NATURAL_UNTIL and (found or money_missing(s)):
         r.response.drop_natural = True
     return r
 

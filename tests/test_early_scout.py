@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from bot.early_scout import Threat, along, danger, descend, lanes, safe_step, tour
+from bot.early_scout import Threat, along, danger, descend, hiding_worth, lanes, safe_step, tour
 from bot.wall import bfs
 
 GRIDS = sorted((Path(__file__).parent / "data" / "walls").glob("*.npz"))
@@ -35,6 +35,20 @@ def test_tour_sees_the_asked_share_and_stays_on_the_allowed_ground():
     seen = sum(any(math.dist(c, s) <= 8.0 for s in stops) for c in ground)
     assert seen >= 0.88 * len(ground)
     assert all(walk[int(s.y), int(s.x)] for s in stops)
+
+
+def test_tour_goes_to_the_valuable_ground_first():
+    walk = open_field()
+    near = {(x, y): 0.15 for x in range(12, 22) for y in range(12, 22)}
+    far = {(x, y): 1.0 for x in range(40, 50) for y in range(12, 22)}
+    entry = (11, 16)
+    assert tour(walk, set(near) | set(far), entry)[0].x < 25
+    first = tour(walk, near | far, entry, least=2.5)[0]
+    assert first.x > 35
+
+
+def test_hidden_buildings_are_expected_on_the_way_to_us():
+    assert hiding_worth(33, 13) > hiding_worth(40, 30) > hiding_worth(40, 60) == hiding_worth(16, 5) == hiding_worth(50, 5)
 
 
 def test_tour_of_nothing_is_empty():

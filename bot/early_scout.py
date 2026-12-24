@@ -81,16 +81,18 @@ def lanes(shape: tuple[int, int], townhall, resources, width: float = LANE_WIDTH
     return out
 
 
-def tour(walk: np.ndarray, ground: set[Cell], entry: Cell, share: float = 0.9, sight: float = SIGHT,
-         most: int = 14) -> list[Point2]:
+def tour(walk: np.ndarray, ground: set[Cell] | dict[Cell, float], entry: Cell, share: float = 0.9, sight: float = SIGHT,
+         most: int = 14, least: float = 12) -> list[Point2]:
     """Places to stand so that this share of `ground` has been in view, in walking order from `entry`.
 
-    Greedy: the next stop is the one that shows the most new ground per step of the way there. Stops and ways
-    stay on `walk`, so whoever calls this leaves out the cells to keep off.
+    Greedy: the next stop is the one that shows the most new ground per step of the way there, `least` or more.
+    A dict says how much each cell is worth. Stops and ways stay on `walk`, so whoever calls this leaves out the cells
+    to keep off.
     """
     if not ground:
         return []
     cells = np.array(sorted(ground))
+    worth = np.array([ground[tuple(c)] for c in cells] if isinstance(ground, dict) else [1.0] * len(cells))
     left = np.ones(len(cells), dtype=bool)
     room = roomy(walk)
     spots = np.array([c for c in cells[::3] if room[c[1], c[0]]])
@@ -98,12 +100,12 @@ def tour(walk: np.ndarray, ground: set[Cell], entry: Cell, share: float = 0.9, s
         return []
     sees = np.hypot(spots[:, None, 0] - cells[None, :, 0], spots[:, None, 1] - cells[None, :, 1]) <= sight
     here, out = entry, []
-    while left.sum() > (1.0 - share) * len(cells) and len(out) < most:
-        gain = (sees & left).sum(axis=1)
+    while worth[left].sum() > (1.0 - share) * worth.sum() and len(out) < most:
+        gain = sees[:, left] @ worth[left]
         steps = bfs(walk, [here])[spots[:, 1], spots[:, 0]].astype(float)
         steps[steps < 0] = np.inf
         best = int(np.argmax(gain / (steps + 6.0)))
-        if gain[best] < 12 or not np.isfinite(steps[best]):
+        if gain[best] < least or not np.isfinite(steps[best]):
             break
         here = (int(spots[best][0]), int(spots[best][1]))
         out.append(Point2((here[0] + 0.5, here[1] + 0.5)))
@@ -571,6 +573,18 @@ class EarlyScout:
             self.tag = None
 
 
+def hiding_worth(steps: int, detour: int) -> float:
+    """How much the search wants to see a place this far from our natural and this far off the way between the naturals.
+
+    On the ladder hidden barracks stood 29 to 39 steps from our natural and 6 to 13 off the way, hidden stargates 38 to
+    43 and 30 off the way.
+    """
+    nearest, furthest = config.SCOUT_PROXY_USUAL
+    if not nearest <= steps <= furthest or detour > config.SCOUT_PROXY_DETOUR[1]:
+        return 0.15
+    return 1.0 if detour <= config.SCOUT_PROXY_DETOUR[0] else 0.5
+
+
 def send_home(bot: BulwarkBot, tag: int) -> None:
     bot.reserved_workers.discard(tag)
     probe = bot.workers.find_by_tag(tag)
@@ -611,20 +625,22 @@ class ProxySearch:
                 and self.scout.main_share(config.ONE_BASE_FROM) >= 0.6)
 
     def plan(self) -> list[Point2]:
-        """The round: building ground on our side of the map that we don't see anyway."""
+        """The round: building ground on our side of the map that we don't see anyway, the likely places first."""
         bot = self.bot
         sc = self.scout
         natural = bot.natural or bot.start_location
         near = sc.distances(natural)
         theirs = sc.distances(bot.scouting.enemy_natural() or bot.scouting.enemy_main_guess)
+        detour = near + theirs - (near + theirs)[(near >= 0) & (theirs >= 0)].min(initial=999)
         own_main = main_ground(sc.place, tuple(bot.start_location))
         visible = bot.state.visibility.data_numpy
         ys, xs = np.nonzero(sc.place & (near >= 14) & (near <= config.SCOUT_PROXY_REACH) & (near < theirs) & (visible != 2))
-        ground = {(int(x), int(y)) for x, y in zip(xs, ys)} - own_main
+        ground = {(x, y): hiding_worth(near[y, x], detour[y, x])
+                  for x, y in zip(xs.tolist(), ys.tolist()) if (x, y) not in own_main}
         start = nearest_walkable(sc.walk, (int(natural.x), int(natural.y)), radius=8)
         if start is None:
             return []
-        return tour(sc.walk, ground, start, share=0.92, most=20)
+        return tour(sc.walk, ground, start, share=0.92, most=20, least=2.5)
 
     def step(self) -> None:
         bot = self.bot
