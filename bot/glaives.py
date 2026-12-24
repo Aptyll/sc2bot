@@ -9,17 +9,23 @@ In staged fights 10 Adepts beat 36 fast zerglings and 8 of them lived. Stalkers 
 
 What the recordings say about how to do it (research/atlas.md):
 - Drones first: from 47 at 5:30 to 24 at 7:00 in the won games. Every wave of zerglings that comes to stop it dies on the way.
-- Together: in the lost games the same number of Adepts walked over in groups of one to four. Here 12 leave together, and a handful that lost
-  the others goes home and leaves again with the next ones.
+- Together: in the lost games the same number of Adepts walked over in groups of one to four. Here 16 leave together, later ones in groups of
+  8, and a handful that lost the others goes home and leaves again with the next ones.
+- Shades: drones run from Adepts and are faster. They stay near their base and wait ten steps away, all in one place, and there the shades go.
 - It never stops: new ones all the time, out of six gateways, and nothing else is bought until 6:00.
 
 Without the Stargate and the Void Ray that Deimos builds first, the Glaives are done a minute sooner, at about 4:15, and 16 Adepts are out at 4:40.
+
+First real match with it (2026-12-24): lost at 12:17. 23 Adepts stood at Atlas's third base when it died at 5:17, with 47 drones and 39 zerglings
+left. We called the attack off then, because no other base had been seen yet, and before that the group shot at the hatchery for 20 seconds while
+9 drones stood 11 steps away. Later ones that followed in groups of 3 or 4 were hunted down. All of that is repaired here.
 
 How the group walks and fights comes from bot/four_gate.py. Here is what is bought, and whom it goes for.
 """
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING
 
 from sc2.ids.ability_id import AbilityId
@@ -49,6 +55,10 @@ class Glaives(FourGate):
         self._empty: dict[Point2, float] = {}  # base of theirs -> when we stood there and saw no drone any more
         self._gone: set[Point2] = set()
         self._quiet_since: float | None = None
+        self._cast: dict[int, float] = {}      # Adept -> when it sent its last shade
+        self._jumps: list[dict] = []           # shades on their way: who sent them, where to, when they jump
+        self._bold = False                     # few zerglings around: drones first
+        self._waits = -99.0                    # when the group last stood still for those behind it
 
     def on_start(self) -> None:
         super().on_start()
@@ -182,19 +192,155 @@ class Glaives(FourGate):
 
     def _enough_to_leave(self) -> tuple[int, int]:
         """How many leave our base together: (the first group, later ones). The first one gets there when the upgrade is done."""
-        first = config.GLAIVES_LEAVE if self.glaives() >= config.GLAIVES_LEAVE_WITH else 99
-        return first, config.GLAIVES_PACK
+        first = config.GLAIVES_LEAVE if self.bot.time < config.GLAIVES_LEAVE_AT else config.GLAIVES_LEAVE_LATE
+        return first if self.glaives() >= config.GLAIVES_LEAVE_WITH else 99, config.GLAIVES_PACK
 
     def _attack(self, out: list[Unit], all_of_us: int) -> None:
         """A handful that lost the others goes home and leaves again with the next ones: in Deimos's lost games they died in small groups."""
         ball = self._packs(out)[0]
         middle = Point2.center([u.position for u in ball])
-        if len(ball) < config.GLAIVES_TOO_FEW and self.gone and not self._foes(middle, 15) and len(ball) < all_of_us:
+        if len(ball) < config.GLAIVES_TOO_FEW and self.gone and not self._foes(middle, 15) and len(ball) < all_of_us and self._may_step_back(middle):
             self._say("only %d together at %s, they wait for the others at home", len(ball), middle.rounded)
             self._sent.clear()
             self.gone = False
             return
-        super()._attack(out, all_of_us)
+        if not self._wait_for_the_last(ball, out, middle):
+            super()._attack(out, all_of_us)
+
+    def _wait_for_the_last(self, ball: list[Unit], out: list[Unit], middle: Point2) -> bool:
+        """Before the first shades go: 16 on a long walk become 12 and 4, and the 4 fight alone while the others jump. They catch up first."""
+        now, near = self.bot.time, min((middle.distance_to(p) for p in self._their_bases()), default=0.0)
+        if not config.GLAIVES_SHADE_FAR < near < config.GLAIVES_SHADE_FAR + 14 or self._foes(middle, 15):
+            return False
+        in_it = {u.tag for u in ball}
+        late = [u for u in out if u.tag not in in_it and u.distance_to(middle) < 25]
+        if not late or config.GLAIVES_WAIT < now - self._waits < 30:
+            return False
+        if now - self._waits >= 30:
+            self._waits = now
+            self._say("%d wait for %d behind them", len(ball), len(late))
+        for u in ball + late:
+            if u.distance_to(middle) > 2:
+                u.move(middle)
+        return True
+
+    def _may_step_back(self, middle: Point2) -> bool:
+        """Not once they are there: they are slower than zerglings, and every second in a mineral line costs drones."""
+        return all(middle.distance_to(p) > config.GLAIVES_SHADE_FAR for p in self._their_bases())
+
+    # ------------------------------------------------------------ the drones --
+    def _crowd(self, where: Point2, reach: float) -> tuple[Point2, int] | None:
+        """The place where most of their drones stand, of those that we see this close: its middle and how many."""
+        drones = [w.position for w in self.bot.enemy_units.of_type(WORKERS) if w.distance_to(where) < reach]
+        if len(drones) < config.GLAIVES_CROWD:
+            return None
+        head = max(drones, key=lambda p: sum(p.distance_to(q) < 4 for q in drones) - 0.15 * p.distance_to(where))
+        near = [p for p in drones if p.distance_to(head) < 4]
+        return Point2.center(near), len(near)
+
+    def _spot_at(self, hall: Point2, middle: Point2) -> Point2:
+        """To the drones. They don't leave a base when we come, they run ten steps and wait there in a crowd. Without any in sight: the
+        mineral line, not the far side of the hatchery."""
+        crowd = self._crowd(middle, config.GLAIVES_PREY)
+        if crowd is not None:
+            return crowd[0]
+        fields = self.bot.mineral_field.closer_than(9, hall)
+        return hall.towards(fields.center, 4.5) if fields else hall
+
+    def _pick(self, u: Unit, fighters: list[Unit], drones: list[Unit], halls: list[Unit], buildings: list[Unit], taken: dict[int, float]) -> Unit | None:
+        """Drones before zerglings, as long as there are few of these."""
+        if self._bold:
+            e = super()._pick(u, [], drones, [], [], taken)
+            if e is not None:
+                return e
+        return super()._pick(u, fighters, drones, halls, buildings, taken)
+
+    # ------------------------------------------------------------ the shades --
+    def _control(self, ball: list[Unit], middle: Point2, goal: Point2, foes: list[Unit], back: bool = False) -> None:
+        self._bold = self._worth([e for e in foes if e.type_id != U.QUEEN and e.distance_to(middle) < 12]) < config.GLAIVES_BOLD * self._ours(ball)
+        busy = self._shades(ball, middle, goal, foes) if config.GLAIVES_SHADES and len(ball) >= config.GLAIVES_SHADE_GROUP else set()
+        rest = [u for u in ball if u.tag not in busy]
+        if rest:
+            super()._control(rest, middle, goal, foes, back)
+
+    def _shades(self, ball: list[Unit], middle: Point2, goal: Point2, foes: list[Unit]) -> set[int]:
+        """An Adept can send a shade ahead, fights on, and 7 seconds later stands where the shade is. Returns who sends one now.
+
+        The whole group does it at once: into the crowd of drones, which is faster than an Adept but not faster than a shade, into the mineral
+        line from the edge of the base, or a few steps out of a crowd of zerglings. In all recorded games that Deimos won it did this."""
+        now, tags = self.bot.time, {u.tag for u in ball}
+        jump = next((j for j in self._jumps if j["tags"] & tags), None)
+        if jump is not None:
+            self._steer(jump, ball, middle, goal)
+            if now > jump["at"] + 0.3:
+                self._jumps.remove(jump)
+            return set()
+        ready = [u for u in ball if u.type_id == U.ADEPT and now - self._cast.get(u.tag, -99.0) > config.GLAIVES_SHADE_AGAIN]
+        if len(ready) < 0.7 * len(ball):
+            return set()
+        to = self._where_to(middle, goal, foes)
+        if to is None:
+            return set()
+        for u in ready:
+            u(AbilityId.ADEPTPHASESHIFT_ADEPTPHASESHIFT, to)
+            self._cast[u.tag] = now
+        self._jumps.append({"tags": {u.tag for u in ready}, "from": middle, "to": to, "cast": now, "at": now + config.GLAIVES_SHADE_LIFE,
+                            "shades": set(), "judged": False})
+        return {u.tag for u in ready}
+
+    def _steer(self, jump: dict, ball: list[Unit], middle: Point2, goal: Point2) -> None:
+        """A shade can be led while it lives: after the drones. Just before the jump we look at both places, and stay if it is worse there."""
+        bot, now = self.bot, self.bot.time
+        if now < jump["cast"] + 1:
+            others = set().union(*(j["shades"] for j in self._jumps if j is not jump))
+            jump["shades"] |= {s.tag for s in bot.units(U.ADEPTPHASESHIFT) if s.tag not in others and s.distance_to(jump["from"]) < 14}
+        shades = bot.units(U.ADEPTPHASESHIFT).tags_in(jump["shades"])
+        if not shades:
+            return
+        there = shades.center
+        crowd = self._crowd(there, 1 + 5.6 * max(0.5, jump["at"] - now))
+        to = crowd[0] if crowd is not None else jump["to"]
+        for s in shades:
+            if s.distance_to(to) > 1 and not (s.is_moving and isinstance(s.order_target, Point2) and s.order_target.distance_to(to) < 1):
+                s.move(to)
+        if jump["judged"] or now < jump["at"] - 0.4:
+            return
+        jump["judged"] = True
+        n = len(jump["tags"])
+        drones = bot.enemy_units.of_type(WORKERS)
+        prey, prey_here = min(n, drones.closer_than(5, there).amount), min(n, drones.closer_than(5, middle).amount)
+        over, here = self._worth(self._foes(there, 7)), self._worth(self._foes(middle, 7))
+        gain = prey - prey_here + (middle.distance_to(goal) - there.distance_to(goal)) / 20 - 0.25 * (over - here)
+        go = gain >= 0 and (over <= here or over < 1.2 * self._ours(ball))
+        self._say("%d %s %s: %d drones and %.0f zerglings' worth there, %d and %.0f here", n, "jump to" if go else "don't jump to", there.rounded,
+                  prey, over, prey_here, here)
+        if not go:
+            for u in ball:
+                if u.tag in jump["tags"]:
+                    u(AbilityId.CANCEL_ADEPTPHASESHIFT)
+
+    def _where_to(self, middle: Point2, goal: Point2, foes: list[Unit]) -> Point2 | None:
+        """Where the shades go: to the drones in sight, into the mineral line that we walk to, or away from a crowd of zerglings."""
+        bot, ground = self.bot, self.bot.army.posts.ground
+        crowd = self._crowd(middle, config.GLAIVES_PREY)
+        to = crowd[0] if crowd is not None else goal
+        if middle.distance_to(to) < config.GLAIVES_SHADE_FAR:
+            walk = ground.walks(tuple(middle), [tuple(to)])[0]
+            if (0 if crowd is not None else config.GLAIVES_SHADE_NEAR) < walk < config.GLAIVES_SHADE_FAR:
+                return to
+        close = [e for e in foes if e.ground_range < 2 and e.distance_to(middle) < config.GLAIVES_SHADE_SEES]
+        if len(close) < config.GLAIVES_SHADE_CROWD:
+            return None
+        best, most = None, -1e9
+        walks = ground.walks_from(tuple(middle))
+        for k in range(16):
+            p = middle + Point2((math.cos(k * math.pi / 8), math.sin(k * math.pi / 8))) * config.GLAIVES_SHADE_STEP
+            if not bot.in_pathing_grid(p) or walks(tuple(p)) > 1.5 * config.GLAIVES_SHADE_STEP:
+                continue
+            score = sum(min(p.distance_to(e), 20.0) for e in close) / len(close) - 0.15 * p.distance_to(goal)
+            if score > most:
+                best, most = p, score
+        return best
 
     def _together(self, ball: list[Unit], out: list[Unit], middle: Point2) -> bool:
         return True                 # they met at home
@@ -221,15 +367,18 @@ class Glaives(FourGate):
         guessed = [p for p in (self.thirds[0], self.natural, bot.enemy_start_locations[0]) if p not in self._gone]
         return guessed + [q for q in self._hall_spots if all(q.distance_to(p) > 5 for p in guessed)]
 
+    def _no_base_left(self) -> bool:
+        return not self._their_bases()
+
     def _next_hall(self, middle: Point2) -> Point2 | None:
-        """Where the drones are: their third base first, and on to the next one when nobody is mining there any more."""
+        """Where the drones are: their third base first, and on to the next one when no crowd of them is in sight any more."""
         bot, now = self.bot, self.bot.time
         bases = self._their_bases()
         if not bases:
             return None
         if self.target in bases:
             here = self.target
-            if middle.distance_to(here) > 10 or any(w.distance_to(here) < 11 for w in bot.enemy_units.of_type(WORKERS)):
+            if self._crowd(middle, config.GLAIVES_PREY) is not None or middle.distance_to(here) > 10:
                 self._quiet_since = None
                 return here
             self._quiet_since = self._quiet_since or now
@@ -245,8 +394,3 @@ class Glaives(FourGate):
         self.target = min(zip(walks, fresh))[1]
         self._say("on to %s", self.target.rounded)
         return self.target
-
-    def _spot_at(self, hall: Point2) -> Point2:
-        """In their mineral line, not on the far side of the hatchery."""
-        fields = self.bot.mineral_field.closer_than(9, hall)
-        return hall.towards(fields.center, 4.5) if fields else hall
