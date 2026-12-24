@@ -324,8 +324,8 @@ def test_the_money_for_the_first_immortal_is_there_when_its_facility_stands():
     assert not seconds_left(5, losing_early=True) and not seconds_left(5, gas=20, gas_income=0)
 
 
-def test_the_next_immortal_comes_before_two_more_stalkers():
-    """Units first: the robotics facility stood idle for 38 s, because every warpgate took money before it."""
+def units_first():
+    """A Macro in the middle of build_structures() while units come before everything else."""
     async def nothing():
         return False
 
@@ -340,8 +340,23 @@ def test_the_next_immortal_comes_before_two_more_stalkers():
     m.bot.army = SimpleNamespace(rush=SimpleNamespace(imminent=False, proxied=False, units_first=lambda: None))
     m.bot.scouting = SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(rushed=False)))
     m.bot.gate = SimpleNamespace(build=nothing)
+    m.holding = lambda: False
+    return m
+
+
+def test_the_next_immortal_comes_before_two_more_stalkers():
+    """The robotics facility stood idle for 38 s, because every warpgate took money before it."""
+    m = units_first()
     asyncio.run(m.build_structures())
     assert m.saving_for is U.IMMORTAL
+
+
+def test_units_first_does_not_keep_the_third_nexus():
+    """Two rules at once: the weaker we were, the less the one that takes its money back was asked."""
+    m, asked = units_first(), []
+    m.holding, m._drop_third = lambda: True, lambda: asked.append(1)
+    asyncio.run(m.build_structures())
+    assert asked and m.saving_for is U.IMMORTAL
 
 
 def test_joining_templar_are_left_alone():
