@@ -275,9 +275,12 @@ class Recon:
                 or (sc.army_book and sc.army_located(config.SCOUT_ARMY_EVERY))):
             return []
         last = sc.enemy_army_cluster(max_age=config.ENEMY_UNIT_MEMORY_SECONDS)
-        natural = sc.enemy_natural() or sc.enemy_main_guess
+        main, us = sc.enemy_main_guess, bot.army.rally_point()
+        natural = sc.enemy_natural() or main
         looks = [last[0]] if last is not None else []
-        looks += [natural.towards(bot.army.rally_point(), 12), natural]
+        looks += [natural.towards(us, 12), natural]
+        others = [s.position for s in sc.structures.values() if s.type_id in TOWNHALLS_SET]
+        looks += sorted((p for p in others if min(p.distance_to(main), p.distance_to(natural)) > 5), key=us.distance_to)
         return [p for p in looks if self.enemy_side(p)]
 
     def _pick_target(self, ph: Unit) -> ScoutJob:

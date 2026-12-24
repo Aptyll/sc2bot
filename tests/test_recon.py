@@ -3,6 +3,7 @@ import random
 from types import SimpleNamespace
 
 import pytest
+from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 
 from bot import config
@@ -106,16 +107,17 @@ def test_the_army_is_called_to_one_place_the_base_with_most_enemies():
     assert worst_place(mutalisks + zerglings[:8], [main, natural], before=Point2((22, 26))).distance_to(natural) < 5
 
 
-def _over_there(known=(), last=None, now=330.0):
+def _over_there(known=(), last=None, now=330.0, bases=()):
     """A Recon with their main at (150, 50), their natural at (130, 50) and ours at (30, 50).
-    known: (value, seconds since seen) of each of their units. last: the middle of the group seen last."""
+    known: (value, seconds since seen) of each of their units. last: the middle of the group seen last. bases: their others."""
     from bot.scouting import Scouting
 
     main, natural, home = Point2((150, 50)), Point2((130, 50)), Point2((10, 50))
     sc = SimpleNamespace(
         army_book={i: SimpleNamespace(value=v, last_seen=now - ago) for i, (v, ago) in enumerate(known)},
         enemy_army_cluster=lambda max_age: None if last is None else (last, 500.0, now - 40),
-        enemy_natural=lambda: natural, enemy_main_guess=main, location_seen={})
+        enemy_natural=lambda: natural, enemy_main_guess=main, location_seen={},
+        structures={i: SimpleNamespace(type_id=U.HATCHERY, position=p) for i, p in enumerate((main, natural, *bases))})
     sc.army_located = lambda seconds: Scouting.army_located(sc, seconds)
     bot = SimpleNamespace(time=now, scouting=sc, start_location=home, is_visible=lambda p: True,
                           army=SimpleNamespace(rally_point=lambda: Point2((40, 50))))
@@ -146,6 +148,11 @@ def test_a_scout_goes_where_their_army_was_last_seen():
 @pytest.mark.parametrize("known, looks", [([(500, 5)], 0), ([(500, 5), (900, 60)], 2), ([], 2)])
 def test_no_look_at_an_army_we_have_just_seen(known, looks):
     assert len(_over_there(known=known).army_looks()) == looks
+
+
+def test_their_other_bases_come_last_the_closest_to_us_first():
+    third, fourth = Point2((130, 80)), Point2((100, 80))
+    assert _over_there(bases=(third, fourth)).army_looks()[1:] == [Point2((130, 50)), fourth, third]
 
 
 def test_the_first_scout_still_goes_for_their_main():
