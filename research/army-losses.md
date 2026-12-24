@@ -79,3 +79,39 @@ Restaged ladder attacks (the enemy army from a real loss, spawned at the real ti
   always play full games too.
 
 Next to try: fall back only from slower armies, and count position (ramps, a wide arc), which the fight judge ignores.
+
+# After a lost fight (2026-12-24)
+
+Do new units still walk in one at a time? Yes, but nearly only after a lost fight. In 9 recent ladder losses 19% of the army
+value we lost was units that joined with at most 4 friends against at least 1.5 times their value. Three quarters of that
+fell in the 3 minutes after a lost fight. So this looks at those minutes: 30 moments in 18 ladder games
+(`tools/restage_moments.py --list`) where 35% of the army or more died within 40 seconds for little in return, with two bases and 30
+probes left.
+
+## What those three minutes cost
+
+- On average we lost another 6,100 resources of army and killed 2,900. In 26 of 30 nearly nothing was left of the army.
+- **Waiting would rarely have helped.** Had every new unit stayed away, we would have caught up with their army within 3 minutes
+  in 6 of the 30 (counted from what we really built and what they really had).
+- **New units trade better than theory says.** By the square law small groups should kill next to nothing. They killed 0.47 per 1 lost,
+  as much as one group of three quarters of their size would in a single fight. Staying away also hands over bases and probes.
+- **A fifth of the losses were Sentries.** The scouting schedule replaces them first, so they were rebuilt again and again.
+
+Killed per 1 lost, by unit (last hit, all 63 ladder games up to 2026-12-24):
+
+| | In wins | In losses | In the 3 minutes after a lost fight |
+| --- | ---: | ---: | ---: |
+| Stalker | 2.42 | 0.98 | 0.61 |
+| Zealot | 0.50 | 0.28 | 0.30 |
+| Sentry | 0.02 | 0.01 | 0.01 |
+| Immortal | 1.67 | 0.93 | 0.84 |
+| Colossus | 4.56 | 1.63 | 0.58 |
+
+The gas of one Sentry pays for two Stalkers.
+
+## Slow warp-ins
+
+A pylon next to a finished nexus or gateway warps units in within 3.8 seconds, any other pylon takes 11.4. Measured in the
+game: 6.96 from a nexus is fast and 7.11 is slow, 6.36 from a gateway is fast and 6.52 is slow. We placed base pylons 7 from
+the nexus, so rounding decided. In 24 ladder games 36% of warp-ins before 7:00 were slow and 17% of all, mostly on Ultralove,
+where 86% of those before 7:00 were.
