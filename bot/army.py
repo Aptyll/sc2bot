@@ -539,26 +539,19 @@ class Army:
             army, waiting = self.regroup.split(army, threats)
         if waiting:
             self._formation(waiting, self.regroup.point)
-        if self.mode is Mode.DEFEND:
+        if self.mode is Mode.DEFEND and bot.time < self._leaving_until:
             army = army.tags_not_in(self._recall_army(army, threats, rally))
         self._micro(army, target, rally)
         self._observers(waiting or army, target)
 
     def _recall_army(self, army: Units, threats: Units, rally: Point2) -> set[int]:
-        """Tags of the units a recall takes care of: the army whose attack was called off a moment ago, or the part of it
-        that stands at another base when a real attack hits one of ours."""
-        leaving = self.bot.time < self._leaving_until
+        """An attack was called off a moment ago. Tags of the units a recall takes care of."""
         raid = main_group([e for e in threats if e.type_id not in WORKERS], self.value)
         if not raid:
-            return self.recall.bring("army", army, rally) if leaving else set()
-        theirs = self.value(raid)
+            return self.recall.bring("army", army, rally)
         base = self.bot.townhalls.closest_to(Point2.center([e.position for e in raid])).position if self.bot.townhalls else rally
-        there = self.value(self.units().closer_than(35, base))
-        if not leaving:
-            # A strike that is out needs the recall more than those who are at home already.
-            if not config.RECALL_HALVES or self.strike.units() or not config.STRIKE_RECALL_VALUE <= theirs or there > 2 * theirs:
-                return set()
-        return self.recall.bring("army", army, base, self._called_home or not leaving, config.RECALL_ENOUGH * theirs - there)
+        need = config.RECALL_ENOUGH * self.value(raid) - self.value(self.units().closer_than(35, base))
+        return self.recall.bring("army", army, base, self._called_home, need)
 
     def _intel_target(self, army: Units) -> Point2 | None:
         """Nothing is hitting our buildings yet, but the scouts or guards saw something worth moving for."""
