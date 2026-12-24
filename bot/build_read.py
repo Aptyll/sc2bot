@@ -82,6 +82,7 @@ class EnemySnapshot:
     searched_our_half: bool = False            # a probe walked the ground near our natural and found no hidden buildings
     pool_excused: bool = False                 # harmless_pool() was true since the last time we saw zerglings coming
     pool_over: bool = False                    # the zerglings of their early pool are beaten (bot/rush.py)
+    flood_until: float = -1.0                  # a flood from three bases was read a moment ago: it counts until then
     remembered: set = field(default_factory=set)  # signals read earlier in the game that still apply
 
 
@@ -126,15 +127,30 @@ def _count(counter: Counter, kinds: set) -> int:
     return sum(counter.get(k, 0) for k in kinds)
 
 
-def flood_size(time: float, warren: bool = False) -> int:
+def flood_size(time: float, warren: bool = False, sizes: tuple = config.FLOOD_SIZES) -> int:
     """This many zerglings at this time are a flood. A normal game has 2 to 6 by 3:15 (research/early-scouting.md).
 
     With a roach warren the larvae after them become roaches, and zealots are the wrong answer to those.
     """
-    for until, count in config.FLOOD_SIZES:
+    for until, count in sizes:
         if time < until:
             return max(count, config.FLOOD_SIZE_WITH_WARREN) if warren else count
     return 999
+
+
+def flood_from_three(s: EnemySnapshot) -> str | None:
+    """Why we think that a Zerg with three or more bases floods us with zerglings right now, or None.
+
+    No bot on the ladder does that, people do (research/human-zergs.md)."""
+    if not config.FLOOD_THIRD or s.race != "Zerg" or s.bases < 3 or s.time < config.FLOOD_THIRD_FROM:
+        return None
+    warren = U.ROACHWARREN in s.structures
+    lings = s.units.get(U.ZERGLING, 0)
+    if lings >= flood_size(s.time, warren, config.FLOOD_SIZES_THIRD):
+        return f"{lings} zerglings at {s.time:.0f}s from {s.bases} bases"
+    if s.lings_away >= (config.FLOOD_SIZE_WITH_WARREN if warren else config.LINGS_AWAY) and s.time < config.FLOOD_SIZES_THIRD[-1][0]:
+        return f"{s.lings_away} zerglings on their way at {s.time:.0f}s"
+    return None
 
 
 def production_at_home(s: EnemySnapshot) -> int:
@@ -242,6 +258,8 @@ def read_build(s: EnemySnapshot) -> BuildRead:
             add(Signal.LING_FLOOD, f"{lings} zerglings at {s.time:.0f}s")
         elif s.lings_away >= (config.FLOOD_SIZE_WITH_WARREN if warren else config.LINGS_AWAY) and 140 <= s.time < 270:
             add(Signal.LING_FLOOD, f"{s.lings_away} zerglings on their way at {s.time:.0f}s")
+    elif s.bases > 2 and s.time < s.flood_until:
+        add(Signal.LING_FLOOD, flood_from_three(s) or "a flood from three bases, read a moment ago")
 
     # --- one base --------------------------------------------------------------------
     # Only trust "no expansion" if we looked at their natural after the usual expand time.

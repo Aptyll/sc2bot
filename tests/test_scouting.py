@@ -64,6 +64,23 @@ def test_zerglings_count_as_away_once_they_are_far_from_their_bases():
     assert read_build(memory.snapshot()).has(Signal.LING_FLOOD)
 
 
+def test_a_flood_from_three_bases_counts_for_a_while_after_we_saw_it():
+    third = (60, 130)
+    memory = scouting(time=240.0, race=Race.Zerg, buildings=[(U.HATCHERY, THEIRS), (U.HATCHERY, THEIR_NATURAL), (U.HATCHERY, third)],
+                      units=[(U.ZERGLING, (62, 126))] * 18)
+
+    def read(time):
+        memory.bot.time, memory.bot.state.game_loop = time, int(22.4 * time)     # one snapshot per look
+        now = memory.snapshot()
+        memory._note_flood(now)
+        return read_build(now).has(Signal.LING_FLOOD)
+
+    assert read(240.0)
+    memory.units.clear()                                   # they ran past our scout, or died in front of our natural
+    assert read(240.0 + config.FLOOD_THIRD_SECONDS - 1)
+    assert not read(240.0 + config.FLOOD_THIRD_SECONDS + 1)
+
+
 def look(memory, time, *units):
     """What is in sight now: (tag, type) each."""
     memory.bot.time = time

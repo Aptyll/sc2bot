@@ -4,7 +4,7 @@ import pytest
 from sc2.ids.unit_typeid import UnitTypeId as U
 
 from bot import config
-from bot.build_read import EnemySnapshot, Signal, harmless_pool, read_build
+from bot.build_read import EnemySnapshot, Signal, flood_from_three, harmless_pool, read_build
 
 
 def snap(**kw):
@@ -144,6 +144,26 @@ def test_flood_is_remembered_until_they_take_a_third_base():
     kw = dict(race="Zerg", time=250, remembered={Signal.LING_FLOOD})
     assert read_build(snap(bases=2, **kw)).has(Signal.LING_FLOOD)
     assert not read_build(snap(bases=3, **kw)).has(Signal.LING_FLOOD)
+
+
+def test_people_flood_from_three_bases():
+    """24 zerglings at 4:00, seen by our phoenix, read as "greedy": a copy of a Masters game (research/human-zergs.md)."""
+    def flood(time, lings, bases=3, **kw):
+        return flood_from_three(snap(race="Zerg", time=time, bases=bases, units=Counter({U.ZERGLING: lings}), **kw))
+
+    assert flood(240, 24) and flood(225, 14)
+    assert not flood(225, 12) and not flood(240, 15)       # what a normal game has at most
+    assert not flood(185, 14)                              # so early they are for our scout and our first units
+    assert not flood(310, 40)                              # and this late their normal army
+    assert not flood(240, 24, bases=2)                     # that one has its own rule
+    assert flood(250, 0, lings_away=8) and not flood(250, 0, lings_away=6)
+    assert not flood(250, 0, lings_away=10, structures=Counter({U.ROACHWARREN: 1}))
+
+
+def test_a_flood_from_three_bases_ends_by_itself():
+    kw = dict(race="Zerg", bases=3, flood_until=270)
+    assert read_build(snap(time=265, **kw)).has(Signal.LING_FLOOD)
+    assert not read_build(snap(time=271, remembered={Signal.LING_FLOOD}, **kw)).has(Signal.LING_FLOOD)
 
 
 def one_base(**kw):

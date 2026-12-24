@@ -374,12 +374,15 @@ class EarlyScout:
         return self.bot.scouting.read.has(Signal.LING_FLOOD)
 
     def _over(self) -> bool:
-        """Time to go back to mining. A Zerg on two bases is watched for longer: its zerglings leave at 3:20 to 3:50."""
+        """Time to go back to mining. A Zerg is watched for longer: from two bases its zerglings leave at 3:20 to 3:50, from three at
+        3:30 to 4:30."""
         now = self.bot.time
         if now > config.SCOUT_HOME_AT or self._flood_known():
             return True
         s = self.bot.scouting.snapshot()
-        after = config.SCOUT_HOME_ZERG if s.race == "Zerg" and s.bases <= 2 else config.SCOUT_HOME_AFTER_HALLUCINATION
+        after = config.SCOUT_HOME_AFTER_HALLUCINATION
+        if s.race == "Zerg" and (s.bases <= 2 or config.FLOOD_THIRD):
+            after = config.SCOUT_HOME_ZERG
         return now > after and bool(self.bot.recon.hallucinations())
 
     def note(self, what: str) -> None:
