@@ -73,7 +73,9 @@ mistake in the script it had left out every Terran and every Zerg that built a L
   enough. The review of the attack code counted 13 of 20 ladder games with a strike at 8:30 on that rule.
 - **A share of everything stays home** during normal strikes. It was a share of what the last pack had left, down to 4 to 6 units.
 - **Home guard:** a raid during an attack gets about 1.5 times its value sent back, and the rest goes on. If that would take
-  over 45% of the army, everyone goes home.
+  over 45% of the army, everyone goes home. They go straight home (`BULWARK_GUARD_GOES_HOME`). With an attack order from the middle
+  of our attack, 12 units joined the fights around them for 75 seconds while 40 staged zerglings killed 32 probes. Now the same
+  raid cost 15 (one game each).
 - **Finish:** closing out starts when we have three times their army, not only at a 2 to 1 trade. Strikes go for any known
   building when no base is known. Phoenixes look for lifted buildings.
 
