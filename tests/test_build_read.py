@@ -177,10 +177,20 @@ def test_eight_zerglings_crossing_the_map_are_an_attack():
 def test_first_nexus_waits_while_their_main_looks_empty():
     empty = Counter({U.COMMANDCENTER: 1})
     normal = Counter({U.COMMANDCENTER: 1, U.BARRACKS: 1})
-    assert read_build(snap(time=70, bases=1, seen_main=False, structures=empty)).response.hold_expansion
-    assert not read_build(snap(time=70, bases=1, structures=normal)).response.hold_expansion
-    assert not read_build(snap(time=90, bases=1, seen_main=False, structures=empty)).response.hold_expansion
-    assert not read_build(snap(race="Zerg", time=70, bases=1, structures=empty)).response.hold_expansion
+    assert read_build(snap(time=70, bases=1, seen_main=False, structures=empty)).response.hold_natural
+    assert not read_build(snap(time=70, bases=1, structures=normal)).response.hold_natural
+    assert not read_build(snap(time=90, bases=1, seen_main=False, structures=empty)).response.hold_natural
+    assert not read_build(snap(race="Zerg", time=70, bases=1, structures=empty)).response.hold_natural
+
+
+def test_a_fresh_natural_is_dropped_once_hidden_barracks_are_found():
+    one_home, hidden = Counter({U.COMMANDCENTER: 1, U.BARRACKS: 2}), Counter({U.BARRACKS: 1})
+    found = read_build(snap(time=93, bases=1, structures=one_home, structures_near_us=hidden)).response
+    assert found.hold_natural and found.drop_natural
+    assert not read_build(snap(time=93, bases=1, structures=one_home)).response.drop_natural
+    assert not read_build(snap(time=150, bases=1, structures=one_home, structures_near_us=hidden)).response.drop_natural
+    lone = Counter({U.COMMANDCENTER: 1, U.BARRACKS: 1})  # a single hidden barracks: a reaper, or a bunker
+    assert not read_build(snap(time=93, bases=1, structures=lone, structures_near_us=hidden)).response.drop_natural
 
 
 def test_hidden_production_is_a_proxy_and_does_not_make_their_main_look_normal():
