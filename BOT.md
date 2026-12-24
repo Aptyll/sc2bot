@@ -49,6 +49,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/worm.py` | **Nydus worms at our bases:** the closest units shoot one before it opens (14 seconds), probes help only when no units are near. Off with `BULWARK_WORMS=0`. |
 | `bot/spies.py` | **Spies above our bases:** while nobody attacks, up to three close stalkers walk over and shoot overlords, overseers, changelings and visible observers, then go back. Off with `BULWARK_SPIES=0`. |
 | `bot/flak.py` | **Flyers over our probes:** counts only units that can shoot up. The gateways make Stalkers next to the base that is hit until that is enough, some come back from an attack, and once flyers were here, Stalkers stay home. Off with `BULWARK_FLAK=0`. |
+| `bot/runby.py` | **Raids at full supply:** full, 1,500 minerals in the bank, and for 10 seconds they had too much army for an attack of ours: 6 to 12 Zealots with Charge walk around their army to the base furthest from it, kill workers, then the townhall, then the next base, and don't come back. The bank replaces them. Off with `BULWARK_RUNBY=0`. |
 | `bot/early_positions.py` | Where the first units stand until 6:30: an arc behind the natural's opening, plus a stalker by the main minerals against reapers, oracles and drops, helped by every stalker that is next to the intruder. Predicts where a reaper enters. See research/early-attacks.md. |
 
 ## Game plan

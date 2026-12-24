@@ -212,6 +212,17 @@ def test_a_part_stays_home_when_everyone_would_be_too_few(monkeypatch):
     assert _later(**about).phase is Phase.GATHER
 
 
+def test_outnumbered_means_that_only_their_army_keeps_us_home():
+    # Then, full and rich, the Zealots raid their bases instead (bot/runby.py).
+    full = config.PRESS_SUPPLY
+    assert _later(stalkers=41, estimate=9000, seen=9000, supply=full).outnumbered
+    assert not _later(stalkers=41, estimate=5500, seen=3000, supply=full).outnumbered      # it left
+    resting = _later(stalkers=41, estimate=9000, seen=9000, supply=full)
+    resting.next_at = resting.bot.time + 30             # the last one just came home
+    resting._maybe_launch(_Units())
+    assert not resting.outnumbered
+
+
 def test_a_part_looks_for_an_army_we_should_beat_but_lost_sight_of():
     strike = _later(stalkers=41, estimate=3750, seen=3000, located=False)
     assert strike.phase is Phase.GATHER and not strike.pressing and 20 < _left(strike) < 35
