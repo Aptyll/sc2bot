@@ -562,19 +562,33 @@ def test_no_pylon_at_a_new_base_while_a_rush_is_there():
     assert not asked(contested=lambda spot, r: True)
 
 
+def next_base(time, army, signals=(), bases=2, probes=60, minerals=450):
+    """Does the bot want one more nexus?"""
+    m = spender(minerals)
+    m.bot.time = time
+    m.count = lambda t: bases
+    m.rebuilding = m.losing_early = lambda: False
+    m.bot.army.giving_ground, m.bot.army.army_supply = False, lambda: army
+    m.bot.already_pending = m.bot.worker_en_route_to_build = lambda t: 0
+    m.bot.townhalls = SimpleNamespace(amount=bases)
+    m.bot.economy = SimpleNamespace(workers_total=lambda: probes)
+    m.bot.scouting.read.has = lambda s: s in signals
+    m.bot.scouting.read.response.hold_expansion = m.bot.scouting.read.response.expand_earlier = False
+    return m.want_nexus()
+
+
 def test_army_before_the_third_base_when_an_attack_is_being_prepared():
-    def wanted(time, army, signals=()):
-        m = spender(450)
-        m.bot.time = time
-        m.count = lambda t: 2
-        m.rebuilding = m.losing_early = lambda: False
-        m.bot.army.giving_ground, m.bot.army.army_supply = False, lambda: army
-        m.bot.already_pending = m.bot.worker_en_route_to_build = lambda t: 0
-        m.bot.townhalls = SimpleNamespace(amount=2)
-        m.bot.scouting.read.has = lambda s: s in signals
-        m.bot.scouting.read.response.hold_expansion = m.bot.scouting.read.response.expand_earlier = False
-        return m.want_nexus()
-    assert wanted(240, 10)
-    assert not wanted(240, 10, [Signal.TIMING_ATTACK])
-    assert wanted(270, config.THIRD_ARMY_SUPPLY, [Signal.TIMING_ATTACK])
-    assert wanted(config.THIRD_AT_LATEST, 10, [Signal.TIMING_ATTACK])
+    assert next_base(240, 10)
+    assert not next_base(240, 10, [Signal.TIMING_ATTACK])
+    assert next_base(270, config.THIRD_ARMY_SUPPLY, [Signal.TIMING_ATTACK])
+    assert next_base(config.THIRD_AT_LATEST, 18, [Signal.TIMING_ATTACK])
+
+
+def test_no_third_or_fourth_base_with_half_the_usual_army():
+    assert next_base(240, 12, probes=37)               # a quiet game: the third at 4:00, the fourth at 7:15
+    assert next_base(435, 62, bases=3)
+    assert not next_base(369, 18, probes=33)           # an early attack was held, the army is still small
+    assert next_base(369, 26, probes=33)
+    assert not next_base(451, 26, bases=3)
+    assert next_base(451, 26, bases=3, minerals=config.REBUILD_BASES_FROM)
+    assert not next_base(240, 12, probes=25)           # and two bases have room for more probes than this
