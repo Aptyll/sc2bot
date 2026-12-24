@@ -42,6 +42,7 @@ from bot.posts import VISION_ROLES, Posts, RoverDuty
 from bot.regroup import Regroup
 from bot.split import gathered
 from bot.strike import Strike
+from bot.warpin import WarpIn
 
 if TYPE_CHECKING:
     from bot.main import BulwarkBot
@@ -134,6 +135,9 @@ class Army:
         self._muster_until = -99.0        # an attack waits for everyone until then, at the latest
         self.posts = Posts(self)          # two halves at our two outermost bases
         self.regroup = Regroup(self)      # after a lost fight: gather first, then go back together
+        self.warpin = WarpIn(self)
+        self._home_fight_at = -99.0       # last time a real group of enemies was at our bases
+        self._going_to: Point2 | None = None    # home under attack: where the whole army goes
         self.rovers = RoverDuty(self)     # stalkers walking the middle of the map for vision
 
     def on_unit_destroyed(self, tag: int) -> None:
@@ -452,12 +456,14 @@ class Army:
         self._remember_enemies(fighters)
         self.strike.step(threats)
         army = self.units().tags_not_in(self.detached)
-        self._leash = None
+        self._leash = self._going_to = None
         bot.economy.unsafe_bases = {n.tag for n in bot.townhalls.ready.tags_in(bot.economy.unsafe_bases)
                                     if self._enemies_around(n.position, 16.0)}
         self.in_combat = bool(threats) or (bool(fighters) and any(fighters.closer_than(10, u) for u in army))
         if self.in_combat:
             self._last_combat = bot.time
+        if threats.amount >= 4:
+            self._home_fight_at = bot.time
 
         self._worker_defense(threats, army)
         self._choose_mode(army)
@@ -509,6 +515,8 @@ class Army:
         if not threats and bot.time - self._stance_at > 5:
             self.stance, self.strongpoint = Stance.HOLD, None
 
+        if self.mode is Mode.DEFEND and threats:
+            self._going_to = target
         waiting = None
         if self.mode is Mode.DEFEND and not config.GATHER:
             army, waiting = self.regroup.split(army, threats)
@@ -1317,8 +1325,10 @@ class Army:
         if bot.time < config.EARLY_ZEALOT_UNTIL and bot.macro.under_threat():
             # A rush is coming: units that shoot first, then one sentry for every three of them.
             return min(n, self.units().exclude_type(U.SENTRY).amount // 3)
-        if self.regroup.on and (self.regroup.active or bot.macro.rebuilding()):
-            # Our army is gone: what replaces it has to shoot. (yenniku, 2026-12-23: 25 sentries among 106 lost units.)
+        if config.FIGHTERS_FIRST and bot.time >= config.EARLY_ZEALOT_UNTIL and (
+                self.regroup.active or bot.macro.rebuilding() or bot.time - self._home_fight_at < config.FIGHTERS_FIRST_SECONDS):
+            # What replaces a lost army has to shoot. In the 3 minutes after a lost fight 28% of our new units were
+            # sentries, 15% since 2026-12-23, and half of them died within half a minute.
             return min(n, self.units().exclude_type(U.SENTRY).amount // config.FIGHTERS_PER_SENTRY)
         if n > config.SCOUT_SENTRIES:
             others = self.units().exclude_type(U.SENTRY).amount
@@ -1394,17 +1404,13 @@ class Army:
         return self.waiting_production > 0 and self.bot.minerals < 400
 
     def _warp_pylon(self) -> Unit | None:
-        """A ready pylon near the rally point, so new units join the army right away."""
-        bot = self.bot
-        pylons = bot.structures(U.PYLON).ready
-        if not pylons:
-            return None
+        """Where new units warp in, so that they join the army right away (bot/warpin.py)."""
         # During an attack new units gather at the strongpoint, not at the front one by one.
-        rally = self.strongpoint or (None if self.regroup.active else self.posts.reinforce_point()) or self.rally_point()
+        goal = self.strongpoint or (None if self.regroup.active else self.posts.reinforce_point()) or self.rally_point()
+        if config.FAST_WARP and self._going_to is not None and not self.regroup.active and self.bot.townhalls:
+            goal = self.bot.townhalls.closest_to(self._going_to).position    # the base the army is defending
         # Avoid warping into an ongoing fight unless that is all we have.
-        fighters = self.enemy_fighters()
-        safe = pylons.filter(lambda p: not fighters.closer_than(14 if self.regroup.active else 10 if config.GATHER else 8, p))
-        return (safe or pylons).closest_to(rally)
+        return self.warpin.pylon(goal, 14 if self.regroup.active else 10 if config.GATHER else 8)
 
 
 def _can_hit(enemy: Unit, ours: Unit, margin: float) -> bool:

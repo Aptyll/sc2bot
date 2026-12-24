@@ -1,20 +1,18 @@
-"""Regroup: after a lost fight, new units gather out of the enemy's reach and come back together.
+"""Regroup: after a lost fight, wait for the next rounds of units and come back with a group that wins.
 
-Why this exists: in two of the ladder losses of 2026-12-23 one big fight was lost with the economy still level, and
-then every new unit walked into the winning army as it arrived. Against Blinkstep that went on for three minutes:
-12 gateways fed 128 stalkers, never more than 24 at a time, to an army of about 45. See research/army-losses.md.
+Why this exists: in several ladder losses of 2026-12-23 one big fight was lost with the economy still level, and then
+every new unit walked into the winning army as it arrived. Against Blinkstep that went on for three minutes: 12 gateways
+and 9,600 banked minerals fed 128 stalkers, never more than 24 at a time, to an army of about 45.
 
-The square law (bot/combat.py) says what that costs: five waves of a fifth of their size kill a fifth of their
-strength, one wave of the same units together is an even fight.
+Waiting is not free: they take our bases meanwhile. Two earlier versions of this file waited whenever we were behind,
+and did worse than feeding: near our bases, units that join one by one still kill about half of what they cost, which
+is what a single fight at 0.8 to their 1 gives as well (square law). So this waits only when it changes the outcome:
 
-This is narrower than the army protection in bot/combat.py (BULWARK_GATHER, off): it does nothing while the fight
-can still be won, and nobody is pulled out of a fight.
-
-- It starts when our whole army together is clearly weaker than the enemies at our bases (REGROUP_BELOW) and the
-  last seconds of fighting went badly (bad_trade). Both, because against a clumsy attacker new units that join at once
-  do fine whatever the numbers say, and leaving costs bases and probes.
-- Everyone not yet fighting goes to one base out of their reach. New units warp in there, a strike comes home to it.
-- They go back as one group once they are strong enough together. The bar drops with time, because waiting costs bases.
+- We can't win now (the whole army together is under REGROUP_BELOW of their main group), but with the units our
+  gateways, money and supply allow we will be ahead (REGROUP_GO) within REGROUP_HORIZON seconds. Of 30 moments after a
+  lost fight in 18 ladder games that was so in 6; see research/army-losses.md.
+- Then everyone not yet fighting goes to one base out of their reach. New units warp in there.
+- They go back together as soon as they are strong enough, or when waiting longer doesn't help any more.
 - If the enemy comes to them they all fight at once, unless that is hopeless and another base is out of reach.
 """
 
@@ -22,34 +20,38 @@ from __future__ import annotations
 
 import logging
 import math
-from collections import deque
 from typing import TYPE_CHECKING
 
+from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 from sc2.unit import Unit
 from sc2.units import Units
 
 from bot import config
 from bot.build_read import WORKERS
-from bot.combat import strength_ratio
+from bot.combat import Side, strength_ratio
 
 if TYPE_CHECKING:
     from bot.army import Army
 
 log = logging.getLogger(__name__)
 Pos = tuple[float, float]
+GATE_COOLDOWN = 23.0          # seconds between two Stalkers of a warpgate
+STALKER = Side(11.0, 160.0)   # dps (between unarmored and armored targets) and hit points with shields
 
 
 # ---------------------------------------------------------------- decisions --
-def go_ratio(waited: float) -> float:
-    """How strong the group must be to go back after `waited` seconds: from REGROUP_GO down to REGROUP_GO_LATE."""
-    share = min(1.0, max(0.0, waited) / config.REGROUP_PATIENCE)
-    return config.REGROUP_GO + (config.REGROUP_GO_LATE - config.REGROUP_GO) * share
+def reinforcements(seconds: float, gates: int, minerals: float, gas: float, income_m: float, income_g: float,
+                   supply_left: float) -> int:
+    """How many Stalkers we can add in this time: as many as gateways, money and supply allow. Incomes are per minute."""
+    by_gates = gates * (1 + seconds / GATE_COOLDOWN) if seconds > 0 else 0
+    by_money = min((minerals + income_m * seconds / 60) / 125, (gas + income_g * seconds / 60) / 50)
+    return max(0, int(min(by_gates, by_money, supply_left / 2)))
 
 
-def bad_trade(lost: float, killed: float) -> bool:
-    """We lost a real part of the army lately and got little for it."""
-    return lost >= config.REGROUP_LOST and killed < config.REGROUP_TRADE * lost
+def worth_waiting(now: float, later: list[float]) -> bool:
+    """Weaker than them now, ahead of them soon: strength today and after the next rounds of units."""
+    return now < config.REGROUP_BELOW and max(later, default=0.0) >= config.REGROUP_GO
 
 
 def passes(a: Pos, b: Pos, p: Pos) -> float:
@@ -94,7 +96,8 @@ class Regroup:
         self._fighting: set[int] = set()     # our units that are in the fight and stay in it
         self._stand = False                  # they came to us and there is nowhere better: everyone fights
         self._logged = -99.0
-        self._scores: deque[tuple[float, float, float]] = deque()    # (time, army lost, units killed) of the last seconds
+        self._hope_at = -99.0                # last time the next rounds of units promised a win
+        self._pause_until = -99.0            # we just stopped waiting: fight for a while
 
     @property
     def point(self) -> Point2 | None:
@@ -109,7 +112,6 @@ class Regroup:
         """(units that fight, units that wait at `point`). Everyone fights while we are not regrouping."""
         nobody = army.filter(lambda u: False)
         bot, now = self.bot, self.bot.time
-        lost, killed = self.recent_trade()
         if self._point is not None and not self.active:
             self._stop("the army does something else")
         if not self.on or now < config.REGROUP_FROM or not bot.townhalls.ready:
@@ -119,17 +121,24 @@ class Regroup:
             self._stop("they are gone")
             return army, nobody
         gap = {u.tag: min(u.distance_to(e.position) for e in foes) for u in army}
+        # Counting only the few in sight right now once walked 25 stalkers into the whole army: everyone seen lately counts.
+        all_foes = [e for e in army_foes(self.army, self._focus) if e.type_id not in WORKERS]
         if self._point is None:
-            if not bad_trade(lost, killed) or self._ratio(list(army), foes) >= config.REGROUP_BELOW:
+            if now < self._pause_until:
+                return army, nobody
+            ratio = self._ratio(list(army), all_foes)
+            later = self.outlook(list(army), all_foes) if ratio < config.REGROUP_BELOW else []
+            if not worth_waiting(ratio, later):
                 self._weak_since = None
                 return army, nobody
             # Sight jumps around: only a second of it counts.
             self._weak_since = now if self._weak_since is None else self._weak_since
             if now - self._weak_since < 1.0 or not self._move_on(army, foes):
                 return army, nobody
-            self._since, self.times, self._stand = now, self.times + 1, False
-            log.info("[%s] regroup: lost %.0f and killed %.0f in %.0f s, new units gather at (%.0f, %.0f)", bot.time_formatted,
-                     lost, killed, config.REGROUP_WINDOW, *self._point)
+            self._since = self._hope_at = now
+            self.times, self._stand = self.times + 1, False
+            log.info("[%s] regroup: strength %.2f now, %s after the next rounds, new units gather at (%.0f, %.0f)",
+                     bot.time_formatted, ratio, " ".join(f"{r:.2f}" for r in later), *self._point)
             self._fighting = {t for t, d in gap.items() if d < config.REGROUP_LEAVE}
         else:
             self.seconds += now - self._at
@@ -137,27 +146,40 @@ class Regroup:
         self._fighting = {t for t, d in gap.items()
                           if d < (config.REGROUP_LEAVE if t in self._fighting else config.REGROUP_CONTACT)}
         here = army.closer_than(12, self._point)
-        # Going back on the few we see right now walked 25 stalkers into the whole army: count everyone seen lately.
-        all_foes = [e for e in army_foes(self.army, self._focus) if e.type_id not in WORKERS]
         close = min(self._point.distance_to(e.position) for e in foes)
         if self._stand:
-            self._stand = close < config.REGROUP_DISTANCE
+            self._stand = close < config.REGROUP_DISTANCE and bool(here)
         elif close < config.REGROUP_MOVE_ON or bot.townhalls.ready.closest_distance_to(self._point) > 6:
             # They are coming for us, or the base we met at is gone.
-            self._stand = self._ratio(list(here), all_foes) >= config.REGROUP_STAND or not self._move_on(here or army, foes)
+            self._stand = self._ratio(list(here), all_foes) >= config.REGROUP_STAND
+            if not self._stand and not self._move_on(here or army, foes):
+                self._stop("nowhere to go")
+                self._pause_until = now + config.REGROUP_PAUSE
+                return army, nobody
             if self._stand:
                 log.info("[%s] regroup: %d units stand and fight at (%.0f, %.0f)", bot.time_formatted, here.amount, *self._point)
         front = army.tags_in(self._fighting)
         rest = army.tags_not_in(self._fighting)
         ready = here.tags_not_in(self._fighting)
-        ratio = self._ratio(list(ready) + list(front), all_foes)
-        bar = go_ratio(now - self._since)
+        together = list(ready) + list(front)
+        ratio, whole = self._ratio(together, all_foes), self._ratio(list(army), all_foes)
+        later = self.outlook(list(army), all_foes)
+        if max(later) >= config.REGROUP_GO:
+            self._hope_at = now
         if now - self._logged > 10:
             self._logged = now
-            log.info("[%s] regroup: %d of %d waiting at (%.0f, %.0f), %d fighting, strength %.2f, go at %.2f", bot.time_formatted,
-                     ready.amount, rest.amount, *self._point, front.amount, ratio, bar)
-        if ratio >= bar and ready.amount >= 0.7 * rest.amount:
-            self._stop(f"{ready.amount} units go back together, strength {ratio:.2f}")
+            log.info("[%s] regroup: %d of %d waiting at (%.0f, %.0f), %d fighting, strength %.2f, all %.2f, soon %.2f", bot.time_formatted,
+                     ready.amount, rest.amount, *self._point, front.amount, ratio, whole, max(later))
+        over = None
+        if ratio >= config.REGROUP_GO and ready.amount >= 0.7 * rest.amount:
+            over = f"{ready.amount} units go back together, strength {ratio:.2f}"
+        elif now - self._hope_at > 3.0:
+            over = f"waiting no longer helps, {army.amount} units fight now, strength {whole:.2f}"
+        elif now - self._since > config.REGROUP_PATIENCE:
+            over = f"waited long enough, {army.amount} units fight now, strength {whole:.2f}"
+        if over is not None:
+            self._stop(over)
+            self._pause_until = now + config.REGROUP_PAUSE
             return army, nobody
         # Probes of a base we are not holding mine elsewhere until it is safe again (Army.step() checks that).
         bot.economy.unsafe_bases |= {n.tag for n in bot.townhalls.ready
@@ -167,14 +189,20 @@ class Regroup:
             return army.filter(lambda u: u.tag in near or u.tag in self._fighting), rest.tags_not_in(near)
         return front, rest
 
-    def recent_trade(self) -> tuple[float, float]:
-        """(army value lost, value of units killed) in the last REGROUP_WINDOW seconds."""
-        sc, now = self.bot.state.score, self.bot.time
-        self._scores.append((now, sc.lost_minerals_army + sc.lost_vespene_army, sc.killed_minerals_army + sc.killed_vespene_army))
-        while now - self._scores[0][0] > config.REGROUP_WINDOW:
-            self._scores.popleft()
-        first, last = self._scores[0], self._scores[-1]
-        return last[1] - first[1], last[2] - first[2]
+    def outlook(self, ours: list[Unit], foes: list[Unit]) -> list[float]:
+        """How strong we will be against them after the next rounds of units, if nobody dies until then."""
+        bot = self.bot
+        gates = bot.structures.of_type({U.WARPGATE, U.GATEWAY}).ready.amount
+        score = bot.state.score
+        us, them = self.army._side(ours, foes), self.army._side(foes, ours)
+        if not ours:
+            them = Side(sum(12.0 for _ in foes), sum(e.health + e.shield for e in foes))
+        out = []
+        for seconds in range(15, int(config.REGROUP_HORIZON) + 1, 15):
+            n = reinforcements(seconds, gates, bot.minerals, bot.vespene, score.collection_rate_minerals,
+                               score.collection_rate_vespene, bot.supply_left)
+            out.append(strength_ratio(us.plus(n * STALKER.dps, n * STALKER.hp), them))
+        return out
 
     def _foes(self, threats: Units) -> list[Unit]:
         """Their main group at our bases, with those that stepped out of sight lately.

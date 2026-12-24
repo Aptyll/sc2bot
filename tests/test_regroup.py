@@ -1,17 +1,21 @@
 from bot import config
-from bot.regroup import bad_trade, go_ratio, meeting_base, passes
+from bot.regroup import meeting_base, passes, reinforcements, worth_waiting
 
 
-def test_the_bar_for_going_back_drops_while_waiting_but_stays_above_the_one_for_stopping():
-    assert go_ratio(0) == config.REGROUP_GO
-    assert go_ratio(config.REGROUP_PATIENCE / 2) < config.REGROUP_GO
-    assert go_ratio(1000) == config.REGROUP_GO_LATE > config.REGROUP_BELOW
+def test_new_units_are_limited_by_gateways_money_and_supply():
+    plenty = dict(minerals=10000, gas=10000, income_m=2000, income_g=1000, supply_left=100)
+    assert reinforcements(46, 10, **plenty) == 30        # one round at once, one after 23 and one after 46 seconds
+    assert reinforcements(0, 10, **plenty) == 0
+    assert reinforcements(46, 10, **plenty | {"supply_left": 12}) == 6
+    assert reinforcements(60, 10, minerals=250, gas=1000, income_m=1000, income_g=500, supply_left=100) == 10
+    assert reinforcements(60, 10, minerals=5000, gas=0, income_m=1000, income_g=300, supply_left=100) == 6
 
 
-def test_a_bad_trade_needs_real_losses_and_little_in_return():
-    assert bad_trade(5000, 1500)
-    assert not bad_trade(5000, 4000)
-    assert not bad_trade(500, 0)
+def test_waits_only_when_that_turns_the_fight_around():
+    assert worth_waiting(0.5, [0.8, config.REGROUP_GO])
+    assert not worth_waiting(0.5, [0.7, 0.9])            # we stay behind: every unit helps now
+    assert not worth_waiting(0.9, [1.2, 1.5])            # good enough: fight
+    assert not worth_waiting(0.5, [])
 
 
 def test_passes_measures_to_the_way_and_not_beyond_its_ends():
