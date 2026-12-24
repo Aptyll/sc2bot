@@ -14,10 +14,11 @@ from __future__ import annotations
 
 import logging
 import math
-from collections import Counter
+from collections import Counter, deque
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+import numpy as np
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 
@@ -54,6 +55,15 @@ class Sighting:
     position: Point2
     last_seen: float
     value: float
+
+
+@dataclass
+class ComingArmy:
+    """An enemy group on its way to one of our bases."""
+    base: Point2        # the base of ours it is closest to
+    center: Point2
+    value: float
+    last_seen: float
 
 
 def mirrored_base(our_main: Point2, our_base: Point2, their_main: Point2, bases: list[Point2]) -> Point2 | None:
@@ -98,8 +108,8 @@ class Scouting:
         self.scout_tag: int | None = None
         self.scout_sent = False
         self.scout_route: list[Point2] = []
-        self._last_cluster_dist: float | None = None
-        self._incoming: tuple[float, Point2 | None] = (-1.0, None)
+        self._trail: dict[int, deque[tuple[float, Point2]]] = {}   # enemy army unit -> where it was seen, last seconds
+        self._incoming: tuple[float, ComingArmy | None] = (-1.0, None)
         self._logged_bases: set[tuple[int, int]] = set()
         self._last_summary = "standard"
 
@@ -128,6 +138,7 @@ class Scouting:
     # ----------------------------------------------------------------- memory --
     def on_unit_destroyed(self, tag: int) -> None:
         self.units.pop(tag, None)
+        self._trail.pop(tag, None)
         self.structures.pop(tag, None)
         if tag == self.scout_tag:
             self._release_scout()
@@ -135,11 +146,7 @@ class Scouting:
     def update_memory(self) -> None:
         bot = self.bot
         now = bot.time
-        for u in bot.enemy_units:
-            if u.is_snapshot:
-                continue
-            self.first_seen.setdefault(u.type_id, now)
-            self.units[u.tag] = Sighting(u.type_id, u.position, now, self._value(u.type_id))
+        self._remember_units()
         for s in bot.enemy_structures:
             if s.type_id not in self.first_seen:
                 # Build progress at first sight dates the start: early-game timing research.
@@ -168,6 +175,7 @@ class Scouting:
         cutoff = now - config.ENEMY_UNIT_MEMORY_SECONDS
         for tag in [t for t, s in self.units.items() if s.last_seen < cutoff]:
             del self.units[tag]
+            self._trail.pop(tag, None)
         if self.enemy_main is not None and not self.seen_main and bot.is_visible(self.enemy_main):
             self.seen_main = True
         nat = self.enemy_natural() if self.enemy_main is not None else None
@@ -178,7 +186,7 @@ class Scouting:
                 self.enemy_natural_at = round(now)
 
         self.peak_enemy_army_value = max(self.peak_enemy_army_value, self.enemy_army_value())
-        if bot.state.game_loop % 22 == 0:  # about once a second is plenty
+        if bot.new_second:  # often enough
             for p in bot.expansion_locations_list:
                 if bot.is_visible(p):
                     self.location_seen[p] = now
@@ -195,6 +203,15 @@ class Scouting:
         if summary != self._last_summary:
             log.info("[%s] build read: %s (%s)", bot.time_formatted, summary, "; ".join(self.read.reasons))
             self._last_summary = summary
+
+    def _remember_units(self) -> None:
+        """All of them, also those that shoot at us from ground we can't see: the game shows where they stand."""
+        now = self.bot.time
+        for u in self.bot.enemy_units:
+            self.first_seen.setdefault(u.type_id, now)
+            self.units[u.tag] = Sighting(u.type_id, u.position, now, self._value(u.type_id))
+            if u.type_id not in WORKERS and u.type_id not in NOT_ARMY:
+                self._note_position(u.tag, u.position)
 
     def _build_time(self, type_id: U) -> float:
         """Seconds this building takes, from the game's own data."""
@@ -363,34 +380,78 @@ class Scouting:
         return best
 
     def incoming(self) -> Point2 | None:
-        """Where an enemy push is heading (see _find_incoming). One answer per step: asking twice in a step
-        compared the distance with itself, so an army walking away counted as incoming the second time."""
+        """The base an enemy push is heading for, if one is on its way."""
+        army = self.incoming_army()
+        return army.base if army else None
+
+    def incoming_army(self) -> ComingArmy | None:
+        """The biggest enemy group on its way to one of our bases. Worked out once per step."""
         if self._incoming[0] != self.bot.time:
             self._incoming = (self.bot.time, self._find_incoming())
         return self._incoming[1]
 
-    def _find_incoming(self) -> Point2 | None:
-        """Where an enemy push is heading, if one is on its way: the base it is closest to.
+    def _find_incoming(self) -> ComingArmy | None:
+        """A group within config.INCOMING_RADIUS of a base that walks towards it, or already stands in front of it.
 
-        A sizeable enemy group (300+ value) seen in the last 20 s within config.INCOMING_RADIUS of a base
-        and closer than the last time we checked. Repeated sightings by the scouts feed this.
+        An army standing at its own base does not count, however close that base is. It used to: distances were compared
+        with 0.09 s earlier, and in one game 28 of 33 alarms were followed by nothing. Each one held our attack back
+        or called it home. A few units are a raid, not an army: what counts grows with our own army.
         """
-        bot = self.bot
-        cluster = self.enemy_army_cluster(max_age=20.0)
-        bases = bot.townhalls
-        if cluster is None or not bases:
-            self._last_cluster_dist = None
+        bases = [n.position for n in self.bot.townhalls]
+        if not bases:
             return None
-        center, value, _ = cluster
-        base = bases.closest_to(center)
-        dist = base.distance_to(center)
-        prev = self._last_cluster_dist
-        self._last_cluster_dist = dist
-        if value < 300 or dist > config.INCOMING_RADIUS:
+        now, army = self.bot.time, self.bot.army
+        least = max(config.INCOMING_VALUE, config.INCOMING_SHARE * army.value(army.units()))
+        near = [(tag, s) for tag, s in self.units.items()
+                if now - s.last_seen <= config.INCOMING_MEMORY and s.type_id not in WORKERS and s.type_id not in NOT_ARMY
+                and min(s.position.distance_to(b) for b in bases) <= config.INCOMING_RADIUS]
+        while near:
+            where = np.array([(s.position.x, s.position.y) for _, s in near])
+            value = np.array([s.value for _, s in near])
+            together = np.hypot(*(where[:, None] - where[None, :]).transpose(2, 0, 1)) < 12
+            anchor = int((together @ value).argmax())
+            group = [unit for unit, close in zip(near, together[anchor]) if close]
+            total = sum(s.value for _, s in group)
+            if total < least:
+                return None  # the others are worth less
+            center = Point2(tuple(float(c) for c in where[together[anchor]].mean(axis=0)))
+            base = min(bases, key=center.distance_to)
+            if self._comes_closer(group, total, center, base):
+                return ComingArmy(base, center, total, max(s.last_seen for _, s in group))
+            near = [unit for unit, close in zip(near, together[anchor]) if not close]
+        return None
+
+    def _comes_closer(self, group: list[tuple[int, Sighting]], total: float, center: Point2, base: Point2) -> bool:
+        coming = leaving = 0.0
+        for tag, s in group:
+            speed = self._approach_speed(tag, base)
+            if speed is not None and speed >= config.APPROACH_SPEED:
+                coming += s.value
+            elif speed is not None and speed <= -config.APPROACH_SPEED:
+                leaving += s.value
+        if center.distance_to(base) < config.INCOMING_CLOSE:
+            return leaving < 0.5 * total
+        return coming >= config.APPROACH_SHARE * total
+
+    def _approach_speed(self, tag: int, base: Point2) -> float | None:
+        """How fast this unit came closer to `base` while we last saw it, cells a second. None: seen too briefly."""
+        trail = self._trail.get(tag)
+        if not trail or trail[-1][0] - trail[0][0] < 0.9:
             return None
-        if prev is not None and dist > prev + 2 and dist > 25:
-            return None  # moving away
-        return base.position
+        (t0, first), (t1, last) = trail[0], trail[-1]
+        return (first.distance_to(base) - last.distance_to(base)) / (t1 - t0)
+
+    def _note_position(self, tag: int, where: Point2) -> None:
+        """Keep the last few seconds of movement, two positions a second."""
+        now = self.bot.time
+        trail = self._trail.setdefault(tag, deque())
+        if trail and now - trail[-1][0] < 0.5:
+            return
+        if trail and now - trail[-1][0] > config.APPROACH_WINDOW:
+            trail.clear()  # out of sight in between: it may have been anywhere
+        trail.append((now, where))
+        while now - trail[0][0] > config.APPROACH_WINDOW:
+            trail.popleft()
 
     def siege_threats(self, radius: float = 26.0) -> list[Sighting]:
         """Siege units (tanks, liberator zones, lurkers, swarm hosts...) seen near our bases: a contain."""

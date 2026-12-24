@@ -18,6 +18,7 @@ Working notes for the bot. Everything here is a draft: add, cross out, argue in 
 | [early-attacks.md](early-attacks.md) | Common attacks of the first 5 minutes, where they come from, where our units stand |
 | [fight-choices.md](fight-choices.md) | Which mid-game fights we lost, why army cost doesn't tell, and how the bot now chooses to go in, keep its distance or leave |
 | [mid-game-units.md](mid-game-units.md) | High Templar, Archons, Immortals, phoenix hunters: what was measured, and why they are on against Terran only |
+| [dodging.md](dodging.md) | Stepping out of storms, ravager and disruptor shots: what it saves |
 | [open-questions.md](open-questions.md) | Things we still need to decide or test |
 
 ## Ground rules
