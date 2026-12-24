@@ -179,6 +179,10 @@ At home it is right. Out there it promises too much. Taken apart over 205 fights
 | score 0, as before | 231 | 1.27 | 45 | 0.86 |
 | **score 0 after these corrections** | 194 | **1.50** | 82 | 0.81 |
 
+- With the Immortal's Barrier in the simulation (100 more hit points while its shields are full) the numbers stay the same: 0.4 and 0.6 decline 80 of the 276, 0.79 killed per lost.
+- **The steadier charge** was played in 35 staged ladder fights: 2.70 killed per lost against 2.37 before, 203 resources better per fight (standard error 112). The army
+  turned round a third as often.
+- **Tried and dropped:** letting units walk 3.5 cells a second when `answer.py` looks for the army behind a raid. It finds 18 more of the 138 fronts, and takes 45 more of the 344 real raids for one.
 - **Tried and dropped:** learning from the earlier fights of the same game. How much worse than its score one fight went says next to nothing about the next one (correlation 0.08 to 0.14).
 
 These numbers come from fights of the old bot, which stepped back in every fight. The new one may do better out there. If it does, `JUDGE_AWAY` and `JUDGE_HARD` in `bot/config.py` are the numbers to lower.

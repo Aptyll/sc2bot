@@ -74,7 +74,7 @@ class FakeUnit:
     is_structure = is_flying = is_armored = False
     is_ready = can_attack_ground = can_attack_air = can_be_attacked = True
     ground_range = air_range = 6.0
-    movement_speed, radius, armor, shield = 2.95, 0.6, 1, 80
+    movement_speed, radius, armor, shield, shield_percentage = 2.95, 0.6, 1, 80, 0.9
 
     def __init__(self, tag, x, y, mine, hp=160):
         self.tag, self.position, self.is_mine, self.is_enemy, self.health = tag, Point2((x, y)), mine, not mine, hp - 80
