@@ -279,7 +279,8 @@ class Line:
     closed_until: float = -99.0   # opens this late at the earliest
     manned_since: float = 0.0     # enough probes are there to see whether the raiders kill any
     crew: int = 0                 # probes working here (when it closed), or that would come if nobody does
-    stood_at: float = -99.0       # the probes here began to fight raiders together
+    stood_at: float = -99.0       # the probes here began to fight raiders together...
+    first_hit: float | None = None  # ...and hit one
     no_stand_until: float = -99.0
     lost: int = 0
     why: str = ""
@@ -330,7 +331,8 @@ class ProbeSafety:
         self.follow: dict[U, float] = {}                     # unit type -> chance that it comes after fleeing probes
         self._flights: list[Flight] = []
         self.stand: Stand | None = None                      # raiders the probes attack together
-        self._foe_hp: dict[int, float] = {}                  # their hit points at the last look...
+        self._foe_hp: dict[int, float] = {}                  # hit points of the raiders the probes fight, at the last look...
+        self._fallen = 0.0                                   # ...of those that died since...
         self._hits: list[tuple[float, float]] = []           # ...and how much they lost when, in the last seconds
         self.left = 0             # times a mineral line was emptied
         self.stood = 0            # times probes went to fight raiders together
@@ -455,7 +457,7 @@ class ProbeSafety:
             foes = self._beatable(close)
             if foes is None:
                 continue
-            if standing and not self._hitting(foes, line, now):
+            if standing and not self._winning(foes, line, now):
                 line.no_stand_until = now + (config.STAND_PAUSE_FAST if any(map(outruns_probes, foes)) else config.STAND_PAUSE)
                 continue
             killed, watched = self._evidence(line, now)
@@ -475,24 +477,28 @@ class ProbeSafety:
             if probes and gain > best:
                 best, self.stand, kinds = gain, Stand(tag, {u.tag for u in foes}, probes), Counter(u.type_id.name.lower() for u in foes)
                 if not standing:
-                    line.stood_at, self._foe_hp, self._hits = now, {}, []
+                    line.stood_at, line.first_hit = now, None
+                    self._foe_hp, self._fallen, self._hits = {}, 0.0, []
         if self.stand is not None and (before is None or before.base != self.stand.base):
             self.stood += 1
             log.info("[%s] %d probes fight at (%.0f, %.0f): %s", self.bot.time_formatted, self.stand.probes,
                      *halls[self.stand.base].position, ", ".join(f"{n} {k}" for k, n in sorted(kinds.items())))
 
-    def _hitting(self, foes: list[Unit], line: Line, now: float) -> bool:
-        """Do the probes hurt them? If not, these raiders dance away. (We used to give up after twice the time a win
-        should take: a Stalker that had 20 of its 160 hit points left killed 5 probes afterwards.)"""
+    def _winning(self, foes: list[Unit], line: Line, now: float) -> bool:
+        """At the speed they really hurt them, are these raiders dead soon enough? If not, they dance away, or there is no
+        room. (We used to give up after twice the time a win should take: a Stalker that had 20 of its 160 hit points left
+        killed 5 probes afterwards.)"""
         hp = {u.tag: u.health + u.shield for u in foes}
-        self._hits.append((now, sum(max(0.0, was - hp.get(tag, 0.0)) for tag, was in self._foe_hp.items())))
-        self._foe_hp = hp
-        self._hits = [h for h in self._hits if now - h[0] < config.STAND_LOOK]
-        if now - line.stood_at < config.STAND_LOOK:
+        hits = self._fallen + sum(max(0.0, self._foe_hp[tag] - hp[tag]) for tag in hp.keys() & self._foe_hp.keys())
+        self._foe_hp, self._fallen = hp, 0.0
+        if hits and line.first_hit is None:
+            line.first_hit = now
+        self._hits = [h for h in self._hits if now - h[0] < config.STAND_LOOK] + [(now, hits)]
+        if line.first_hit is None:
+            return now - line.stood_at < config.STAND_REACH
+        if now - line.first_hit < config.STAND_LOOK:
             return True
-        fighting = max(1, min(len(self.bot.army.worker_defenders), config.STAND_ROOM))
-        could = fighting * PROBE_DAMAGE / PROBE_COOLDOWN * config.STAND_HITS * config.STAND_LOOK
-        return sum(h for _, h in self._hits) >= config.STAND_MIN_HITS * could
+        return sum(h for _, h in self._hits) / config.STAND_LOOK * config.STAND_LONGEST >= sum(hp.values())
 
     def _beatable(self, close: list[Unit]) -> list[Unit] | None:
         """Everyone the probes would have to fight there, or None if probes should keep their hands off."""
@@ -600,6 +606,7 @@ class ProbeSafety:
 
     def on_unit_destroyed(self, tag: int) -> None:
         self._last_seen.pop(tag, None)
+        self._fallen += self._foe_hp.pop(tag, 0.0)
         for line in self.lines.values():
             line.raiders.discard(tag)
 

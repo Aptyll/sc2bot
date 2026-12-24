@@ -295,17 +295,33 @@ def test_probes_that_fight_do_not_run_and_give_up_when_they_do_not_hit_it():
     assert safety.stand is None and safety.stood == 1
 
 
-def test_probes_go_on_as_long_as_they_hurt_it():
+def test_probes_go_on_as_long_as_they_are_winning():
     safety = Scripted({MAIN: 16, NATURAL: 16})
     foe = adept()
     safety.raid, safety.alone = {MAIN: (0.0, 0.0)}, [foe]
-    safety.bot.army.worker_defenders.update(range(5))
-    for _ in range(12):                         # longer than a win should take, but it is going down
+    safety.go_on(4.0)                           # it takes a while to reach it: that time does not count
+    for _ in range(15):                         # longer than it should take, but it is going down
+        foe.health -= 8.0
         safety.go_on(1.0)
-        foe.health -= 5.8
         assert safety.stand is not None
-    safety.go_on(6.0)
-    assert safety.stand is None
+    safety.go_on(6.0)                           # now it is out of reach, with 20 hit points left
+    assert safety.stand is None and safety.stood == 1
+
+
+def test_only_a_dead_raider_counts_as_beaten():
+    for died in (False, True):
+        safety = Scripted({MAIN: 16, NATURAL: 16})
+        gone, stays = adept(), adept()
+        gone.tag, stays.tag = 901, 902
+        safety.raid, safety.alone = {MAIN: (0.0, 0.0)}, [gone, stays]
+        safety.go_on(2.0)
+        stays.health -= 1
+        safety.go_on(3.0)
+        safety.alone = [stays]
+        if died:
+            safety.on_unit_destroyed(901)
+        safety.go_on(1.5)
+        assert (safety.stand is not None) == died
 
 
 def test_three_probes_do_not_attack_an_adept():
