@@ -24,5 +24,38 @@ def test_once_a_second_also_when_steps_skip_frames():
         assert fired == 20
 
 
+def test_a_bug_in_any_part_does_not_end_the_game(monkeypatch):
+    """python-sc2 gives up on the first error that reaches it."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from sc2.ids.unit_typeid import UnitTypeId as U
+
+    from bot.main import BulwarkBot
+
+    def broken(*args):
+        raise RuntimeError("a bug")
+
+    monkeypatch.delenv("BULWARK_STRICT", raising=False)
+    bot = BulwarkBot()
+    bot._initialize_variables()
+    bot.state = SimpleNamespace(game_loop=22 * 90)
+    parts = {"templar": "merge", "army": "step", "prism": "step", "scouting": "step", "recon": "step", "hunters": "step",
+             "third_base": "step", "safety": "step", "economy": "step", "macro": "step", "defense": "step", "dodge": "step"}
+    for name, step in parts.items():
+        setattr(getattr(bot, name), step, broken)
+        setattr(getattr(bot, name), "on_unit_destroyed", broken)
+    bot.scouting.update_memory = bot.army.produce = bot.macro.last_probes = bot.prism.on_nexus_complete = broken
+    bot._plan_midgame = bot.stats = broken
+    asyncio.run(bot.on_step(0))
+    assert set(bot.errors) == set(parts) | {"memory", "midgame", "reserve", "production", "stats"}
+
+    bot.errors.clear()
+    bot.scouting.units = None
+    asyncio.run(bot.on_unit_destroyed(7))
+    asyncio.run(bot.on_building_construction_complete(SimpleNamespace(type_id=U.NEXUS)))
+    assert set(bot.errors) == {"count_loss", "army_loss", "economy_loss", "scouting_loss", "safety_loss", "recon_loss", "prism_loss", "prism"}
+
+
 def test_launcher_imports():
     import run  # noqa: F401
