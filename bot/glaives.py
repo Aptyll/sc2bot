@@ -283,6 +283,17 @@ class Glaives(FourGate):
         return all(middle.distance_to(p) > config.GLAIVES_SHADE_FAR for p in self._their_bases())
 
     # ------------------------------------------------------------ the drones --
+    def _first_base(self) -> Point2:
+        """Atlas has 10 to 16 drones at its third base by 5:16. Others have most of theirs in the main and at the natural (config.GLAIVES_DRONES)."""
+        return self.natural if self.late else super()._first_base()
+
+    def _drones_at(self, base: Point2) -> float:
+        """How many to expect there: a short walk against many drones. Against Atlas the closest base is always the next one."""
+        if not self.late:
+            return 1.0
+        main, natural, other = config.GLAIVES_DRONES
+        return main if base == self.bot.enemy_start_locations[0] else natural if base == self.natural else other
+
     def _crowd(self, where: Point2, reach: float) -> tuple[Point2, int] | None:
         """The place where most of their drones stand, of those that we see this close: its middle and how many."""
         drones = [w.position for w in self.bot.enemy_units.of_type(WORKERS) if w.distance_to(where) < reach]
@@ -435,8 +446,9 @@ class Glaives(FourGate):
         return not self._their_bases()
 
     def _next_hall(self, middle: Point2) -> Point2 | None:
-        """Where the drones are: their third base first, and on to the next one when no crowd of them is in sight any more. Before we leave their
-        main it is the pool's turn, without it there are no more zerglings. Once we have been everywhere, one hatchery after the other goes down."""
+        """Where the drones are: their third base or their natural first, and on to the next one when no crowd of them is in sight any more. Before
+        we leave their main it is the pool's turn, without it there are no more zerglings. Once we have been everywhere, one hatchery after the
+        other goes down."""
         now, ground = self.bot.time, self.bot.army.posts.ground
         bases = self._their_bases()
         if not bases:
@@ -459,11 +471,11 @@ class Glaives(FourGate):
         if near or not fresh:
             return self._raze(middle, near or bases)
         self._razing = None
-        if self.target is None and self.thirds[0] in fresh:
-            self.target = self.thirds[0]
+        if self.target is None and self._first_base() in fresh:
+            self.target = self._first_base()
             return self.target
         walks = ground.walks(tuple(middle), [tuple(p) for p in fresh])
-        self.target = min(zip(walks, fresh))[1]
+        self.target = min((walk / self._drones_at(p), p) for walk, p in zip(walks, fresh))[1]
         self._say("on to %s", self.target.rounded)
         return self.target
 

@@ -156,4 +156,15 @@ well with it as a person, who walks two groups at once.
 **When does he have something to stop it?** Of 110 recorded Zergs 68 had begun a third hatchery by 3:25 and had at most six zerglings then, and neither a Roach Warren nor a Baneling Nest.
 By 5:00 60 had one of these two buildings. At 5:30 the middle one had 45 drones, 16 zerglings and 3 queens, and no Roach.
 
+**Where are his drones?** Our bot attacks when its scout has seen at least two bases, at most six zerglings and no Roach Warren by 3:25. 74 of the 110 recorded Zergs were like that. At 5:20, when our
+first group gets there, 71 of these games were still going:
+
+| Drones, on average | 5:00 | 5:20 | 5:40 |
+| --- | ---: | ---: | ---: |
+| his main | 17 | 17 | 18 |
+| his natural | 16 | 16 | 17 |
+| his third base | 7 | 8 | 10 |
+
+The third base had fewer than 5 drones in 27 of the 71 games at 5:20, and the most of the three in 6. The middle one of these Zergs had 10 zerglings and 3 queens then, and 9 of the 71 had a Roach.
+
 What the bot makes of it is in [atlas.md](atlas.md#against-other-zergs): the attack that beat Atlas, once our scout has seen that he has nothing to hold it.

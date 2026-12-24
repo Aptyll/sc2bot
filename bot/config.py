@@ -1120,6 +1120,7 @@ GLAIVES_GREEDY_UNTIL = 3 * 60 + 25   # ...to here: our scout counts his zergling
 GLAIVES_GREEDY_LINGS = 6         # he has no more than this
 GLAIVES_GREEDY_SHARE = 0.5       # with two bases known: so much of his main was searched for them since 2:52
 GLAIVES_ROACHES = 8              # so many Roaches before we have left: no attack
+GLAIVES_DRONES = (17, 16, 8)     # drones of a Masters Zerg at 5:20 in his main, at his natural and at any other base (recorded games)
 EARLY_ROACH_WARREN = 155          # a warren started before this is for an attack, not for the mid game
 RUSH_ZEALOTS = 5
 RUSH_LOW_GAS_UNTIL = 165          # zealots cost no gas

@@ -165,6 +165,19 @@ def test_it_goes_where_the_drones_are():
     assert it._spot_at(NATURAL, NATURAL).distance_to(NATURAL.offset((3, 1.5))) < 1        # drones that come back are hunted first
 
 
+def test_other_zergs_have_their_drones_at_the_natural_and_in_the_main():
+    it = plan()
+    it.late = True                              # our scout decided it: not Atlas
+    assert it._next_hall(Point2((40, 40))) == NATURAL == it._first_base()
+    third = it.thirds[0] = NATURAL.offset((-18, 0))     # closer than their main, with half as many drones
+    seen = [it._next_hall(NATURAL)]
+    for _ in range(2):
+        it._next_hall(it.target)
+        it.bot.time += config.GLAIVES_QUIET + 0.1
+        seen.append(it._next_hall(it.target))
+    assert seen == [NATURAL, MAIN, third]
+
+
 def test_their_pool_dies_before_we_leave_their_main():
     it = plan(time=350.0)
     it.target = MAIN

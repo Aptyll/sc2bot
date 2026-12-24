@@ -204,7 +204,7 @@ class FourGate:
         self.gone = False                  # the first group has left our base
         self.meeting: Point2 | None = None     # on the way to their third base: where the group steps back to
         self.home_door: Point2 | None = None   # where the first ones wait for each other
-        self._road: list[Point2] = []      # from our second base to their third, one point per step
+        self._road: list[Point2] = []      # from our second base to the one of theirs that we attack first, one point per step
         self._forward_spot: Point2 | None = None   # the pylon there, where new units arrive
         self._builder: int | None = None   # the probe that builds it
         self._built = False                # done, or given up
@@ -257,7 +257,7 @@ class FourGate:
             bot.gas_buildings = bot.gas_buildings.tags_not_in(self.over_there.tags)
 
     def _plan(self) -> None:
-        """The meeting place: on the way to their third base, out of sight of what they have by 3:00."""
+        """Where to attack first, and the meeting place: on the way there, out of sight of what they have by 3:00."""
         bot = self.bot
         ground = bot.army.posts.ground
         enemy = bot.enemy_start_locations[0]
@@ -269,7 +269,7 @@ class FourGate:
                              key=lambda p: all(p.distance_to(h) > 5 for h in halls))        # one that we have seen comes first
         theirs = [enemy, natural, self.thirds[0]]
         start = bot.natural or bot.start_location
-        way = self._road = [Point2(p) for p in ground.walk_between(tuple(start), tuple(self.thirds[0]))]
+        way = self._road = [Point2(p) for p in ground.walk_between(tuple(start), tuple(self._first_base()))]
         self.home_door = way[min(len(way) - 1, 6)] if way else bot.start_location
         self.meeting = way[len(way) // 2] if way else bot.game_info.map_center
         for i, p in enumerate(way):
@@ -279,8 +279,12 @@ class FourGate:
                 break
         self._forward_spot = self._pylon_spot(self.meeting)
         self.meeting = self._forward_spot or self.meeting
-        log.info("four gate: their third base will be at %s, we meet at %s, %.0f steps from their closest base spot", self.thirds[0].rounded,
-                 self.meeting.rounded, min(self.meeting.distance_to(b) for b in theirs))
+        log.info("four gate: their third base will be at %s, we attack %s first and meet at %s, %.0f steps from their closest base spot",
+                 self.thirds[0].rounded, self._first_base().rounded, self.meeting.rounded, min(self.meeting.distance_to(b) for b in theirs))
+
+    def _first_base(self) -> Point2:
+        """The one that we attack first."""
+        return self.thirds[0]
 
     # ---------------------------------------------------------------- buying --
     async def spend(self) -> None:
@@ -596,8 +600,8 @@ class FourGate:
         return [lead, *(pack for pack in packs if pack is not lead)]
 
     def _by_road(self, middle: Point2, goal: Point2) -> Point2:
-        """The next place on the road to their third base, if it leads to the goal. Where two ways are about as long, a group that is only told the
-        goal splits in two: that cost 30 seconds on Magannatha."""
+        """The next place on the road to the first base of theirs, if it leads to the goal. Where two ways are about as long, a group that is only
+        told the goal splits in two: that cost 30 seconds on Magannatha."""
         road, ahead = self._road, config.FOUR_GATE_ROAD_AHEAD
         if not road:
             return goal
