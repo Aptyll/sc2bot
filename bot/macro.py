@@ -1700,7 +1700,7 @@ class Macro:
         crowd = bot.structures.exclude_type({U.PYLON})
         pylons.sort(key=lambda p: (crowd.closer_than(6, p).amount, p.distance_to(bot.start_location)))
         room = self._room()
-        for clear in self._clearances():
+        for clear, _ in self._clearances():
             spots = []
             for pylon in pylons:
                 near = [p for p in self._roomy_near(pylon.position, 6, room, clear) if p.distance_to(pylon) < 6.5]
@@ -1731,12 +1731,13 @@ class Macro:
         if not bot.can_afford(U.PYLON):
             return False
         enemy, room, fronts = bot.enemy_start_locations[0], self._room(), self._fronts()
-        for clear in self._clearances():
+        home = bot.army.posts.ground.to_us
+        for clear, reach in self._clearances():
             for nexus in bot.townhalls.ready.sorted_by_distance_to(bot.start_location):
                 if bot.time < self._opened.get(nexus.tag, -99.0) + 30:
                     continue        # that pylon takes 18 s, plus the probe's walk
-                roomy = self._roomy_near(nexus.position, 13, room, clear)
-                spots = [p for p in roomy if 7.5 < p.distance_to(nexus) < 13]
+                roomy = self._roomy_near(nexus.position, reach, room, clear)
+                spots = [p for p in roomy if 7.5 < p.distance_to(nexus) < reach and home(p) < home(nexus.position) + 12]
                 spots.sort(key=lambda p: -p.distance_to(enemy))  # behind the nexus, not in front of it
                 beside = [Point2((int(spot.x) + dx, int(spot.y) + dy)) for spot in spots[:8]
                           for dx, dy in ((5, 0), (-4, 0), (0, 5), (0, -4))]  # just outside the clear ring _room asks for
@@ -1748,10 +1749,13 @@ class Macro:
                         return True
         return False
 
-    def _clearances(self) -> list[float]:
-        """Cells a building stays off the ground in front of a base. Closer to it only when nothing else fits and money piles up:
-        9 gateways and 3,955 minerals banked at 11:00 on Ley Lines, 9 and 6,460 at 13:00 on Persephone."""
-        return [config.CLEAR_FRONT_BUILDING] + [config.CLEAR_FRONT_RICH] * (self.bot.minerals >= config.CLEAR_FRONT_BANK)
+    def _clearances(self) -> list[tuple[float, int]]:
+        """(cells a building stays off the ground in front of a base, cells from the nexus where we look for a new place).
+
+        Closer to it and further out only when nothing else fits and money piles up: 9 gateways and 3,955 minerals banked at 11:00 on
+        Ley Lines, 9 and 6,460 at 13:00 on Persephone. At bases 2 to 4 of the ladder maps 2 to 5 gateways fit, that way 10 to 15."""
+        rich = self.bot.minerals >= config.CLEAR_FRONT_BANK
+        return [(config.CLEAR_FRONT_BUILDING, 13)] + [(config.CLEAR_FRONT_RICH, 18)] * rich
 
     async def _placeable(self, type_id: U, spots: list[Point2]) -> list[Point2]:
         """The spots the game would let us build on, in the same order. One question for all: each one costs time."""

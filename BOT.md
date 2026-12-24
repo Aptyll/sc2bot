@@ -28,7 +28,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/base_spots.py` | Asks the game at the start whether a nexus fits on every base spot and moves the wrong ones (Ley Lines, Magannatha, sometimes Torches). Spots that get blocked later are skipped for a while (`Macro.next_base_spot`). |
 | `bot/openings.py`, `bot/third_base.py` | **Ways in:** every opening ground armies can use into a set of bases, with its width. Picks the third base that leaves the least to defend, and has probes mine away a mineral wall in front of it (Torches). |
 | `bot/layout.py` | **Main base layout from terrain, any map:** blocks of four buildings around a column of three pylons, 3-cell lanes between them, a wide road to the ramp, mining lanes free. Before each order it checks that nothing gets sealed in. Tested on 24 starting positions in random build orders (`tests/test_layout.py`, `tools/layout_preview.py` draws them). |
-| `bot/front.py` | **Room to fight at the other bases:** pylons and gateways that don't fit in the main stand beside the way from a base to the enemy, not in it (`BULWARK_CLEAR_FRONT=0`). |
+| `bot/front.py` | **Room to fight at the other bases:** pylons and gateways that don't fit in the main stand beside the way from a base to the enemy, not in it (`BULWARK_CLEAR_FRONT=0`). With 800 minerals banked and no place left they come closer to it (5 cells instead of 8) and further out from the nexus. |
 | `bot/defense.py` | Pylon + shield batteries + cannons at each base facing the enemy, extra cannons by the mineral lines vs air/cloak, Battery Overcharge in fights. |
 | `bot/engage.py` | **Group fights:** gather before attacking, blink onto siege units, wide arc with flanks (off by default). |
 | `bot/judge.py`, `bot/fight_sim.py` | **Which fights to take:** once armies meet, plays the fight out over the real terrain and decides for the whole group: go in, keep the distance, or leave together. See [research/fight-choices.md](research/fight-choices.md). |
@@ -89,7 +89,6 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   Zealots fill in when gas runs out, and lead only against an early pool until 5:00. Sentries walk and fight behind the
   middle of the stalkers and cast Guardian Shield when three or more ranged enemies are about to hit them.
   Against Protoss from 7:20: 50% stalkers, 40% zealots, 10% sentries, beside up to 10 immortals and 6 archons.
-  Against marines and marauders: zealots after 16 stalkers, once Charge is on its way (`BULWARK_PVT_STALKERS=999` for never).
 - **Taking a fight** (`bot/engage.py`): when attacking, the first stalkers to arrive wait out of siege range (at most 10
   seconds) until 70% are there, instead of running in one by one. When clearly stronger, groups of 4-5 blink next to
   siege tanks, colossi, disruptors and lurkers. `BULWARK_CONCAVE=1` adds a wide arc with flanks. It wins staged fights
