@@ -251,13 +251,15 @@ class Macro:
         targets: list[Unit] = []
         if self.first_eyes_pending():
             targets += [r for r in bot.structures(U.ROBOTICSFACILITY).ready if not r.is_idle]
+        immortals = [r for r in bot.structures(U.ROBOTICSFACILITY).ready
+                     if config.PVP_CHRONO_IMMORTALS and bot.pvp is not None and not self.rebuilding()
+                     and r.orders and "IMMORTAL" in r.orders[0].ability.id.name]
         if self.under_threat():
+            targets += immortals  # paid for already, while most warpgates wait for money
             targets += [g for g in bot.structures({U.WARPGATE, U.GATEWAY}).ready if not g.is_idle or g.type_id == U.WARPGATE]
         targets += [s for s in bot.structures(U.TWILIGHTCOUNCIL).ready
                     if self._is_researching(s) and self.upgrade_state(Up.CHARGE) == 0]  # Blink
-        if config.PVP_CHRONO_IMMORTALS and bot.pvp is not None and not self.rebuilding():
-            targets += [r for r in bot.structures(U.ROBOTICSFACILITY).ready
-                        if r.orders and "IMMORTAL" in r.orders[0].ability.id.name]
+        targets += immortals
         if bot.time < 240 or (config.CHRONO_PROBES_FIRST and not self.under_threat() and self.wants_probes()):
             targets += [n for n in bot.townhalls.ready if not n.is_idle]
         for t in (U.CYBERNETICSCORE, U.GATEWAY, U.FORGE, U.TWILIGHTCOUNCIL, U.TEMPLARARCHIVE):
@@ -383,6 +385,10 @@ class Macro:
         """Against Protoss: a robotics facility is free, or will be in a moment. The money for the next immortal comes first."""
         bot = self.bot
         if bot.pvp is None or bot.supply_left < 4 or self.robo_unit_wanted() is not U.IMMORTAL or self.losing_early():
+            return False
+        # With every geyser empty nothing would ever be built again, not even the nexus with new ones.
+        if (bot.vespene < bot.calculate_cost(U.IMMORTAL).vespene
+                and bot.state.score.collection_rate_vespene < config.PVP_GAS_COMING):
             return False
         return any(r.is_idle or r.orders[0].progress > config.PVP_SAVE_AHEAD for r in bot.structures(U.ROBOTICSFACILITY).ready)
 
@@ -647,6 +653,11 @@ class Macro:
                 return False
             if eyes is U.ROBOTICSFACILITY and await self.build_near_pylon(eyes):
                 return True
+        # A robotics facility against Protoss never waits: 45 stalkers and one immortal lost to 8 immortals every time.
+        # Not even while units come first: the warpgates took all the money, and it stood idle for 38 s at 6:16.
+        if self.immortal_due():
+            self.saving_for = U.IMMORTAL
+            return False
         if self.units_first():
             # Only what makes units sooner. A geyser when stalkers wait for gas: we stayed on two of them until 8:30.
             gas, minerals = config.GAS_FOR_UNITS
@@ -658,10 +669,6 @@ class Macro:
             if (not bot.army.waiting_production and bot.minerals >= 250 + 150 * building
                     and self.count(U.GATEWAY) < self.gateway_target()):
                 return await self.build_near_pylon(U.GATEWAY)
-            return False
-        # A robotics facility against Protoss never waits: 45 stalkers and one immortal lost to 8 immortals every time.
-        if self.immortal_due():
-            self.saving_for = U.IMMORTAL
             return False
         # Save for Blink: production used to eat the money and it finished as late as 10:00.
         if (self.blink_wanted() and not self.losing_early() and bot.structures(U.TWILIGHTCOUNCIL).ready

@@ -1,3 +1,4 @@
+import asyncio
 from collections import Counter
 from types import SimpleNamespace
 
@@ -6,6 +7,7 @@ from sc2.ids.unit_typeid import UnitTypeId as U
 
 from bot import config, pvp
 from bot.army import Army
+from bot.macro import Macro
 
 GROUND_ARMY = Counter({U.STALKER: 12, U.IMMORTAL: 4, U.ZEALOT: 6})
 AIR_ARMY = Counter({U.VOIDRAY: 5, U.CARRIER: 1, U.STALKER: 3})
@@ -170,3 +172,43 @@ def next_unit(minerals, gas, stalkers=8, zealots=9):
 def test_zealots_when_the_gas_is_held_back():
     assert next_unit(6000, 200) == U.STALKER
     assert next_unit(6000, 80) == U.ZEALOT
+
+
+def robotics(progress=None, gas=300, gas_income=700, losing_early=False, supply_left=20):
+    """A Macro against Protoss with one robotics facility: idle, or this far with its unit."""
+    robo = SimpleNamespace(is_idle=progress is None, orders=[] if progress is None else [SimpleNamespace(progress=progress)])
+    m = Macro.__new__(Macro)
+    m.losing_early, m.robo_unit_wanted = lambda: losing_early, lambda: U.IMMORTAL
+    m.bot = SimpleNamespace(
+        pvp=plan(GROUND_ARMY), supply_left=supply_left, vespene=gas, structures=lambda t: SimpleNamespace(ready=[robo]),
+        state=SimpleNamespace(score=SimpleNamespace(collection_rate_vespene=gas_income)),
+        calculate_cost=lambda t: SimpleNamespace(minerals=275, vespene=100))
+    return m
+
+
+def test_the_money_for_the_next_immortal_comes_first():
+    assert robotics().immortal_due()
+    assert not robotics(progress=0.5).immortal_due()
+    assert robotics(progress=0.8).immortal_due()
+    assert not robotics(losing_early=True).immortal_due()
+    assert robotics(gas=20).immortal_due()                      # a few seconds
+    assert not robotics(gas=20, gas_income=0).immortal_due()    # would stop all building for good
+
+
+def test_the_next_immortal_comes_before_two_more_stalkers():
+    """Units first: the robotics facility stood idle for 38 s, because every warpgate took money before it."""
+    async def nothing():
+        return False
+
+    m = robotics()
+    m.saving_for, m.gas_for_blink = None, False
+    m.pylons, m._core_due, m.eyes_first, m.units_first = nothing, lambda: False, lambda: None, lambda: True
+    m.count = lambda t: 8
+    m.bot.time, m.bot.minerals, m.bot.supply_used = 380, 120, 110
+    m.bot.workers = SimpleNamespace(filter=lambda f: [])
+    m.bot.structures = lambda t: SimpleNamespace(ready=[SimpleNamespace(is_idle=True, orders=[])])
+    m.bot.units, m.bot.already_pending = lambda t: [1], lambda t: 0
+    m.bot.army = SimpleNamespace(rush=SimpleNamespace(imminent=False, proxied=False, units_first=lambda: None))
+    m.bot.scouting = SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(rushed=False)))
+    asyncio.run(m.build_structures())
+    assert m.saving_for is U.IMMORTAL
