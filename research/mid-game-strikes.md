@@ -88,7 +88,7 @@ Now (`BULWARK_ALL_OR_NOBODY`):
 
 - **The rule of the early attacks goes on after 10:00, at any supply:** nearly everyone goes when that group is worth 1.35 times their whole army as it will be 45 seconds later, and we have just seen it.
 - **Below full supply nobody goes** while our guess of their army says that everyone would be too few. If everyone should be enough but we have lost sight of their army, a part still leaves and looks.
-- At full supply nothing changes: everyone from 1.4 times their army on (less with a full bank), else a part, because we can't grow any more.
+- At full supply nothing changes: everyone from 1.4 times their army on (less with a full bank), else a part, because we can't grow any more. (Not against Protoss any more, see the end.)
 
 How well the bot knows their army when it decides was checked by running its rule over 67 ladder games: from 8:00 to 15:00 its guess is 3% to 5% too high in the middle, between 0.8 and 1.4 times the truth in
 eight of ten cases. From 10:00 to 16:00 the new rule would have sent everyone 29 times below full supply. 35 seconds later the group was worth 1.5 times their real army in the middle, and less than
@@ -224,3 +224,28 @@ undecided at 13:00). The practice Protoss controls its units like we do, but it 
 expensive.
 
 Not solved: at first contact 12 to 14 of 31 to 35 units can shoot, because the attack arrives as a column 20 cells long. Two thirds of theirs can.
+
+## Against Protoss no part goes at full supply either (2026-12-24)
+
+Of 25 attacks that left at full supply from 9:40 on in our practice games against a Protoss, 19 were weaker than the army they met: 0.61 to 0.95 times. Everyone together would have been 1.05 to 1.35 times
+as strong. The bar for everyone was 1.4 times our guess of their army, and that guess is about 1.2 times the truth at that time, so it asked for 1.7 times their real army. Below that three
+quarters of ours went, and "nobody" was only a choice below full supply.
+
+Five such moments, cut out just before the attack left and played on for 110 seconds, killed minus lost:
+
+| Moment | Everyone | A part, as before |
+| --- | ---: | ---: |
+| Disco Bloodbath, 9:41 | +9,775, +8,075 | +1,650, +7,800 |
+| World of Sleepers, 10:00 | +3,650, +8,650 | +5,600, +1,025 |
+| Torches, 10:00 | +8,775, +8,200 | +5,500, +6,600 |
+| Incorporeal, 10:00 | +7,750, +2,400 | +6,025, +5,050 |
+| Torches, 11:14 | +5,475 | +4,275 |
+| **All nine** | **+62,750** | **+43,525** |
+
+Now (`BULWARK_PVP_EVERYONE`, only against Protoss): at full supply everyone goes from 1.0 times our guess on (`PVP_PRESS_LEAD`), less with more than 5,300 minerals banked, and nobody goes below that.
+While nobody goes and the bank is full, Zealots raid their bases as before (`bot/runby.py`).
+
+Whole games against a practice Protoss with 30% more army than the strongest tenth of human players: won at 8:35 on World of Sleepers, 8:59 on Triton and 14:34 on Disco Bloodbath. The first two were over
+before full supply, so only the third shows the new rule at work. The version before was still undecided there at 16:00, after five attacks with 26 to 30 units, each into their whole army.
+
+Not tested: a person who sits at 200 supply behind Shield Batteries with as much army as we have. Then nobody goes until the bank is big enough.

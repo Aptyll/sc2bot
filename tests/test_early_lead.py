@@ -200,11 +200,11 @@ def test_a_small_attack_can_call_it_home():
 
 
 # ------------------------------------------------------------- the same rule later in the game --
-def _later(stalkers, supply=150, seen=0.0, lead=False, **about):
+def _later(stalkers, supply=150, seen=0.0, lead=False, protoss=False, **about):
     """After 10:00 with a base of theirs known. seen: what we saw of their army in the last minute. lead: full and ahead."""
     strike = _army(stalkers=stalkers, **{"time": config.STRIKE_FROM + 60, **about})
     bot, army = strike.bot, strike.army
-    bot.supply_used, bot.townhalls = supply, NS(ready=NS(amount=3))
+    bot.supply_used, bot.townhalls, bot.pvp = supply, NS(ready=NS(amount=3)), object() if protoss else None
     bot.scouting.units = {1: NS(type_id=U.MARINE, value=seen)}
     bot.scouting.incoming_army = lambda: None
     bot.state.score = NS(killed_value_units=0, killed_value_structures=0)
@@ -236,6 +236,18 @@ def test_a_part_stays_home_when_everyone_would_be_too_few(monkeypatch):
     assert _later(located=False, **about).phase is Phase.IDLE
     monkeypatch.setattr(config, "ALL_OR_NOBODY", False)
     assert _later(**about).phase is Phase.GATHER
+
+
+def test_against_protoss_no_part_goes_at_full_supply_either(monkeypatch):
+    # Practice Protoss on Disco Bloodbath at 9:41: 28 units met all of theirs and lost 4,225 for 1,475.
+    about = {"stalkers": 41, "estimate": 6500, "seen": 6000, "supply": config.PRESS_SUPPLY}
+    assert _later(**about).phase is Phase.GATHER
+    waits = _later(protoss=True, **about)
+    assert waits.phase is Phase.IDLE and waits.outnumbered      # so the Zealots raid instead once the bank is full (bot/runby.py)
+    everyone = _later(protoss=True, lead=True, **about)
+    assert everyone.pressing and _left(everyone) == 41 - config.PRESS_HOME_MIN
+    monkeypatch.setattr(config, "PVP_EVERYONE", False)
+    assert _later(protoss=True, **about).phase is Phase.GATHER
 
 
 def test_outnumbered_means_that_only_their_army_keeps_us_home():

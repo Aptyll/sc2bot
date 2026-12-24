@@ -69,6 +69,8 @@ mistake in the script it had left out every Terran and every Zerg that built a L
 
 - **Press a lead:** near full supply, 1.4 times our (careful) guess of their army, and a good part of it seen in the last 45 s:
   nearly everyone goes, all unit types. With 3,000 minerals banked 1.15 times is enough, with 10,000 (a whole new army) 0.7.
+  Against Protoss 1.0 times is enough, and below that nobody goes instead of a part (`BULWARK_PVP_EVERYONE`,
+  [mid-game-strikes.md](mid-game-strikes.md)).
 - **No blind early strike:** before 10:00 a strike needs a recent look at an army under 90% of ours. More bases alone is not
   enough. The review of the attack code counted 13 of 20 ladder games with a strike at 8:30 on that rule.
 - **A share of everything stays home** during normal strikes. It was a share of what the last pack had left, down to 4 to 6 units.
