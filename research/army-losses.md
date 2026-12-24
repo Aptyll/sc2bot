@@ -253,3 +253,18 @@ in one game against Zerglings (TYPHON). That is the price of seeing an attack ea
 
 An army at two bases could also be brought together by the Nexus. In 37 staged attacks that saved bases (14 lost instead of 22), but we
 killed 1.11 per 1 lost instead of 1.22, worse in 17 and better in 10. The change is not in the code.
+
+## Tried and dropped: Zealots that wait for the shooters
+
+In the 13 ladder games 7,000 of the 18,200 we lost in Zealots died in front of an army of ours that was at least 1.2 times theirs, while
+most of our shooters were still out of reach. That looks like units fed in one at a time. It isn't:
+
+- In 148 such deaths (35 games) the enemy stood still in 68% and walked away in only 18%. The closest of our shooters was usually at
+  the edge of its range, the others came behind it.
+- Then a Zealot only attacked what a quarter of the shooters near it could reach within 2.5 cells, and otherwise walked in front of
+  them. 70 ladder fights set up again, against an enemy that leaves where it is weaker: 3.28 killed per 1 lost instead of 3.45,
+  better in 20, worse in 28, 109 less per fight with a standard error of 61. Fewer Zealots died alone (4,400 instead of 7,000), but
+  we lost as much as before and killed 5% less.
+
+Zealots in front are worth the shots that would hit Stalkers. Two earlier tries came out the same way
+([against Terran](against-terran.md), and 58 fights against Zerg), so don't try it a fourth time.
