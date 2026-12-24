@@ -38,7 +38,7 @@ team chat messages like `Tag:v_1762e9b` (`bot/report.py`; other bots do the same
 | Tag | Meaning |
 | --- | --- |
 | `v_1762e9b` | The commit that played |
-| `err_army_1029` | That part of the bot (the names in `BulwarkBot.on_step`) failed at 10:29 for the first time. After an error in `army`, fight choices, regroup and recall stay off for the rest of the game (`Army.play_safe`) |
+| `err_army_1029` | That part of the bot (the names in `BulwarkBot.on_step`) failed at 10:29 for the first time. After an error in `army`, fight choices, regroup, recall and cliffs stay off for the rest of the game (`Army.play_safe`) |
 | `read_early_pool_0057` | What the scouts made of the opening (`Signal` in `bot/build_read.py`), and when for the first time |
 | `t06_w42_a28_b2_k5_l3` | At 6:00: probes, army supply, bases, killed and lost in hundreds of resources |
 | `x08_rg1_rc0_st1_sq3_pf2_uf60` | Until 8:00: regroups, Nexus recalls, strikes that are over, squads sent against raids, times probes ran away, seconds in which units came before everything else |

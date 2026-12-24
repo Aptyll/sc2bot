@@ -372,6 +372,26 @@ REGROUP_FAR = 45.0
 REGROUP_MOVE_ON = 17.0            # ...and decide again when they get this close
 REGROUP_EVACUATE = 22.0           # probes leave a base we don't hold when they are this close to it
 REGROUP_COUNT_RADIUS = 40.0       # their army: all fighters seen in the last 40 s this close to where the main group is
+# Cliffs (bot/cliffs.py): their army is close, but a cliff is in between and the way round is long.
+CLIFFS = _flag("BULWARK_CLIFFS", True)
+CLIFF_FROM = 6 * 60
+CLIFF_EVERY = 0.4                 # seconds between two looks
+CLIFF_NEAR = 34.0                 # their units this close in a straight line, seen in the last...
+CLIFF_MEMORY = 4.0                # ...seconds
+CLIFF_MIN_UNITS = 8               # of ours that stand together
+CLIFF_MIN_VALUE = 400             # of theirs
+CLIFF_DETOUR = 1.35               # a cliff is in between when the walk is this many times the straight line...
+CLIFF_EXTRA = 4.0                 # ...and this much more...
+CLIFF_LEAST = 24.0                # ...and at least this long
+CLIFF_SLACK = 0.85                # once it is, all three are this much lower
+CLIFF_DOOR = 20.0                 # they are at a base when their walk to it is shorter than this
+CLIFF_SECONDS = 25.0              # wait for them at a base at most this long
+CLIFF_FORGET = 10.0               # after this long without one, the next is a new one
+CLIFF_BEFORE_BASE = 4.0           # wait this far in front of the nexus, as they see it...
+CLIFF_ROOM = 5.0                  # ...anywhere this close to that point
+CLIFF_STEP = 14                   # going round: everybody walks to a point this far ahead of the main group...
+CLIFF_VIA_SECONDS = 5.0           # ...chosen anew after this long at the latest
+CLIFF_SAME = 16.0                 # a target this close to the middle of their group means that group
 # Recall (bot/recall.py): a Nexus brings a group home at once.
 RECALL = _flag("BULWARK_RECALL", True)
 RECALL_FROM = 6 * 60
