@@ -19,7 +19,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/pvz.py` | **What to build against Zerg:** stalkers first, then up to three colossi, or Void Rays if the enemy is mostly roaches, and Carriers once 28 stalkers stand. `BULWARK_PVZ=0` turns it off, `BULWARK_PVZ_COLOSSI=0` only the colossi. Results: `research/against-zerg.md`. |
 | `bot/airsupport.py` | How Void Rays, Carriers and Tempests fight: behind the stalkers' front line, what can shoot up first, out when their shields are gone. Carriers step back while their interceptors keep hitting. |
 | `bot/pvp.py` | **Army against Protoss:** immortals from an early robotics facility, later disruptors, zealots with charge and archons beside the stalkers, stalkers again when their army flies. `BULWARK_PVP_ARMY=0` turns it off. Results: `research/pvp-army.md`. |
-| `bot/pvt.py` | **Army against Terran:** four colossi first, then colossi and immortals by turns, from two robotics facilities beside the stalkers; immortals only against many Vikings, stalkers when their army flies. `BULWARK_PVT_ROBO=0` turns it off, `BULWARK_PVT_SPLASH=0` only the early colossi. Results: `research/against-terran.md`. |
+| `bot/pvt.py` | **Army against Terran:** four colossi first, two of them by the first big push at 6:20 to 6:40, then colossi and immortals by turns, from two robotics facilities beside the stalkers; immortals only against many Vikings, stalkers when their army flies. `BULWARK_PVT_ROBO=0` turns it off, `BULWARK_PVT_SPLASH=0` only the early colossi, `BULWARK_PVT_EARLY=0` brings them at 7:00 to 8:00 again, after Twilight Council and forge. Results: `research/against-terran.md`. |
 | `bot/lance.py` | Colossi: aim where the beam burns the most, keep their distance while they reload. `BULWARK_LANCE=0` turns it off. |
 | `bot/chase.py` | Zealots without Charge on an attack: whoever runs two seconds and gets no closer hits a building instead. `BULWARK_CHASE=0` turns it off. |
 | `bot/build_read.py` | Turns sightings into a read of the opponent's plan (proxy, 12 pool, zergling flood, one base, timing attack, air, cloak, banelings, greed, worker rush) and a response. |
@@ -76,7 +76,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 - **Main base:** each block opens with its middle pylon, which powers all four buildings; the other two pylons
   come later as supply, so one lost pylon doesn't switch gateways off. Robos and gateways that still train units
   only go where units can walk out. Mains hold 13 to 21 buildings; later ones go next to pylons at other bases.
-- **Upgrades:** first forge ~4:40 (weapons), second forge at 6:00 (armor) so both run together, against Terran at 5:20: marines hit often and little, so armor counts most there.
+- **Upgrades:** first forge ~4:40 (weapons), second forge at 6:00 (armor) so both run together. Against Terran colossi and their longer range come before Blink and both forges
+  (6:00 to 6:45, `BULWARK_PVT_EARLY=0` for the old order), see `research/against-terran.md`, "The push at 6:20".
   Against Terran the gateways make no zealots from 160 supply on, unless units are dying: at full supply a stalker is worth much more
   (`BULWARK_PVT_ZEALOT_SUPPLY=999` for zealots until 200).
 - **No static defense** (Noah, 2026-12-22): no batteries or cannons; vision instead. `BULWARK_STATIC_DEFENSE=1` brings the old natural 2 batteries + 1 cannon, other bases 1 + 1 back for A/B tests. A read of danger adds
@@ -107,8 +108,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
     base it goes to, or in between while it can still go to either. The first few units that walk towards us count for all of
     their army that could have walked there since we last saw it (up to two minutes ago).
     It stays where it is as long as both bases are reached 3 s before them.
-  - **The road.** The first lookout stands on the way from their army to ours, and the army faces along that way
-    (`BULWARK_FACE_THE_ROAD=0`). A nexus still being built moves nobody while their army could come (`BULWARK_TOGETHER_READY_ONLY=0`),
+  - **The roads.** Lookouts stand on the way from their army to each of our two outermost bases (`BULWARK_BOTH_ROADS=0`: only to where we wait), and the army
+    faces along the one to where it waits (`BULWARK_FACE_THE_ROAD=0`). A nexus still being built moves nobody while their army could come (`BULWARK_TOGETHER_READY_ONLY=0`),
     and the first few units of an army we wait for are no raid.
 - **Who a stalker shoots:** the enemy whose death saves us the most damage per shot it still takes, counting the shots of the other stalkers that are on their way. `BULWARK_FOCUS=0` brings back "the weakest first".
 - **Carriers and Brood Lords:** stalkers go straight for the ship, past what stands in front of it, and leave its Interceptors and
@@ -122,7 +123,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   A lookout that gives up its place walks home around them and takes no orders from the army until it is there. Nobody goes back
   for 30 seconds to a place where one died.
 - **Fights** (`bot/judge.py`, from 6:30; `BULWARK_JUDGE=0` for the old rules): once a second the bot plays the fight in front of it out over the
-  real terrain. Clearly stronger, everyone goes in and nobody steps back. About even, stalkers keep their distance while they reload. Weaker,
+  real terrain. Clearly stronger, everyone goes in and nobody steps back (against Marines and Marauders only far stronger: they walk backwards faster than
+  we follow, `BULWARK_CLOSE_IN_BIO`). About even, stalkers keep their distance while they reload. Weaker,
   everyone leaves together, shooting on the way, to one base; at our own bases nobody runs. After leaving, attacks go somewhere else for 90 s.
   Away from home with more than about 1.4 times what they have there, an even trade is good enough to stay (`BULWARK_JUDGE_LEAD`).
   A Planetary Fortress, bunkers, cannons and spines are part of that fight, also without units beside them; the workers that repair

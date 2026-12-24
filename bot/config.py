@@ -600,6 +600,10 @@ JUDGE_CLOSE_IN = 0.4              # clearly stronger: everyone goes in, nobody s
 JUDGE_CLOSE_IN_KEEP = 0.4         # ...until the score is this much lower: changing back and forth is worse than either
 JUDGE_DISTANCE = 0.6              # against short-ranged enemies (at least 40% of them) the bars to leave are this much lower
 JUDGE_CLOSE_IN_SHORT = 0.6        # ...and the bar to go in this much higher: they come to us anyway
+# The bar to go in is this much higher against Marines and Marauders (70% of them or more, with their Medivacs): a person walks them
+# backwards between two shots, and with Stimpack nothing of ours keeps up. Staged fights against a push at 6:20, killed minus lost:
+# +125 as the bot was, +1,170 when it never goes in. Against an enemy that only attack-moves both are the same (+1,450, +1,430).
+JUDGE_CLOSE_IN_BIO = _number("BULWARK_CLOSE_IN_BIO", 1.0)      # 0: the old rule
 JUDGE_AWAY = 0.4                  # further than JUDGE_HOME from our bases a fight goes this much worse than its score...
 JUDGE_HARD = 0.6                  # ...and against Immortals, tanks and the like (at least 30% of them) this much more
 JUDGE_RICH = 0.5                  # both bars are this much lower at (nearly) full supply with money in the bank...
@@ -757,6 +761,10 @@ ROAD_AHEAD = 14                   # cells: this far in front of the army is the 
 ROAD_PICKET = 34                  # cells from our army to the lookout: 7 s until stimmed marines are there
 ROAD_PICKET_OFF = 18              # cells from the lookout to the middle of their army: they see 9 to 10 far
 ROAD_PICKET_LEAST = 14
+# Everyone waits together, and their army can go to either of our two outer bases: a lookout on each road, as much further out as
+# we have to walk to that base. Six practice pushes at 6:20 out of six went to the base we didn't wait at, past the only lookout, and we
+# saw them 4 to 8 s before they were there. The walk takes 9 s, so our army arrived one by one.
+BOTH_ROADS = _flag("BULWARK_BOTH_ROADS", True)
 INCOMING_RADIUS = 45.0            # an enemy army seen this close to our bases, and coming closer, is a push
 INCOMING_VALUE = 300.0            # smaller groups are a raid...
 INCOMING_SHARE = 0.1              # ...and so are groups worth less than this share of our army
@@ -1031,24 +1039,38 @@ PVT_ROBO = _flag("BULWARK_PVT_ROBO", True)
 # Splash by 8:00: a practice Terran who fights like a person (tools/bio_lab.py) broke 36 stalkers at 8:20 to 9:00 in eight of nine
 # games. At equal cost two colossi in that army win the same fight. They come first now, paid with what the phoenix guards cost.
 PVT_SPLASH = _flag("BULWARK_PVT_SPLASH", True)
-PVT_FROM = 4 * 60                 # nothing changes before this
-PVT_ROBO_TIME = 4 * 60 + 10 if PVT_SPLASH else 5 * 60
-PVT_BAY = (4 * 60 + 50, 18, 2) if PVT_SPLASH else (6 * 60, 44, 2)      # Robotics Bay: second, army supply that must stand, bases
-PVT_SECOND_ROBO = (6 * 60 + 10, 34, 3) if PVT_SPLASH else (8 * 60, 80, 3)
+# Two of them by 6:20 to 6:40, when the first big push of a good human comes: 29 marines, 6 marauders, 3 medivacs, a tank (3,350).
+# Staged 75 times (research/against-terran.md, "The push at 6:20"): our army of that time (13 stalkers, 7 zealots, 3 sentries, an
+# immortal: 3,775) always died and killed 1,340. Five more stalkers: 2,130. Two colossi in place of six units: 2,725 for 3,120.
+# So the robotics facility comes before Twilight Council and forge, with two more geysers for it.
+PVT_EARLY = _flag("BULWARK_PVT_EARLY", True) and PVT_SPLASH
+PVT_FROM = 2 * 60 + 45 if PVT_EARLY else 4 * 60       # nothing changes before this
+PVT_MIX_FROM = 4 * 60                                 # what gateways make follows the reads of early attacks until then
+PVT_ROBO_TIME = 3 * 60 + 5 if PVT_EARLY else 4 * 60 + 10 if PVT_SPLASH else 5 * 60
+PVT_BAY = (3 * 60 + 45, 10, 2) if PVT_EARLY else (4 * 60 + 50, 18, 2) if PVT_SPLASH else (6 * 60, 44, 2)      # Robotics Bay:
+                                  # second, army supply that must stand, bases
+PVT_SECOND_ROBO = (6 * 60 + 30, 34, 3) if PVT_EARLY else (6 * 60 + 10, 34, 3) if PVT_SPLASH else (8 * 60, 80, 3)
+PVT_GASES = ((2 * 60 + 50, 3), (3 * 60 + 45, 4)) if PVT_EARLY else ()       # (second, geysers): 30 to 45 s earlier than otherwise
+PVT_SAVE_FOR_BAY = 14.0           # nothing is held back for the first colossus until the bay is this close: a nexus fits in between
+PVT_BLINK_AT_LATEST = 6 * 60 + 10     # Twilight Council and Blink wait for colossi and their longer range, but not longer than this
+PVT_FORGE_AFTER = 2 if PVT_EARLY else 0         # the forge waits until this many colossi are out or on their way...
+PVT_FORGE_AT_LATEST = 6 * 60                    # ...or until this second
 PVT_COLOSSI = 6
 PVT_COLOSSI_FIRST = 4 if PVT_SPLASH else 0      # this many before immortals and colossi take turns...
 PVT_ARMORED = 0.65                # ...unless this much of their ground army is armored: that is what immortals are for
 PVT_ARMORED_MIN_EVIDENCE = 2000.0
-PVT_WAIT_FOR_BAY = 25.0           # no immortal in the last seconds before the bay stands: with chrono boost it takes 26
+PVT_WAIT_FOR_BAY = 47.0 if PVT_EARLY else 25.0     # no immortal in the last seconds before the bay stands: with chrono boost it
+                                  # takes 26, and its gas is half a colossus
 BAY_SECONDS = 46.4                # Robotics Bay
 PVT_LANCE_COLOSSI = int(_number("BULWARK_LANCE_COLOSSI", 1))     # the longer range comes with this one: with the second it was done
                                   # at 8:35 to 8:50, in the middle of the fight against a push that left at 8:20
-PVT_PHOENIXES_AFTER = 2 if PVT_SPLASH else 0    # stargate for the phoenix guards after this many colossi, unless air units are seen...
+PVT_PHOENIXES_AFTER = 4 if PVT_EARLY else 2 if PVT_SPLASH else 0    # stargate for the phoenix guards after this many colossi, unless air units are seen...
 PVT_PHOENIXES_BY = 8 * 60                       # ...or from this second on
 PVT_IMMORTALS = 5
 PVT_ROBO_ARMY = 24                # with less army supply than this no money is held back for a robotics facility
 PVT_CHARGE_ARMY = 40 if PVT_SPLASH else 999     # Charge right after Blink from this much army supply on: the colossi's gas makes zealots
-PVT_TECH_ARMY = 18 if PVT_SPLASH else PVT_ROBO_ARMY     # the same against Terran
+PVT_CHARGE_FROM = 6 * 60 + 45 if PVT_EARLY else 0
+PVT_TECH_ARMY = 12 if PVT_EARLY else 18 if PVT_SPLASH else PVT_ROBO_ARMY     # the same against Terran
 PVT_SAVE_AHEAD = 0.8              # save for its next unit once the current one is this far along
 PVT_PRISM_FROM = 8                # the probe-carrying warp prism waits for this many colossi and immortals
 PVT_COLOSSI_BEFORE_STORM = 3      # Templar Archives after this many colossi...
@@ -1062,7 +1084,7 @@ PVT_MIX = {"stalker": 0.90, "zealot": 0.0, "sentry": 0.10}     # zealots only fr
 # From this much supply on only units that cost gas, unless we are losing units. Staged fights against a Terran push (5,800), killed
 # minus lost: a zealot more is worth 55, a stalker more 210, a stalker in the place of a zealot 160. So the last supply waits for gas.
 PVT_ZEALOT_SUPPLY = int(_number("BULWARK_PVT_ZEALOT_SUPPLY", 160))      # 999: no limit
-PVT_SECOND_FORGE_TIME = _number("BULWARK_PVT_SECOND_FORGE", 5 * 60 + 20)      # armor 1 before the first big push: marines hit often
+PVT_SECOND_FORGE_TIME = _number("BULWARK_PVT_SECOND_FORGE", 6 * 60 + 45 if PVT_EARLY else 5 * 60 + 20)      # armor 1 before the first big push: marines hit often
                                   # and little. With 6:00 the forge came at 7:29 to 8:36, behind the gateways, and armor 1 at 9:16
 
 # Colossi (bot/lance.py)

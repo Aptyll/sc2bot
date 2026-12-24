@@ -58,13 +58,28 @@ def test_a_lookout_on_the_road_comes_before_one_at_a_future_base(their_place, fi
              start_location=Point2((5, 5)), townhalls=NS(closer_than=lambda d, p: False))
     army = Army.__new__(Army)
     army.bot, army.posts, army.rally_point, army.mode = bot, _posts(their_place), lambda: Point2((10, 10)), Mode.DEFEND
-    army.posts.posts, army.posts.middle = [], None
+    army.posts.posts, army.posts.middle, army.posts.both = [], None, []
     army.units = lambda: NS(amount=20)
     spots = army.picket_spots()
     if first is None:
         assert len(spots) == 2 and spots[0].distance_to(bases[0]) < 8
     else:
         assert spots[0].distance_to(Point2(first)) < 2.5 and len(spots) == 3
+
+
+def test_a_lookout_on_the_road_to_each_of_our_outer_bases(monkeypatch):
+    """Everyone waits at one of them, and their army can go to the other one."""
+    bot = NS(time=500.0, scouting=NS(enemy_main_guess=Point2((75, 75)), structures={}), expansion_locations_list=[],
+             start_location=Point2((5, 5)), townhalls=NS(closer_than=lambda d, p: False))
+    army = Army.__new__(Army)
+    army.bot, army.posts, army.rally_point, army.mode = bot, _posts((74, 40)), lambda: Point2((10, 10)), Mode.DEFEND
+    army.posts.posts, army.posts.middle, army.posts.both = [], Point2((10, 10)), [Point2((10, 10)), Point2((10, 70))]
+    army.units = lambda: NS(amount=20)
+    here, there = army.picket_spots()
+    assert here.y < 40 < there.y
+    assert here.distance_to(Point2((10, 10))) < there.distance_to(Point2((10, 70)))      # we have to walk there first
+    monkeypatch.setattr(config, "BOTH_ROADS", False)
+    assert army.picket_spots() == [here]
 
 
 def test_new_ways_once_the_mineral_wall_is_gone():

@@ -55,6 +55,7 @@ class Posts:
         self._way_between: list[tuple[float, float]] = []
         self.local = False                   # a raid is being handled by one half
         self._together_until = -99.0
+        self.both: list[Point2] = []         # in front of our two outermost bases, also while everyone waits together
         self.exposed: Point2 | None = None   # their army could be at one post before our other half: everyone waits here
         self._exposed_at = self._watched_at = -99.0
         self.joins = 0                       # times a big attack brought both halves together
@@ -116,7 +117,8 @@ class Posts:
         lead = config.SPLIT_KEEP_LEAD if self.active else config.SPLIT_LEAD
         on = home and army.amount >= floor and self.army.value(army) >= lead * self.enemy_estimate()
         spots = [self._post(b) for b in outer] if home else []
-        exposed = self._watch([s[0] for s in spots], army) if home and config.TOGETHER else None
+        self.both = [s[0] for s in spots]
+        exposed = self._watch(self.both, army) if home and config.TOGETHER else None
         if exposed is not None:
             on, self.middle = False, exposed
         elif home and not on:

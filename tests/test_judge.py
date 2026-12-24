@@ -167,6 +167,25 @@ def test_short_ranged_enemies_are_fought_at_a_distance_when_others_make_us_leave
     assert judge.look("army", ours).way is not Way.LEAVE
 
 
+def test_nobody_runs_into_marines_that_walk_backwards_unless_far_ahead():
+    ours, theirs = crowd(16, 40, 40, True), crowd(12, 53, 40, False, 100)
+    judge, _ = judge_with(ours, theirs)
+    assert judge.look("army", ours).way is Way.CLOSE_IN
+    for u in theirs:
+        u.type_id = U.MARINE
+    judge, _ = judge_with(ours, theirs)
+    assert judge.look("army", ours).way is Way.FIGHT
+    for u in theirs[:8]:
+        u.type_id = U.SIEGETANK      # mostly tanks: those are the ones to run over
+    judge, _ = judge_with(ours, theirs)
+    assert judge._bio(theirs) == 0.0
+    for u in theirs:
+        u.type_id = U.MARINE
+    many = crowd(30, 40, 40, True)
+    judge, _ = judge_with(many, theirs)
+    assert judge.look("army", many).way is Way.CLOSE_IN
+
+
 def test_a_fresh_immortal_takes_a_hundred_more():
     fresh, hurt = crowd(2, 54, 40, False)
     for u in (fresh, hurt):

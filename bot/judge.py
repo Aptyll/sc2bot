@@ -53,6 +53,7 @@ SPLASH: dict[U, tuple[float, float]] = {
 ROOTED = {U.SIEGETANKSIEGED, U.WIDOWMINEBURROWED, U.LURKERMPBURROWED, U.LIBERATORAG}
 # Ladder bots get more out of these than the simulation does: they keep them behind the others (research/fight-choices.md).
 HARD = {U.IMMORTAL, U.COLOSSUS, U.ARCHON, U.DISRUPTOR, U.SIEGETANK, U.SIEGETANKSIEGED, U.LURKERMP, U.LURKERMPBURROWED}
+BIO = {U.MARINE, U.MARAUDER, U.MEDIVAC}
 # About to siege up as soon as we come close: count them as if they had.
 UNPACKS = {U.SIEGETANK: U.SIEGETANKSIEGED, U.WIDOWMINE: U.WIDOWMINEBURROWED}
 # Shoot from where they were built.
@@ -314,7 +315,7 @@ class Judge:
         # leaves: keeping the distance is worth more against them than the simulation knows.
         short = self._short_ranged(theirs + unseen)
         extra = config.JUDGE_DISTANCE * short - self._handicap(theirs + unseen, where)
-        close_in = (config.JUDGE_CLOSE_IN + config.JUDGE_CLOSE_IN_SHORT * short
+        close_in = (config.JUDGE_CLOSE_IN + config.JUDGE_CLOSE_IN_SHORT * short + config.JUDGE_CLOSE_IN_BIO * self._bio(theirs + unseen)
                     - (config.JUDGE_CLOSE_IN_KEEP if before is Way.CLOSE_IN else 0.0))
         way = Way.LEAVE if score + extra < stay else Way.CLOSE_IN if score >= close_in else Way.FIGHT
         if before is not None and (way is Way.LEAVE) != (before is Way.LEAVE) and now - g.since < config.JUDGE_MIN_SECONDS:
@@ -382,6 +383,12 @@ class Judge:
         near = sum(self._value(u) for u in units
                    if u.type_id is U.BANELING or u.type_id not in SPELLS and 0 <= u.ground_range < 5 and not u.is_flying)
         return min(1.0, near / total / 0.4) if total else 0.0
+
+    def _bio(self, units: list[Unit]) -> float:
+        """1 when at least 70% of these (in resources) are Marines, Marauders and Medivacs, 0 below 40%."""
+        total = sum(self._value(u) for u in units)
+        bio = sum(self._value(u) for u in units if u.type_id in BIO)
+        return min(1.0, max(0.0, bio / total - 0.4) / 0.3) if total else 0.0
 
     def _hard(self, units: list[Unit]) -> float:
         """1 when at least 30% of these (in resources) are Immortals, tanks and others of that kind, less in proportion."""

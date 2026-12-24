@@ -1241,11 +1241,12 @@ class Army:
         road from the enemy main, and we saw it 3 cells before it hit us. Nobody knows where it is: the road from their main, further
         out once the army can spare the unit.
         """
-        posts, out = self.posts, []
-        for post in posts.posts or [posts.middle or rally]:
+        posts, out, wait = self.posts, [], self.posts.middle or rally
+        for post in posts.posts or config.BOTH_ROADS and posts.both or [wait]:
             road = posts.road(post)
             if posts.their_place is not None:
-                k = min(config.ROAD_PICKET, len(road) - 1 - config.ROAD_PICKET_OFF)
+                walk = 0 if posts.posts else round(post.distance_to(wait))      # what our army needs to get there
+                k = min(config.ROAD_PICKET + walk, len(road) - 1 - config.ROAD_PICKET_OFF)
                 if k < config.ROAD_PICKET_LEAST:
                     continue        # so close that the army sees them itself
             else:
@@ -1970,7 +1971,7 @@ class Army:
             mix = self.rush.flood_mix   # from 4:00 only for a real flood: most Zergs show nothing but zerglings until 6:00
         elif bot.pvz is not None and not bot.scouting.read.response.rushed:
             mix = config.PVZ_MIX
-        elif bot.pvt is not None:
+        elif bot.pvt is not None and bot.time >= config.PVT_MIX_FROM:
             mix = config.PVT_MIX
         elif bot.pvp is not None and bot.pvp.mix:
             mix = bot.pvp.mix

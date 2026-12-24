@@ -300,7 +300,8 @@ class BulwarkBot(BotAI):
         self._pvt_memory.update(self.time, self.scouting.snapshot().units)
         macro = self.macro
         danger = macro.under_threat() or macro.units_first()
-        calm = not macro.losing_early() and (not danger or self.army.army_supply() >= config.PVT_ROBO_ARMY and macro.time_for_splash())
+        enough = config.PVT_TECH_ARMY if config.PVT_EARLY else config.PVT_ROBO_ARMY
+        calm = not macro.no_time_for_colossi() and (not danger or self.army.army_supply() >= enough and macro.time_for_splash())
         plan = pvt.plan(self.time, self.townhalls.amount, self.army.army_supply(), calm, self._pvt_memory.peak(), self.pvt)
         if plan != self.pvt:
             log.info("[%s] against Terran: %s", self.time_formatted, plan)
