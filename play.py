@@ -83,6 +83,7 @@ def self_test() -> int:
     if sys.platform == "win32":     # these talk to Windows itself, so only a run on Windows shows a mistake in them
         print(f"{len(likely_folders())} places to look for StarCraft II, first {likely_folders()[:2]}")
         window_layout.arrange(0.1)
+        window_layout.arrange(0.1, full_screen=True)
     print("Bulwark self-test OK")
     return 0
 
@@ -289,6 +290,8 @@ def main() -> int:
     else:
         print("\nWhich race do you want to play?")
         race_key = RACE_CHOICES[ask("Race", [r[0] for r in RACE_CHOICES])][1]
+        print("\nHow do you want to see your game?")
+        full_screen = ask("Window", ["Beside the bot's window", "On the full screen, with the bot's window behind it"]) == 1
 
     from sc2 import maps as sc2maps
     from sc2.data import Difficulty, Race
@@ -313,12 +316,17 @@ def main() -> int:
         bot_result = run_game(sc2maps.Map(map_path), players, realtime=True, save_replay_as=str(replay))
     else:
         print("\nStarting. Two StarCraft II windows will open:")
-        print("  - the left one ('Challenger') is yours,")
-        print("  - the right one is the bot's. Leave it alone.")
+        if full_screen:
+            print("  - the first one ('Challenger') is yours and fills the screen,")
+            print("  - the second one is the bot's. If it covers yours, press Alt+Tab.")
+        else:
+            print("  - the left one ('Challenger') is yours,")
+            print("  - the right one is the bot's. Leave it alone.")
         print("Is StarCraft II open already? Better close it first: three at once are slow.")
         print("The game runs at normal speed. Good luck!\n")
-        window_layout.start()  # side by side: yours on the left, the bot's on the right
-        bot_result = human_game.play(sc2maps.Map(map_path), Human(races[race_key], name="Challenger"), bot, str(replay))
+        window_layout.start(full_screen=full_screen)
+        human = Human(races[race_key], name="Challenger", fullscreen=full_screen)
+        bot_result = human_game.play(sc2maps.Map(map_path), human, bot, str(replay))
     if watch:
         verdict = {"Victory": "Bulwark won.", "Defeat": "The built-in AI won.", "Tie": "A tie."}
     else:
