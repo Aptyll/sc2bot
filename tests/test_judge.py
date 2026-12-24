@@ -158,6 +158,34 @@ def test_an_even_fight_is_fought_at_a_distance():
     assert judge.staying("army", ours)
 
 
+class Group(list):
+    """As much of a python-sc2 Units as bot/judge.py asks for."""
+    def filter(self, keep):
+        return Group(u for u in self if keep(u))
+
+    def closer_than(self, radius, where):
+        return self.filter(lambda u: u.distance_to(where) < radius)
+
+
+def test_everyone_takes_part_in_a_fight_that_we_stay_in(monkeypatch):
+    """Whoever had nobody near walked on to their base: six Colossi passed by a fight of 31 against 59."""
+    ours, theirs = Group(crowd(13, 40, 40, True) + crowd(2, 24, 40, True, 50)), crowd(17, 54, 40, False, 100)
+    judge, bot = judge_with(ours, theirs)
+    assert not judge.in_the_fight("strike", ours)               # nobody has looked yet
+    assert judge.look("strike", ours).way is Way.FIGHT
+    assert judge.in_the_fight("strike", ours) == ours           # those 23 away from it as well, the forecast counts them
+    straggler = crowd(1, 2, 40, True, 60)[0]
+    assert straggler not in judge.in_the_fight("strike", Group(ours + [straggler]))
+    assert judge.foes("strike", ours) == [e.position for e in theirs]
+    assert judge.foes("strike", ours, without={e.tag for e in theirs[1:]}) == [theirs[0].position]      # a few of ours go for those
+    monkeypatch.setattr(config, "TO_THE_FIGHT", False)
+    assert not judge.in_the_fight("strike", ours) and not judge.foes("strike", ours)
+    monkeypatch.setattr(config, "TO_THE_FIGHT", True)
+    judge, bot = judge_with(ours, crowd(40, 54, 40, False, 100))
+    assert judge.look("strike", ours).way is Way.LEAVE
+    assert not judge.foes("strike", ours)                       # no fight for us
+
+
 def test_short_ranged_enemies_are_fought_at_a_distance_when_others_make_us_leave():
     ours = crowd(12, 40, 40, True)
     same = crowd(15, 54, 40, False, 100)

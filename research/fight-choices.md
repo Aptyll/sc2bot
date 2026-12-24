@@ -410,6 +410,19 @@ The two games played again, and two more pushes, one each:
 
 No base fell, and 5 probes at most. It is the disaster that is gone, not the uneven trade: these armies lose about even fights against Marauders at equal cost (research/against-terran.md).
 
+**Everyone takes part** (`BULWARK_TO_THE_FIGHT`). In that same game against the camping Terran our attack met his army on its way: 31 units worth 7,890 against 6,500. It lost 6,675 and
+killed 2,700. A drawing of where everybody stood shows why: six Colossi walked past the fight, 15 to 25 cells beside it, while the Immortals stood alone in front. Whoever had no enemy
+within 12 kept its order to go to the base. Only when we went in (`Way.CLOSE_IN`) did everybody get a target. In 11 fights away from home of five ladder games a third of our army had nobody
+within 12 at any moment, and Colossi nearly half of the time. Now, once we have decided to stay in a fight, everyone within 30 cells of it goes to its closest enemy, and nobody stands still
+to wait for the rest. The same attack staged on the spot (59 Terran units that fight like a person's, all upgrades, five times each, all of them died every time):
+
+| Our attack | Lost with the rule | Lost without |
+| --- | ---: | ---: |
+| The 31 units that went, 7,950 | 3,735 | 4,250 |
+| 40 units, 9,450 (three times each) | 2,775 | 2,950 |
+
+An eighth less, in every one of the eight pairs.
+
 ## On the ladder, the first night
 
 Fourteen games from 03:41 to 15:00 UTC on 2026-12-24, against the 59 before. This counts everything that changed in that night, not only the fight choices. Units lost and
