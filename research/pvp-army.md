@@ -225,7 +225,11 @@ What helped, one after the other:
 6. **The price is a false alarm.** In a quiet game between two of our versions it lasted from 4:15 to 6:45: at 8:00 we had 47 probes and two
    bases against 64 and three, and the bigger army (8,200 against 7,200). At 11:00 that game was even. So the scouts now look for their
    third base first, every 40 seconds (in the next two quiet games the alarm ended after 4 and 25 seconds), and our own third nexus is only
-   cancelled when we have seen the gateways for such an attack, not for the size of their army alone.
+   cancelled when we have seen the gateways for such an attack, not for the size of their army alone. In another quiet game the scout turned
+   around at the first shot, 21 cells short of their third base: the alarm lasted 65 seconds, ours was begun 110 seconds after theirs, and
+   at 9:00 we had 9% less army. Scouts now fly through fire to such a place (a hallucination lives 43 seconds anyway), and the first one
+   looks at 4:05, just before the size of their army can start the alarm. Three quiet games with that: no alarm at all in one, 28 and 33
+   seconds in the others, our third nexus 40 to 65 seconds after theirs.
 
 One game each, our army against theirs at 7:00, and what we had killed and lost by then:
 
