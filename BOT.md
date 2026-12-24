@@ -51,7 +51,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   been started is cancelled once we find them (`research/early-scouting.md`). No probe harass (dropped 2026-12-21: not worth the probes).
   Against a known Protoss the nexus waits for a second gateway (PvP).
 - **Mid game (herO's skeleton, see `research/pro-study/hero.md`):** third nexus ~3:45-4:00,
-  twilight once 8 army supply stands (~3:30) and Blink first against every race (Charge from 9:00, against Protoss 6:30), forge and +1 weapons ~4:30, gateways scale with
+  twilight once 8 army supply stands (~3:30) and Blink first against every race (Charge from 9:00, against Protoss or with 8 zealots 6:30), forge and +1 weapons ~4:30, gateways scale with
   probes to ~10, robo ~5:30 for an observer and the logistics prism (against Protoss 3:50, for immortals; robo and observer first when a starport tech lab, a very early
   starport, a dark shrine or an invisible unit is seen), fourth ~7:00, second forge.
 - **Natural wall:** pylon at the natural's choke once two gateways are down (~2:05), the third gateway beside
@@ -65,7 +65,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 - **Upgrades:** first forge ~4:40 (weapons), second forge at 6:00 (armor) so both run together.
 - **No static defense** (Noah, 2026-12-22): no batteries or cannons; vision instead. `BULWARK_STATIC_DEFENSE=1` brings the old natural 2 batteries + 1 cannon, other bases 1 + 1 back for A/B tests. A read of danger adds
   batteries/cannons at the natural, holds the next expansion and adds gateways.
-- **Sentries:** 1 with the core, 2 by 4:30, 3 by ~5:45, so from ~7:00 a hallucinated phoenix is always scouting the enemy half. A 4th and 5th (7:00, 8:20) only while the army is healthy (6 other units per sentry, not under threat); from the 4th on every second phoenix watches the counterattack routes instead of their side. From 2 sentries on one always keeps 75 energy for Guardian Shield.
+- **Sentries:** 1 with the core, 2 by 4:30 (from 3:10 when 200 gas lies unused), 3 by ~5:45, so from ~7:00 a hallucinated phoenix is always scouting the enemy half. A 4th and 5th (7:00, 8:20) only while the army is healthy (6 other units per sentry, not under threat); from the 4th on every second phoenix watches the counterattack routes instead of their side. From 2 sentries on one always keeps 75 energy for Guardian Shield, but not before 5:30 while nothing attacks: scouting comes first.
 - **Stargate ~5:00** (4:00 if air or drop units are seen) for 2 phoenix guards. Not against Zerg, see the next point.
 - **Against Zerg, stalkers first** (from 4:00): no zealots, phoenix guards, early robotics, second forge or prism until
   about 9:00. That gives 28 instead of 20 stalkers at 7:00, when the first flood of zerglings and roaches comes. A Stargate
