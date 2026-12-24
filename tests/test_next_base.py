@@ -164,3 +164,17 @@ def test_the_probe_goes_back_to_work_when_the_nexus_is_off(macro):
     macro.bot.time += 2
     macro.call_off_walker()
     assert not macro.bot.reserved_workers and not probe.went
+
+
+def test_a_road_where_probes_die_leads_to_another_base(macro):
+    walker(macro, 390, 1200, NATURAL)
+    find = macro.bot.workers.find_by_tag
+    for _ in range(config.BASE_SPOT_TRIES):
+        assert spot(macro) == (THIRD, True)
+        macro.bot.workers.find_by_tag = find
+        macro._walk_ahead(THIRD)
+        macro.bot.workers.find_by_tag = lambda tag: None  # it died
+        macro.bot.time += 5
+        macro._walk_ahead(THIRD)
+        assert not macro.bot.reserved_workers
+    assert spot(macro) == (FOURTH, True)

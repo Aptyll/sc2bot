@@ -901,6 +901,10 @@ class Macro:
             return
         probe = bot.workers.find_by_tag(self._walker) if self._walker is not None else None
         if probe is None:
+            if self._walker is not None:  # killed on the way: after a few of those another base is next
+                self._release_walker()
+                self._note_base_try(spot)
+                return
             probe = bot.economy.pick_worker(spot)
             if probe is None:
                 return
