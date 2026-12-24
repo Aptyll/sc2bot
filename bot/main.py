@@ -47,6 +47,7 @@ from bot.recon import GUARD_TARGETS, Recon
 from bot.scouting import Scouting
 from bot.templar import TemplarControl
 from bot.third_base import ThirdBaseTaker
+from bot.unblock import Unblock
 from bot.wall_planner import main_layout_plan, natural_wall_plan, our_natural
 
 log = logging.getLogger(__name__)
@@ -86,6 +87,7 @@ class BulwarkBot(BotAI):
         self.army = Army(self)
         self.macro = Macro(self)
         self.third_base = ThirdBaseTaker(self)
+        self.unblock = Unblock(self)
         self.buried = Buried(self)     # burrowed lurkers no observer sees
         self.dodge = Dodge(self)
         self.timeline: list[dict] = []
@@ -188,6 +190,7 @@ class BulwarkBot(BotAI):
         self._tick()
         self._my_worker_tags = set(self.workers.tags)
         await self._run("memory", self.scouting.update_memory)
+        await self._run("unblock", self.unblock.look)      # before the build read, which takes a pylon at our natural for a proxy
         await self._run("midgame", self._plan_midgame)
         await self._run("reserve", self._reserve)
 
@@ -195,6 +198,7 @@ class BulwarkBot(BotAI):
         await self._run("templar", self.templar.merge)     # spent templar become archons; before army, which moves the rest
         await self._run("buried", self.buried.update)
         await self._run("army", self.army.step)            # may pull workers for defense
+        await self._run("unblock", self.unblock.step)      # probes that clear the spot of our second nexus
         await self._run("prism", self.prism.step)          # may reserve workers for a transfer
         await self._run("scouting", self.scouting.step)    # probe scout
         await self._run("recon", self.recon.step)          # hallucinated phoenix rotation, phoenix guards

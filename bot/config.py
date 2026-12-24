@@ -56,6 +56,23 @@ BASE_SPOT_TRIES = 3               # this many probes sent to build a nexus on on
 BASE_SPOT_WINDOW = 90.0           # ...within this many seconds: something we can't see blocks it, or kills them...
 BASE_SPOT_PAUSE = 60.0            # ...so leave the spot alone for this long
 NATURAL_ONLY_UNTIL = 180          # until then the first expansion goes to the natural or nowhere
+# An enemy building or worker on the spot of our second nexus: probes clear it (bot/unblock.py).
+UNBLOCK = _flag("BULWARK_UNBLOCK", True)
+UNBLOCK_UNTIL = 300               # later on the army does it (bot/rush.py)
+UNBLOCK_TEAM = 12                 # probes against a building, at most...
+UNBLOCK_KEEP_MINING = 8           # ...and never so many that fewer than this mine
+UNBLOCK_ON_WORKER = 3
+UNBLOCK_WORKER_FROM = 55          # an enemy worker on the spot counts from here on...
+UNBLOCK_WORKER_STAYS = 1.0        # ...once it stands there for this long
+UNBLOCK_CLEAR = 10.0              # no armed enemy this close to the spot
+UNBLOCK_CHASE = 7.0               # nobody runs after a worker further than this from the spot
+UNBLOCK_UNITS = 15.0              # our units this close to the building help
+UNBLOCK_WALK = 16.0               # seconds a probe doesn't mine for the way there and back...
+UNBLOCK_NEXUS_SECOND = 10.0       # ...and what each second without the nexus costs, in seconds of one mining probe
+UNBLOCK_LONGEST = 60.0            # a building that takes them longer than this stays for the army
+UNBLOCK_SAVE = 25.0               # done within this many seconds: the money stays for the nexus
+UNBLOCK_LINGER = 4.0              # they stay this long after a worker stepped aside
+UNBLOCK_NEXUS_FIRST = 25.0        # for this long after that the nexus comes before the Cybernetics Core
 # Probes inside an assimilator are invisible to the bot: with 8 gases the cap of 70 really gave 77-78 probes.
 COUNT_ALL_PROBES = _flag("BULWARK_COUNT_ALL_PROBES", True)
 # New bases when the old ones run dry. Before, that needed 66 probes, so after losing some we mined out and starved.

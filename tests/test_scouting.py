@@ -14,9 +14,9 @@ OURS, OUR_NATURAL = Point2((20, 20)), Point2((30, 45))
 THEIRS, THEIR_NATURAL = Point2((140, 140)), Point2((130, 115))
 
 
-def scouting(time=150.0, race=Race.Terran, buildings=(), units=()):
+def scouting(time=150.0, race=Race.Terran, buildings=(), units=(), clearing=lambda where: False):
     bot = SimpleNamespace(time=time, enemy_race=race, start_location=OURS, enemy_start_locations=[THEIRS], natural=OUR_NATURAL,
-                          expansion_locations_list=[OUR_NATURAL, THEIR_NATURAL], townhalls=[],
+                          expansion_locations_list=[OUR_NATURAL, THEIR_NATURAL], townhalls=[], unblock=SimpleNamespace(handles=clearing),
                           state=SimpleNamespace(game_loop=int(22.4 * time)))
     memory = Scouting(bot)
     memory.on_start()
@@ -34,6 +34,15 @@ def test_barracks_away_from_their_bases_are_hidden_production():
     assert hidden.structures_near_us == Counter({U.BARRACKS: 1})
     assert production_at_home(hidden) == 2
     assert read_build(hidden).has(Signal.PROXY)
+
+
+def test_a_pylon_that_our_probes_clear_away_is_no_proxy():
+    """One pylon on the spot of our second nexus forbade that nexus until 3:41."""
+    at = [(U.PYLON, OUR_NATURAL)]
+    assert read_build(scouting(66.0, Race.Protoss, buildings=at).snapshot()).has(Signal.PROXY)
+    assert not read_build(scouting(66.0, Race.Protoss, buildings=at, clearing=lambda where: where == OUR_NATURAL).snapshot()).has(Signal.PROXY)
+    more = [*at, (U.GATEWAY, (36, 50))]
+    assert read_build(scouting(66.0, Race.Protoss, buildings=more, clearing=lambda where: where == OUR_NATURAL).snapshot()).has(Signal.PROXY)
 
 
 def test_production_at_a_base_they_took_is_not_hidden():
