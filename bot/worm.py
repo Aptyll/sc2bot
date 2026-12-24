@@ -71,6 +71,7 @@ class Worms:
     def __init__(self, army: Army) -> None:
         self.army = army
         self.bot = army.bot
+        self.on = config.WORMS
         self._opens: dict[int, float] = {}      # worm -> when it opens
         self._way: dict[int, list[list[float]]] = {}    # worm -> how far every cell is on foot
         self._team: dict[int, set[int]] = {}    # worm -> our units on it
@@ -80,7 +81,7 @@ class Worms:
     def here(self) -> list[Unit]:
         """The worms at our bases that we know of, the one that opens first comes first."""
         ours, now = self.bot.structures, self.bot.time
-        if not config.WORMS or not ours:
+        if not self.on or not ours:
             return []
         worms = [w for w in self.bot.enemy_structures(U.NYDUSCANAL) if ours.closest_distance_to(w) < config.WORM_NEAR]
         for w in worms:

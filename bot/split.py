@@ -16,6 +16,7 @@ This file has no game connection (unit tested in tests/test_split.py). bot/army.
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 
 import numpy as np
 from scipy.sparse import csr_matrix
@@ -57,6 +58,23 @@ class WalkMap:
         if first is not None:
             dist[self.cells] = dijkstra(self.steps, indices=int(self.number[first[1], first[0]]))
         return dist.tolist()
+
+    def to_any(self, goals: list[Cell], limit: float) -> tuple[np.ndarray, Callable[[int, int], Cell]]:
+        """Walking distance from every cell to the closest of `goals`, [y, x], inf beyond `limit`, and a function that tells which one
+        that is for a cell (x, y). One search, however many goals."""
+        dist = np.full(self.walk.shape, math.inf)
+        starts = [int(self.number[y, x]) for x, y in goals if self.number[y, x] >= 0]
+        if not starts:
+            return dist, lambda x, y: (x, y)
+        way, _, source = dijkstra(self.steps, indices=starts, limit=limit, min_only=True, return_predecessors=True)
+        dist[self.cells] = way
+        ys, xs = self.cells
+
+        def closest(x: int, y: int) -> Cell:
+            goal = source[self.number[y, x]]
+            return int(xs[goal]), int(ys[goal])
+
+        return dist, closest
 
 
 def walk_distance(walk: np.ndarray, start: Pos) -> list[list[float]]:
