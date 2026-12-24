@@ -52,7 +52,15 @@ def test_yenniku_at_6_50():
 
 
 def test_goes_when_far_ahead():
-    assert _army(stalkers=11)._ahead_early()
+    assert _army(stalkers=15)._ahead_early()
+
+
+def test_their_army_counts_as_it_will_be_when_we_get_there(monkeypatch):
+    # Ladder game against Enyo: 2,357 against about 1,300 at 5:58, against 3,575 when we would have arrived.
+    enyo = {"stalkers": 15, "estimate": 1300.0}
+    assert not _army(**enyo)._ahead_early()
+    monkeypatch.setattr(config, "EARLY_LEAD_WALK", 0)
+    assert _army(**enyo)._ahead_early()
 
 
 def test_hidden_gateways_next_to_us_come_first():
@@ -103,9 +111,9 @@ def _with_lookouts(stalkers, **roles):
 
 def test_lookouts_go_along(monkeypatch):
     # 6:00 against a copy of yenniku: 3,175 of army against 1,400, and only 1,850 counted because the rest watched the map.
-    strike = _with_lookouts(14, picket=3, rover=2, tower=1)
+    strike = _with_lookouts(18, picket=3, rover=2, tower=1)
     assert strike._ahead_early()
-    assert len(strike._spare(config.EARLY_LEAD_UNITS)) == 14 - config.EARLY_LEAD_KEEP
+    assert len(strike._spare(config.EARLY_LEAD_UNITS)) == 18 - config.EARLY_LEAD_KEEP
     monkeypatch.setattr(config, "EARLY_EVERYONE", False)
     assert not strike._ahead_early()
 

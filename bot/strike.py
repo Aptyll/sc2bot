@@ -108,7 +108,7 @@ def should_press(ours: float, theirs: float, supply: float, minerals: float) -> 
 
 
 def early_lead(group: float, theirs: float) -> bool:
-    """Is the group we would send enough for their whole army, wherever it is? Before 8:30 we are often far ahead."""
+    """Is the group we would send enough for their whole army when it gets there? Before 8:30 we are often far ahead."""
     return group >= config.EARLY_LEAD_RATIO * theirs
 
 
@@ -348,11 +348,12 @@ class Strike:
         self.early = True       # decides who may go
         group = self.army.value(self._spare(config.EARLY_LEAD_UNITS))
         theirs, known = sc.army_estimate(), sc.army_info_fresh() and sc.army_located()
+        there = theirs + config.ARMY_GROWTH * config.EARLY_LEAD_WALK / 60
         if now - self._looked > 15:
             self._looked = now
-            log.info("[%s] early lead? %.0f could go, they have about %.0f%s", self.bot.time_formatted, group, theirs,
-                     "" if known else ", but we have not seen enough of it lately")
-        return known and group > 0 and early_lead(group, theirs)
+            log.info("[%s] early lead? %.0f could go, they have about %.0f, %.0f when we get there%s", self.bot.time_formatted,
+                     group, theirs, there, "" if known else ", but we have not seen enough of it lately")
+        return known and group > 0 and early_lead(group, there)
 
     def _fewest(self) -> int:
         return config.EARLY_LEAD_UNITS if self.early else config.STRIKE_MIN_UNITS
@@ -431,13 +432,18 @@ class Strike:
         # Full supply and money in the bank: we rebuild what we lose, so an even trade is good for us.
         rich = bot.supply_used >= 180 and bot.minerals >= config.STRIKE_RICH_BANK
         judge = army.judge
-        verdict = judge.look("strike", list(core)) if judge.on else None
+        early = self.early and config.JUDGE_LEAD
+        late = [u for u in group if u.tag in self._joining and u.distance_to(middle) < config.EARLY_PACK_NEAR] if early else []
+        # The home army is judged from 6:30 on, an early attack from its first step: the simple comparison further down gives
+        # stalkers against zerglings and roaches half of what they do.
+        judging = judge.on or early and judge.enabled
+        verdict = judge.look("strike", list(core), late) if judging else None
         blind = self._blind(body, middle)
         if blind:
             if not (self.early and config.EARLY_HITS) or army.hidden_enemies():
                 self.needs_eyes, self._eyes_until = True, bot.time + config.STRIKE_EYES_SECONDS
             self._go_home(blind)
-        elif judge.on:
+        elif judging:
             if verdict is not None and verdict.way is Way.LEAVE:
                 f = verdict.forecast
                 self._go_home(f"this fight would cost {f.lost:.0f} for {f.killed:.0f}")
@@ -465,6 +471,14 @@ class Strike:
                 self._retreat(group)
                 return
             self.target = following.position
+        if late and verdict is not None and verdict.way is Way.JOIN:
+            # Too weak alone, and the next pack is seconds away: step back to meet it, then go in together.
+            there = _middle(late)
+            spot = middle.towards(there, min(config.JUDGE_JOIN_STEP, middle.distance_to(there) / 2))
+            army._pull_back(core, army.enemy_fighters(), spot, bot.already_pending_upgrade(Up.BLINKTECH) == 1)
+            for u in late:
+                u.attack(spot)
+            return
         # Stay together on the way: whoever is far ahead stands still until the rest has caught up. (Walking
         # back to the middle instead made two halves chase each other for a minute.)
         ahead: set[int] = set()
