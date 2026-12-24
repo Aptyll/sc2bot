@@ -449,7 +449,7 @@ class Macro:
         resp = bot.scouting.read.response
         t = bot.time
 
-        if self._core_due() and bot.supply_left >= 1:
+        if self._core_due() and bot.supply_left >= (4 if bot.army.rush.imminent else 1):
             pass  # the core before the next pylon: every unit waits for it
         elif await self.pylons():
             return True
@@ -461,7 +461,8 @@ class Macro:
             return await self.build_near_pylon(U.GATEWAY)
         # An early pool or a proxy: more gateways at once, without waiting for the core.
         early_gates = 1 if not (resp.rushed or bot.army.rush.proxied) else 3 if bot.minerals >= 350 else 2
-        if self.count(U.GATEWAY) < early_gates and bot.can_afford(U.GATEWAY):
+        core_money = 0 if resp.rushed or self.count(U.CYBERNETICSCORE) else 150  # against barracks we need stalkers
+        if self.count(U.GATEWAY) < early_gates and bot.minerals >= 150 + core_money:
             return await self.build_near_pylon(U.GATEWAY)
         # Cybernetics Core the moment the first gateway finishes: stalkers, sentries (hallucination scouting)
         # and warpgate all wait on it. Only against an early pool one zealot goes first.
@@ -563,6 +564,10 @@ class Macro:
             return await self.build_pylon()
         # Supply that production can eat during one pylon build (~18s).
         gates = bot.structures({U.GATEWAY, U.WARPGATE}).ready.amount
+        if bot.army.rush.imminent:
+            # A gateway that is done when the pylon is, too: against Firo's barracks we sat at 23/23 from 1:45 to 2:16,
+            # and the first zealot was out at 2:45.
+            gates = bot.structures({U.GATEWAY, U.WARPGATE}).filter(lambda g: g.build_progress > 0.5).amount
         robos = bot.structures(U.ROBOTICSFACILITY).ready.amount
         burn = bot.townhalls.ready.amount * 1 + gates * 2 + robos * 2 + 2
         # Supply at a base the army is not holding is about to die. Replace it now: waiting for it cost us 40 s
@@ -764,8 +769,8 @@ class Macro:
         so it has to be powered by then."""
         bot = self.bot
         wall = bot.wall
-        if self.count(U.GATEWAY) < config.GATES_BEFORE_WALL:
-            return False  # its 100 minerals would delay the 2nd gateway
+        if self.count(U.GATEWAY) < config.GATES_BEFORE_WALL or bot.army.rush.imminent:
+            return False  # its 100 minerals would delay the 2nd gateway, or the next unit
         if wall is None or wall.pylon is None or bot.townhalls.amount < 2 or bot.time - self._wall_pylon_ordered < 20:
             return False
         spot = Point2(wall.pylon)
