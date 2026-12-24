@@ -3,10 +3,12 @@
 import asyncio
 from types import SimpleNamespace
 
+import pytest
 import sc2.main
 from sc2.data import Result
+from sc2.sc2process import SC2Process
 
-from bot import compat, config
+from bot import config, human_game
 from bot.main import BulwarkBot
 
 
@@ -60,7 +62,53 @@ def test_the_human_is_asked_twice_a_second_until_the_game_ends(monkeypatch):
     async def sleep(seconds):
         waits.append(seconds)
 
-    monkeypatch.setattr(compat.asyncio, "sleep", sleep)
-    assert sc2.main._play_game_human is compat._play_game_human
-    assert asyncio.run(sc2.main._play_game_human(Client(), 1, True, None)) == Result.Defeat
-    assert len(looks) == 3 and waits == [compat.HUMAN_LOOK_SECONDS] * 2
+    monkeypatch.setattr(human_game.asyncio, "sleep", sleep)
+    assert asyncio.run(human_game._watch(Client(), 1, True, None)) == Result.Defeat
+    assert len(looks) == 3 and waits == [human_game.LOOK_SECONDS] * 2 + [human_game.SCORE_SCREEN_SECONDS]
+
+
+NEVER = "never ends"
+
+
+@pytest.fixture
+def game(monkeypatch):
+    """play() with made-up sides instead of two StarCraft II windows. Each side ends with a result or an error."""
+    monkeypatch.setattr(sc2.main, "_play_game_human", None)
+    monkeypatch.setattr(SC2Process, "__aexit__", None)
+    monkeypatch.setattr(human_game, "Portconfig", lambda: None)
+    monkeypatch.setattr(human_game, "OTHER_SIDE_SECONDS", 0.05)
+
+    def play(theirs, ours, began=True):
+        async def side(end):
+            human_game._Game.began = began
+            if end is NEVER:
+                await asyncio.sleep(60)
+            if isinstance(end, Exception):
+                raise end
+            return end
+
+        monkeypatch.setattr(sc2.main, "_host_game", lambda *_args, **_kwargs: side(theirs))
+        monkeypatch.setattr(sc2.main, "_join_game", lambda *_args, **_kwargs: side(ours))
+        return human_game.play(None, None, None, "game.SC2Replay")
+    return play
+
+
+def test_the_result_of_a_game_against_a_human(game):
+    assert game(Result.Defeat, Result.Victory) == Result.Victory
+    assert game(Result.Victory, Result.Defeat) == Result.Defeat
+
+
+def test_a_human_who_closes_the_window_has_lost(game):
+    assert game(ConnectionResetError("closed"), Result.Victory) == Result.Victory
+    assert game(NEVER, Result.Victory) == Result.Victory
+
+
+def test_a_bot_that_crashed_has_lost(game):
+    assert game(Result.Victory, RuntimeError("bug")) == Result.Defeat
+    assert game(Result.Tie, RuntimeError("bug")) == Result.Tie
+    assert game(ConnectionResetError("closed"), RuntimeError("bug")) is None
+
+
+def test_a_game_that_never_began_ends_with_the_real_error_at_once(game):
+    with pytest.raises(RuntimeError, match="no such map"):
+        game(RuntimeError("no such map"), NEVER, began=False)

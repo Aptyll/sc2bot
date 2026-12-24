@@ -8,20 +8,14 @@ and effects without a name get one that means nothing as well. For units and upg
 step starts, where one error ends the game.
 
 And keep it fast: a unit looks its type up only once (it did so every time it was asked, a quarter of our computing time).
-
-In a game against a human python-sc2 asks the human's client for everything it sees, again and again without a pause, in the
-same program as the bot. Twice a second is enough to notice the end of the game.
 """
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from functools import cached_property
 
-import sc2.main
 from s2clientprotocol import data_pb2
-from sc2.data import Result
 from sc2.game_data import AbilityData, GameData
 from sc2.ids.effect_id import EffectId
 from sc2.ids.unit_typeid import UnitTypeId
@@ -68,19 +62,5 @@ def remember_unit_types() -> None:
     Unit.type_id = kept
 
 
-HUMAN_LOOK_SECONDS = 0.5
-
-
-async def _play_game_human(client, player_id: int, realtime: bool, game_time_limit: int | None) -> Result:
-    while True:
-        state = await client.observation()
-        if client._game_result:
-            return client._game_result[player_id]
-        if game_time_limit and state.observation.observation.game_loop / 22.4 > game_time_limit:
-            return Result.Tie
-        await (asyncio.sleep(HUMAN_LOOK_SECONDS) if realtime else client.step())
-
-
-sc2.main._play_game_human = _play_game_human
 tolerate_unknown_ids()
 remember_unit_types()
