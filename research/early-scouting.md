@@ -122,7 +122,30 @@ of these signs the first observer is there at 6:40. In a practice game with yenn
 probes by 6:30. With probes that run away (`bot/probe_safety.py`) it was 0 and 1 in two games. Off switch:
 `BULWARK_EARLY_DETECTION=0`.
 
+## Fake Phoenixes
+
+We scout with hallucinated phoenixes, and so do other Protoss players. The game client shows an enemy's fake one exactly
+like a real one: health, shields and energy are the same, and it does not say that it is a hallucination. Ours took it for
+real. One fake phoenix over our base at 3:43 was read as an air force (stargate at 4:00 instead of 7:30), and then as an
+attack by their whole army: no robotics facility, no Blink and no saving for a nexus until 5:30. When it runs out in the
+fog nobody tells us, so it also stayed 250 resources of their army for four minutes.
+
+Now a phoenix is nothing until it is proven real: we know of a stargate, the same one has been seen for longer than a
+hallucination lives (43 s), or three are in sight at once. A single phoenix over our base is no attack in any case, and
+whether an attack holds up our tech is measured against the enemies on our side of the map only, not against the army that
+our own scout saw at their base.
+
+Two games against the version before, Persephone, once from each corner:
+
+| | First robotics facility | Third nexus | Army at 7:00 | Army at 8:00 | Immortals at 8:00 |
+| --- | --- | --- | --- | --- | --- |
+| before | 5:13 / 5:46 | 4:45 / 5:30 | 4,068 / 4,335 | 6,245 / 5,839 | 1 / 1 |
+| now | 4:26 / 4:08 | 4:22 / 4:03 | 4,978 / 4,585 | 6,684 / 6,446 | 4 / 4 |
+
+The price: a real phoenix that comes alone, before we have seen its stargate, counts 44 s later than before. Oracles, Void
+Rays and everything else that flies count at once.
+
 ## Switches
 
 `BULWARK_EARLY_SCOUT=0` brings back the old scout and its reads, `BULWARK_HOLD_NATURAL=0` keeps the natural whatever the
-scout says, `BULWARK_MAIN_LOOKS=0` is the old phoenix route.
+scout says, `BULWARK_MAIN_LOOKS=0` is the old phoenix route, `BULWARK_FAKE_PHOENIXES=0` believes every phoenix at once.

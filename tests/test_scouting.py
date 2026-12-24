@@ -6,8 +6,9 @@ from sc2.data import Race
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 
+from bot import config
 from bot.build_read import Signal, production_at_home, read_build
-from bot.scouting import Scouting, Sighting
+from bot.scouting import PhoenixDoubts, Scouting, Sighting
 
 OURS, OUR_NATURAL = Point2((20, 20)), Point2((30, 45))
 THEIRS, THEIR_NATURAL = Point2((140, 140)), Point2((130, 115))
@@ -50,3 +51,60 @@ def test_zerglings_count_as_away_once_they_are_far_from_their_bases():
     memory = scouting(time=215.0, race=Race.Zerg, buildings=[(U.HATCHERY, THEIRS), (U.HATCHERY, THEIR_NATURAL)], units=at_home + away)
     assert memory.snapshot().lings_away == 8
     assert read_build(memory.snapshot()).has(Signal.LING_FLOOD)
+
+
+def look(memory, time, *units):
+    """What is in sight now: (tag, type) each."""
+    memory.bot.time = time
+    memory.bot.enemy_units = [SimpleNamespace(tag=tag, type_id=kind, position=OUR_NATURAL, is_hallucination=False) for tag, kind in units]
+    memory._value = lambda kind: 250.0
+    memory._remember_units()
+
+
+def flies(memory):
+    """Do we read an air force, and is a Phoenix part of the army we know of?"""
+    read = read_build(memory.snapshot()).has(Signal.AIR)
+    assert read is (U.PHOENIX in memory.first_seen) is bool(memory.army_book)
+    return read
+
+
+def test_a_lone_phoenix_can_be_a_hallucination():
+    memory = scouting(time=224.0, race=Race.Protoss)
+    look(memory, 224.0, (1, U.PHOENIX))
+    look(memory, 224.0 + config.HALLUCINATION_DURATION, (1, U.PHOENIX))
+    assert not flies(memory)
+    look(memory, 300.0, (2, U.PHOENIX), (3, U.PHOENIX))     # the next scouts, of two sentries
+    assert not flies(memory)
+
+
+def test_a_phoenix_is_real_when_it_lives_on_or_they_are_three_or_have_a_stargate():
+    memory = scouting(time=224.0, race=Race.Protoss)
+    look(memory, 224.0, (1, U.PHOENIX))
+    look(memory, 224.0 + config.HALLUCINATION_DURATION + 2, (1, U.PHOENIX))
+    assert flies(memory)
+    memory = scouting(time=224.0, race=Race.Protoss)
+    look(memory, 224.0, (1, U.PHOENIX), (2, U.PHOENIX), (3, U.PHOENIX))
+    assert flies(memory)
+    memory = scouting(time=224.0, race=Race.Protoss)
+    memory.first_seen[U.STARGATE] = 200.0
+    look(memory, 224.0, (1, U.PHOENIX))
+    assert flies(memory)
+
+
+def test_other_flyers_count_at_once():
+    memory = scouting(time=224.0, race=Race.Protoss)
+    look(memory, 224.0, (1, U.ORACLE))
+    assert read_build(memory.snapshot()).has(Signal.AIR) and U.ORACLE in memory.first_seen
+
+
+def test_scouts_that_have_run_out_leave_the_books():
+    """Their Stargate stands, so Phoenixes count. The ones we saw for a few seconds only may have been hallucinations all the same."""
+    doubts, gone = PhoenixDoubts(), config.HALLUCINATION_DURATION + 2
+    doubts.look(500.0, {1, 2}, stargate=True)
+    doubts.look(520.0, {1}, stargate=True)
+    assert doubts.over and not doubts.ran_out(1, 520.0) and not doubts.ran_out(2, 520.0)
+    doubts.look(500.0 + gone, {2}, stargate=True)
+    assert doubts.ran_out(1, 500.0 + gone) and not doubts.ran_out(2, 500.0 + gone)
+    assert not doubts.ran_out(7, 900.0)                     # not a Phoenix
+    doubts.look(600.0, {3, 4, 5}, stargate=True)            # a real group, seen for a moment
+    assert not doubts.ran_out(3, 900.0)
