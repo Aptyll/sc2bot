@@ -42,6 +42,20 @@ def test_one_stargate_or_a_few_flyers_change_nothing():
     assert not plan(GROUND_ARMY + Counter({U.PHOENIX: 2})).air
 
 
+def test_raiders_are_no_air_force():
+    # LiquidP on the ladder (5231058, 6:05), two of the Phoenixes fake: we had 2 immortals and no disruptor for the next 5 minutes
+    seen = Counter({U.ORACLE: 1, U.PHOENIX: 3, U.STALKER: 8, U.ADEPT: 2, U.ZEALOT: 2, U.IMMORTAL: 1})
+    assert not plan(seen, {U.STARGATE: 1}).air
+    assert not plan({U.ORACLE: 1, U.PHOENIX: 3}, {U.STARGATE: 1}).air
+    assert plan({U.PHOENIX: 10, U.STALKER: 8}).air                                  # a whole fleet of them is one
+
+
+def test_two_void_rays_early_or_a_fleet_beacon_are_an_air_force():
+    assert plan({U.VOIDRAY: 2, U.STALKER: 2}, {U.STARGATE: 2}, time=290).air
+    assert not plan({U.VOIDRAY: 1, U.STALKER: 2}, {U.STARGATE: 2}, time=290).air
+    assert plan({U.STALKER: 8}, {U.STARGATE: 2, U.FLEETBEACON: 1}).air              # before the first ship is out
+
+
 def test_an_air_army_brings_the_stalkers_back():
     p = plan(AIR_ARMY, {U.STARGATE: 2, U.FLEETBEACON: 1})
     assert p.air and p.immortals <= 2 and p.mix["stalker"] > p.mix["zealot"]
