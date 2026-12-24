@@ -160,7 +160,6 @@ JUDGE_HOT_SECONDS = 90.0          # after leaving a fight, attack somewhere else
 JUDGE_HOT_RADIUS = 22.0
 JUDGE_CHASE = 35.0                # defending, we go this far from our bases after an enemy we beat
 JUDGE_FORGET = 6.0                # no enemy near for this long: the fight is over
-LEAVE_BLINK = _flag("BULWARK_LEAVE_BLINK", True)    # leaving a fight, every stalker that can be hit blinks away
 WAY_HOME_KEEP = 3.0               # a group on its way home keeps its destination, until nobody asked for this long
 CLOSE_IN_GAP = 3.0                # closing in, stalkers walk up to this gap while they reload
 # Our bases are attacked (bot/answer.py): the army meets their biggest group, a few units each raid.

@@ -46,7 +46,7 @@ terrain, block each other and the ramp, shoot what is in range, and splash hits 
 - **One way home** (`way_home.py`): to one finished base that isn't behind the enemy, and to the same one until the army is there.
 - **Raids** (`answer.py`): enemies that stand together are one group. The army goes to the most valuable one, and each small group gets a few units, 1.6 to 2.5 times its worth.
 
-Switches: `BULWARK_JUDGE=0`, `BULWARK_ANSWER=0`, `BULWARK_LEAVE_BLINK=0`. The bars are the `JUDGE_*` numbers in `bot/config.py`.
+Switches: `BULWARK_JUDGE=0`, `BULWARK_ANSWER=0`. The bars are the `JUDGE_*` numbers in `bot/config.py`.
 
 ## How it was tested
 

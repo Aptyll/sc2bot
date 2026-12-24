@@ -1029,9 +1029,8 @@ class Army:
                     u.move(point)
                 continue
             if blink and u.type_id == U.STALKER and self.blink_ready(u) and (
-                    enemies.filter(lambda e, u=u: _can_hit(e, u, 1.0)) if config.LEAVE_BLINK
-                    else u.shield <= 0.3 * u.shield_max and enemies.closer_than(7, u)):
-                # Out of their range in one go. There is nothing left to save the Blink for.
+                    u.shield <= 0.3 * u.shield_max and enemies.closer_than(7, u)):
+                # Only the hurt ones: everybody blinking away at once came out no better in 25 staged retreats.
                 spot = u.position.towards(point, min(config.BLINK_RANGE, u.distance_to(point)))
                 if self.bot.in_pathing_grid(spot):
                     u(AbilityId.EFFECT_BLINK_STALKER, spot)
