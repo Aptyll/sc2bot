@@ -5,6 +5,7 @@ from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 
 from bot import config
+from bot.combat import Side
 from bot.regroup import Packs, Part, Regroup, best_wait, fight, meeting_base, passes, reinforcements
 
 
@@ -212,3 +213,11 @@ def test_enemies_from_an_earlier_step_are_fine():
     r.army = SimpleNamespace(value=len, _enemies_around=lambda p: [e for e in foes if e.distance_to(p) < 16])
     assert len(r._foes(foes)) == 6
     assert r._focus.distance_to(Point2((52.5, 50))) < 0.1
+
+
+def test_nobody_waits_for_the_rest_when_nobody_there_can_hurt_us():
+    # Swarm Hosts whose locusts are out: 29 units turned round in the middle of a salvo "to meet first".
+    hosts, ours = [Someone(100 + i, 60, 10) for i in range(8)], Crowd(Someone(i, 11, 10 + i) for i in range(10))
+    army = SimpleNamespace(bot=None, value=len, strike=SimpleNamespace(going_home=False),
+                           _side=lambda us, them: Side(0.0 if us is hosts else 100.0, 1000.0))
+    assert Regroup(army)._look(ours, hosts, Point2((10, 13))) == (0.0, 0.0)
