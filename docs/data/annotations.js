@@ -8,6 +8,7 @@
 //   title     a few words
 //   text      one sentence: what you are looking at
 //   stat      optional number to show large, with statLabel under it
+//   lost      optional: true shows the number in the color of a loss
 //   caveat    optional: what this does not show, or what still goes wrong
 //   source    optional AI Arena match id, linked as "Watch the match"
 //   markers   images only, numbered dots: { x, y, note }. The note shows on hover, focus or tap.
@@ -100,6 +101,7 @@ window.ANNOTATIONS = [
     title: "How it loses a fight",
     text: "Our stalkers are packed into a ramp, so few can shoot. The hydralisks stand in an arc and all can.",
     stat: "1 for 6",
+    lost: true,
     statLabel: "units killed and lost in 6 seconds",
     caveat: "Bulwark still won this match. Its attacks now wait for the slower units, but they still arrive too narrow.",
     source: 5222096
