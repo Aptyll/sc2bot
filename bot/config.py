@@ -131,6 +131,7 @@ ENEMY_FIGHT_MEMORY = 20.0         # count enemy units that stepped out of sight 
 FIGHTERS_PER_SENTRY = 6           # one sentry per this many other army units
 # Charge or leave (bot/judge.py): what a simulated fight says decides. Scores are about log2(killed / lost).
 JUDGE = _flag("BULWARK_JUDGE", True)
+JUDGE_FROM = 5 * 60
 JUDGE_SECONDS = 25.0              # how far ahead the simulation plays
 JUDGE_EVERY = 1.0                 # seconds between two looks
 JUDGE_CONTACT = 13.0              # the armies are this close: time to decide
@@ -145,8 +146,16 @@ JUDGE_WRONG_SHARE = 0.2           # ...lost this share of the group...
 JUDGE_WRONG_TRADE = 2.0           # ...and this many times what it killed is called off, whatever the simulation says
 JUDGE_HOT_SECONDS = 90.0          # after leaving a fight, attack somewhere else for this long
 JUDGE_HOT_RADIUS = 22.0
+JUDGE_CHASE = 35.0                # defending, we go this far from our bases after an enemy we beat
 JUDGE_FORGET = 6.0                # no enemy near for this long: the fight is over
+# Attacked in several places (Army._answer_raids)
+RAID_ANSWER = 1.6                 # a squad worth this many times the raid goes for it...
+RAID_MAX_SHARE = 0.35             # ...but all squads together at most this share of the army
+RAID_MIN_ARMY = 8                 # a smaller army stays together
+RAID_KEEP_SHARE = 0.7             # the army changes to another attack only when the one it fights is worth less than this
 CHARGE_CLOSE = 3.0                # charging stalkers close in to this gap while they reload
+CHARGE_KITE = _flag("BULWARK_CHARGE_KITE", True)    # step back from roaches, zerglings and zealots while nothing outranges us
+CHARGE_KITE_RANGE = 4.5
 # Strike (bot/strike.py): from the mid game on we attack their outer bases instead of waiting.
 STRIKE_LEVEL = 2                  # 0 off, 1 one base per trip, 2 keep going with reinforcements
 STRIKE_HOLD_MAXED = _flag("BULWARK_STRIKE_HOLD", True)   # with strikes on, no whole-army attack into a bigger army

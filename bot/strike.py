@@ -257,6 +257,10 @@ class Strike:
     def _gather(self, group: Units) -> None:
         spot = self.army.rally_point()
         together = gathered([u.position for u in group], spot, config.MUSTER_RADIUS, config.MUSTER_SHARE)
+        if not together and self.army.judge.on:
+            # Already together out on the map (an attack was just called off): don't walk home first.
+            middle = Point2.center([u.position for u in group])
+            together = gathered([u.position for u in group], middle, config.MUSTER_RADIUS, config.MUSTER_SHARE)
         if together or self.bot.time - self._since > config.STRIKE_GATHER_SECONDS:
             self.phase, self._since = Phase.ATTACK, self.bot.time
             return
@@ -357,7 +361,8 @@ class Strike:
             for u in group.tags_not_in(fighting.tags):
                 u.move(rally)
             return
-        army._fall_back(group, army.enemy_fighters(), rally, bot.already_pending_upgrade(Up.BLINKTECH) == 1)
+        leave = army._pull_back if judge.on else army._fall_back
+        leave(group, army.enemy_fighters(), rally, bot.already_pending_upgrade(Up.BLINKTECH) == 1)
 
     def _reinforce(self, group: Units) -> None:
         """Keep the pressure up: new units walk over together, never one by one."""

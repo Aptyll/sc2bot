@@ -84,6 +84,18 @@ def fighter(u: Unit, foes: list[Unit], value: float, charge_zealots: bool = Fals
     ), spell
 
 
+def threat_groups(enemies: list[tuple[int, Point2, float]], radius: float = 13.0) -> list[set[int]]:
+    """(tag, position, value) -> sets of tags that stand together, built around the most valuable units."""
+    left = sorted(enemies, key=lambda e: -e[2])
+    groups = []
+    while left:
+        anchor = left[0][1]
+        near = [e for e in left if e[1].distance_to(anchor) < radius]
+        groups.append({e[0] for e in near})
+        left = [e for e in left if e[1].distance_to(anchor) >= radius]
+    return groups
+
+
 @dataclass
 class Verdict:
     charge: bool
@@ -96,6 +108,7 @@ class _Group:
     """What we decided for one group of ours (the main army, a strike)."""
     verdict: Verdict | None = None
     charging_since: float = -99.0
+    where: Point2 | None = None      # between the two armies, at the last look
     wrong_at: float = -99.0          # last time a charge went much worse than the simulation said
     values: dict[int, float] = field(default_factory=dict)       # tag -> value, of everyone in it at the last look
     lost: float = 0.0
@@ -106,12 +119,18 @@ class Judge:
     def __init__(self, army: Army) -> None:
         self.army = army
         self.bot = army.bot
-        self.on = config.JUDGE
+        self.enabled = config.JUDGE
         self.groups: dict[str, _Group] = {}
         self.hot: list[tuple[Point2, float]] = []      # places we had to leave, until when
+        self._worth: dict[str, tuple[bool, float, Point2]] = {}
         self.charges = 0
         self.left = 0
         self._walkable: np.ndarray | None = None
+
+    @property
+    def on(self) -> bool:
+        """Not in the opening: a few units, probes in the fight and nowhere to leave to is another problem."""
+        return self.enabled and self.bot.time >= config.JUDGE_FROM
 
     # ------------------------------------------------------------ the numbers --
     @property
@@ -157,6 +176,21 @@ class Judge:
         return simulate(rows[0], rows[1], damage, self.walkable, seconds or config.JUDGE_SECONDS)
 
     # ----------------------------------------------------------- the decision --
+    def worth(self, name: str, group: Units, where: Point2) -> bool:
+        """Should `group` walk over to `where` and fight what is there? Counts the walk: who is far away arrives late."""
+        now = self.bot.time
+        said, at, spot = self._worth.get(name, (False, -99.0, where))
+        if now - at < config.JUDGE_EVERY and spot.distance_to(where) < 8:
+            return said
+        theirs = self.enemies(where)
+        if not theirs or not group:
+            return True
+        f = self.forecast(list(group), theirs, config.JUDGE_SECONDS + 10)
+        fresh = now - at < config.JUDGE_FORGET and spot.distance_to(where) < 20
+        said = f.score >= (config.JUDGE_STAY if said and fresh else config.JUDGE_GO)
+        self._worth[name] = (said, now, where)
+        return said
+
     def look(self, name: str, group: list[Unit]) -> Verdict | None:
         """Charge or leave, for the units in `group`. None: no enemy fighters near, nothing to decide."""
         g = self.groups.setdefault(name, _Group())
@@ -165,10 +199,22 @@ class Judge:
             return g.verdict
         self._count(g, group)
         where = self._contact(group)
+        if where is None and self._bleeding(g, group):
+            # Hit by something we don't see: cloaked, burrowed, or up a cliff. Leave, whatever it is.
+            middle = Point2.center([u.position for u in group])
+            if g.verdict is None or g.verdict.charge:
+                self.left += 1
+                self.hot.append((middle, now + config.JUDGE_HOT_SECONDS))
+                log.info("[%s] %s: leave (%.0f, %.0f), losing units to something we can't see",
+                         self.bot.time_formatted, name, middle.x, middle.y)
+            g.where = middle
+            g.verdict = Verdict(False, Forecast(0.0, 0.0, 0.0, 0.0, 0.0, 0.5), now)
+            return g.verdict
         if where is None:
             if g.verdict is not None and now - g.verdict.at > config.JUDGE_FORGET:
                 g.verdict = None
             return g.verdict
+        g.where = where
         ours = [u for u in group if u.distance_to(where) < config.JUDGE_RADIUS]
         theirs = self.enemies(where)
         if not ours or not theirs:
@@ -215,6 +261,11 @@ class Judge:
         lost, killed = g.lost - lost, g.trail[-1][2] - killed
         return lost > config.JUDGE_WRONG_SHARE * (f.ours + lost) and lost > config.JUDGE_WRONG_TRADE * killed
 
+    def _bleeding(self, g: _Group, group: list[Unit]) -> bool:
+        _, lost, killed = g.trail[0]
+        lost, killed = g.lost - lost, g.trail[-1][2] - killed
+        return lost >= max(500.0, 0.08 * sum(g.values.values())) and killed < 0.5 * lost
+
     def avoid(self, p: Point2) -> bool:
         """We had to leave a fight here a moment ago."""
         self.hot = [h for h in self.hot if h[1] > self.bot.time]
@@ -246,9 +297,13 @@ class Judge:
         static = [s for s in self.bot.enemy_structures if s.type_id in ARMED and s.is_ready and s.distance_to(where) < 14]
         return seen + static
 
-    def charging(self, name: str, group: Units) -> bool:
+    def charging(self, name: str, group: Units, near_home: bool = False) -> bool:
+        """near_home: the group is defending, so it doesn't chase further than config.JUDGE_CHASE from our bases."""
         v = self.look(name, list(group))
-        return v is not None and v.charge
+        if v is None or not v.charge:
+            return False
+        where, bases = self.groups[name].where, self.bot.townhalls
+        return not near_home or where is None or not bases or bases.closest_distance_to(where) < config.JUDGE_CHASE
 
     def leaving(self, name: str, group: Units) -> bool:
         """The last look said no. Nothing near us is not a no."""

@@ -38,7 +38,7 @@ from bot import config
 from bot.build_read import WORKERS
 from bot.combat import Side, Stance, battery_hp, choose_point, decide, probes_needed, sentry_cap, strength_ratio
 from bot.engage import DIVE_TARGETS, Engage
-from bot.judge import Judge
+from bot.judge import Judge, threat_groups
 from bot.posts import VISION_ROLES, Posts, RoverDuty
 from bot.split import gathered
 from bot.strike import Strike
@@ -130,6 +130,8 @@ class Army:
         self._dps_cache: dict[tuple, float] = {}
         self.fallbacks = 0
         self.judge = Judge(self)
+        self._main_threat: set[int] = set()                  # enemy tags of the attack the army answers
+        self._squad_of: dict[int, tuple[int, float]] = {}    # our tag -> (tag of a raider it went for, when)
         self.strike = Strike(self)
         self._alarm_until = -99.0         # lookouts stay with the army until then
         self._muster_until = -99.0        # an attack waits for everyone until then, at the latest
@@ -473,6 +475,7 @@ class Army:
         if self.posts.run(army, threats):
             self._observers(army, rally)
             return
+        pull_back = False
         if self.mode is Mode.ATTACK:
             target = self._attack_target()
             if self._mustering(army, rally):
@@ -487,19 +490,28 @@ class Army:
                 self.mode = Mode.DEFEND
                 self._attack_cooldown_until = bot.time + 90
                 target = rally
+                pull_back = self.judge.on
         elif threats:
             early = bot.time < config.GATHER_FROM and self.army_supply() < config.GATHER_MIN_SUPPLY
             if early or not config.GATHER:
                 # The first few units have nowhere to fall back to: the natural is not even finished, and walking
                 # them up to the main hands it over. Defend what we have, as long as it is close.
                 home = bot.townhalls.center if bot.townhalls else bot.start_location
-                spot = threats.closest_to(home).position
+                if self.judge.on:
+                    army, threats = self._answer_raids(army, threats, rally)
+                    if not army:
+                        return
+                spot = threats.closest_to(army.center if self.judge.on else home).position
                 close = bot.structures.closest_distance_to(spot) <= 8
                 target = spot
                 if not close and not self._can_take_fight(army, spot):
                     # Fall back into battery range, if there is any, and make them come to us; else to the rally point.
                     fallback = self.battery_point(spot)
                     target = fallback.towards(spot, 2) if fallback is not None else rally
+                    if self.judge.on and fallback is None and bot.townhalls:
+                        # Wait at the base they are coming for, not at the newest one on the other side of the map.
+                        target = bot.townhalls.closest_to(spot).position.towards(spot, 3)
+                    pull_back = self.judge.on
             else:
                 target, rally = self._defend(army, threats, rally)
         else:
@@ -507,18 +519,68 @@ class Army:
             if target is None:
                 rally = self.defense_point()
                 target = rally
+                # Coming home from an attack we called off: keep walking, all of us.
+                pull_back = self.judge.on and self.in_combat and army.center.distance_to(rally) > 15
         if not threats and bot.time - self._stance_at > 5:
             self.stance, self.strongpoint = Stance.HOLD, None
 
-        self._micro(army, target, rally)
+        self._micro(army, target, rally, pull_back=pull_back)
         self._observers(army, target)
+
+    def _answer_raids(self, army: Units, threats: Units, rally: Point2) -> tuple[Units, Units]:
+        """Attacked in several places: small squads for the small groups, everyone else at the big one.
+        Returns the units and enemies of the main fight.
+
+        Before, the whole army went for the one enemy closest to the middle of our bases. A few zerglings in the
+        natural turned 40 stalkers around in front of the real attack: 0.7 killed per lost in staged fights,
+        2.4 when the army looked at the enemy in front of it (review-fights.md, 2026-12-24).
+        """
+        bot = self.bot
+        groups = threat_groups([(e.tag, e.position, 0.1 * self.value([e]) if e.type_id in WORKERS else self.value([e]))
+                                for e in threats])
+        worth = {e.tag: self.value([e]) for e in threats}
+        value = [sum(worth[t] for t in g) for g in groups]
+        # Stay with the group we are fighting until another one is clearly bigger.
+        now = max(range(len(groups)), key=lambda i: len(groups[i] & self._main_threat) / len(groups[i]))
+        main = max(range(len(groups)), key=lambda i: value[i])
+        if groups[now] & self._main_threat and value[now] >= config.RAID_KEEP_SHARE * value[main]:
+            main = now
+        self._main_threat = groups[main]
+        foes = threats.tags_in(groups[main])
+        squads: dict[int, int] = {}
+        budget = config.RAID_MAX_SHARE * self.value(army)
+        for i, g in enumerate(groups):
+            if i == main or army.amount < config.RAID_MIN_ARMY:
+                continue
+            raiders = threats.tags_in(g)
+            need = min(config.RAID_ANSWER * value[i], budget)
+            free = [u for u in army if u.tag not in squads and u.type_id not in (U.SENTRY, U.HIGHTEMPLAR)
+                    and any(u.can_attack_air if e.is_flying else u.can_attack_ground for e in raiders)]
+            # Whoever answered this raid a moment ago goes on, then the closest ones that are not fighting already.
+            free.sort(key=lambda u: (0 if self._squad_of.get(u.tag, (None, 0.0))[0] in g else 1,
+                                     foes.closest_distance_to(u) < 9, raiders.closest_distance_to(u)))
+            sent: list[Unit] = []
+            for u in free:
+                if sent and self.value(sent) >= need:
+                    break
+                sent.append(u)
+                squads[u.tag] = i
+            budget -= self.value(sent)
+            if sent:
+                squad = army.tags_in({u.tag for u in sent})
+                anchor = raiders.closest_to(squad.center)
+                self._squad_of.update({u.tag: (anchor.tag, bot.time) for u in sent})
+                self._micro(squad, anchor.position, rally, name=f"squad {i}")
+        self._squad_of = {t: s for t, s in self._squad_of.items() if bot.time - s[1] < 5}
+        return army.tags_not_in(squads), foes
 
     def _intel_target(self, army: Units) -> Point2 | None:
         """Nothing is hitting our buildings yet, but the scouts or guards saw something worth moving for."""
         bot = self.bot
         recon = bot.recon
         # A drop or air harass the phoenix guards spotted at one of our bases.
-        if recon.alert is not None and bot.time < recon.alert_until:
+        if recon.alert is not None and bot.time < recon.alert_until and (
+                not self.judge.on or self._can_take_fight(army, recon.alert)):
             return recon.alert
         # Tanks, lurkers, liberator zones... setting up on our bases: break the contain while it is small.
         siege = bot.scouting.siege_threats()
@@ -667,6 +729,8 @@ class Army:
         return strength_ratio(self._side(list(near), enemy), self._side(enemy, list(near))) < config.ATTACK_RETREAT_RATIO
 
     def _can_take_fight(self, army: Units, where: Point2) -> bool:
+        if self.judge.on:
+            return self.judge.worth("army", army, where)
         if not config.GATHER:
             seen = self.enemy_fighters().closer_than(14, where)
             static = self.bot.structures.of_type(ARMED_STRUCTURES | {U.SHIELDBATTERY}).ready.closer_than(10, where)
@@ -915,8 +979,9 @@ class Army:
     def attacking(self) -> bool:
         return self.mode is Mode.ATTACK
 
-    def _micro(self, army: Units, target: Point2, rally: Point2, away: bool = False, name: str = "army") -> None:
-        """name: which group this is, for bot/judge.py. away: a strike group out on the map. The stance and leash of the home defence don't apply to it."""
+    def _micro(self, army: Units, target: Point2, rally: Point2, away: bool = False, name: str = "army",
+               pull_back: bool = False) -> None:
+        """name: which group this is, for bot/judge.py. pull_back: this fight is not worth it, everyone leaves. away: a strike group out on the map. The stance and leash of the home defence don't apply to it."""
         bot = self.bot
         enemies = self.enemy_fighters()
         blink = bot.already_pending_upgrade(Up.BLINKTECH) == 1
@@ -937,8 +1002,11 @@ class Army:
             return
         self.engage.plan(army, enemies, target, blink and leash is None)
         gather = self.engage.gather
-        if self.judge.on and gather is None and self.judge.charging(name, army):
+        if self.judge.on and gather is None and self.judge.charging(name, army, near_home=self.mode is Mode.DEFEND and not away):
             self._charge(army, enemies, target, rally, blink)
+            return
+        if pull_back:
+            self._pull_back(army, enemies, target, blink)
             return
         for u in army:
             if gather is not None:
@@ -964,6 +1032,25 @@ class Army:
                 u.attack(near.closest_to(u) if near else target)
             else:
                 self._robo_unit(u, near, target)
+
+    def _pull_back(self, army: Units, enemies: Units, point: Point2, blink: bool) -> None:
+        """Everyone leaves together. Before, only stalkers and sentries did: zealots, immortals and archons attacked
+        whatever was near and died alone. A shot that is ready is still fired, it costs almost no time."""
+        for u in army:
+            in_range = enemies.filter(lambda e, u=u: u.target_in_range(e)) if u.weapon_cooldown == 0 else None
+            if u.distance_to(point) < 5 or in_range and u.ground_range > 2:
+                if in_range:
+                    u.attack(self._stalker_target(u, in_range) if u.type_id == U.STALKER
+                             else min(in_range, key=lambda e: e.health + e.shield))
+                elif u.distance_to(point) >= 5:
+                    u.move(point)
+                continue
+            if (blink and u.type_id == U.STALKER and self.blink_ready(u) and u.shield <= 0.3 * u.shield_max
+                    and enemies.closer_than(7, u)):
+                u(AbilityId.EFFECT_BLINK_STALKER, u.position.towards(point, config.BLINK_RANGE))
+                self._blink_ready[u.tag] = self.bot.time + config.BLINK_COOLDOWN
+                continue
+            u.move(point)
 
     def _charge(self, army: Units, enemies: Units, target: Point2, rally: Point2, blink: bool) -> None:
         """Going in is worth it (bot/judge.py): everyone gets in range and stays there.
@@ -1074,6 +1161,10 @@ class Army:
             return
         if charge and near:
             closest = near.closest_to(u)
+            if (config.CHARGE_KITE and in_range and u.weapon_cooldown > 0 and closest.ground_range < config.CHARGE_KITE_RANGE
+                    and not any(max(e.ground_range, 0) >= u.ground_range and e.distance_to(u) < 9 for e in near)):
+                u.move(u.position.towards(closest.position, -2))    # only short-ranged units here: keep the distance
+                return
             if in_range and u.weapon_cooldown > 0 and u.distance_to(closest) - u.radius - closest.radius > config.CHARGE_CLOSE:
                 u.move(closest.position)    # make room for the ones behind
             elif not in_range:
