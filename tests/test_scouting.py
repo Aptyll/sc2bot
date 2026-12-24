@@ -66,7 +66,7 @@ def test_zerglings_count_as_away_once_they_are_far_from_their_bases():
 def look(memory, time, *units):
     """What is in sight now: (tag, type) each."""
     memory.bot.time = time
-    memory.bot.enemy_units = [SimpleNamespace(tag=tag, type_id=kind, position=OUR_NATURAL, is_hallucination=False) for tag, kind in units]
+    memory.bot.enemy_units = [SimpleNamespace(tag=tag, type_id=kind, position=OUR_NATURAL, is_hallucination=False, is_flying=True) for tag, kind in units]
     memory._value = lambda kind: 250.0
     memory._remember_units()
 

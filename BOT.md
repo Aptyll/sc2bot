@@ -110,6 +110,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   - **Their army is close** and could be at one of the two bases before the other half of ours: everyone waits together, at the
     base it goes to, or in between while it can still go to either. The first few units that walk towards us count for all of
     their army that could have walked there since we last saw it (up to two minutes ago).
+    Flyers on their own don't: while less than half of the army we know of flies, three Banshees are a raid, whatever they are worth
+    (`BULWARK_AIR_SQUADS=0`). In a test game they pulled 35 units to one base, and the push met 12 of them at the other one.
     It stays where it is as long as both bases are reached 3 s before them.
   - **The roads.** Lookouts stand on the way from their army to each of our two outermost bases (`BULWARK_BOTH_ROADS=0`: only to where we wait), and the army
     faces along the one to where it waits (`BULWARK_FACE_THE_ROAD=0`). A nexus still being built moves nobody while their army could come (`BULWARK_TOGETHER_READY_ONLY=0`),
@@ -122,7 +124,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 - **Lookouts:** at most a quarter of the army (or 2 units). While nobody has seen their army for 90 s, two (from 16 units on three) stand
   where they together see most of the ways to our bases, 30 to 46 cells out (`bot/lookouts.py`, `BULWARK_WATCH_LINE=0` for the old single one
   on the shortest road). Once we know where their army is, the roads from there come first, and our next expansions last. With fewer
-  than 16 units all of them come home as soon as a push is on its way. From 5:30, with 8 and 14 stalkers, one and then two **rovers**
+  than 16 units all of them come home as soon as a push is on its way, a bigger army keeps them out until at least half of the army we know
+  of is coming (`BULWARK_EYES_STAY=0`): the first few may be a feint. From 5:30, with 8 and 14 stalkers, one and then two **rovers**
   (`bot/rovers.py`) keep walking the left and right side of the middle, always to the place not seen for the longest.
   They leave when something stronger is near and blink away when it is about to shoot. All come home during a big attack.
   A lookout that gives up its place walks home around them and takes no orders from the army until it is there. Nobody goes back

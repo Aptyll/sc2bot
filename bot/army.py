@@ -1366,8 +1366,9 @@ class Army:
         if bot.time < config.PICKETS_FROM or self.mode is Mode.ATTACK or everyone_home:
             self._release_pickets()
             return
-        if bot.scouting.incoming() is not None:
-            # A push is coming: everyone home.
+        push = bot.scouting.incoming_army()
+        if push is not None and (not config.EYES_STAY or push.value >= config.EYES_STAY_UNTIL * bot.scouting.army_seen()):
+            # A push is coming, and it is most of what they have: everyone home.
             if any(r == "picket" for r in self.detached.values()):
                 log.info("[%s] intel: enemy army closing in, pickets back to the army", bot.time_formatted)
             self._release_pickets()

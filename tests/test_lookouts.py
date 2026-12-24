@@ -111,3 +111,15 @@ def test_a_lookout_keeps_its_tower_when_the_tower_goes_out_of_sight(army):
     army.units, army.detached = lambda: Units(others, bot), {}
     look(300)
     assert not army.detached         # whatever killed it is still there
+
+
+@pytest.mark.parametrize("share, stays", [(0.3, True), (0.6, False)])
+def test_a_few_of_their_army_dont_call_the_lookouts_home(army, share, stays):
+    """The first few that come may be a feint: the lookouts on the other ways stay out until most of their army is on its way."""
+    army.detached, army._picket_spot = {1: "picket"}, {1: Point2((80, 20))}
+    army.bot.time_formatted = "8:04"
+    army.bot.scouting = NS(incoming_army=lambda: NS(value=share * 5000.0), army_seen=lambda: 5000.0)
+    army.picket_spots = lambda: [Point2((80, 20))]
+    army.vision_room = lambda: 2
+    army._pickets(False)
+    assert (army.detached.get(1) == "picket") is stays
