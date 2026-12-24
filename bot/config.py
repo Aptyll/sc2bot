@@ -35,14 +35,17 @@ MORE_GAS_FROM = 540                # from here extra geysers are taken while min
 MORE_GAS_MINERALS = 800            # ...with at least this many minerals banked
 MAX_GASES = 12
 MAX_WORKERS = 70                  # 80 left only ~108 army supply when maxed
+REPAIR_BASE_SPOTS = _flag("BULWARK_REPAIR_SPOTS", True)   # bot/base_spots.py
+BASE_BLOCKED_PATIENCE = 10.0      # seconds an enemy unit may stand on the next base spot before we take another one
+BASE_SPOT_TRIES = 3               # this many probes sent to build a nexus on one spot...
+BASE_SPOT_WINDOW = 90.0           # ...within this many seconds: something we can't see blocks it, or kills them...
+BASE_SPOT_PAUSE = 60.0            # ...so leave the spot alone for this long
+NATURAL_ONLY_UNTIL = 180          # until then the first expansion goes to the natural or nowhere
 # Probes inside an assimilator are invisible to the bot: with 8 gases the cap of 70 really gave 77-78 probes.
 COUNT_ALL_PROBES = _flag("BULWARK_COUNT_ALL_PROBES", False)
 # New bases when the old ones run dry. Before, that needed 66 probes, so after losing some we mined out and starved.
 REPLACE_DRY_BASES = _flag("BULWARK_REPLACE_BASES", True)
-REPAIR_BASE_SPOTS = _flag("BULWARK_REPAIR_SPOTS", True)   # bot/base_spots.py
 PATCH_NEARLY_DRY = 300            # minerals; two probes empty this in about the time a new nexus takes
-BASE_SPOT_TRIES = 6               # orders to build a nexus on one spot before we try the next...
-BASE_SPOT_PAUSE = 90.0            # ...for this many seconds
 # Money piles up at full supply. More gateways turn it back into an army faster after a big fight.
 BANK_GATEWAYS = _flag("BULWARK_BANK_GATEWAYS", True)
 BANK_GATEWAYS_FROM = 1000         # minerals banked before adding any...

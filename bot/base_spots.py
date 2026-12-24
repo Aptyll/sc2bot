@@ -1,10 +1,12 @@
 """Base spots a nexus can really stand on.
 
-python-sc2 works out from the minerals and geysers where a base goes, and on two maps of the 2026 ladder pool it
+python-sc2 works out from the minerals and geysers where a base goes, and on three maps of the 2026 ladder pool it
 is wrong for some bases: one cell off on Ley Lines (it does not know one of the mineral types there), on top of a
-watchtower on Magannatha. The game silently refuses a nexus there. On Ley Lines that is the 6th base, and the bot
-sent the same order twice a second until the game ended (1,180 times in one test game), built nothing else, and
-ran out of minerals. So at the start we ask the game about every spot, and move the refused ones next door.
+watchtower on Magannatha, and one cell off in about 1 of 12 games on Torches (the result depends on the order the game
+lists the minerals in; there it can be our third base). The game silently refuses a nexus there. On Ley Lines that is
+the 6th base, and the bot sent the same order twice a second until the game ended (1,180 times in one test game),
+built nothing else, and ran out of minerals. So at the start we ask the game about every spot, and move the refused
+ones next door. Spots that are blocked later (an enemy building, a burrowed unit) are handled in Macro.next_base_spot.
 """
 
 from __future__ import annotations
@@ -53,7 +55,7 @@ async def repair_base_spots(bot: BulwarkBot) -> dict[Point2, Point2]:
         moved[spot] = better
         log.info("base spot %s moved to %s: the game refuses a nexus on the first one", spot, better)
     if moved:
-        bot._expansion_positions_list = [moved.get(p, p) for p in spots]
+        spots[:] = [moved.get(p, p) for p in spots]  # in place: python-sc2 caches this list for the whole frame
         owners = bot._resource_location_to_expansion_position_dict
         for where, bases in owners.items():
             owners[where] = {moved.get(p, p) for p in bases}
