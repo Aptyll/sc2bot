@@ -199,6 +199,7 @@ Results up to 2026-12-22. Samples are small.
 | Built-in Elite AI, stopped at 12:00 | far ahead in 6 of 6 | PR 19 |
 
 - **Current ladder record:** `python tools/ladder_status.py`.
+- **How our economy and army stood in the newest ladder games, next to the ones before:** `python tools/ladder_numbers.py`.
 - **Measured in games:** speed mining (+10.6% minerals per probe at 16 probes), hallucination lifetime (42.8 s),
   scout coverage from 7:00 to 9:00, battery energy spent, upgrade timings. Details in
   [research/early-game.md](research/early-game.md) and the pull requests.

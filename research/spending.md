@@ -230,3 +230,19 @@ less than half our army. A bank can't be scouted, bases can. So:
 
 A copy never runs out of money, so the bases we destroy do nothing to it, and it does not come after us when a fight goes wrong. The
 ladder has to show whether these trades are as good against somebody who does.
+
+## On the ladder
+
+`python tools/ladder_numbers.py` shows probes, army and bank minute by minute in the newest ladder games, next to the average of the
+games before them. The first game with everything up to PR 87 in it, a win at 11:23 against BigCheese (Terran), against the 21 games
+from 2026-12-23 to 03:30 UTC on the 24th:
+
+| Minute | 4 | 5 | 6 | 7 | 8 |
+| --- | --- | --- | --- | --- | --- |
+| Probes, that game | 40 | 49 | 61 | 70 | 70 |
+| Probes, before | 36 | 41 | 54 | 65 | 67 |
+| Army, that game | 1,125 | 2,075 | 3,900 | 5,975 | 7,375 |
+| Army, before | 967 | 1,804 | 2,696 | 4,099 | 6,138 |
+
+One game with little pressure on us before 7:00, so it shows that production runs in a real game as in the tests, not how much
+stronger the bot is.
