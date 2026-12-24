@@ -38,6 +38,7 @@ def _army(stalkers, sentries=0, shield=80, time=360.0, estimate=1000.0, fresh=Tr
     bot = NS(time=time, time_formatted="06:00", state=NS(upgrades=set()), pvp=None, pvt=None,
              scouting=NS(army_info_fresh=lambda: fresh, army_located=lambda: located, army_estimate=lambda: estimate, army_seen=lambda: estimate))
     return Strike(NS(bot=bot, units=lambda: units, detached={}, posts=NS(active=False), rally_point=lambda: None,
+                     flak=NS(keep=lambda home, most: set()),
                      rush=NS(unfinished=proxy), closing_out=lambda: False, second_front=False,
                      value=lambda group: sum(175 if u.type_id is U.STALKER else 150 for u in group)))
 

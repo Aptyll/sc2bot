@@ -48,6 +48,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/rush.py` | **Early rushes, until 6:30:** compares both armies by damage and hit points, buys units before anything else while weaker, fights zerglings and zealots as one group with the probes, then kills enemy buildings on our side of the map. See `research/early-rushes.md`. |
 | `bot/worm.py` | **Nydus worms at our bases:** the closest units shoot one before it opens (14 seconds), probes help only when no units are near. Off with `BULWARK_WORMS=0`. |
 | `bot/spies.py` | **Spies above our bases:** while nobody attacks, up to three close stalkers walk over and shoot overlords, overseers, changelings and visible observers, then go back. Off with `BULWARK_SPIES=0`. |
+| `bot/flak.py` | **Flyers over our probes:** counts only units that can shoot up. The gateways make Stalkers next to the base that is hit until that is enough, some come back from an attack, and once flyers were here, Stalkers stay home. Off with `BULWARK_FLAK=0`. |
 | `bot/early_positions.py` | Where the first units stand until 6:30: an arc behind the natural's opening, plus a stalker by the main minerals against reapers, oracles and drops, helped by every stalker that is next to the intruder. Predicts where a reaper enters. See research/early-attacks.md. |
 
 ## Game plan

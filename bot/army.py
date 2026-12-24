@@ -46,6 +46,7 @@ from bot.chase import Chase
 from bot.cliffs import Cliffs, Plan
 from bot.combat import Beating, Side, Stance, battery_hp, choose_point, decide, probes_needed, sentry_cap, strength_ratio
 from bot.engage import DIVE_TARGETS, Engage
+from bot.flak import RAIDERS, SHOOTERS, Flak
 from bot.judge import Judge
 from bot.lance import best_line, colossus
 from bot.march import WALKERS, March
@@ -141,6 +142,7 @@ class Army:
         self.second_front = False            # the attack of those at home is a second group beside a strike that is out
         self.attack_spot = Point2((0, 0))    # where the whole-army attack is going
         self._raid_at = -99.0             # last time enemy units were at our bases
+        self.guarded: tuple[Point2, float] | None = None    # the raid the home guard deals with: where, and its value
         self._collapsed = False           # closing out because they have next to no army left
         self._hunt_target: dict[int, Point2] = {}
         self.outmatched_at = -999.0  # last time an attack on our bases was bigger than our army
@@ -173,6 +175,7 @@ class Army:
         self.judge = Judge(self)
         self.chase = Chase(self.bot)
         self.answer = Answer(self)        # who goes where when our bases are attacked
+        self.flak = Flak(self)            # flyers at our bases: who can hit them, and what is missing
         self.way_home = WayHome(self)
         self.strike = Strike(self)
         self._alarm_until = -99.0         # lookouts stay with the army until then
@@ -618,11 +621,11 @@ class Army:
         if gone and not army:
             self._observers(gone, self.rush.clearing)
             return
-        self._choose_mode(army)
+        raided = self._raided(threats, army)
+        self._choose_mode(army, raided)
 
         rally = self.rally_point()
-        recall_share = 0.5 if self.closing_out() else 0.25  # closing out: only a real counter-attack recalls
-        if self.mode is Mode.ATTACK and threats and self._raid_value(threats) > max(800.0, recall_share * self.value(army)):
+        if self.mode is Mode.ATTACK and raided:
             # Defensive identity: a real counter-attack on our bases beats any attack of ours.
             log.info("[%s] bases under attack, army recalled", bot.time_formatted)
             self.mode = Mode.DEFEND
@@ -766,6 +769,14 @@ class Army:
         seen, total = self.value(raid), self.answer.total(list(raid), {u.tag for u in fought})
         return seen if fought and self.value(fought) >= total - seen else total
 
+    def _raided(self, threats: Units, army: Units) -> bool:
+        """Too much at our bases for an attack with everyone: we don't start one, and come back from one."""
+        if not threats:
+            return False
+        recall_share = 0.5 if self.closing_out() else 0.25  # closing out: only a real counter-attack recalls
+        limit = max(800.0, recall_share * self.value(army))
+        return self.value(threats) > limit or self._raid_value(threats) > limit
+
     @per_step
     def _fought(self) -> list[Unit]:
         """Enemies close to our attack a moment ago."""
@@ -785,6 +796,7 @@ class Army:
         times their army on our side. Returns the threats the rest of the army still has to care about.
         """
         bot = self.bot
+        self.guarded = None
         guard = {t for t, r in self.detached.items() if r == "homeguard"}
         raid = [e for e in threats if e.type_id not in WORKERS]
         away = self.mode is Mode.ATTACK or self.strike.attacking
@@ -800,28 +812,41 @@ class Army:
         ours = {u.tag: u for u in everyone}
         if raid:
             spot = max(raid, key=lambda e: sum(o.distance_to(e) < 10 for o in raid)).position
-            near = [u for u in everyone if u.tag in guard or (u.tag not in self.detached and u.distance_to(spot) < 25)]
+            # When the whole army attacks nobody else fights here, so whoever is still at home has to join the guard.
+            waiting = self.mode is not Mode.ATTACK or not config.FLAK
+            near = [u for u in everyone
+                    if u.tag in guard or waiting and u.tag not in self.detached and u.distance_to(spot) < 25]
             need = guard_need(self._raid_value(raid), self.value(near), self.value(everyone))
             if need is None:
                 for t in guard:
                     self.detached.pop(t, None)
                 return threats          # too big for a guard: the old rules bring everyone home
+            walkers = [e for e in raid if e.type_id not in RAIDERS] if config.FLAK else raid
+            if len(walkers) < len(raid):
+                need = guard_need(self._raid_value(walkers), self.value(near), self.value(everyone)) or 0.0
             candidates = everyone.filter(lambda u: u.tag not in guard and self.detached.get(u.tag) in (None, "strike")
                                          and u.type_id in {U.STALKER, U.ZEALOT, U.IMMORTAL, U.ARCHON})
-            added = 0
-            for u in sorted(candidates, key=lambda u: u.distance_to(spot) - config.GUARD_HEALTHY * _health_share(u)):
-                if need <= 0:
+            added, flak = 0, self.flak.call()
+            up_first = flak > 0
+            for u in sorted(candidates, key=lambda u: (up_first and u.type_id not in SHOOTERS,
+                                                       u.distance_to(spot) - config.GUARD_HEALTHY * _health_share(u))):
+                if need <= 0 and (flak <= 0 or u.type_id not in SHOOTERS):
                     break
                 if u in near:
                     continue
                 self.detached[u.tag] = "homeguard"
                 guard.add(u.tag)
-                need -= self.value([u])
+                worth = self.value([u])
+                need -= worth
+                flak -= worth if u.type_id in SHOOTERS else 0.0
                 added += 1
             if added:
                 log.info("[%s] home guard: %d units against a raid worth %.0f at (%.0f, %.0f), the rest goes on",
                          bot.time_formatted, len(guard), self.value(raid), spot.x, spot.y)
-            enough = config.GUARD_RATIO * self._raid_value(raid) - self.value([u for u in near if u.tag not in guard])
+            enough = config.GUARD_RATIO * self._raid_value(walkers) - self.value([u for u in near if u.tag not in guard])
+            if len(walkers) < len(raid):
+                enough = max(enough, self.value([u for u in everyone if u.tag in guard and u.type_id in SHOOTERS]))
+            self.guarded = spot, self._raid_value(raid)
         else:
             spot, enough = self.rally_point(), 0.0
         group = everyone.tags_in({t for t in guard if t in ours})
@@ -929,8 +954,11 @@ class Army:
         sc = self.bot.scouting
         return not sc.structures or sum(s.value for s in sc.army_book.values()) < config.HUNT_ARMY
 
-    def _choose_mode(self, army: Units) -> None:
+    def _choose_mode(self, army: Units, raided: bool = False) -> None:
+        """Is it time to attack with everyone? Not while our bases are `raided`: everybody is there to deal with that first."""
         bot = self.bot
+        if raided and config.RAID_FIRST:
+            return
         if self.mode is not Mode.ATTACK and self.closing_out() and bot.time >= self._attack_cooldown_until - 40:
             self.second_front = config.LEAD and self.strike.attacking
             if self.second_front and not self._strong_alone(army):
@@ -1934,6 +1962,8 @@ class Army:
             cap = 0  # against proxied gateways 650 minerals lay unused at 3:00, waiting for a sentry's 100 gas
         zealots = army.of_type(U.ZEALOT).amount + self.pending(U.ZEALOT)
         early_zealot_cap = self.early_zealot_cap()
+        if core and bot.vespene >= 50 and self.flak.wanted():
+            return U.STALKER
         if self.wants_templar():
             return U.HIGHTEMPLAR
         best, best_gap = None, -1.0
@@ -2082,6 +2112,8 @@ class Army:
         return config.EARLY_ZEALOTS
 
     def _affordable(self, t: U) -> bool:
+        if t == U.STALKER and self.flak.wanted():
+            return self.bot.can_afford(t)       # flyers kill probes and nobody can hit them: nothing else is worth saving for
         return self.bot.can_spend(t)
 
     async def produce(self) -> None:
@@ -2151,6 +2183,9 @@ class Army:
 
     def _warp_pylon(self) -> Unit | None:
         """Where new units warp in, so that they join the army right away (bot/warpin.py)."""
+        flyers = self.flak.spot()
+        if flyers is not None and self.bot.townhalls:
+            return self.warpin.pylon(self.bot.townhalls.closest_to(flyers).position, 8)
         # During an attack new units gather at the strongpoint, not at the front one by one.
         goal = self.strongpoint or (None if self.regroup.active else self.posts.reinforce_point()) or self.rally_point()
         if config.FAST_WARP and self._going_to is not None and not self.regroup.active and self.bot.townhalls:

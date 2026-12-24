@@ -18,6 +18,7 @@ from bot.pvt import TerranPlan
 # What Army.rush says while nobody rushes us.
 NO_RUSH = SimpleNamespace(imminent=False, weaker=False, proxied=False, lings=False, pressed=False, units_first=lambda: None,
                           contested=lambda spot, radius=0: False)
+NO_FLYERS = SimpleNamespace(wanted=lambda: False)
 
 
 def macro(minerals=0, time=900, workers=72):
@@ -310,7 +311,7 @@ def gates(minerals, ready_at):
     """Army.produce() with one warpgate for each entry of ready_at, when nothing more than `minerals` is there."""
     a = Army.__new__(Army)
     a._gate_ready_at = dict(enumerate(ready_at))
-    a.desired_type = lambda: U.STALKER
+    a.desired_type, a.flak = lambda: U.STALKER, NO_FLYERS
     a._leaves_room = lambda t: True
     a._warp_pylon = lambda: SimpleNamespace(position=SimpleNamespace(random_on_distance=lambda d: Point2((5, 5))))
     warped = []
@@ -345,7 +346,7 @@ def test_a_gate_without_money_is_idle_and_one_cooling_down_is_not():
 def test_a_gateway_without_power_gets_no_order():
     """The game refuses it, but its price was missing from the money of that step."""
     a = Army.__new__(Army)
-    a.desired_type, a._leaves_room = lambda: U.STALKER, lambda t: True
+    a.desired_type, a._leaves_room, a.flak = lambda: U.STALKER, lambda t: True, NO_FLYERS
     trained = []
     dark, lit = (SimpleNamespace(is_powered=p, train=lambda t, p=p: trained.append(p)) for p in (False, True))
     a.bot = SimpleNamespace(supply_left=20, can_spend=lambda t: True,
@@ -503,14 +504,16 @@ def test_nothing_else_takes_the_gas_for_blink():
     assert m.may_buy(U.PHOENIX)
 
 
-def next_unit(minerals, vespene, sentries=3, gas_for_blink=False, zealot_cap=None):
+def next_unit(minerals, vespene, sentries=3, gas_for_blink=False, zealot_cap=None, flyers=False):
     """Army.desired_type() with 12 stalkers and few zealots, three sentries wanted by now."""
     from sc2.units import Units
 
     a = Army.__new__(Army)
     kinds = [U.STALKER] * 12 + [U.SENTRY] * sentries + [U.ZEALOT]
     a.units = lambda: Units([SimpleNamespace(type_id=t) for t in kinds], None)
-    a.army_supply, a.sentries_scheduled, a.rush, a._ordered_now = lambda: 32, lambda: 3, NO_RUSH, {}
+    a.army_supply, a.sentries_scheduled, a.rush, a.flak, a._ordered_now = lambda: 32, lambda: 3, NO_RUSH, NO_FLYERS, {}
+    if flyers:
+        a.flak = SimpleNamespace(wanted=lambda: True)
     a.early_zealot_cap, a.wants_templar = lambda: zealot_cap, lambda: False
     held = 150 if gas_for_blink else 0
     a.bot = SimpleNamespace(
@@ -520,6 +523,13 @@ def next_unit(minerals, vespene, sentries=3, gas_for_blink=False, zealot_cap=Non
         can_spend=lambda t: vespene - held >= (100 if t == U.SENTRY else 50),
         macro=SimpleNamespace(under_threat=lambda: False, losing_early=lambda: False, gas_for_blink=gas_for_blink))
     return a.desired_type()
+
+
+def test_stalkers_when_flyers_hit_our_bases_and_nobody_there_can_shoot_up():
+    # Two Banshees killed 67 probes while the gateways made 23 zealots: the gas was kept for something else.
+    assert next_unit(500, 60, gas_for_blink=True) == U.ZEALOT
+    assert next_unit(500, 60, gas_for_blink=True, flyers=True) == U.STALKER
+    assert next_unit(500, 40, gas_for_blink=True, flyers=True) == U.ZEALOT      # no gas, no stalker
 
 
 def test_zealots_from_minerals_that_would_wait_for_gas():
