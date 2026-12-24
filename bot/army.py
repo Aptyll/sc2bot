@@ -78,7 +78,6 @@ FLAT_DPS = {
 }
 OUTRANGES_US = {U.SIEGETANK, U.SIEGETANKSIEGED, U.LURKERMPBURROWED, U.COLOSSUS, U.DISRUPTOR, U.TEMPEST, U.BROODLORD}
 ARMED_STRUCTURES = {U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.PLANETARYFORTRESS}
-PROXY_TARGETS = {U.PYLON, U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.GATEWAY, U.BARRACKS}
 # Pickets watch a future base from this far off its centre: a unit standing where the nexus goes blocks it
 # (Ley Lines: every try at the 4th base failed with "location invalid" while a stalker stood 3 cells off).
 PICKET_OFFSET = 7
@@ -1167,16 +1166,10 @@ class Army:
                 wanted = self._probes_to_win(close, army.closer_than(15, close.center))
                 if wanted:
                     targets = close
-            proxies = bot.enemy_structures.filter(
-                lambda s: s.type_id in PROXY_TARGETS and th.closest_distance_to(s) < 25
-            )
-            if proxies and not targets:
-                targets = proxies
         if not targets:
-            self._release_defenders()
+            if not early or not self.rush.probes_on_buildings():
+                self._release_defenders()
             return
-        if targets.structure:
-            wanted = min(bot.workers.amount - 4, 4 * targets.amount)
         defenders = bot.workers.tags_in(self.worker_defenders)
         if defenders.amount < wanted:
             for w in bot.workers.tags_not_in(self.worker_defenders | bot.reserved_workers).sorted_by_distance_to(targets.center):
@@ -1189,12 +1182,7 @@ class Army:
             if w.health + w.shield < 12:
                 self._release(w)  # hurt probes go back to mining
                 continue
-            # Proxies: kill the pylon first (it unpowers cannons and gateways).
-            if targets.structure:
-                pylons = targets.of_type(U.PYLON)
-                w.attack((pylons or targets).closest_to(w))
-            else:
-                w.attack(targets.closest_to(w))
+            w.attack(targets.closest_to(w))
 
     def _probes_to_win(self, enemies: Units, army: Units) -> int:
         """How many probes to pull so that they and the army beat these melee units; 0 if they should keep mining.
