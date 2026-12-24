@@ -398,7 +398,9 @@ class Macro:
         if (bot.vespene < bot.calculate_cost(U.IMMORTAL).vespene
                 and bot.state.score.collection_rate_vespene < config.PVP_GAS_COMING):
             return False
-        return any(r.is_idle or r.orders[0].progress > config.PVP_SAVE_AHEAD for r in bot.structures(U.ROBOTICSFACILITY).ready)
+        # One without power takes no order: until it has a pylon again, nothing waits for it.
+        return any(r.is_powered and (r.is_idle or r.orders[0].progress > config.PVP_SAVE_AHEAD)
+                   for r in bot.structures(U.ROBOTICSFACILITY).ready)
 
     def train_robo(self) -> None:
         bot = self.bot
