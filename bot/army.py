@@ -1777,6 +1777,7 @@ class Army:
             self._close_in(army, enemies, target, rally, blink, follow=False, tether=tether)
             return
         marching = config.WALK_PAST and self.mode is Mode.ATTACK and not away and not self.engage.slots
+        foes = self.judge.foes(name, army, without=lures) if attacking and self.judge.on and gather is None and cliff is None else []
         met = self._met(army, enemies) if tether is not None else None
 
         def control(u: Unit) -> None:
@@ -1788,7 +1789,7 @@ class Army:
             near = enemies.closer_than(12, u)
             if lures:
                 near = near.filter(lambda e: minds(u, e, lures))
-            if wait and u.tag in wait and not near:
+            if wait and u.tag in wait and not near and not foes:
                 u.hold_position()
                 return
             if (away or self.mode is Mode.ATTACK) and self._storm(u, near, close_in=False):
@@ -1803,33 +1804,34 @@ class Army:
                     if u.distance_to(target) > config.CLIFF_ROOM:
                         u.move(target)
                     return
-            if marching and not near and u.type_id in WALKERS and self.march.passes(u, target):
-                u.move(target)
+            goal = min(foes, key=u.distance_to) if foes and not near else target
+            if marching and not near and u.type_id in WALKERS and self.march.passes(u, goal):
+                u.move(goal)
             elif u.type_id == U.STALKER:
-                self._stalker(u, near, target, rally, blink)
+                self._stalker(u, near, goal, rally, blink)
             elif u.type_id == U.ZEALOT:
                 ground = near.filter(lambda e: not e.is_flying)
                 if met is not None:
                     ground = ground.filter(lambda e: e.tag in met or e.distance_to(u) < config.PVP_ZEALOT_REACH)
                 if away and self.chase.on:
-                    self.chase.order(u, ground, target)
+                    self.chase.order(u, ground, goal)
                 elif ground:
                     u.attack(ground.closest_to(u))
                 else:
-                    u.attack(target)
+                    u.attack(goal)
             elif u.type_id == U.SENTRY:
-                self._sentry(u, army, near, target)
+                self._sentry(u, army, near, goal)
             elif u.type_id == U.HIGHTEMPLAR:
-                bot.templar.templar(u, army, near, target)
+                bot.templar.templar(u, army, near, goal)
             elif u.type_id == U.DISRUPTOR:
-                bot.nova.walk(u, army, enemies.closer_than(config.NOVA_SEES, u), target)
+                bot.nova.walk(u, army, enemies.closer_than(config.NOVA_SEES, u), goal)
             elif u.type_id == U.ARCHON:
                 # Splash, tanky, short range: walks at whatever is closest, air included.
-                u.attack(self._makers_first(near).closest_to(u) if near else target)
+                u.attack(self._makers_first(near).closest_to(u) if near else goal)
             elif u.type_id in AIR_TYPES:
-                bot.air.fight(u, army, near, target)
+                bot.air.fight(u, army, near, goal)
             else:
-                self._robo_unit(u, near, target)
+                self._robo_unit(u, near, goal)
 
         self._each(army, control, target)
 

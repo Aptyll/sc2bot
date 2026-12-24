@@ -8,7 +8,7 @@ from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 
 from bot import config
-from bot.army import Army
+from bot.army import Army, Mode
 from tests.test_pvt import Crowd, Soldier
 
 PLACE = Point2((0, 0))
@@ -143,3 +143,31 @@ def test_before_six_thirty_nobody_stands_still(monkeypatch):
     army.judge.on = True
     monkeypatch.setattr(config, "BRACE", False)
     assert not army._brace("army", ours, foes, PLACE, False)
+
+
+def attacking(group, foes, *, mode=Mode.DEFEND, name="strike", wait=None):
+    """An attack out on the map keeps its distance in a fight at 40, on its way to a base at 0. foes: what the judge says about the fight."""
+    army, ours, theirs = waiting(group, fighters(40, 41, kind=U.MARINE))
+    army.bot.already_pending_upgrade = lambda upgrade: 0
+    army.judge = SimpleNamespace(on=True, engaged=lambda name: True, closing_in=lambda *a, **k: False, meeting_point=lambda *a: None,
+                                 foes=lambda name, group, without=(): foes)
+    army.march = SimpleNamespace(lures=lambda *a: {}, passes=lambda u, where: True)
+    army.engage = SimpleNamespace(plan=lambda *a: None, gather=None, slots={})
+    army.mode, army.strongpoint, army.in_combat = mode, None, True
+    army.enemy_fighters, army._without_onlookers = lambda: theirs, lambda enemies: enemies
+    for e in theirs:
+        e.can_be_attacked = True
+    army._reach, army._storm, army._stand_and_shoot = lambda: 20.0, lambda *a, **k: False, lambda *a: False
+    army._micro(ours, PLACE, Point2((-50, 0)), away=name == "strike", name=name, wait=wait)
+    return [u.order for u in ours]
+
+
+def test_in_a_fight_nobody_walks_on_to_the_base_behind_it():
+    fight = [Point2((40, 0)), Point2((41, 0))]
+    assert attacking(fighters(20, kind=U.IMMORTAL), fight) == [fight[0]]             # 20 away from it, and the base is on the other side
+    assert attacking(fighters(20, kind=U.IMMORTAL), []) == [PLACE]                   # no fight that we have decided about
+    army = dict(mode=Mode.ATTACK, name="army")
+    assert attacking(fighters(20, 30, kind=U.IMMORTAL)[:1], fight, **army) == [fight[0]]
+    first = fighters(20, kind=U.IMMORTAL)
+    assert attacking(first, [], wait={first[0].tag}, **army) == ["hold"]             # waits for the others on the road...
+    assert attacking(first, fight, wait={first[0].tag}, **army) == [fight[0]]        # ...but not while they fight

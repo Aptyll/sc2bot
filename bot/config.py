@@ -715,6 +715,9 @@ JUDGE_TREND_SOME = 400.0          # one or two dead units say little
 JUDGE_TREND_MOST = 1.2
 JUDGE_TOGETHER = _flag("BULWARK_JUDGE_TOGETHER", True)     # other groups of ours in the same fight count, too...
 JUDGE_BESIDE = 20.0               # ...when they met the enemy this close to where we did
+# Out on the map everyone takes part in a fight that we have decided to take. Before, whoever had nobody within 12 walked on to the base we were
+# going to: six Colossi passed by a fight of 31 against 59 on Thunderbird, 15 cells away, and died alone at the end (6,675 lost for 2,900).
+TO_THE_FIGHT = _flag("BULWARK_TO_THE_FIGHT", True)
 FORTS = _flag("BULWARK_FORTS", True)    # a Planetary Fortress, bunkers, cannons or spines are an enemy too, also alone...
 FORT_REACH = 9.0                  # ...from this close to their edge
 FORT_GAP = 1.5                    # clearly stronger, we walk up to this gap while we reload: three rows get into range
