@@ -1,0 +1,432 @@
+"""Decide about a fight once the armies meet, for the whole group at once.
+
+- **Close in**: we are clearly stronger. Everyone goes in and nobody steps back, so all of us shoot. Before, 48
+  stalkers stood at the edge of their range and died one by one to two siege tanks they could have run over.
+- **Fight**: about even. The usual micro: step back while reloading, keep the distance.
+- **Leave**: we would lose more than we kill. Everyone goes home together, shooting on the way, and we stay away from
+  that place for a while. Only out on the map: at our own base nobody runs, behind us are only probes.
+- **Join**: only the head of a long column has met them and would lose, but all of us together would win. The head
+  steps back to the rest, for a few seconds.
+
+`Judge.look` plays the fight out (bot/fight_sim.py) about once a second per group. bot/army.py and bot/strike.py ask.
+Where the bars come from: research/fight-choices.md.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+from enum import Enum
+from typing import TYPE_CHECKING
+
+import numpy as np
+from sc2.ids.unit_typeid import UnitTypeId as U
+from sc2.ids.upgrade_id import UpgradeId as Up
+from sc2.position import Point2
+from sc2.unit import Unit
+from sc2.units import Units
+
+from bot import config
+from bot.fight_sim import Fighter, Forecast, is_open, simulate
+
+if TYPE_CHECKING:
+    from bot.army import Army
+
+log = logging.getLogger(__name__)
+
+# No weapon in the game data, or damage that is a spell: (damage, armored bonus, range, seconds, hits air).
+SPELLS: dict[U, tuple[float, float, float, float, bool]] = {
+    U.VOIDRAY: (6, 4, 6, 0.36, True), U.CARRIER: (60, 0, 9, 2.14, True), U.BATTLECRUISER: (8, 0, 6, 0.16, True),
+    U.ORACLE: (15, 0, 4, 0.61, False), U.BANELING: (16, 0, 0.3, 9.0, False), U.WIDOWMINEBURROWED: (100, 0, 5, 20.0, True),
+    U.DISRUPTOR: (120, 0, 8, 15.0, False), U.HIGHTEMPLAR: (25, 0, 8, 2.5, True), U.INFESTOR: (15, 0, 8, 3.0, True),
+    U.SENTRY: (6, 0, 5, 0.71, True), U.BUNKER: (24, 0, 6, 0.61, True), U.SWARMHOSTMP: (20, 0, 8, 3.0, False),
+}
+# type -> (radius, share of the damage others in it take)
+SPLASH: dict[U, tuple[float, float]] = {
+    U.SIEGETANKSIEGED: (1.0, 0.5), U.COLOSSUS: (1.3, 0.7), U.ARCHON: (1.0, 0.5), U.LURKERMPBURROWED: (1.0, 0.7),
+    U.ULTRALISK: (1.2, 0.33), U.HELLIONTANK: (1.3, 0.6), U.HELLION: (1.0, 0.5), U.BANELING: (2.2, 1.0),
+    U.WIDOWMINEBURROWED: (1.75, 0.4), U.DISRUPTOR: (1.5, 1.0), U.HIGHTEMPLAR: (1.5, 0.8), U.INFESTOR: (2.0, 0.8),
+}
+ROOTED = {U.SIEGETANKSIEGED, U.WIDOWMINEBURROWED, U.LURKERMPBURROWED, U.LIBERATORAG}
+# About to siege up as soon as we come close: count them as if they had.
+UNPACKS = {U.SIEGETANK: U.SIEGETANKSIEGED, U.WIDOWMINE: U.WIDOWMINEBURROWED}
+# Shoot from where they were built.
+ARMED = {U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.PLANETARYFORTRESS}
+TANK = (40, 30, 13, 2.14, False)
+MINE = SPELLS[U.WIDOWMINEBURROWED]
+
+
+def fighter(u: Unit, foes: list[Unit], value: float, charge_zealots: bool = False) -> tuple[Fighter, tuple | None]:
+    """The row for one unit, and its spell entry if the game data doesn't know its damage."""
+    kind = u.type_id
+    spell = SPELLS.get(kind)
+    if kind in UNPACKS and u.is_enemy:
+        kind = UNPACKS[kind]
+        spell = TANK if kind is U.SIEGETANKSIEGED else MINE
+    ground = air = -1.0
+    cooldown = 1.0
+    if spell is not None:
+        _, _, reach, cooldown, hits_air = spell
+        ground, air = reach, reach if hits_air else -1.0
+    else:
+        if u.can_attack_ground:
+            ground = u.ground_range
+        if u.can_attack_air:
+            air = u.air_range
+        speed = next((s for s in (u.calculate_damage_vs_target(f)[1] for f in foes) if s), 0.0)
+        cooldown = speed / 1.4 if speed else 1.0       # the game data counts in "normal" speed seconds
+    splash, share = SPLASH.get(kind, (0.0, 0.0))
+    speed = 0.0 if kind in ROOTED or u.is_structure else 1.4 * u.movement_speed
+    if kind is U.ZEALOT and charge_zealots:
+        speed = 4.7
+    return Fighter(
+        kind=kind.name, x=u.position.x, y=u.position.y, hp=u.health + u.shield, value=value, speed=speed, radius=u.radius,
+        flying=u.is_flying, range_ground=ground, range_air=air, cooldown=cooldown,
+        min_range=2.0 if kind is U.SIEGETANKSIEGED else 0.0, splash=splash, splash_share=share,
+        dies_on_hit=kind is U.BANELING,
+    ), spell
+
+
+class Way(Enum):
+    CLOSE_IN = "close in"
+    FIGHT = "fight"
+    LEAVE = "leave"
+    JOIN = "join up first"
+
+
+@dataclass
+class Verdict:
+    way: Way
+    forecast: Forecast
+    at: float
+
+
+@dataclass
+class _Group:
+    """What we decided for one group of ours (the main army, a strike)."""
+    verdict: Verdict | None = None
+    asked: float = -99.0             # the last step somebody asked...
+    answer: Verdict | None = None    # ...and what we said
+    since: float = -99.0             # when it last changed between staying and leaving
+    where: Point2 | None = None      # between the two armies, at the last look
+    gap: float = 99.0                # between the closest two units of both sides, at the last look
+    wrong_at: float = -99.0          # last time a fight went much worse than the simulation said
+    join_at: float = -99.0           # last time the head of the column stepped back to wait for the rest
+    values: dict[int, float] = field(default_factory=dict)       # tag -> value, of everyone in it at the last look
+    lost: float = 0.0
+    trail: list = field(default_factory=list)                    # (time, lost so far, killed so far)
+
+
+class Judge:
+    def __init__(self, army: Army) -> None:
+        self.army = army
+        self.bot = army.bot
+        self.enabled = config.JUDGE
+        self.groups: dict[str, _Group] = {}
+        self.hot: list[tuple[Point2, float]] = []      # places we had to leave, until when
+        self._worth: dict[str, tuple[bool, float, Point2]] = {}
+        self.fights = 0
+        self.left = 0
+        self._walkable: np.ndarray | None = None
+        self._usual_hp: dict[U, float] = {}      # type -> health and shield of the best one we saw
+
+    @property
+    def on(self) -> bool:
+        """Not in the opening: a few units, probes in the fight and nowhere to leave to is another problem."""
+        return self.enabled and self.bot.time >= config.JUDGE_FROM
+
+    # ------------------------------------------------------------ the numbers --
+    @property
+    def walkable(self) -> np.ndarray:
+        if self._walkable is None:
+            self._walkable = self.bot.game_info.pathing_grid.data_numpy > 0
+        return self._walkable
+
+    def _value(self, u: Unit) -> float:
+        cost = self.bot.calculate_unit_value(u.type_id)
+        return cost.minerals + cost.vespene
+
+    def forecast(self, ours: list[Unit], theirs: list[Unit], seconds: float | None = None,
+                 late: list[Unit] | None = None, unseen: list[Unit] | None = None) -> Forecast:
+        """What a fight to the end would cost each side if both walk at each other from where they stand now.
+        late: more of ours that are still far away. unseen: more of theirs that must be somewhere near. Both count as if
+        they stood right behind the others."""
+        late, unseen = late or [], unseen or []
+        front, their_front = (Point2.center([u.position for u in side]) for side in (ours, theirs))
+        back = front.towards(their_front, -1) - front     # one step away from them
+        ours, theirs = ours + late, theirs + unseen
+        sample = {u.type_id: u for u in ours + theirs}
+        charge = Up.CHARGE in self.bot.state.upgrades
+        spells: dict[str, tuple] = {}
+        units: dict[str, Unit] = {}
+        rows: list[list[Fighter]] = []
+        for side, foes in ((ours, theirs), (theirs, ours)):
+            faces = [sample[t] for t in {f.type_id for f in foes}]
+            out = []
+            for u in side:
+                row, spell = fighter(u, faces, self._value(u), charge)
+                if row.hp > 0:
+                    self._usual_hp[u.type_id] = max(row.hp, self._usual_hp.get(u.type_id, 0.0))
+                else:
+                    # Shoots at us from the dark: the live client shows where it stands, but not its health.
+                    row.hp = self._usual_hp.get(u.type_id, 0.8 * row.value)
+                out.append(row)
+                key = row.kind + ("+" if u.is_mine else "-")
+                if key not in units or not units[key].is_ready:    # cloaked and undetected reads as unfinished: no damage
+                    units[key] = u
+                if spell is not None:
+                    spells[row.kind] = spell
+            rows.append(out)
+        self._line_up_behind(rows[0], len(late), front, (back.x, back.y))
+        self._line_up_behind(rows[1], len(unseen), their_front, (-back.x, -back.y))
+        mine = {id(r) for r in rows[0]}
+
+        def damage(a: Fighter, b: Fighter) -> float:
+            target = units[b.kind + ("+" if id(b) in mine else "-")]
+            if (a.range_air if b.flying else a.range_ground) < 0:
+                return 0.0
+            spell = spells.get(a.kind)
+            if spell is not None:
+                return max(0.5, spell[0] + (spell[1] if target.is_armored else 0) - target.armor)
+            return units[a.kind + ("+" if id(a) in mine else "-")].calculate_damage_vs_target(target)[0]
+
+        return simulate(rows[0], rows[1], damage, self.walkable, seconds or config.JUDGE_SECONDS)
+
+    def _line_up_behind(self, rows: list[Fighter], n: int, front: Point2, back: tuple[float, float]) -> None:
+        """Put the last n of these behind the others, 8 in a line."""
+        others = rows[:len(rows) - n]
+        for i, row in enumerate(rows[len(others):]):
+            deep, side = 5.0 + 1.3 * (i // 8), 1.3 * (i % 8 - 3.5)
+            row.x, row.y = front.x + back[0] * deep - back[1] * side, front.y + back[1] * deep + back[0] * side
+            if not is_open(self.walkable, row.x, row.y):
+                row.x, row.y = others[i % len(others)].x, others[i % len(others)].y
+
+    # ----------------------------------------------------------- the decision --
+    def worth(self, name: str, group: Units, where: Point2) -> bool:
+        """Should `group` walk over to `where` and fight what is there? Counts the walk: who is far away arrives late."""
+        now = self.bot.time
+        said, at, spot = self._worth.get(name, (False, -99.0, where))
+        if now - at < config.JUDGE_EVERY and spot.distance_to(where) < 8:
+            return said
+        theirs = self.enemies(where)
+        if not theirs or not group:
+            return True
+        unseen = self.unseen(where, theirs)
+        f = self.forecast(list(group), theirs, config.JUDGE_SECONDS + 10, unseen=unseen)
+        fresh = now - at < config.JUDGE_FORGET and spot.distance_to(where) < 20
+        short = self._short_ranged(theirs + unseen)
+        said = f.score + config.JUDGE_DISTANCE * short >= (config.JUDGE_STAY if said and fresh else config.JUDGE_GO)
+        self._worth[name] = (said, now, where)
+        return said
+
+    def look(self, name: str, group: list[Unit]) -> Verdict | None:
+        """What the units in `group` do. None: no enemy fighters near, or nothing worth a decision.
+
+        One answer per step, the one for whoever asks first: that is the whole group. Army._micro asks again with only the
+        units that have an enemy near, and one reinforcement that met 14 of theirs on its way used to call off a strike of
+        26 that stood in their base.
+        """
+        g = self.groups.setdefault(name, _Group())
+        if g.asked != self.bot.time:
+            g.asked, g.answer = self.bot.time, self._look(name, g, group)
+        return g.answer
+
+    def _look(self, name: str, g: _Group, group: list[Unit]) -> Verdict | None:
+        now = self.bot.time
+        if g.verdict is not None and now - g.verdict.at < config.JUDGE_EVERY:
+            return g.verdict
+        self._count(g, group)
+        contact = self._contact(group)
+        if contact is None:
+            g.gap = 99.0
+            if self._bleeding(g, group):
+                # Hit by something we don't see: cloaked, burrowed, or up a cliff. Leave, whatever it is.
+                where = Point2.center([u.position for u in group])
+                self._say(g, name, Verdict(Way.LEAVE, Forecast(0.0, 0.0, 0.0, 0.0, 0.0, 0.5), now), where,
+                          "losing units to something we can't see")
+            elif g.verdict is not None and now - g.verdict.at > config.JUDGE_FORGET:
+                g.verdict = None
+            return g.verdict
+        where, g.gap = contact
+        ours = [u for u in group if u.distance_to(where) < config.JUDGE_RADIUS]
+        if sum(g.values[u.tag] for u in ours) < config.JUDGE_SHARE * sum(g.values.values()):
+            return None     # a few of us met them on the way: nothing to decide for the rest
+        theirs = self.enemies(where)
+        if not ours or not theirs:
+            return g.verdict
+        if (sum(self._value(e) for e in theirs) < config.JUDGE_TRIVIAL * sum(g.values[u.tag] for u in ours)
+                and max(e.ground_range for e in theirs) < 7 and not any(e.type_id in SPELLS or e.type_id in UNPACKS for e in theirs)):
+            return None     # a zergling or two: no reason to run out after them, there may be more behind
+        unseen = self.unseen(where, theirs)
+        f = self.forecast(ours, theirs, unseen=unseen)
+        before = g.verdict.way if g.verdict is not None else None
+        stay = config.JUDGE_GO if before in (None, Way.LEAVE) else config.JUDGE_STAY
+        if self.bot.supply_used >= 180 and self.bot.minerals >= config.STRIKE_RICH_BANK:
+            stay -= config.JUDGE_RICH      # we rebuild what we lose
+        # Zerglings, roaches and ultralisks pay for every step back we take while reloading, and they run down whoever
+        # leaves: keeping the distance is worth more against them than the simulation knows.
+        short = self._short_ranged(theirs + unseen)
+        at_distance = f.score + config.JUDGE_DISTANCE * short
+        close_in = (config.JUDGE_CLOSE_IN + config.JUDGE_CLOSE_IN_SHORT * short
+                    - (config.JUDGE_CLOSE_IN_KEEP if before is Way.CLOSE_IN else 0.0))
+        way = Way.CLOSE_IN if f.score >= close_in else Way.LEAVE if at_distance < stay else Way.FIGHT
+        if before is not None and (way is Way.LEAVE) != (before is Way.LEAVE) and now - g.since < config.JUDGE_MIN_SECONDS:
+            way = before
+        if way is not Way.LEAVE and short < 1.0 and self._going_wrong(g, f):
+            g.wrong_at = now
+        if now - g.wrong_at < config.JUDGE_LEAVE_SECONDS:
+            way = Way.LEAVE
+        elif way is Way.LEAVE and config.JUDGE_JOIN and self._can_join(g, group, ours, theirs, unseen):
+            way = Way.JOIN
+        self._say(g, name, Verdict(way, f, now), where,
+                  f"{len(ours)} of ours ({f.ours:.0f}) against {len(theirs)} and {len(unseen)} out of sight "
+                  f"({f.theirs:.0f}), score {f.score:.1f}")
+        return g.verdict
+
+    def _can_join(self, g: _Group, group: list[Unit], ours: list[Unit], theirs: list[Unit], unseen: list[Unit]) -> bool:
+        """Is it only the head of our column that is too weak? Then it waits for the rest, but not for long."""
+        now = self.bot.time
+        if now - g.join_at >= config.JUDGE_JOIN_SECONDS + config.JUDGE_JOIN_PAUSE:
+            here = {u.tag for u in ours}
+            late = [u for u in group if u.tag not in here]
+            if sum(g.values[u.tag] for u in late) < config.JUDGE_JOIN_SHARE * sum(g.values.values()):
+                return False
+            f = self.forecast(ours, theirs, late=late, unseen=unseen)
+            if f.score + config.JUDGE_DISTANCE * self._short_ranged(theirs + unseen) < config.JUDGE_GO:
+                return False
+            g.join_at = now
+        return now - g.join_at < config.JUDGE_JOIN_SECONDS
+
+    def _short_ranged(self, units: list[Unit]) -> float:
+        """1 when at least 40% of these (in resources) have to come closer than 5 to hurt us, less in proportion."""
+        total = sum(self._value(u) for u in units)
+        near = sum(self._value(u) for u in units
+                   if u.type_id is U.BANELING or u.type_id not in SPELLS and 0 <= u.ground_range < 5 and not u.is_flying)
+        return min(1.0, near / total / 0.4) if total else 0.0
+
+    def _say(self, g: _Group, name: str, verdict: Verdict, where: Point2, why: str) -> None:
+        """Keep a verdict, and log it if it is a new one."""
+        before = g.verdict.way if g.verdict is not None else None
+        g.verdict, g.where = verdict, where
+        if verdict.way is before:
+            return
+        if before is None or Way.LEAVE in (before, verdict.way):
+            g.since = verdict.at
+            if verdict.way is Way.LEAVE:
+                self.left += 1
+                self.hot.append((where, verdict.at + config.JUDGE_HOT_SECONDS))
+            else:
+                self.fights += 1
+        log.info("[%s] %s: %s at (%.0f, %.0f), %s", self.bot.time_formatted, name, verdict.way.value, where.x, where.y, why)
+
+    def _count(self, g: _Group, group: list[Unit]) -> None:
+        """Book what this group lost and what we killed since the last look."""
+        alive = self.bot.units.tags
+        g.lost += sum(v for t, v in g.values.items() if t not in alive)
+        g.values = {u.tag: self._value(u) for u in group}
+        sc = self.bot.state.score
+        now = self.bot.time
+        g.trail = [x for x in g.trail if now - x[0] <= config.JUDGE_CHECK_SECONDS]
+        g.trail.append((now, g.lost, sc.killed_value_units + sc.killed_value_structures))
+
+    def _going_wrong(self, g: _Group, f: Forecast) -> bool:
+        """The simulation can be wrong: units we never saw, a ramp it misreads. Believe the losses then."""
+        _, lost, killed = g.trail[0]
+        lost, killed = g.lost - lost, g.trail[-1][2] - killed
+        return lost > config.JUDGE_WRONG_SHARE * (f.ours + lost) and lost > config.JUDGE_WRONG_TRADE * killed
+
+    def _bleeding(self, g: _Group, group: list[Unit]) -> bool:
+        _, lost, killed = g.trail[0]
+        lost, killed = g.lost - lost, g.trail[-1][2] - killed
+        return lost >= max(500.0, 0.08 * sum(g.values.values())) and killed < 0.5 * lost
+
+    def avoid(self, p: Point2) -> bool:
+        """We had to leave a fight here a moment ago."""
+        self.hot = [h for h in self.hot if h[1] > self.bot.time]
+        return any(h.distance_to(p) < config.JUDGE_HOT_RADIUS for h, _ in self.hot)
+
+    def _contact(self, group: list[Unit]) -> tuple[Point2, float] | None:
+        """(the spot between the armies, distance of the closest pair) if they are close enough to start shooting."""
+        foes = [u for u, at in self._known() if self.bot.time - at <= self._memory(u)]
+        if not foes or not group:
+            return None
+        a = np.array([u.position_tuple for u in group])
+        b = np.array([u.position_tuple for u in foes])
+        d = np.hypot(a[:, None, 0] - b[None, :, 0], a[:, None, 1] - b[None, :, 1])
+        gap = d.min(axis=1)
+        close = np.nonzero(gap < config.JUDGE_CONTACT)[0]
+        if not len(close):
+            return None
+        # Where most of us are, not where one straggler ran into them.
+        friends = (np.hypot(a[close, None, 0] - a[None, :, 0], a[close, None, 1] - a[None, :, 1]) < 10).sum(axis=1)
+        i = close[(friends - gap[close] / config.JUDGE_CONTACT).argmax()]
+        j = d[i].argmin()
+        # Plain floats: a Point2 of numpy numbers can't be used in an `if`.
+        return Point2((float(a[i, 0] + b[j, 0]) / 2, float(a[i, 1] + b[j, 1]) / 2)), float(gap.min())
+
+    def _known(self) -> list[tuple[Unit, float]]:
+        """Their fighters, and when we last saw each. Without the invisible ones: nobody can shoot those, so they are not
+        a fight. Army._keep_away and Strike._blind deal with them."""
+        return [(u, at) for u, at in self.army._seen.values() if u.can_be_attacked]
+
+    @staticmethod
+    def _memory(u: Unit) -> float:
+        """Sieged units stay where they are, the rest walks around."""
+        return 40.0 if u.type_id in ROOTED else 8.0
+
+    def enemies(self, where: Point2) -> list[Unit]:
+        now = self.bot.time
+        seen = [u for u, at in self._known()
+                if now - at <= self._memory(u) and u.distance_to(where) < config.JUDGE_RADIUS]
+        static = [s for s in self.bot.enemy_structures if s.type_id in ARMED and s.is_ready and s.distance_to(where) < 14]
+        return seen + static
+
+    def unseen(self, where: Point2, here: list[Unit]) -> list[Unit]:
+        """The rest of their army: seen in the last two minutes, not in sight now, and it had the time to walk here.
+
+        When the armies meet we see about a quarter of the units that are in the fight 12 seconds later. These make up
+        the rest almost exactly: 193 fights in 63 ladder games, research/fight-choices.md."""
+        now, known = self.bot.time, {u.tag for u in here}
+        return [u for u, at in self._known()
+                if u.tag not in known and u.type_id not in ROOTED and now - at <= config.JUDGE_REMEMBER
+                and u.distance_to(where) < config.JUDGE_RADIUS + config.JUDGE_WALK * (now - at)]
+
+    def closing_in(self, name: str, group: Units, near_home: bool = False) -> bool:
+        """near_home: the group is defending, so it doesn't chase further than config.JUDGE_CHASE from our bases."""
+        v = self.look(name, list(group))
+        if v is None or v.way is not Way.CLOSE_IN:
+            return False
+        where, bases = self.groups[name].where, self.bot.townhalls
+        return not near_home or where is None or not bases or bases.closest_distance_to(where) < config.JUDGE_CHASE
+
+    def staying(self, name: str, group: Units) -> bool:
+        """There is a fight and it is worth it."""
+        v = self.look(name, list(group))
+        return v is not None and v.way is not Way.LEAVE
+
+    def meeting_point(self, name: str, group: Units) -> Point2 | None:
+        """Where the head of the column and the rest of it meet, if that is what we decided."""
+        g = self.groups.get(name)
+        if g is None or g.verdict is None or g.verdict.way is not Way.JOIN or g.where is None:
+            return None
+        far = [u.position for u in group if u.distance_to(g.where) >= config.JUDGE_RADIUS]
+        near = [u.position for u in group if u.distance_to(g.where) < config.JUDGE_RADIUS]
+        if not far or not near:
+            return None
+        head, rest = Point2.center(near), Point2.center(far)
+        return head.towards(rest, min(config.JUDGE_JOIN_STEP, head.distance_to(rest) / 2))
+
+    def leaving(self, name: str, group: Units) -> bool:
+        """The last look said no. Nothing near us is not a no."""
+        v = self.look(name, list(group))
+        return v is not None and v.way is Way.LEAVE
+
+    def targets(self, group: Units) -> list[Point2]:
+        """Where the enemies of this fight stand, sieged ones out of sight included."""
+        contact = self._contact(list(group))
+        return [e.position for e in self.enemies(contact[0])] if contact is not None else []
+
+    def engaged(self, name: str) -> bool:
+        """The shooting has started, or will within a second."""
+        g = self.groups.get(name)
+        return g is not None and g.gap < config.JUDGE_ENGAGED
