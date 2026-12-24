@@ -344,7 +344,7 @@ class Macro:
             if self.upgrade_state(Up.BLINKTECH) == 0:
                 if self.may_buy(Up.BLINKTECH) and not self.losing_early():
                     bot.research(Up.BLINKTECH)
-            elif bot.time > self.charge_time() and self.upgrade_state(Up.CHARGE) == 0 and self.may_buy(Up.CHARGE):
+            elif self.charge_due() and self.upgrade_state(Up.CHARGE) == 0 and self.may_buy(Up.CHARGE):
                 bot.research(Up.CHARGE)
         # Against Protoss templar only become archons.
         if bot.pvp is None and bot.structures(U.TEMPLARARCHIVE).ready and self.upgrade_state(Up.PSISTORMTECH) == 0:
@@ -372,6 +372,13 @@ class Macro:
     def charge_time(self) -> float:
         plan = self.bot.pvp
         return config.PVP_CHARGE_TIME if plan is not None and not plan.air else config.CHARGE_TIME
+
+    def charge_due(self) -> bool:
+        """At its time, or as soon as zealots are a good part of the army: slow ones hardly reach anybody."""
+        bot = self.bot
+        many = (config.CHARGE_FOR_ZEALOTS and bot.time > config.PVP_CHARGE_TIME
+                and bot.units(U.ZEALOT).amount >= config.CHARGE_ZEALOTS)
+        return many or bot.time > self.charge_time()
 
     def blink_wanted(self) -> bool:
         """Blink not started yet, and enough army standing to spend 300/250 on it."""
