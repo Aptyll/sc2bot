@@ -19,6 +19,10 @@ def _number(name: str, default: float) -> float:
     return float(os.environ.get(name, default))
 
 
+# Game loops until the orders we gave show. Between two bots it is 2, one look of ours, and with a human in the game 2 to 4
+# (measured in the 4.10 client). At normal speed nothing new is ordered before that (main.BulwarkBot._spend).
+ORDERS_SHOW_AFTER = 6
+
 # ---------------------------------------------------------------- economy ---
 
 # Speed mining. A worker is told to MOVE to a point just in front of its patch
@@ -534,6 +538,7 @@ STALKER_BLINK_SHIELD_FRACTION = 0.1
 STALKER_BLINK_HP_FRACTION = 0.5
 BLINK_COOLDOWN = 7.2              # 160 game frames: the 4.10 client refuses a second one after 158
 BLINK_RANGE = 8.0
+SHOT_LEAD = 5                     # give the next target this many frames before the weapon is ready (bot/shots.py)
 STALKER_AIM_SECONDS = 0.6         # keep one target this long while the shot winds up
 SHOT_SECONDS = 0.35               # from the order until a stalker's shot lands: turn, wind-up...
 SHOT_SECONDS_PER_CELL = 0.045     # ...and flight (measured in the 4.10 client)

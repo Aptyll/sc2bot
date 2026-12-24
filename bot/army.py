@@ -53,6 +53,7 @@ from bot.power import can_start
 from bot.recall import Recall
 from bot.regroup import Packs, Regroup, main_group
 from bot.rush import RushDefense
+from bot.shots import loaded
 from bot.split import gathered
 from bot.strike import Strike, lead_needed, should_press
 from bot.warpin import WarpIn
@@ -114,7 +115,7 @@ class Army:
         self._last_combat = -99.0
         self._attack_start_supply = 0.0
         self._blink_ready: dict[int, float] = {}
-        self._stalker_aim: dict[int, tuple[int, float]] = {}  # stalker or immortal tag -> (target tag, since when)
+        self._stalker_aim: dict[int, tuple[int, float]] = {}  # stalker or immortal tag -> (target tag, until when)
         self._shield_cast_at = -99.0
         self.engage = Engage(self)
         self._shots: dict[int, list[tuple[float, float]]] = {}   # enemy tag -> (lands at, damage) of our shots
@@ -1050,7 +1051,7 @@ class Army:
                     continue
                 enat = bot.scouting.enemy_natural() or bot.scouting.enemy_main_guess
                 look = enat.towards(rally, 12)
-                if near and u.weapon_cooldown > 0:
+                if near and not loaded(u):
                     u.move(u.position.towards(near.closest_to(u).position, -3))
                 elif near:
                     u.attack(min(near, key=lambda e: e.health + e.shield))
@@ -1152,9 +1153,9 @@ class Army:
                 self.rovers.leave(u, danger)
                 continue
             in_range = danger.filter(lambda e: u.target_in_range(e))
-            if in_range and u.weapon_cooldown == 0:
+            if in_range and loaded(u):
                 u.attack(min(in_range, key=lambda e: e.health + e.shield))
-            elif danger and u.weapon_cooldown > 0 and danger.closest_to(u).ground_range < u.ground_range:
+            elif danger and not loaded(u) and danger.closest_to(u).ground_range < u.ground_range:
                 u.move(u.position.towards(danger.closest_to(u).position, -2))
             elif u.distance_to(spot) > 2 and not danger:
                 u.move(spot)
@@ -1289,7 +1290,7 @@ class Army:
         """Everyone leaves together. Before, only stalkers and sentries did: zealots, immortals and archons attacked
         whatever was near and died alone. A shot that is ready is still fired, it costs almost no time."""
         for u in army:
-            in_range = enemies.filter(lambda e, u=u: u.target_in_range(e)) if u.weapon_cooldown == 0 else None
+            in_range = enemies.filter(lambda e, u=u: u.target_in_range(e)) if loaded(u) else None
             if u.distance_to(point) < 5 or in_range and u.ground_range > 2:
                 if in_range:
                     if u.type_id == U.STALKER:
@@ -1377,7 +1378,7 @@ class Army:
             self._stalker(u, intruders.closer_than(12, u), intruders.closest_to(u).position, self.bot.early.spot, blink)
             return
         in_range = intruders.filter(lambda e: u.target_in_range(e))
-        if u.weapon_cooldown == 0:
+        if loaded(u):
             u.attack(min(in_range, key=lambda e: e.health + e.shield) if in_range else intruders.closest_to(u))
         else:
             u.move(intruders.closest_to(u).position)
@@ -1389,7 +1390,7 @@ class Army:
             return
         ground = near.filter(lambda e: not e.is_flying)
         in_range = ground.filter(lambda e: u.target_in_range(e))
-        if in_range and u.weapon_cooldown == 0:
+        if in_range and loaded(u):
             if u.type_id == U.IMMORTAL:
                 # Armored targets first: that is what immortals are for.
                 u.attack(self._stalker_target(u, in_range.filter(lambda e: e.is_armored) or in_range))
@@ -1402,7 +1403,7 @@ class Army:
 
     def _to_battery(self, u: Unit, near: Units) -> bool:
         """Defending: a unit with its shields gone steps back next to a battery that has energy."""
-        if self.mode is not Mode.DEFEND or u.shield > 0.15 * u.shield_max or u.weapon_cooldown == 0 and near.filter(
+        if self.mode is not Mode.DEFEND or u.shield > 0.15 * u.shield_max or loaded(u) and near.filter(
                 lambda e: u.target_in_range(e)):
             return False
         spot = self.battery_point(u.position, max_distance=10)
@@ -1435,12 +1436,12 @@ class Army:
         if self._to_battery(u, near):
             return
         in_range = near.filter(lambda e: u.target_in_range(e))
-        if u.weapon_cooldown == 0 and in_range:
+        if in_range and loaded(u):
             u.attack(self._stalker_target(u, in_range))
             return
         if close_in and near:
             closest = near.closest_to(u)
-            if in_range and u.weapon_cooldown > 0 and u.distance_to(closest) - u.radius - closest.radius > config.CLOSE_IN_GAP:
+            if in_range and not loaded(u) and u.distance_to(closest) - u.radius - closest.radius > config.CLOSE_IN_GAP:
                 u.move(closest.position)    # make room for the ones behind
             elif not in_range:
                 u.attack(closest.position)
@@ -1449,7 +1450,7 @@ class Army:
             return
         # Walking away from a probe only gives it time to run or mine.
         soldiers = near.exclude_type(WORKERS) if config.STAND_BY_WORKERS else near
-        if soldiers and u.weapon_cooldown > 0:
+        if soldiers and not loaded(u):
             closest = soldiers.closest_to(u)
             # Step back from units that are shorter-ranged than us; otherwise hold ground.
             their_range = closest.ground_range if not u.is_flying else closest.air_range
@@ -1493,9 +1494,9 @@ class Army:
         """
         now = self.bot.time
         # Keep the target until the shot is out: switching during the wind-up cancels the attack.
-        tag, since = self._stalker_aim.get(u.tag, (0, -99.0))
+        tag, until = self._stalker_aim.get(u.tag, (0, -99.0))
         aimed = in_range.find_by_tag(tag)
-        if aimed is not None and now - since < config.STALKER_AIM_SECONDS:
+        if aimed is not None and now < until:
             return aimed
         in_range = in_range.of_type(DIVE_TARGETS) or in_range
         alive = in_range.filter(lambda e: self._damage_on_its_way(e) < e.health + e.shield)
@@ -1503,9 +1504,10 @@ class Army:
             pick = max(alive or in_range, key=lambda e: self._worth_shooting(u, e))
         else:
             pick = min(alive or in_range, key=lambda e: e.health + e.shield - self._damage_on_its_way(e))
-        lands = now + config.SHOT_SECONDS + config.SHOT_SECONDS_PER_CELL * u.distance_to(pick)
+        ready = now + u.weapon_cooldown / 22.4
+        lands = ready + config.SHOT_SECONDS + config.SHOT_SECONDS_PER_CELL * u.distance_to(pick)
         self._shots.setdefault(pick.tag, []).append((lands, self._shot(u, pick)))
-        self._stalker_aim[u.tag] = (pick.tag, now)
+        self._stalker_aim[u.tag] = (pick.tag, ready + config.STALKER_AIM_SECONDS)
         return pick
 
     def _damage_on_its_way(self, e: Unit) -> float:
