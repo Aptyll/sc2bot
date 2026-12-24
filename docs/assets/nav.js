@@ -37,7 +37,7 @@
     const bar = document.createElement("div");
     bar.className = "navbar wrap";
     const brand = link("index.html", "", "brand");
-    brand.innerHTML = '<svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><path d="M4 4h6v4h3V4h6v4h3V4h6v13c0 6-5 9-12 12C9 26 4 23 4 17z" fill="currentColor"/></svg>Bulwark <span>a StarCraft II bot</span>';
+    brand.innerHTML = '<img src="assets/icon.svg" alt="" width="26" height="26">Bulwark <span>a StarCraft II bot</span>';
     const list = document.createElement("nav");
     list.setAttribute("aria-label", "Pages");
     for (const p of pages) if (p.label !== "Play") list.appendChild(link(p.href, p.label));
