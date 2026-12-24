@@ -175,6 +175,20 @@ class Answer:
         group = Units(groups[main], self.bot)
         return Answered(rest, group.closest_to(home).position, group.closest_to(rest.center if rest else rally).position)
 
+    def _same_army(self, ours: Sequence[Unit], main: list[Unit], group: list[Unit], worth: float) -> bool:
+        """Not a raid but a part of their army: the way there leads past the big group, or most of it is out of sight.
+        Four of 19 stalkers once walked round the army that was beating us, to its last zealot."""
+        if self.army.value(group) < config.ANSWER_IN_SIGHT * worth:
+            return True
+        if not ours:
+            return False
+        us, them, spot = (Point2.center([u.position for u in side]) for side in (ours, main, group))
+        return spot.distance_to(them) < config.ANSWER_SAME_ARMY and us.distance_to(spot) > us.distance_to(them)
+
+    def total(self, foes: list[Unit]) -> float:
+        """What these are worth together, with those we saw near them a moment ago."""
+        return sum(self._worth([[foes[i] for i in g] for g in split_groups([e.position for e in foes], config.ANSWER_LINK)]))
+
     def _worth(self, groups: list[list[Unit]]) -> list[float]:
         """What each group is worth, with those we saw near it a moment ago: the first unit of an army looks like a raid.
 
@@ -205,7 +219,7 @@ class Answer:
         budget = squad_budget(army.value(ours), main_value)
         before, mem.squads = mem.squads, []
         for i in sorted(range(len(groups)), key=lambda k: values[k], reverse=True):
-            if i == main:
+            if i == main or main is not None and self._same_army(ours, groups[main], groups[i], values[i]):
                 continue
             center = Units(groups[i], self.bot).center
             air = all(e.is_flying for e in groups[i])

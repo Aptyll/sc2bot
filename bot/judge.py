@@ -214,8 +214,11 @@ class Judge:
         unseen = self.unseen(where, theirs)
         f = self.forecast(list(group), theirs, config.JUDGE_SECONDS + 10, unseen=unseen)
         fresh = now - at < config.JUDGE_FORGET and spot.distance_to(where) < 20
-        short = self._short_ranged(theirs + unseen)
-        said = f.score + config.JUDGE_DISTANCE * short >= (config.JUDGE_STAY if said and fresh else config.JUDGE_GO)
+        go, stay = config.JUDGE_GO_OUT, config.JUDGE_GO
+        if any(e.type_id in ROOTED for e in theirs):
+            go, stay = config.JUDGE_GO, config.JUDGE_STAY       # tanks shell us from where they stand: waiting is no better
+        score = f.score + config.JUDGE_DISTANCE * self._short_ranged(theirs + unseen)
+        said = score >= (stay if said and fresh else go)
         self._worth[name] = (said, now, where)
         return said
 
@@ -229,8 +232,6 @@ class Judge:
         if not group:
             # Everybody is walking back to meet the rest (bot/regroup.py). They still count as this group at the next look.
             return None
-        if not group:
-            return None     # all of them were called away (squads, bot/regroup.py) or died: nobody to decide for
         g = self.groups.setdefault(name, _Group())
         if g.asked != self.bot.time:
             g.asked, g.answer = self.bot.time, self._look(name, g, group)

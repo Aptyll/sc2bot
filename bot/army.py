@@ -565,7 +565,7 @@ class Army:
 
         rally = self.rally_point()
         recall_share = 0.5 if self.closing_out() else 0.25  # closing out: only a real counter-attack recalls
-        if self.mode is Mode.ATTACK and threats and self.value(threats) > max(800.0, recall_share * self.value(army)):
+        if self.mode is Mode.ATTACK and threats and self._raid_value(threats) > max(800.0, recall_share * self.value(army)):
             # Defensive identity: a real counter-attack on our bases beats any attack of ours.
             log.info("[%s] bases under attack, army recalled", bot.time_formatted)
             self.mode = Mode.DEFEND
@@ -594,9 +594,13 @@ class Army:
                 log.info("[%s] attack called off, back to defense", bot.time_formatted)
                 self.mode = Mode.DEFEND
                 self._attack_cooldown_until = bot.time + 90
-                self._leaving_until, self._called_home = bot.time + 25, False
-                pull_back = self.judge.on
-                target = self.way_home.point("army", army) if pull_back else rally
+                stand = self._fight_at_home() if self.judge.on else None
+                if stand is not None:
+                    target = stand      # they met us at our own door: stay, the next step defends it
+                else:
+                    self._leaving_until, self._called_home = bot.time + 25, False
+                    pull_back = self.judge.on
+                    target = self.way_home.point("army", army) if pull_back else rally
             if late and threats:
                 self._micro(late, threats.closest_to(rally).position, rally, name="followers")
             elif late:
@@ -685,6 +689,11 @@ class Army:
         return None
 
     # ----------------------------------------------------------- home guard --
+    def _raid_value(self, raid: Units | list[Unit]) -> float:
+        """What hits our bases, with those we saw right behind it: the first few units of an army look like a raid, and
+        the attack went on while 12,000 walked into our front base behind a "raid" worth 900."""
+        return self.answer.total(list(raid)) if self.answer.on else self.value(raid)
+
     def _home_guard(self, threats: Units) -> Units:
         """The army is away and something hits our bases: send back enough to beat it, and let the rest go on.
 
@@ -708,7 +717,7 @@ class Army:
         if raid:
             spot = max(raid, key=lambda e: sum(o.distance_to(e) < 10 for o in raid)).position
             near = [u for u in everyone if u.tag in guard or (u.tag not in self.detached and u.distance_to(spot) < 25)]
-            need = guard_need(self.value(raid), self.value(near), self.value(everyone))
+            need = guard_need(self._raid_value(raid), self.value(near), self.value(everyone))
             if need is None:
                 for t in guard:
                     self.detached.pop(t, None)
@@ -905,6 +914,15 @@ class Army:
             return False
         enemy = list(local_enemy) + list(bot_structures.closer_than(12, center))
         return strength_ratio(self._side(list(near), enemy), self._side(enemy, list(near))) < config.ATTACK_RETREAT_RATIO
+
+    def _fight_at_home(self) -> Point2 | None:
+        """Where to stand if the main army's fight is at one of our own bases, else None. Leaving a base we stand at gives
+        it away and gets us shot in the back: behind it are only probes and the next base."""
+        fight, bases = self.judge.groups.get("army"), self.bot.townhalls
+        if fight is None or fight.where is None or not bases:
+            return None
+        base = bases.closest_to(fight.where).position
+        return base.towards(fight.where, 3) if base.distance_to(fight.where) < config.JUDGE_HOME else None
 
     def _can_take_fight(self, army: Units, where: Point2) -> bool:
         if self.judge.on:

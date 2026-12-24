@@ -8,6 +8,7 @@ from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 from sc2.units import Units
 
+from bot import config
 from bot.army import Army
 from bot.fight_sim import Fighter, Forecast, simulate
 from bot.judge import Judge, Way
@@ -173,6 +174,20 @@ def test_their_units_out_of_sight_count_if_they_could_be_here():
         assert judge.look("army", ours).way is Way.CLOSE_IN
 
 
+def test_an_even_fight_is_not_worth_leaving_our_bases_for():
+    where = Point2((54, 40))
+    judge, _ = judge_with(crowd(12, 30, 40, True), crowd(12, 52, 40, False, 100))
+    assert not judge.worth("army", crowd(12, 30, 40, True), where)          # they come to us
+    judge, _ = judge_with(crowd(24, 30, 40, True), crowd(12, 52, 40, False, 100))
+    assert judge.worth("army", crowd(24, 30, 40, True), where)
+    tanks = crowd(12, 52, 40, False, 100)
+    for t in tanks:
+        t.type_id = U.LURKERMPBURROWED         # these don't come, they shoot at us from where they are
+    judge, _ = judge_with(crowd(12, 30, 40, True), tanks)
+    even = judge.forecast(crowd(12, 30, 40, True), tanks, 35).score
+    assert judge.worth("army", crowd(12, 30, 40, True), where) == (even >= config.JUDGE_GO)
+
+
 def test_units_in_the_dark_count_with_the_health_we_know():
     ours, theirs = crowd(16, 40, 40, True), crowd(12, 54, 40, False, 100)
     known = judge_with(ours, theirs)[0].look("army", ours).forecast
@@ -263,19 +278,3 @@ def test_nobody_left_in_the_fight_is_no_error():
     assert not judge.closing_in("army", Units([], None)) and not judge.leaving("army", Units([], None))
     bot.time += 0.1
     assert judge.leaving("army", ours[4:])      # back together: the four are not forgotten
-
-
-def test_nobody_left_in_the_group_is_no_error():
-    ours = crowd(10, 30, 40, True)
-    judge, bot = judge_with(ours, crowd(20, 41, 40, False, 100))
-    judge.look("army", ours)
-    # All of them die or are called away while they lose: the next look has no units and no middle.
-    judge.army._seen = {}
-    bot.units.tags, bot.time = set(), bot.time + 2
-    assert judge.look("army", []) is None
-    assert not judge.closing_in("army", []) and not judge.leaving("army", []) and not judge.staying("army", [])
-    # Somebody who asks later in the same step still gets an answer.
-    fresh, foes = crowd(20, 30, 40, True, 300), crowd(8, 41, 40, False, 400)
-    judge.army._seen = {u.tag: (u, bot.time) for u in foes}
-    bot.units.tags = {u.tag for u in fresh}
-    assert judge.look("army", fresh) is not None

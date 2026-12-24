@@ -68,3 +68,13 @@ def test_the_first_unit_of_an_army_counts_with_the_army_behind_it():
     worth = Answer(army)._worth([[first], [zergling]])
     assert sum(worth) == 22 * STALKER                         # each unit behind them counts once, for the closest group
     assert Answer(army)._worth([[first]]) == [21 * STALKER]
+
+
+def test_no_squad_for_a_part_of_their_army():
+    army = SimpleNamespace(bot=SimpleNamespace(time=600.0), value=lambda units: STALKER * len(units), _seen={})
+    same = Answer(army)._same_army
+    ours, main = [FakeUnit(i, 50 + i % 3, 50) for i in range(9)], [FakeUnit(20 + i, 62 + i % 3, 50) for i in range(9)]
+    assert same(ours, main, [FakeUnit(40, 74, 50)], STALKER)                  # its tail: we would have to walk past the rest
+    assert not same(ours, main, [FakeUnit(40, 44, 50)], STALKER)              # got past us, into the mineral line
+    assert not same(ours, main, [FakeUnit(40, 100, 90)], STALKER)             # another base
+    assert same(ours, main, [FakeUnit(40, 100, 90)], 12 * STALKER)            # the first one of many: nothing for a squad
