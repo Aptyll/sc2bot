@@ -40,7 +40,7 @@ def _army(stalkers, sentries=0, shield=80, time=360.0, estimate=1000.0, fresh=Tr
              scouting=NS(army_info_fresh=lambda: fresh, army_located=lambda: located, army_estimate=lambda: estimate, army_seen=lambda: estimate,
                          first_seen={}))
     return Strike(NS(bot=bot, units=lambda: units, detached={}, posts=NS(active=False), rally_point=lambda: None,
-                     flak=NS(keep=lambda home, most: set()),
+                     flak=NS(keep=lambda home, most: set()), march=NS(lures=lambda name, group, enemies, hall=None: {}),
                      rush=NS(unfinished=proxy), closing_out=lambda: False, second_front=False,
                      value=lambda group: sum(175 if u.type_id is U.STALKER else 150 for u in group)))
 
@@ -285,7 +285,7 @@ def test_later_attacks_keep_the_base_they_chose():
 
 
 def _spots(kind, *points):
-    units = [NS(type_id=kind, position=Point2(p), can_be_attacked=True) for p in points]
+    units = [NS(tag=(kind, p), type_id=kind, position=Point2(p), can_be_attacked=True) for p in points]
     for u in units:
         u.distance_to = lambda o, u=u: u.position.distance_to(getattr(o, "position", o))
         u.target_in_range = lambda o, bonus=0.0, u=u: u.distance_to(o) <= 7 + bonus
@@ -319,6 +319,11 @@ def test_a_probe_far_off_draws_nobody_away_from_the_group():
     strike.early = False
     strike.army.enemy_fighters = lambda: _Field(_spots(U.PROBE, (111, 50)))
     assert len(strike._fighting(group)) == 2             # as before in later attacks
+    # A single enemy that somebody else goes for (bot/march.py) is no fight for those who don't reach it.
+    zealot = _spots(U.ZEALOT, (111, 50))
+    strike.army.enemy_fighters = lambda: _Field(zealot)
+    strike.army.march.lures = lambda name, group, enemies, hall=None: {zealot[0].tag: {group[0].tag}}
+    assert list(strike._fighting(group)) == [group[0]]
 
 
 def test_new_units_follow_in_small_packs_and_nearly_all_of_them():

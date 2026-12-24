@@ -179,3 +179,35 @@ Ladder moments played on with today's bot, once each (`tools/restage.py`), so th
 
 Against BigCheese the difference is the first contact: four lookouts met the enemy with 16% of the attack there, now 97% was. The attack
 arrived at the same time as before: the lookouts stood still for a few seconds while the others walked on.
+
+## What an attack threw away once it was there (2026-12-24)
+
+Our early attacks had one and a half times their army on the spot and still traded about even. Against a practice Protoss with an army as big as that of the
+strongest human players (research/human-protoss.md) we cut four of these attacks out of the games and played each on, again and again, for 60 seconds. Pictures of
+who stood where showed six reasons, none of them in the forecast of the fight:
+
+1. **Half of the attack ran after one Zealot.** It walked by 12 cells beside the column, and everybody who had nobody closer went for it: 13 of 37 units with
+   four Immortals, around a rock. The first 12 met 4,300 around the next corner. Now an enemy that is nearly alone gets the two or three closest of ours
+   (`BULWARK_LURES`).
+2. **The Nexus was never hit.** Their army went up the ramp behind it, and 27 of ours followed, a few at a time into all of them: 1,900 lost for 500. Now nobody
+   follows up or down a ramp while a town hall stands in front of us (`BULWARK_HALL_FIRST`). The Nexus fell three to six seconds after we arrived, for next to nothing.
+3. **It turned round half way up the ramp**, because the forecast changed its mind there. With 1.5 to 1.7 times their army, five attacks that turned round killed 750
+   and lost 1,250 each from then on, and 19 up the same ramp that went on killed 3,550 and lost 1,600. Now only real losses end it (`BULWARK_JUDGE_LEAD_IN`).
+4. **It went home for what it had lost before.** Two rules counted losses that were over: "bad trade" since the attack had left home (`BULWARK_TRADE_LOOKS_AHEAD`), and what
+   the head of the column had lost while it waited for the others (`BULWARK_JOINED`).
+5. **It went home to meet the army it was fighting.** 37 of ours turned round twice, because the enemies in front of them "were on the way to our bases" (`Strike._meets`, part of
+   `BULWARK_FOUGHT`).
+6. **Immortals stood in each other's way.** They stopped at the edge of their range and shut out those behind: 4 of 10 could shoot (`BULWARK_IMMORTALS_CLOSE_IN`).
+
+| Attack, 60 seconds played on | Ours / theirs | Killed / lost before | Now |
+| --- | --- | ---: | ---: |
+| Incorporeal, 6:26, second base | 4,800 / 2,700 to 3,100 | 2,517 / 1,825 (3 games) | 4,119 / 975 (4) |
+| Incorporeal, 6:49, their army around a corner | 5,775 / 3,500 to 4,000 | 1,383 / 1,308 (3) | 4,225 / 1,400 (3) |
+| Magannatha, 7:05, second base | 5,875 / 3,600 | 4,638 / 1,038 (2) | 6,350 / 688 (2) |
+| Magannatha, 9:38, everybody | 7,250 | 6,908 / 2,067 (3) | 8,288 / 2,488 (2) |
+
+Whole games, one each: on Persephone the attack of 6:02 won the game (their army gone at 8:20, before even at 13:00), on Pylon the one of 6:45 (over at 9:01, before
+undecided at 13:00). The practice Protoss controls its units like we do, but it does not hold the top of its ramp. A person who does will make the third point more
+expensive.
+
+Not solved: at first contact 12 to 14 of 31 to 35 units can shoot, because the attack arrives as a column 20 cells long. Two thirds of theirs can.

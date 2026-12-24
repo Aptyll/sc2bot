@@ -54,7 +54,7 @@ from bot.judge import Judge
 from bot.lance import best_line, colossus, reached
 from bot.lockon import walks_away
 from bot.lookouts import WatchLine
-from bot.march import WALKERS, March
+from bot.march import WALKERS, March, minds
 from bot.parts import part
 from bot.per_step import per_step
 from bot.posts import VISION_ROLES, Posts, RoverDuty
@@ -1675,6 +1675,8 @@ class Army:
                 army, target, tether = others, self.skirmish.spot, None
                 if not army:
                     return
+        attacking = name == "strike" or name == "army" and self.mode is Mode.ATTACK
+        lures = self.march.lures(name, army, enemies) if attacking else {}
         behind = cliff.behind if cliff is not None else frozenset()
         self.engage.plan(army, enemies.tags_not_in(behind) if behind else enemies, target, blink and leash is None)
         gather = self.engage.gather
@@ -1682,7 +1684,7 @@ class Army:
             gather = None     # pulled out of a running fight to wait for the rest: 6 of 57 died in 5 s (Vesper 9:56)
         if (self.judge.on and gather is None and cliff is None
                 and self.judge.closing_in(name, army, near_home=self.mode is Mode.DEFEND and not away)):
-            self._close_in(army, enemies, target, rally, blink)
+            self._close_in(army, enemies, target, rally, blink, lures=lures)
             return
         meet = self.judge.meeting_point(name, army) if self.judge.on and (away or self.mode is Mode.ATTACK) else None
         if pull_back or meet is not None:
@@ -1701,6 +1703,8 @@ class Army:
                 u.move(gather)
                 return
             near = enemies.closer_than(12, u)
+            if lures:
+                near = near.filter(lambda e: minds(u, e, lures))
             if wait and u.tag in wait and not near:
                 u.hold_position()
                 return
@@ -1803,13 +1807,15 @@ class Army:
             u.move(point)
 
     def _close_in(self, army: Units, enemies: Units, target: Point2, rally: Point2, blink: bool, follow: bool = True,
-                  tether: Point2 | None = None) -> None:
+                  tether: Point2 | None = None, lures: dict[int, set[int]] | None = None) -> None:
         """We are clearly stronger (bot/judge.py): everyone gets in range and stays there.
 
         Stepping back while reloading keeps most of a big army out of range of the few that outrange it.
-        follow: also go for those we don't have near, wherever they are. tether: as in _micro.
+        follow: also go for those we don't have near, wherever they are. tether: as in _micro. lures: enemies that only a few
+        go for (bot/march.py).
         """
-        known = self.judge.targets(army) if follow else []
+        lures = lures or {}
+        known = self.judge.targets(army, without=lures) if follow else []
         self.engage.dive(army, enemies, blink)
         met = self._met(army, enemies) if tether is not None else None
 
@@ -1817,6 +1823,8 @@ class Army:
             if walks_away(self.bot, u, enemies, blink):
                 return
             near, close_in = enemies.closer_than(12, u), True
+            if lures:
+                near = near.filter(lambda e: minds(u, e, lures))
             if tether is not None and near:
                 close_in = near.closest_distance_to(tether) < self._reach()
                 near = near.filter(lambda e: e.distance_to(tether) < self._reach() or u.target_in_range(e))
@@ -1843,7 +1851,7 @@ class Army:
             elif u.type_id in AIR_TYPES:
                 self.bot.air.fight(u, army, near, goal)
             else:
-                self._robo_unit(u, near, goal)
+                self._robo_unit(u, near, goal, close_in=True)
 
         self._each(army, control, target)
 
@@ -1893,8 +1901,8 @@ class Army:
         else:
             u.move(intruders.closest_to(u).position)
 
-    def _robo_unit(self, u: Unit, near: Units, target: Point2) -> None:
-        """Immortals and colossi: shoot what is in range, otherwise move with the army."""
+    def _robo_unit(self, u: Unit, near: Units, target: Point2, close_in: bool = False) -> None:
+        """Immortals and colossi: shoot what is in range, otherwise move with the army. close_in: Immortals walk on while they reload."""
         if u.type_id == U.COLOSSUS and config.LANCE_CONTROL:
             colossus(self.bot, u, near, target)
             return
@@ -1907,7 +1915,12 @@ class Army:
             else:
                 u.attack(min(in_range, key=lambda e: e.health + e.shield))
         elif ground:
-            u.attack(ground.closest_to(u))
+            closest = ground.closest_to(u)
+            if (close_in and in_range and config.IMMORTALS_CLOSE_IN
+                    and u.distance_to(closest) - u.radius - closest.radius > config.CLOSE_IN_GAP):
+                u.move(closest.position)    # make room for the ones behind
+            else:
+                u.attack(closest)
         else:
             u.attack(target)
 
