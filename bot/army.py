@@ -1625,6 +1625,7 @@ class Army:
             self._close_in(army, enemies, target, rally, blink, follow=False, tether=tether)
             return
         marching = config.WALK_PAST and self.mode is Mode.ATTACK and not away and not self.engage.slots
+        met = self._met(army, enemies) if tether is not None else None
 
         def control(u: Unit) -> None:
             if gather is not None:
@@ -1652,6 +1653,8 @@ class Army:
                 self._stalker(u, near, target, rally, blink)
             elif u.type_id == U.ZEALOT:
                 ground = near.filter(lambda e: not e.is_flying)
+                if met is not None:
+                    ground = ground.filter(lambda e: e.tag in met or e.distance_to(u) < config.PVP_ZEALOT_REACH)
                 if away and self.chase.on:
                     self.chase.order(u, ground, target)
                 elif ground:
@@ -1673,6 +1676,20 @@ class Army:
                 self._robo_unit(u, near, target)
 
         self._each(army, control, target)
+
+    def _met(self, army: Units, enemies: Units) -> set[int] | None:
+        """While everybody waits for a bigger army: the enemies that Zealots go for. Those that two of our shooters reach. None: everybody.
+
+        In a practice game five Zealots ran at 26 enemies at once, 12 cells in front of 23 of ours that waited. They were dead before
+        the others had fired."""
+        if not config.PVP_ZEALOTS_WAIT:
+            return None
+        guns = xy(army.filter(lambda u: u.ground_range > 2))
+        foes = xy(enemies)
+        if not len(guns) or not len(foes):
+            return set()
+        close = np.hypot(guns[:, None, 0] - foes[None, :, 0], guns[:, None, 1] - foes[None, :, 1]) < config.PVP_ZEALOTS_WAIT
+        return {e.tag for e, n in zip(enemies, close.sum(axis=0)) if n >= 2}
 
     def _stand_and_shoot(self, army: Units, enemies: Units, target: Point2) -> bool:
         """Against Protoss, before bot/judge.py decides (6:30): do enough of ours stand in front to hold their zealots?
@@ -1725,6 +1742,7 @@ class Army:
         """
         known = self.judge.targets(army) if follow else []
         self.engage.dive(army, enemies, blink)
+        met = self._met(army, enemies) if tether is not None else None
 
         def control(u: Unit) -> None:
             near, close_in = enemies.closer_than(12, u), True
@@ -1746,6 +1764,8 @@ class Army:
                 self.bot.nova.walk(u, army, enemies.closer_than(config.NOVA_SEES, u), goal)
             elif u.type_id == U.ZEALOT:
                 ground = near.filter(lambda e: not e.is_flying)
+                if met is not None:
+                    ground = ground.filter(lambda e: e.tag in met or e.distance_to(u) < config.PVP_ZEALOT_REACH)
                 u.attack(ground.closest_to(u) if ground else goal)
             elif u.type_id == U.ARCHON:
                 u.attack(self._makers_first(near).closest_to(u) if near else goal)
