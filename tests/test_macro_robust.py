@@ -53,10 +53,11 @@ def gas_order(ours=(), theirs=()):
     """The geyser a probe is sent to, if any."""
     macro, sent = Macro.__new__(Macro), []
     macro.live_gases, macro.gas_target, macro.hot = lambda: len(ours), lambda: 2, lambda place: False
+    macro.gas_bases = lambda: [HOME]
     probe = SimpleNamespace(build_gas=sent.append)
     macro.bot = SimpleNamespace(
         time=400.0, vespene=0, can_afford=lambda what: True, worker_en_route_to_build=lambda what: 0,
-        townhalls=Things([HOME]), vespene_geyser=Things(GEYSERS), gas_buildings=Things(ours), enemy_structures=Things(theirs),
+        vespene_geyser=Things(GEYSERS), gas_buildings=Things(ours), enemy_structures=Things(theirs),
         economy=SimpleNamespace(pick_worker=lambda where: probe, closed=set(), raided=set()))
     done = asyncio.run(macro.assimilators())
     assert done == bool(sent)

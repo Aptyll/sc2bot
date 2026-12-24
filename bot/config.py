@@ -49,6 +49,10 @@ WORKERS_PER_PATCH = 2             # 3rd worker on a patch gives much less
 WORKERS_PER_GAS = 3
 # More gas, only in games with mid-game tech: stalkers alone did no better with the extra gas (research/mid-game-units.md).
 REFILL_GAS_FROM = 330              # from here mineral probes move to geysers that are short (before, new probes fill them)
+NEXUS_SECONDS = 71.4
+GAS_AHEAD = _number("BULWARK_GAS_AHEAD", 28)     # assimilators (21 s, and the probe has to walk) start this long before the nexus of their base
+                                   # is done. 0: after it
+THIRD_BASE_GAS = 310 if GAS_AHEAD else 330       # from here the third base gets its two: before, 400+ gas lay unused
 MORE_GAS_FROM = 540                # from here extra geysers are taken while minerals pile up and gas is short...
 MORE_GAS_MINERALS = 800            # ...with at least this many minerals banked
 MAX_GASES = 12
@@ -159,6 +163,7 @@ FOURTH_AFTER_FIGHT = _flag("BULWARK_FOURTH_AFTER_FIGHT", True)
 FOURTH_LEAD = 1.3                 # our army is worth this many times theirs...
 FOURTH_AT_LATEST = 9 * 60         # ...or it is this late...
 FOURTH_BANK = 1000                # ...or there is money for units too
+FOURTH_NEAR_FULL = 550            # ...or, against Terran near full supply, for the nexus and a stalker: zealots don't get it there
 BEATEN_WINDOW = 20.0              # seconds: over this time...
 BEATEN_SHARE = 0.2                # ...we lost this share of the army...
 BEATEN_MIN_LOSS = 300             # ...at least this much, and more than we killed
@@ -1155,8 +1160,11 @@ PVT_BLINK_AT_LATEST = 6 * 60 + 10     # Twilight Council and Blink wait for colo
 PVT_FORGE_AFTER = 2 if PVT_EARLY else 0         # the forge waits until this many colossi are out or on their way...
 PVT_FORGE_AT_LATEST = 6 * 60                    # ...or until this second
 PVT_COLOSSI = 6
-PVT_COLOSSI_FIRST = 4 if PVT_SPLASH else 0      # this many before immortals and colossi take turns...
-PVT_ARMORED = 0.65                # ...unless this much of their ground army is armored: that is what immortals are for
+# This many before immortals and colossi take turns, unless this much of their ground army is armored: then from the start. A person
+# makes as many marauders as marines (0.65). Against that army three colossi and three immortals beat every other use of the same gas
+# in staged fights, and only against marauders without marines were more immortals better. With 4 and 0.65 the plan changed at 6:35.
+PVT_COLOSSI_FIRST = 3 if PVT_SPLASH else 0
+PVT_ARMORED = 0.8
 PVT_ARMORED_MIN_EVIDENCE = 2000.0
 PVT_WAIT_FOR_BAY = 47.0 if PVT_EARLY else 25.0     # no immortal in the last seconds before the bay stands: with chrono boost it
                                   # takes 26, and its gas is half a colossus

@@ -238,7 +238,7 @@ def spender(minerals, saving=None, reserve=0, beaten=False, outmatched_at=-999.0
     costs = {U.PROBE: 50, U.PHOENIX: 150, U.NEXUS: 400}
     m.bot.can_afford = lambda t: m.bot.minerals >= costs[t]
     m.bot.can_spend = lambda t: m.bot.minerals - costs[t] >= reserve
-    m.bot.army = SimpleNamespace(beaten=beaten, outmatched_at=outmatched_at, rush=NO_RUSH, waiting_production=0)
+    m.bot.army = SimpleNamespace(beaten=beaten, outmatched_at=outmatched_at, rush=NO_RUSH, waiting_production=0, gas_units_only=lambda: False)
     m.bot.townhalls = SimpleNamespace(ready=[1])
     return m
 
@@ -831,10 +831,11 @@ def test_no_pylon_at_a_new_base_while_a_rush_is_there():
     assert not asked(contested=lambda spot, r: True)
 
 
-def next_base(time, army, signals=(), bases=2, probes=60, minerals=450, theirs=0):
+def next_base(time, army, signals=(), bases=2, probes=60, minerals=450, theirs=0, near_full=False):
     """Does the bot want one more nexus? army: our army supply, theirs: what we think their army is worth."""
     m = spender(minerals)
     m.bot.army.units, m.bot.army.value = lambda: [], lambda units: 80 * army
+    m.bot.army.gas_units_only = lambda: near_full
     m.bot.scouting.army_estimate = lambda: theirs
     m.bot.time = time
     m.count = lambda t: bases
@@ -871,6 +872,26 @@ def test_units_before_the_fourth_base_when_their_army_is_as_big_as_ours():
     assert next_base(435, 62, bases=3, theirs=4500, minerals=config.FOURTH_BANK)     # enough for both
     assert next_base(config.FOURTH_AT_LATEST, 62, bases=3, theirs=6000)              # the main runs dry at 10:00
     assert next_base(300, 25, theirs=2500)                                           # the third is another question
+
+
+def test_the_fourth_base_comes_from_minerals_that_buy_no_good_unit():
+    # Against Terran near full supply no more zealots are made: 600 to 1,100 minerals lay unused from 8:00 to 8:40.
+    assert next_base(480, 84, bases=3, theirs=6000, minerals=config.FOURTH_NEAR_FULL, near_full=True)
+    assert not next_base(480, 84, bases=3, theirs=6000, minerals=config.FOURTH_NEAR_FULL)
+    assert not next_base(480, 84, bases=3, theirs=6000, minerals=400, near_full=True)      # a stalker first
+
+
+@pytest.mark.parametrize("time, seconds_left, threat, geysers", [
+    (config.THIRD_BASE_GAS, config.GAS_AHEAD - 1, False, 6), (config.THIRD_BASE_GAS, config.GAS_AHEAD + 1, False, 4),
+    (config.THIRD_BASE_GAS - 1, 5, False, 4), (config.THIRD_BASE_GAS, 5, True, 4)])
+def test_the_assimilators_of_a_new_base_are_done_with_its_nexus(time, seconds_left, threat, geysers):
+    m = macro(200, time=time)
+    m.bot.scouting.read.response.rushed = False
+    m.bot.army.rush = SimpleNamespace(imminent=False, air=False)
+    halls = [SimpleNamespace(build_progress=1.0)] * 2, [SimpleNamespace(build_progress=1 - seconds_left / config.NEXUS_SECONDS)]
+    m.bot.townhalls = SimpleNamespace(amount=3, ready=halls[0], not_ready=halls[1])
+    m.colossi_early, m.under_threat, m.bot.supply_used, m.bot.vespene, m.bot.midgame_tech = lambda: False, lambda: threat, 90, 100, False
+    assert m.gas_target() == geysers
 
 
 def test_no_forge_and_no_stargate_with_half_the_usual_army():

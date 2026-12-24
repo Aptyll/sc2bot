@@ -554,7 +554,8 @@ class Macro:
         if plan is None or self.no_time_for_colossi() or bot.army.army_supply() < enough:
             return None
         if not self.units_first() or self.time_for_splash():
-            if bot.pvt is not None and bot.pvt.first and self.count(U.ROBOTICSBAY) and self.count(U.ROBOTICSFACILITY) < bot.pvt.robos:
+            if (bot.pvt is not None and bot.pvt.first and self.count(U.ROBOTICSBAY) and self.count(U.ROBOTICSFACILITY) < bot.pvt.robos
+                    and bot.scouting.incoming_army() is None):      # its first unit is out 75 s from now: too late for the fight that comes
                 return U.ROBOTICSFACILITY
             bay = bot.structures(U.ROBOTICSBAY)
             if (plan.bay and plan.colossi and not self.count(U.ROBOTICSBAY) and not self.small_army()
@@ -622,11 +623,23 @@ class Macro:
             robo(AbilityId.CANCEL_LAST)
             log.info("[%s] no observer against hidden enemies: %s cancelled", bot.time_formatted, robo.orders[0].ability.id.name)
 
+    def second_observer_due(self) -> bool:
+        """One goes with the army, one stays at home. Against Terran, when an early Starport is all we have seen, two colossi come
+        before it: in two practice games it stood in their way, and the second colossus was out at 6:52 and 7:15 instead of 6:30."""
+        from bot.build_read import CLOAK_UNITS
+
+        bot, plan = self.bot, self.bot.pvt
+        if bot.time > config.SECOND_OBSERVER_FROM:
+            return True
+        if not bot.scouting.read.response.need_detection:
+            return False
+        colossi_first = config.PVT_EARLY and plan is not None and plan.first > 0 and self.colossi() < config.PVT_FORGE_AFTER
+        return not colossi_first or any(t in bot.scouting.first_seen for t in CLOAK_UNITS)
+
     def train_robo(self) -> None:
         bot = self.bot
         resp = bot.scouting.read.response
-        self._observers_wanted = 2 if (resp.need_detection and not self.colossi_come_first()
-                                       or bot.time > config.SECOND_OBSERVER_FROM) else 1
+        self._observers_wanted = 2 if self.second_observer_due() else 1
         self._free_a_robo()
         # Against Protoss an immortal comes before the observer, unless something cloaked is about or there is no gas for it. A few
         # come before the prism.
@@ -852,15 +865,22 @@ class Macro:
             return 1 if bot.supply_used < 20 or (config.CORE_BEFORE_GAS and not self.count(U.CYBERNETICSCORE)) else 2
         if bot.time < 270:
             return early or 3  # 4 gases this early floated 400+ gas while minerals sat near zero
-        if self.bases == 2 or bot.time < 330:
+        if self.bases == 2 or bot.time < config.THIRD_BASE_GAS:
             return 4
-        target = min(8, 2 * bot.townhalls.ready.amount)
+        target = min(8, 2 * len(self.gas_bases()))
         # Late in the mid game 2,000-9,000 minerals sat in the bank with gas near zero: take more geysers then.
         gas_short = bot.vespene < (max(300, bot.minerals // 2) if config.BANK_GAS else 300)
         if ((bot.midgame_tech or config.BANK_GAS) and bot.time > config.MORE_GAS_FROM
                 and bot.minerals > config.MORE_GAS_MINERALS and gas_short and all(g.is_ready for g in bot.gas_buildings)):
             target = max(target, self.live_gases() + 1)
         return min(config.MAX_GASES, target)
+
+    def gas_bases(self) -> list[Unit]:
+        """Bases whose geysers we take, also one whose nexus will stand when the assimilators do. Ordered after the nexus, they
+        were done 30 to 50 seconds after it, and from 6:00 on gas is what our army waits for."""
+        halls = self.bot.townhalls
+        soon = [n for n in halls.not_ready if (1 - n.build_progress) * config.NEXUS_SECONDS < config.GAS_AHEAD]
+        return [*halls.ready, *(soon if soon and not self.under_threat() else [])]
 
     def gas_is_free(self) -> bool:
         """One base with more probes than its minerals need, and the core is nearly there: two full geysers cost next to nothing."""
@@ -988,6 +1008,8 @@ class Macro:
     def fight_before_fourth(self) -> bool:
         """Their army is about as strong as ours: units now, the fourth nexus after the fight."""
         bot = self.bot
+        if bot.minerals >= config.FOURTH_NEAR_FULL and bot.army.gas_units_only():
+            return False     # in practice games 600 to 1,100 minerals lay unused from 8:00 on, and the nexus came 30 to 40 s later
         return (config.FOURTH_AFTER_FIGHT and bot.time < config.FOURTH_AT_LATEST and bot.minerals < config.FOURTH_BANK
                 and bot.army.value(bot.army.units()) < config.FOURTH_LEAD * bot.scouting.army_estimate())
 
@@ -1527,7 +1549,7 @@ class Macro:
             return False
         if bot.time < 300 and bot.gas_buildings and bot.vespene > config.EARLY_GAS_BANK:
             return False  # minerals are what the first units are short of
-        for nexus in bot.townhalls.ready:
+        for nexus in self.gas_bases():
             if nexus.tag in bot.economy.closed | bot.economy.raided:
                 continue      # enemies in its mineral line
             for geyser in bot.vespene_geyser.closer_than(10, nexus):
