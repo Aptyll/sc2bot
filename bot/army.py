@@ -124,7 +124,7 @@ PICKET_OFFSET = 7
 ROLES_OF = {
     "strike": {"strike"}, "home_guard": {"homeguard"}, "runby": {"runby"}, "spies": {"spy"}, "worms": {"worm"}, "hunters": {"hunt"},
     "rovers": {"rover"}, "pickets": {"picket"}, "vision": {"tower", "poke"}, "walk_home": {"homeward"}, "early_posts": {"guard"},
-    "gate": {"gate"}, "airwatch": {"airwatch"}, "shipwatch": {"shipwatch"}, "drops": {"dropguard"},
+    "gate": {"gate"}, "airwatch": {"airwatch"}, "shipwatch": {"shipwatch"}, "drops": {"dropguard"}, "four_gate": {"fourgate"},
 }
 
 

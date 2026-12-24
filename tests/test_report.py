@@ -5,7 +5,7 @@ from types import SimpleNamespace as NS
 
 from bot.build_read import Signal
 from bot.report import FOR_ERRORS, LONGEST, MOST, Report, build_commit, clock
-from tests.stand_ins import NO_SHIPS
+from tests.stand_ins import NO_FOUR_GATE, NO_SHIPS
 from tools.ladder_status import our_tags
 
 
@@ -16,7 +16,7 @@ def fake_bot(**changes):
               airwatch=NS(formed=0), shipwatch=NO_SHIPS, drops=NS(count=0))
     bot = NS(time=0.0, errors={}, scouting=NS(read=NS(signals=set())), stats=lambda: stats, army=army,
              safety=NS(left=2), macro=NS(units_first_seconds=60.4, held_for=0.0), unblock=NS(times=0),
-             prism=NS(front=NS(brought=0)))
+             prism=NS(front=NS(brought=0)), opponent_id=None, four_gate=NO_FOUR_GATE)
     bot.__dict__.update(changes)
     return bot
 

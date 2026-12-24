@@ -1,18 +1,19 @@
-"""Four gateways on one base: an attack at 3:20 against a Zerg who takes three bases before there is an army.
+"""Three gateways on one base: an attack at 3:20 on a Zerg who takes three bases before he has an army. Only against Atlas so far.
 
 Why this exists (2026-12-24). Atlas, the best bot on the ladder, beat us 6 times out of 6. It has 3 hatcheries at 1:35, 28 drones at
-3:00, 68 at 6:00 and 88 at 7:30, and we never have more than 66 probes. Of 1,130 games that Protoss bots played against it since October
-they won 7 in 100. One plan stands out: Xena's four gateways on one base, 8 wins of 16. With 9 Stalkers at 3:20 and 13 at 4:00 it meets
-two to four queens and 9 to 25 zerglings, half of them without their speed upgrade (3:38). research/atlas.md has the numbers.
+3:00, 68 at 6:00 and 88 at 7:30, and we never have more than 66 probes. Of the 1,476 games that Protoss bots played against it since
+October they won 113. One early plan stands out: Xena's gateways on one base, 8 wins of 15, all with 13 Stalkers by 4:00. At that time
+Atlas has two to four queens and 9 to 25 zerglings, half of them without their speed upgrade (3:38). research/atlas.md has the numbers.
 
-What the recordings of those 16 games say about how to do it:
+What the recordings of these games say about how to do it:
 - Atlas goes in once it has about three zerglings for each of our Stalkers (a queen counts as four). Under two it never does: it circles
   10 to 14 steps away and lets its bases die.
-- In every won game the queens fell first, one by one from 3:22 on, the third hatchery fell at 3:48 to 4:05 and the second one by 4:50.
-- The lost ones were lost in a single fight around 4:00: 8 to 10 Stalkers, not together, against 25 to 39 zerglings and all the queens.
+- In the won games the third hatchery fell at 3:48 to 4:05 and the second one at 4:25 to 5:05, and at most 5 Stalkers died before 4:30.
+- The lost ones were lost in a single fight around 4:00 to 4:30, in which 8 to 14 Stalkers died.
 
-So: everybody stays in one group, whoever comes close is shot first, then drones, queens and hatcheries, closest base first. When they are
-about to be strong enough the group steps back to the next Stalkers. Our second base follows behind the attack.
+So: everybody meets on the way, out of their sight, where a pylon brings the new units. Then the group goes for the third base together.
+While the guns reload it steps back from zerglings, and when they are about to be strong enough it goes back to the next Stalkers. Our
+second base follows behind the attack.
 
 And two of our probes take both geysers in their main at the same moment (GasSteal). Atlas begins its own at 1:03. Taking one of them is
 worthless: since November its drone takes the other one a second later. In the only game since then in which both were gone its
@@ -100,7 +101,8 @@ class GasSteal:
         self.bot = bot
         self.jobs: dict[int, Point2] = {}      # probe -> its geyser
         self.over = False
-        self.taken = 0
+        self.taken = 0                         # how many of their geysers we asked for...
+        self.stood = 0                         # ...and got
         self._places: dict[Point2, Point2] = {}    # geyser -> where the probe waits
         self._at = -9.0
 
@@ -130,8 +132,9 @@ class GasSteal:
             self._end("a probe died" if any(p is None for p in probes.values()) else "too late")
             return
         if self.taken:
-            if self._standing() >= 2 or bot.time - self._at > 3:
-                self._end(f"{self._standing()} of their geysers taken")
+            self.stood = self._standing()
+            if self.stood >= 2 or bot.time - self._at > 3:
+                self._end(f"{self.stood} of their geysers taken")
             return
         ready = all(probes[t].distance_to(self._wait_at(g)) < 1.2 for t, g in self.jobs.items())
         if ready and bot.minerals >= 150:
@@ -199,7 +202,7 @@ class FourGate:
         self._last_order = -9.0
         self._said = -99.0
         self._back = False                 # stepping back to meet the next Stalkers
-        self._halls_killed = 0
+        self.halls_killed = 0
         self._hall_spots: list[Point2] = []
         self._aim: dict[int, tuple[int, float]] = {}
         self.fast_lings = False            # their zerglings have their speed
@@ -209,7 +212,6 @@ class FourGate:
         self._sent: set[int] = set()       # units that have left our base
         self._third_gone = False           # their third base is dead or was never there
         self._gathered = False             # the first group is together at the meeting place
-        self._join: Point2 | None = None   # where the others are, if some are close by
 
     # ----------------------------------------------------------------- start --
     def on_start(self) -> None:
@@ -218,7 +220,7 @@ class FourGate:
         self.opening = self.attacking = self.on
         self.steal.over = not (self.on and config.GAS_STEAL)
         if self.on:
-            log.info("four gate: one base, four gateways, attack at 3:20 (opponent %s)", bot.opponent_id)
+            log.info("four gate: one base, three gateways, attack at 3:20 (opponent %s)", bot.opponent_id)
 
     def hide(self) -> None:
         """Called first in every step. The rest of the bot takes every building of ours for a part of a base: probes would walk to the gas in
@@ -420,7 +422,7 @@ class FourGate:
         t = self.bot.time
         if t < config.FOUR_GATE_NEXUS_FROM:
             return False
-        return self._halls_killed >= 1 or t >= config.FOUR_GATE_NEXUS_AT
+        return self.halls_killed >= 1 or t >= config.FOUR_GATE_NEXUS_AT
 
     # ------------------------------------------------------- the forward pylon --
     def _lead_builder(self) -> None:
@@ -521,7 +523,7 @@ class FourGate:
         if bot.time < config.FOUR_GATE_OVER_FROM:
             return False
         halls = [s for s in bot.scouting.structures.values() if s.type_id in TOWNHALLS]
-        if not halls and self._halls_killed:
+        if not halls and self.halls_killed:
             return True
         return our_strength([(u.type_id, share_left(u)) for u in group]) < 0.5 * self._known_strength()
 
@@ -533,25 +535,21 @@ class FourGate:
         now = [s.position for s in self.bot.scouting.structures.values() if s.type_id in TOWNHALLS and s.type_id not in FLYING_HALLS]
         for p in self._hall_spots:
             if all(p.distance_to(q) > 3 for q in now):
-                self._halls_killed += 1
-                log.info("[%s] four gate: their base at %s is gone (%d)", self.bot.time_formatted, p.rounded, self._halls_killed)
+                self.halls_killed += 1
+                log.info("[%s] four gate: their base at %s is gone (%d)", self.bot.time_formatted, p.rounded, self.halls_killed)
         self._hall_spots = now
 
     def _foes(self, where: Point2, reach: float) -> list[Unit]:
         return [e for e in self.bot.army.enemy_fighters() if e.type_id not in WORKERS and e.distance_to(where) < reach]
 
-    @staticmethod
-    def _packs(group: list[Unit]) -> list[list[Unit]]:
-        """Units that stand together, the biggest pack first: everybody has somebody of his pack close by."""
-        left, packs = list(group), []
+    def _packs(self, group: list[Unit]) -> list[list[Unit]]:
+        """Units that stand together, the biggest pack first."""
+        reach, left, packs = config.FOUR_GATE_BALL, list(group), []
         while left:
-            pack = [left.pop()]
-            for u in pack:              # grows while we walk through it
-                close = [v for v in left if u.distance_to(v) < config.FOUR_GATE_BALL]
-                pack += close
-                left = [v for v in left if v not in close]
-            packs.append(pack)
-        return sorted(packs, key=len, reverse=True)
+            head = max(left, key=lambda u: sum(u.distance_to(v) < reach for v in left))
+            packs.append([u for u in left if head.distance_to(u) < reach])
+            left = [u for u in left if head.distance_to(u) >= reach]
+        return packs
 
     def _at_home(self, group: Units) -> list[Unit]:
         """Those that haven't left our base yet. They wait for each other behind the door: alone on the way they would be caught."""
@@ -605,28 +603,10 @@ class FourGate:
             log.info("[%s] four gate: %d of %d together at %s (holds %.0f), %.0f zerglings' worth near, %d on us, base %s%s", bot.time_formatted, len(ball),
                      all_of_us, middle.rounded, ours, theirs, touched, "unknown" if hall is None else f"{hall.rounded} {middle.distance_to(hall):.0f} away",
                      ", stepping back" if self._back else "")
-        # The others: when half as many as we are here are close by, both sides walk to each other first.
-        rest = [(Point2.center([u.position for u in pack]), pack) for pack in packs[1:]]
-        near = [(m, pack) for m, pack in rest if m.distance_to(middle) < config.FOUR_GATE_JOIN]
-        self._join = max(near, key=lambda q: len(q[1]))[0] if near else None
-        apart = sum(len(pack) for _, pack in near) >= config.FOUR_GATE_APART * len(ball)
-        if self._join is not None and (apart or self._back):
-            goal = self._join
-        elif self._back or not self._together(ball, out, middle):
-            goal = self.meeting
-        else:
-            goal = hall or bot.enemy_start_locations[0]
-        self._control(ball, middle, goal, foes, back=self._back or apart)
-        for m, pack in rest:
-            self._catch_up(pack, m, middle)
-
-    def _catch_up(self, pack: list[Unit], middle: Point2, ball: Point2) -> None:
-        """Later ones walk over to the others, but not into a crowd that they can't hold."""
-        between = [e for e in self._foes(middle, 16) if e.distance_to(ball) > 9]
-        if middle.distance_to(ball) > 12 and self._worth(between) > self._holds(pack, middle):
-            self._walk(pack, self.home_door if middle.distance_to(self.meeting) > 12 else ball)
-        else:
-            self._walk(pack, ball)
+        goal = self.meeting if self._back or not self._together(ball, out, middle) else hall or bot.enemy_start_locations[0]
+        self._control(ball, middle, goal, foes, back=self._back)
+        for pack in packs[1:]:
+            self._catch_up(pack, middle)
 
     def _together(self, ball: list[Unit], out: list[Unit], middle: Point2) -> bool:
         """It goes on from the meeting place once enough of us are there."""
@@ -636,6 +616,15 @@ class FourGate:
                 self._gathered = True
                 log.info("[%s] four gate: %d of %d are at the meeting place, on to %s", self.bot.time_formatted, len(ball), len(out), self.thirds[0].rounded)
         return self._gathered
+
+    def _catch_up(self, pack: list[Unit], ball: Point2) -> None:
+        """Later ones walk over to the others, but not into a crowd that they can't hold."""
+        middle = Point2.center([u.position for u in pack])
+        between = [e for e in self._foes(middle, 16) if e.distance_to(ball) > 9]
+        if middle.distance_to(ball) > 12 and self._worth(between) > self._holds(pack, middle):
+            self._walk(pack, self.home_door)
+        else:
+            self._walk(pack, ball)
 
     def _next_hall(self, middle: Point2) -> Point2 | None:
         """Their third base first, also before anybody has seen it, then the closest one on foot. The one we are at until it is dead."""
@@ -698,8 +687,7 @@ class FourGate:
         near = [e for e in biters if e.distance_to(middle) < 13]
         if not near:
             return None
-        there = self._join or self.meeting
-        home = (there - middle).normalized if there.distance_to(middle) > 3 else None
+        home = (self.meeting - middle).normalized if self.meeting.distance_to(middle) > 3 else None
         key = min(u.tag for u in ball)
         was, at = self._ways.get(key, (None, -9.0))
         was = was if now - at < 1.5 else None
