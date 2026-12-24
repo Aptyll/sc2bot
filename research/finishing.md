@@ -98,8 +98,8 @@ killed 9,150 for 17,025 lost by 17:51, again no winner at 18:00. The old bot had
 smaller (6,900 instead of 9,100), and killed 29,000 for 16,000 from there on. So the good moment is early, and with even
 armies later on a bank alone does not win the fight.
 
-**All changes of 2026-12-24 together** (fight judge, recall, packs, spending, probes that run, this one) played three of the
-copies again, same strength and seed. This is one game each and says nothing about which change did it:
+**Together with the other changes that were live by then** (fight judge, recall, packs, spending, probes that run; main 76928fa)
+the bot played three of the copies again, same strength and seed. This is one game each and says nothing about which change did it:
 
 | Copy of | Bot from before | Killed / lost | This change alone | Killed / lost | All together | Killed / lost |
 | --- | --- | --- | --- | --- | --- | --- |
