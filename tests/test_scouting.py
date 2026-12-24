@@ -152,3 +152,14 @@ def test_the_first_few_in_front_of_our_base_are_no_look_at_their_army():
     assert not memory.army_over_there()
     memory.army_book[2] = Sighting(U.IMMORTAL, THEIR_NATURAL, 150.0, 375.0)
     assert memory.army_over_there()
+
+
+def test_who_fights_at_another_base_is_not_on_the_way_here():
+    memory = scouting(race=Race.Protoss)
+    memory.pace = lambda type_id: 4.0
+    now, here = memory.bot.time, OUR_NATURAL
+    near, far = here.offset((30, 0)), here.offset((60, 0))
+    memory.army_book = {1: Sighting(U.STALKER, near, now, 175.0), 2: Sighting(U.IMMORTAL, far, now - 5, 375.0),
+                        3: Sighting(U.STALKER, near, now - 10, 175.0), 4: Sighting(U.STALKER, far, now - 50, 175.0)}
+    assert memory.elsewhere(here, 30.0) == 550.0            # the third had the time to walk here, the fourth was seen too long ago
+    assert memory.elsewhere(here, 30.0, soon=6.0) == 375.0          # the first one will be here by then

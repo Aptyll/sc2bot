@@ -359,7 +359,7 @@ class Posts:
                     half, target = answered.rest, answered.target
                     if target is None or not half:    # only a raid, and a squad deals with it
                         if half:
-                            a.stay(half, post, self.facing[g], g, tethered=not a.answer.on)
+                            a.stay(half, post, self.facing[g], g, tethered=a.stands_fast())
                         continue
                 a._micro(half, target, post, name=f"half {g + 1}")
                 continue
