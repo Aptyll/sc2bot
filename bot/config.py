@@ -334,6 +334,12 @@ HALLUCINATION_MIN_GAP = 8.0       # never two casts closer than this
 # vision instead of batteries and cannons) whose phoenixes watch the counterattack routes. The extra two only
 # while the fighting army is healthy (see Army.sentries_scheduled): after a lost fight, stalkers come first.
 SENTRY_SCHEDULE = [(150, 1), (270, 2), (345, 3), (420, 4), (500, 5)]
+# The second one earlier when 200 gas lies unused, as in nearly every game from 3:10 to 4:20. The first scout is gone at 4:19 and
+# the next came at 5:11: 50 s without a look at their army, just when early attacks set out.
+SECOND_SENTRY = _flag("BULWARK_SECOND_SENTRY", True)
+SECOND_SENTRY_FROM = 190
+SECOND_SENTRY_GAS = 200
+SCOUT_BEFORE_SHIELD_UNTIL = 330   # until then, with no attack in sight, all their energy goes into scouting
 SCOUT_SENTRIES = 3                # sentries always kept for scouting; more only with a healthy army
 WATCH_FROM_SENTRIES = 4           # with this many, a second hallucinated scout watches the counterattack routes
 SCOUT_MAIN_LOOKS = 4              # places in the enemy main a scout visits, spread so that together they show all of it
@@ -437,6 +443,26 @@ REGROUP_FAR = 45.0
 REGROUP_MOVE_ON = 17.0            # ...and decide again when they get this close
 REGROUP_EVACUATE = 22.0           # probes leave a base we don't hold when they are this close to it
 REGROUP_COUNT_RADIUS = 40.0       # their army: all fighters seen in the last 40 s this close to where the main group is
+# Cliffs (bot/cliffs.py): their army is close, but a cliff is in between and the way round is long.
+CLIFFS = _flag("BULWARK_CLIFFS", True)
+CLIFF_FROM = 6 * 60
+CLIFF_EVERY = 0.4                 # seconds between two looks
+CLIFF_NEAR = 34.0                 # their units this close in a straight line, seen in the last...
+CLIFF_MEMORY = 4.0                # ...seconds
+CLIFF_MIN_UNITS = 8               # of ours that stand together
+CLIFF_MIN_VALUE = 400             # of theirs
+CLIFF_DETOUR = 1.35               # a cliff is in between when the walk is this many times the straight line...
+CLIFF_EXTRA = 4.0                 # ...and this much more...
+CLIFF_LEAST = 24.0                # ...and at least this long
+CLIFF_SLACK = 0.85                # once it is, all three are this much lower
+CLIFF_DOOR = 20.0                 # they are at a base when their walk to it is shorter than this
+CLIFF_SECONDS = 25.0              # wait for them at a base at most this long
+CLIFF_FORGET = 10.0               # after this long without one, the next is a new one
+CLIFF_BEFORE_BASE = 4.0           # wait this far in front of the nexus, as they see it...
+CLIFF_ROOM = 5.0                  # ...anywhere this close to that point
+CLIFF_STEP = 14                   # going round: everybody walks to a point this far ahead of the main group...
+CLIFF_VIA_SECONDS = 5.0           # ...chosen anew after this long at the latest
+CLIFF_SAME = 16.0                 # a target this close to the middle of their group means that group
 # Recall (bot/recall.py): a Nexus brings a group home at once.
 RECALL = _flag("BULWARK_RECALL", True)
 RECALL_FROM = 6 * 60
@@ -729,6 +755,9 @@ DEFAULT_MIX = {"stalker": 0.80, "zealot": 0.10, "sentry": 0.10}
 TWILIGHT_TIME = 2 * 60 + 45
 BLINK_MIN_ARMY = 8                # army supply that must stand before twilight/Blink: attacks land from 3:40 on
 CHARGE_TIME = 9 * 60              # Charge after Blink, once zealots join in numbers
+# Spare minerals now make zealots while gas is short: 13 to 18 of them at 8:00 in quiet games, and Charge was done at 10:35.
+CHARGE_FOR_ZEALOTS = _flag("BULWARK_CHARGE_FOR_ZEALOTS", True)
+CHARGE_ZEALOTS = 8                # with this many, Charge follows Blink directly
 
 # Late game robotics units (immortals, colossi) on top of the gateway army.
 LATE_TECH = True

@@ -33,6 +33,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/combat.py` | Judges a fight from damage and hit points, and picks one answer for the whole army: fight, hold, or fall back together. Off by default (`BULWARK_GATHER=1`): no gain in tests. |
 | `bot/strike.py` | The mid-game attack: when to go, which base, when to come home, reinforcements. |
 | `bot/regroup.py` | **An army in parts meets first:** when we would join a fight at home one group after the other, it compares that with meeting at another base for some seconds. New units follow a whole-army attack in groups of 8. |
+| `bot/cliffs.py` | **An army behind a cliff:** when they are close but the way round is long, the army waits at the base they will come to, or goes round in one piece. |
 | `bot/recall.py` | **The Nexus brings a group home at once:** a strike or a called-off attack, when they are needed at home or being chased. |
 | `bot/warpin.py` | Picks the pylon from which new units reach the army first: 3.8 s next to a nexus or gateway, 11.4 s elsewhere. |
 | `bot/dodge.py` | Gets units out of storms, ravager and disruptor shots and nukes. Runs last in every step and overrules everything else. Results: `research/dodging.md`. |
@@ -52,7 +53,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   been started is cancelled once we find them (`research/early-scouting.md`). No probe harass (dropped 2026-12-21: not worth the probes).
   Against a known Protoss the nexus waits for a second gateway (PvP).
 - **Mid game (herO's skeleton, see `research/pro-study/hero.md`):** third nexus ~3:45-4:00,
-  twilight once 8 army supply stands (~3:30) and Blink first against every race (Charge from 9:00, against Protoss 6:30), forge and +1 weapons ~4:30, gateways scale with
+  twilight once 8 army supply stands (~3:30) and Blink first against every race (Charge from 9:00, against Protoss or with 8 zealots 6:30), forge and +1 weapons ~4:30, gateways scale with
   probes to ~10, robo ~5:30 for an observer and the logistics prism (against Protoss 3:50, for immortals; robo and observer first when a starport tech lab, a very early
   starport, a dark shrine or an invisible unit is seen), fourth ~7:00, second forge.
 - **Natural wall:** pylon at the natural's choke once two gateways are down (~2:05), the third gateway beside
@@ -66,7 +67,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 - **Upgrades:** first forge ~4:40 (weapons), second forge at 6:00 (armor) so both run together.
 - **No static defense** (Noah, 2026-12-22): no batteries or cannons; vision instead. `BULWARK_STATIC_DEFENSE=1` brings the old natural 2 batteries + 1 cannon, other bases 1 + 1 back for A/B tests. A read of danger adds
   batteries/cannons at the natural, holds the next expansion and adds gateways.
-- **Sentries:** 1 with the core, 2 by 4:30, 3 by ~5:45, so from ~7:00 a hallucinated phoenix is always scouting the enemy half. A 4th and 5th (7:00, 8:20) only while the army is healthy (6 other units per sentry, not under threat); from the 4th on every second phoenix watches the counterattack routes instead of their side. From 2 sentries on one always keeps 75 energy for Guardian Shield.
+- **Sentries:** 1 with the core, 2 by 4:30 (from 3:10 when 200 gas lies unused), 3 by ~5:45, so from ~7:00 a hallucinated phoenix is always scouting the enemy half. A 4th and 5th (7:00, 8:20) only while the army is healthy (6 other units per sentry, not under threat); from the 4th on every second phoenix watches the counterattack routes instead of their side. From 2 sentries on one always keeps 75 energy for Guardian Shield, but not before 5:30 while nothing attacks: scouting comes first.
 - **Stargate ~5:00** (4:00 if air or drop units are seen) for 2 phoenix guards. Not against Zerg, see the next point.
 - **Against Zerg, stalkers first** (from 4:00): no zealots, phoenix guards, early robotics, second forge or prism until
   about 9:00. That gives 28 instead of 20 stalkers at 7:00, when the first flood of zerglings and roaches comes. A Stargate
@@ -110,6 +111,9 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   - *Recall* (`bot/recall.py`): for 50 energy a nexus brings up to 18 or so units home in 3.6 seconds. Used for groups of 8 or
     more that are called home or chased, when that saves 5 seconds or more. Of a bigger group only a part comes, if that is enough
     for home to hold. From 7:30 the nexus at the army keeps 50 energy for it, from 9:00 every nexus does. `BULWARK_RECALL=0`.
+  - *Cliffs* (`bot/cliffs.py`, from 6:00): their army can be 20 cells away in a straight line and 40 on foot, like below our 4th base on Ley
+    Lines. While a cliff is in between, the army waits up to 25 seconds at the base they are closest to on foot, and shoots what
+    comes in range. If they are already in a base or shell it, everybody goes round the same way. `BULWARK_CLIFFS=0`.
   - *Fighters first:* from 6:00, while our bases are attacked or a lost army is rebuilt, only one unit in seven is a sentry.
     `BULWARK_FIGHTERS_FIRST=0`.
 - **Strikes** (`bot/strike.py`; Noah, 2026-12-22): from 10:00, or 8:30 when the enemy is greedy (more bases than us, or

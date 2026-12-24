@@ -42,6 +42,7 @@ from bot import config
 from bot.airsupport import AIR_TYPES
 from bot.answer import Answer
 from bot.build_read import LIFTED, TOWNHALLS, WORKERS
+from bot.cliffs import Cliffs, Plan
 from bot.combat import Beating, Side, Stance, battery_hp, choose_point, decide, probes_needed, sentry_cap, strength_ratio
 from bot.engage import DIVE_TARGETS, Engage
 from bot.judge import Judge
@@ -168,6 +169,7 @@ class Army:
         self.packs = Packs(self)         # new units follow an attack in groups
         self.warpin = WarpIn(self)
         self.recall = Recall(self)       # a nexus brings a group home at once
+        self.cliffs = Cliffs(self)       # their army is below a cliff: wait, or all go round the same way
         self._leaving_until = -99.0      # an attack was just called off: everyone is on the way home...
         self._called_home = False        # ...because our bases are attacked
         self._home_fight_at = -99.0       # last time a real group of enemies was at our bases
@@ -522,9 +524,9 @@ class Army:
     def play_safe(self) -> None:
         """Something in here failed. It would fail again at every step and the army would stand still, so the newest parts
         are off for the rest of this game."""
-        if self.judge.enabled or self.answer.enabled or self.regroup.on or self.recall.on:
-            log.error("[%s] fight choices, regroup and recall off, the old rules from here on", self.bot.time_formatted)
-            self.judge.enabled = self.answer.enabled = self.regroup.on = self.recall.on = False
+        if self.judge.enabled or self.answer.enabled or self.regroup.on or self.recall.on or self.cliffs.on:
+            log.error("[%s] fight choices, regroup, recall and cliffs off, the old rules from here on", self.bot.time_formatted)
+            self.judge.enabled = self.answer.enabled = self.regroup.on = self.recall.on = self.cliffs.on = False
 
     # ---------------------------------------------------------------- step --
     async def step(self) -> None:
@@ -662,16 +664,21 @@ class Army:
         if not threats and bot.time - self._stance_at > 5:
             self.stance, self.strongpoint = Stance.HOLD, None
 
+        cliff = None
+        if self.mode is Mode.DEFEND and not pull_back and not self.regroup.active:
+            cliff = self.cliffs.look(army)
+            if cliff is not None and target.distance_to(cliff.them) < config.CLIFF_SAME:
+                target = cliff.goal
         if self.mode is Mode.DEFEND and known:
             self._going_to = target
         waiting = None
-        if self.mode is Mode.DEFEND and not config.GATHER:
+        if self.mode is Mode.DEFEND and not config.GATHER and cliff is None:
             army, waiting = self.regroup.split(army, known)
         if waiting:
             self._formation(waiting, self.regroup.point)
         if self.mode is Mode.DEFEND and bot.time < self._leaving_until:
             army = army.tags_not_in(self._recall_army(army, threats, target if pull_back else rally))
-        self._micro(army, target, rally, pull_back=pull_back)
+        self._micro(army, target, rally, pull_back=pull_back, cliff=cliff)
         self._observers(waiting or army, target)
 
     def _recall_army(self, army: Units, threats: Units, rally: Point2) -> set[int]:
@@ -1207,9 +1214,10 @@ class Army:
         return self.mode is Mode.ATTACK
 
     def _micro(self, army: Units, target: Point2, rally: Point2, away: bool = False, name: str = "army",
-               pull_back: bool = False) -> None:
+               pull_back: bool = False, cliff: Plan | None = None) -> None:
         """away: a strike group out on the map. The stance and leash of the home defence don't apply to it.
-        name: which group this is, for bot/judge.py. pull_back: this fight is not worth it, everyone leaves."""
+        name: which group this is, for bot/judge.py. pull_back: this fight is not worth it, everyone leaves.
+        cliff: their army is on the other side of one (bot/cliffs.py)."""
         bot = self.bot
         enemies = self.enemy_fighters()
         blink = bot.already_pending_upgrade(Up.BLINKTECH) == 1
@@ -1232,11 +1240,13 @@ class Army:
         if hidden:
             enemies = enemies.tags_not_in({e.tag for e in hidden})
             army = army.filter(lambda u: not self._keep_away(u, hidden, enemies))
-        self.engage.plan(army, enemies, target, blink and leash is None)
+        behind = cliff.behind if cliff is not None else frozenset()
+        self.engage.plan(army, enemies.tags_not_in(behind) if behind else enemies, target, blink and leash is None)
         gather = self.engage.gather
         if self.judge.on and gather is not None and self.judge.engaged(name):
             gather = None     # pulled out of a running fight to wait for the rest: 6 of 57 died in 5 s (Vesper 9:56)
-        if self.judge.on and gather is None and self.judge.closing_in(name, army, near_home=self.mode is Mode.DEFEND and not away):
+        if (self.judge.on and gather is None and cliff is None
+                and self.judge.closing_in(name, army, near_home=self.mode is Mode.DEFEND and not away)):
             self._close_in(army, enemies, target, rally, blink)
             return
         meet = self.judge.meeting_point(name, army) if self.judge.on and (away or self.mode is Mode.ATTACK) else None
@@ -1250,6 +1260,12 @@ class Army:
             near = enemies.closer_than(12, u)
             if leash is not None:
                 near = near.filter(lambda e: e.distance_to(leash) < config.STRONGPOINT_REACH or u.target_in_range(e))
+            if cliff is not None and u.type_id != U.HIGHTEMPLAR:
+                near = near.filter(lambda e: e.tag not in behind or u.target_in_range(e))
+                if cliff.hold and not near:
+                    if u.distance_to(target) > config.CLIFF_ROOM:
+                        u.move(target)
+                    continue
             if u.type_id == U.STALKER:
                 self._stalker(u, near, target, rally, blink)
             elif u.type_id == U.ZEALOT:
@@ -1797,6 +1813,8 @@ class Army:
         for t, count in config.SENTRY_SCHEDULE:
             if bot.time >= t:
                 n = count
+        if config.SECOND_SENTRY and n == 1 and bot.time >= config.SECOND_SENTRY_FROM and bot.vespene >= config.SECOND_SENTRY_GAS:
+            n = 2
         if bot.time < config.EARLY_ZEALOT_UNTIL and bot.macro.under_threat():
             # A rush is coming: units that shoot first, then one sentry for every three of them.
             return min(n, self.units().exclude_type(U.SENTRY).amount // 3)

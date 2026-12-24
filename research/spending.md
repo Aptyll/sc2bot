@@ -66,6 +66,15 @@ of them. The money went into gateways that it could not feed, or lay in the bank
 | Two of three probes leave the gas when an attack is read | Blink, robotics facility, sentry and stargate then waited for gas one after the other | They leave it when the attack is here. The stargate for phoenixes waits until 7:00 | `BULWARK_GAS_UNTIL_THEY_COME` |
 | Warpgates wait for gas on a full bank | All five idle from 5:12 to 5:58 on 300 to 750 minerals | From 250 spare minerals they make zealots, also early on | `BULWARK_NO_IDLE_GATES` |
 
+Three small ones came up when tonight's version was compared with last evening's on the same four games (same income, 14% more army
+at 7:00):
+
+| Leak | How big | Now | Switch |
+| --- | --- | --- | --- |
+| Gas lies unused before the first Blink | 200 to 340 from 3:10 to 4:20 in nearly every game, while the second sentry waited for 4:30 | It comes from 3:10 on when 200 gas is there | `BULWARK_SECOND_SENTRY` |
+| Nobody looks at their army from 4:21 to 5:13 | The second sentry's first energy was kept for Guardian Shield | It goes into a scout, unless an attack is read or here (`Recon._cast`) | the same |
+| Slow zealots | Zealots from spare minerals: 13 to 18 at 8:00 in quiet games, Charge done at 10:35 | With 8 zealots Charge follows Blink directly (`Macro.charge_due`) | `BULWARK_CHARGE_FOR_ZEALOTS` |
+
 "The army is being beaten" (`Army.beaten`) means one of two things. We lost a fifth of the army within 20 seconds, at least 300, and
 more than we killed. Or, from 6:00 to 7:30, the enemies seen in the last 40 seconds would beat our whole army, by damage
 and health. On paper the first rule was on for 32 s a game in the 14 recent wins and for 180 s in the 9 recent losses. Against Zerg the
@@ -114,6 +123,10 @@ The price is income: 7 probes fewer from 7:00 on, and 4% less collected by 10:00
 **Round three, 4 pairs of 10-minute games.** One game lost 14 probes and its army to 40 zerglings at 3:30. There the army was worth
 2,394 instead of 1,747 at 7:00, and 16% more army had been made by 9:00, with the third nexus two minutes later. The other three
 games were quiet enough that little or nothing changed.
+
+**Second sentry, 3 normal openings** (practice opponents that expand, one per race, `tools/rush_lab.py`): a scout at 4:25 to 4:28
+as well. Army value 3,025 instead of 2,500 at 4:00 in all three together, 5,825 instead of 5,400 at 5:00, equal at 6:00. Same probes, third
+nexus 1 to 5 s later.
 
 **Practice attacks** (`tools/attack_lab.py`: the units that beat us on the ladder, at the same seconds, 1.25 times our usual army).
 "Held" means two bases, 35 probes and 70% of their army at 9:30. One game each, and the last rules were still being added, so read
