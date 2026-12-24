@@ -143,7 +143,8 @@ class Macro:
         early_pool = bot.scouting.read.response.rushed
         rushed = early_pool and (bot.army.rush.imminent or bot.time < config.RUSH_LOW_GAS_UNTIL)
         # Against Firo's marines and SCVs 280 to 420 gas lay unused while every stalker waited for minerals.
-        short = bot.time < config.RUSH_GAS_UNTIL and (self.under_threat() or bot.army.rush.imminent)
+        here = bot.army.rush.pressed if config.GAS_UNTIL_THEY_COME else self.under_threat()
+        short = bot.time < config.RUSH_GAS_UNTIL and (here or early_pool or bot.army.rush.imminent)
         geysers = sum(1 for g in bot.gas_buildings if g.is_ready and g.vespene_contents > 0)
         low = config.FEW_PROBES_MINERALS * (1 if eco.gas_workers_wanted > 1 else 2)  # no back and forth
         if (config.FEW_PROBES_MINE and bot.time > config.REFILL_GAS_FROM and bot.minerals < low
@@ -210,6 +211,15 @@ class Macro:
         elif now - self._losing_last > config.LOSING_PAUSE:
             self.losing_for = 0.0
 
+    def gates_fed(self) -> bool:
+        """Units come first, and they have all the money they can use: no gateway waits for it, and there is a stalker's
+        price for each one that is ready again in a few seconds. What is left may go into probes and geysers."""
+        bot = self.bot
+        if not config.SPARE_FOR_PROBES or bot.army.waiting_production:
+            return False
+        soon = bot.army.gates_ready_within(5.0)
+        return bot.minerals >= 75 + 125 * soon and bot.supply_left >= 2 + 2 * soon
+
     def last_probes(self) -> bool:
         """So few probes left that the next one must not wait. In one ladder game the last one died with 30 minerals
         in the bank, and four healthy stalkers then stood there for eight minutes until we lost."""
@@ -244,7 +254,7 @@ class Macro:
         long_war = self.losing_for >= config.UNITS_FIRST_AT_MOST      # dead probes are replaced, up to the limit below
         if self.rebuilding() and not rich and not long_war and not self.last_probes():
             return
-        if self.under_threat() and not rich:
+        if self.under_threat() and not rich and not self.gates_fed():
             # Stop around 2-base saturation and build units; tighter while the army is tiny.
             wanted = min(wanted, 30 if bot.army.army_supply() < 10 else 38)
         have = bot.economy.workers_total() + bot.already_pending(U.PROBE) + len(bot.prism_cargo_workers())
@@ -497,6 +507,8 @@ class Macro:
         seen_air = any(t in sc.first_seen for t in GUARD_TARGETS - {U.OVERLORD, U.OVERSEER})
         if sc.read.has(Signal.AIR) or seen_air:
             return 240
+        if config.SPARE_FOR_PROBES and sc.read.has(Signal.TIMING_ATTACK):
+            return config.STARGATE_AFTER_ATTACK    # its 150 gas is three stalkers
         return config.STARGATE_TIME if self.bot.pvp is None else config.PVP_STARGATE_TIME
 
     def next_flyer(self) -> U | None:
@@ -689,6 +701,8 @@ class Macro:
         """So many gateways does our income keep busy. Between two rounds of units they are all busy and the money for the
         next round is there: that used to buy a gateway, and the round after it came up short."""
         income = self.bot.state.score.collection_rate_minerals
+        if self.under_threat() and self.bases >= 2:
+            return max(config.GATES_ANYWAY_THREAT, int(config.GATES_SHARE_THREAT * income / config.GATE_EATS))
         return max(config.GATES_ANYWAY, int(config.GATES_SHARE * income / config.GATE_EATS))
 
     def want_nexus(self) -> bool:
@@ -817,7 +831,7 @@ class Macro:
         if self.units_first():
             # Only what makes units sooner. A geyser when stalkers wait for gas: we stayed on two of them until 8:30.
             gas, minerals = config.GAS_FOR_UNITS
-            if (config.ONLY_GAS_WAITS and bot.vespene < gas and bot.minerals >= minerals
+            if (config.ONLY_GAS_WAITS and (bot.vespene < gas or self.gates_fed()) and bot.minerals >= minerals
                     and await self.assimilators()):
                 return True
             # And another gateway, when all of them are busy and there is money for both.

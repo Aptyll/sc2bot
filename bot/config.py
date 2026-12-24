@@ -89,10 +89,18 @@ SMALL_ARMY = ((240, 8), (300, 15), (360, 23), (420, 38))        # (seconds, army
 # them at 4:40 on an income for four.
 GATES_BY_INCOME = _flag("BULWARK_GATES_BY_INCOME", True)
 GATES_BY_INCOME_UNTIL = 9 * 60    # later on they are for warping in a new army quickly
-GATES_ANYWAY = 4
-GATES_SHARE = 0.7                 # of our mineral income can go into units from gateways
+GATES_ANYWAY, GATES_ANYWAY_THREAT = 4, 5     # the second with an attack on its way and two bases: ready in 53 s, they pay off
+GATES_SHARE, GATES_SHARE_THREAT = 0.7, 0.85  # of our mineral income can go into units from gateways
 GATE_EATS = 310                   # minerals a minute: a stalker every 22.9 s or a zealot every 20 s
 GATES_SPARE = 500                 # with this much banked and every gateway busy one more is welcome
+# Money that would lie there while an early attack is expected. In a copy of a ladder game (v1) probes stopped from 4:05 to
+# 4:50 with every gateway busy and up to 375 minerals banked, two of three probes left the gas, and then all gateways
+# stood idle from 5:12 to 5:58 on up to 750 minerals: a sentry, Blink, a robotics facility and a stargate waited for gas.
+SPARE_FOR_PROBES = _flag("BULWARK_SPARE_FOR_PROBES", True)   # units first, but what the gateways can't use buys probes, geysers
+NO_IDLE_GATES = _flag("BULWARK_NO_IDLE_GATES", True)         # a gateway that waits for gas makes a zealot...
+NO_IDLE_GATES_BANK = 250          # ...once this much is banked beside what we save for
+GAS_UNTIL_THEY_COME = _flag("BULWARK_GAS_UNTIL_THEY_COME", True)     # probes leave the gas when they are here, not when we read it
+STARGATE_AFTER_ATTACK = 7 * 60    # no stargate for phoenixes before this while a timing attack is read
 # No fourth nexus while their army is about as strong as ours. We bought it at 7:16 to 7:45, and in 14 of the 21 ladder games
 # with armies that close a fight came within 45 s. It pays from about 10:00 on, when the main runs dry.
 FOURTH_AFTER_FIGHT = _flag("BULWARK_FOURTH_AFTER_FIGHT", True)

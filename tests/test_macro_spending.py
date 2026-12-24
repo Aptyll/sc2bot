@@ -15,7 +15,7 @@ from bot.macro import FORGE_UPGRADES, Macro
 
 
 # What Army.rush says while nobody rushes us.
-NO_RUSH = SimpleNamespace(imminent=False, weaker=False, proxied=False, lings=False, units_first=lambda: None,
+NO_RUSH = SimpleNamespace(imminent=False, weaker=False, proxied=False, lings=False, pressed=False, units_first=lambda: None,
                           contested=lambda spot, radius=0: False)
 
 
@@ -45,9 +45,10 @@ def test_with_few_probes_the_plan_waits_for_them():
     assert plan(900, 0) == 900 - config.PLAN_LAG
 
 
-def wanted_gates(time, workers, minerals=100, waiting=0, have=4, extra=0):
+def wanted_gates(time, workers, minerals=100, waiting=0, have=4, extra=0, threat=False):
     """How many gateways does the bot want?"""
     m = macro(minerals, time=time, workers=workers)
+    m.under_threat, m.bot.townhalls = lambda: threat, SimpleNamespace(amount=2)
     m.count = lambda t: have
     m.bot.structures = lambda t: SimpleNamespace(ready=SimpleNamespace(amount=have))
     m.bot.army.waiting_production = waiting
@@ -66,7 +67,8 @@ def test_no_more_gateways_than_few_probes_can_feed(monkeypatch):
 
 
 def test_no_more_gateways_than_our_income_keeps_busy():
-    assert wanted_gates(240, 38, extra=2) == 4                 # a timing attack is read: this used to be seven at 4:40
+    assert wanted_gates(240, 38, extra=2) == 4
+    assert wanted_gates(280, 38, extra=2, threat=True) == 5    # a timing attack is read: this used to be seven at 4:40
     assert wanted_gates(360, 54) == 5
     assert wanted_gates(420, 66) == 6
     assert wanted_gates(420, 66, minerals=config.GATES_SPARE) == 11       # all of them busy, and that much money left
@@ -433,7 +435,7 @@ def test_nothing_else_takes_the_gas_for_blink():
     assert m.may_buy(U.PHOENIX)
 
 
-def next_unit(minerals, vespene, sentries=3, gas_for_blink=False):
+def next_unit(minerals, vespene, sentries=3, gas_for_blink=False, zealot_cap=None):
     """Army.desired_type() with 12 stalkers and few zealots, three sentries wanted by now."""
     from sc2.units import Units
 
@@ -441,7 +443,7 @@ def next_unit(minerals, vespene, sentries=3, gas_for_blink=False):
     kinds = [U.STALKER] * 12 + [U.SENTRY] * sentries + [U.ZEALOT]
     a.units = lambda: Units([SimpleNamespace(type_id=t) for t in kinds], None)
     a.army_supply, a.sentries_scheduled, a.rush, a._ordered_now = lambda: 32, lambda: 3, NO_RUSH, {}
-    a.early_zealot_cap, a.wants_templar = lambda: None, lambda: False
+    a.early_zealot_cap, a.wants_templar = lambda: zealot_cap, lambda: False
     held = 150 if gas_for_blink else 0
     a.bot = SimpleNamespace(
         time=430, minerals=minerals, vespene=vespene, reserve_minerals=held, midgame_tech=False, pvp=None, pvt=None, pvz=None,
@@ -455,9 +457,53 @@ def next_unit(minerals, vespene, sentries=3, gas_for_blink=False):
 def test_zealots_from_minerals_that_would_wait_for_gas():
     assert next_unit(700, 120) == U.STALKER
     assert next_unit(700, 120, gas_for_blink=True) == U.ZEALOT       # six warpgates used to stand idle here
-    assert next_unit(500, 120, gas_for_blink=True) == U.STALKER      # not much banked: the stalkers can wait
+    assert next_unit(380, 120, gas_for_blink=True) == U.STALKER      # not much banked: the stalkers can wait
     assert next_unit(350, 70, sentries=2) == U.ZEALOT                # a sentry costs 100 gas
     assert next_unit(350, 120, sentries=2) == U.SENTRY
+
+
+def test_no_gateway_waits_for_gas_on_a_bank_not_even_early_on():
+    assert next_unit(445, 76, sentries=2, zealot_cap=0) == U.ZEALOT  # five warpgates stood idle here from 5:12 to 5:58
+    assert next_unit(200, 76, sentries=2, zealot_cap=0) == U.SENTRY  # nothing to spare: few zealots early on
+    assert next_unit(445, 120, sentries=2, zealot_cap=0) == U.SENTRY
+
+
+def probes_ordered(minerals, soon=0, waiting=0, supply_left=10, probes=42):
+    """How many probes two idle nexuses start with an early attack on its way."""
+    m, trained = macro(minerals, time=260), []
+    m.under_threat, m.saving_for = lambda: True, None
+    m.bot.army = SimpleNamespace(waiting_production=waiting, gates_ready_within=lambda s: soon, army_supply=lambda: 18,
+                                 rush=NO_RUSH)
+    m.bot.supply_left, m.bot.can_afford = supply_left, lambda t: True
+    m.bot.already_pending, m.bot.prism_cargo_workers = lambda t: 0, lambda: []
+    m.bot.economy = SimpleNamespace(workers_total=lambda: probes, ideal_worker_count=lambda: 60, closed=set())
+    m.bot.townhalls = SimpleNamespace(ready=SimpleNamespace(
+        idle=[SimpleNamespace(tag=i, train=trained.append) for i in range(2)]))
+    m.train_probes()
+    return len(trained)
+
+
+def test_probes_from_what_the_gateways_cannot_use():
+    assert probes_ordered(225) == 2                 # every gateway busy: this used to lie there for 45 seconds
+    assert probes_ordered(225, waiting=1) == 0
+    assert probes_ordered(225, soon=2) == 0         # two stalkers are due
+    assert probes_ordered(325, soon=2) == 2
+    assert probes_ordered(325, soon=2, supply_left=4) == 0
+    assert probes_ordered(60, probes=34) == 2       # up to 38 they come anyway
+
+
+def test_probes_stay_on_gas_until_the_attack_is_here():
+    def wanted(pressed):
+        m = macro(200, time=250)
+        m.under_threat = lambda: True
+        m.bot.vespene, m.bot.scouting.read.response.rushed = 200, False
+        m.bot.gas_buildings = [SimpleNamespace(is_ready=True, vespene_contents=900)] * 3
+        m.bot.army.rush = SimpleNamespace(imminent=False, pressed=pressed)
+        m.bot.economy = SimpleNamespace(gas_workers_wanted=3, workers_total=lambda: 40)
+        m.balance_gas()
+        return m.bot.economy.gas_workers_wanted
+    assert wanted(pressed=False) == 3
+    assert wanted(pressed=True) == 1
 
 
 def test_a_geyser_for_the_units_when_gas_is_what_they_wait_for():
