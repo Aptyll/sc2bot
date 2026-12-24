@@ -17,10 +17,11 @@ import time
 from collections import Counter
 
 from sc2.bot_ai import BotAI
-from sc2.data import Race, Result
+from sc2.data import ActionResult, Race, Result
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.ids.upgrade_id import UpgradeId
 from sc2.unit import Unit
+from sc2.unit_command import UnitCommand
 
 from bot import config
 from bot.airsupport import AirSupport
@@ -39,6 +40,7 @@ from bot.midgame import Evidence, MidgamePlan, make_plan, tech_on
 from bot.prism import PrismLogistics
 from bot import pvp, pvt
 from bot.nova import Nova
+from bot.orders import settle
 from bot.probe_safety import ProbeSafety
 from bot.pvz import THEIR_FLYERS, Situation, ZergPlan, ZergWatch, air_share, make_zerg_plan, roach_share
 from bot.recon import GUARD_TARGETS, Recon
@@ -209,6 +211,12 @@ class BulwarkBot(BotAI):
             self._next_stats += 60
             await self._run("stats", self._log_stats)
 
+    async def _do_actions(self, actions: list[UnitCommand], prevent_double: bool = True) -> list[ActionResult] | None:
+        """python-sc2 sends the orders of a look with this."""
+        if prevent_double and config.LAST_ORDER_COUNTS:
+            actions = settle(actions)
+        return await super()._do_actions(actions, prevent_double)
+
     async def _spend(self) -> None:
         """Probes, buildings, upgrades, units. At normal speed we wait until the last orders show.
 
@@ -303,7 +311,7 @@ class BulwarkBot(BotAI):
             self.errors[name] = self.errors.get(name, 0) + 1
             if self.errors[name] <= 3 or self.errors[name] % 500 == 0:
                 log.exception("[%s] error in %s (count %d)", self.time_formatted, name, self.errors[name])
-            if name == "army":
+            if name == "army" and self.errors[name] >= config.ARMY_ERRORS:
                 self.army.play_safe()
             if os.environ.get("BULWARK_STRICT"):
                 raise

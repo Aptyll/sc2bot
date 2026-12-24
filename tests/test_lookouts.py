@@ -83,3 +83,31 @@ def test_nobody_goes_back_at_once_to_where_a_lookout_died(army):
     army.on_unit_destroyed(6)
     until = army.bot.time + config.LOOKOUT_COOL_OFF
     assert list(army._picket_cooldown.values()) == [until] and army._tower_cooldown == {77: until}
+
+
+def test_a_lookout_keeps_its_tower_when_the_tower_goes_out_of_sight(army):
+    """The game gives a watchtower a new tag whenever that happens. On Thunderbird, where it stands on a hill, the zealot lost
+    its job on the way up, went home with the army, was sent again..."""
+    bot = army.bot
+    others = [Lookout(tag, 21) for tag in range(10, 18)]
+    army.detached, army._homeward = {}, {}
+    army.units = lambda: Units([army.lone, *others], bot)
+    army.rovers.side = {1: 1}        # they look at the enemy's natural, nobody else has to
+    bot.scouting = NS(incoming=lambda: None)
+
+    def look(tower_tag):
+        tower = NS(tag=tower_tag, position=Point2((90.5, 20.5)))
+        tower.distance_to = lambda other: tower.position.distance_to(getattr(other, "position", other))
+        bot.watchtowers = Units([tower], bot)
+        army._vision_duty(False)
+
+    look(100)
+    assert army.detached == {1: "tower"}
+    others[0].position = Point2((85, 20))        # now somebody else is closer
+    look(200)
+    assert army.detached == {1: "tower"} and len(army.lone.orders) == 2
+    army.strike.on_unit_destroyed = army.rovers.on_unit_destroyed = army.rush.on_unit_destroyed = lambda tag: None
+    army.on_unit_destroyed(1)
+    army.units, army.detached = lambda: Units(others, bot), {}
+    look(300)
+    assert not army.detached         # whatever killed it is still there

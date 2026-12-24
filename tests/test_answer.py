@@ -62,7 +62,7 @@ class FakeUnit:
 def test_the_first_unit_of_an_army_counts_with_the_army_behind_it():
     first, zergling = FakeUnit(1, 50, 50), FakeUnit(2, 90, 50)
     behind = [FakeUnit(10 + i, 70 + i % 3, 50) for i in range(20)]
-    bot = SimpleNamespace(time=600.0)
+    bot = SimpleNamespace(time=600.0, buried=SimpleNamespace(spots={}))
     army = SimpleNamespace(bot=bot, value=lambda units: STALKER * len(units), _seen={u.tag: (u, 585.0) for u in behind})
     army._seen |= {u.tag: (u, 600.0) for u in (first, zergling)}
     army._seen[99] = (FakeUnit(99, 52, 50), 570.0)            # half a minute ago: long gone
@@ -70,6 +70,8 @@ def test_the_first_unit_of_an_army_counts_with_the_army_behind_it():
     worth = Answer(army)._worth([[first], [zergling]])
     assert sum(worth) == 22 * STALKER                         # each unit behind them counts once, for the closest group
     assert Answer(army)._worth([[first]]) == [21 * STALKER]
+    bot.buried.spots[99] = "a lurker went into the ground there"
+    assert Answer(army)._worth([[first]]) == [22 * STALKER]
 
 
 def test_the_army_our_attack_is_fighting_is_not_behind_a_raid():

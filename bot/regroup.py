@@ -357,6 +357,11 @@ class Packs:
     def end(self) -> None:
         self._out = None
 
+    def add(self, tags: set[int]) -> None:
+        """These are out already."""
+        if self._out is not None:
+            self._out |= tags
+
     def split(self, units: Units, rally: Point2) -> tuple[Units, Units]:
         """(the attack, units that wait at home until enough of them are there)."""
         if self._out is None:
