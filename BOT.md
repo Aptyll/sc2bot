@@ -36,7 +36,6 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/combat.py` | Judges a fight from damage and hit points, and picks one answer for the whole army: fight, hold, or fall back together. Off by default (`BULWARK_GATHER=1`): no gain in tests. |
 | `bot/strike.py` | The mid-game attack: when to go, which base, when to come home, reinforcements. |
 | `bot/march.py` | An attack on its way: walks past what can't hurt it, doesn't stop on ramps. |
-| `bot/lineup.py` | **A wide arc against Terran:** from 5:00 the army waits in rows across the road their army takes to us, and holds that arc until they are in reach. |
 | `bot/regroup.py` | **An army in parts meets first:** when we would join a fight at home one group after the other, it compares that with meeting at another base for some seconds. New units follow a whole-army attack in groups of 8. |
 | `bot/cliffs.py` | **An army behind a cliff:** when they are close but the way round is long, the army waits at the base they will come to, or goes round in one piece. |
 | `bot/recall.py` | **The Nexus brings a group home at once:** a strike or a called-off attack, when they are needed at home or being chased. |
@@ -75,7 +74,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 - **Main base:** each block opens with its middle pylon, which powers all four buildings; the other two pylons
   come later as supply, so one lost pylon doesn't switch gateways off. Robos and gateways that still train units
   only go where units can walk out. Mains hold 13 to 21 buildings; later ones go next to pylons at other bases.
-- **Upgrades:** first forge ~4:40 (weapons), second forge at 6:00 (armor) so both run together.
+- **Upgrades:** first forge ~4:40 (weapons), second forge at 6:00 (armor) so both run together, against Terran at 5:20: marines hit often and little, so armor counts most there.
 - **No static defense** (Noah, 2026-12-22): no batteries or cannons; vision instead. `BULWARK_STATIC_DEFENSE=1` brings the old natural 2 batteries + 1 cannon, other bases 1 + 1 back for A/B tests. A read of danger adds
   batteries/cannons at the natural, holds the next expansion and adds gateways.
 - **Sentries:** 1 with the core, 2 by 4:30 (from 3:10 when 200 gas lies unused), 3 by ~5:45, so from ~7:00 a hallucinated phoenix is always scouting the enemy half. A 4th and 5th (7:00, 8:20) only while the army is healthy (6 other units per sentry, not under threat); from the 4th on every second phoenix watches the counterattack routes instead of their side. From 2 sentries on one always keeps 75 energy for Guardian Shield, but not before 5:30 while nothing attacks: scouting comes first.
@@ -90,6 +89,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   Zealots fill in when gas runs out, and lead only against an early pool until 5:00. Sentries walk and fight behind the
   middle of the stalkers and cast Guardian Shield when three or more ranged enemies are about to hit them.
   Against Protoss from 7:20: 50% stalkers, 40% zealots, 10% sentries, beside up to 10 immortals and 6 archons.
+  Against marines and marauders: zealots after 16 stalkers, once Charge is on its way (`BULWARK_PVT_STALKERS=999` for never).
 - **Taking a fight** (`bot/engage.py`): when attacking, the first stalkers to arrive wait out of siege range (at most 10
   seconds) until 70% are there, instead of running in one by one. When clearly stronger, groups of 4-5 blink next to
   siege tanks, colossi, disruptors and lurkers. `BULWARK_CONCAVE=1` adds a wide arc with flanks. It wins staged fights
@@ -105,10 +105,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
     their army that could have walked there since we last saw it (up to two minutes ago).
     It stays where it is as long as both bases are reached 3 s before them.
   - **The road.** The first lookout stands on the way from their army to ours, and the army faces along that way
-    (`BULWARK_FACE_THE_ROAD=0`). Against Terran it waits in an arc (`bot/lineup.py`, `BULWARK_LINE_UP=0`): zealots in front, stalkers
-    and immortals in rows, colossi behind. It holds that arc until a third of our shooters have somebody in reach, or 1.5 s
-    after the first hit. After that every stalker without a target in range goes for the enemy closest to itself
-    (`BULWARK_WIDE_FRONT=0`), and sentries cast Guardian Shield when the first enemy is 3.5 cells away from shooting (before 1.5).
+    (`BULWARK_FACE_THE_ROAD=0`). A nexus still being built moves nobody while their army could come (`BULWARK_TOGETHER_READY_ONLY=0`),
+    and the first few units of an army we wait for are no raid.
 - **Who a stalker shoots:** the enemy whose death saves us the most damage per shot it still takes, counting the shots of the other stalkers that are on their way. `BULWARK_FOCUS=0` brings back "the weakest first".
 - **Carriers and Brood Lords:** stalkers go straight for the ship, past what stands in front of it, and leave its Interceptors and
   Broodlings alone (archons too), unless they would have to walk around a cliff. Before, 4 Carriers beat 16 stalkers in staged fights

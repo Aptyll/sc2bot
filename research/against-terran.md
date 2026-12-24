@@ -116,3 +116,46 @@ Seen on the way: at 8:30 an attack left with 26 units because they have four bas
 big as that group. In five of nine games it was on its way when the push came, and turned round. (That rule belongs to
 `bot/strike.py`, see `research/fight-choices.md`.) And the first contact stays our weak spot: in the first 12 seconds of these fights
 15 to 40% of our units near the enemy can shoot, against 36 to 61% of theirs.
+
+## The first contact
+
+The same push again, now with everything above in place. In the first six seconds 45 to 50 of their 64 units have somebody in range, and
+8 to 13 of our 30 that shoot. We lose about 2,000 more than they do in that time, and win it back later with colossi and new units.
+
+**What was wrong around it.** Pictures of nine pushes, one every half second, showed four plain faults:
+
+| Fault | Seen in | Now |
+| --- | --- | --- |
+| Nobody saw them come: three lookouts watched the road from the enemy main, their army came from the middle, and we saw it 3 cells before it hit us | 2 of 3 games | The first lookout stands on the road from where we last saw most of their army to where ours waits, 34 cells out, and the army faces along that road |
+| A 4th nexus was begun at 8:17 to 8:27, and the whole army left its place for the middle between the bases, 5 s before contact | 3 of 3 | A nexus still being built moves nobody while their army could come |
+| 19 of 38 units left for the first 12 of their 71, "a raid" | 1 of 3 | The first few of an army we wait for are no raid |
+| On Torches two bases 37 cells apart counted as 76 apart for the whole game: the walking map was made while small mineral patches still closed the way | all games on Torches | It is made again once our probes have mined them away |
+
+The longer colossus range now comes with the first colossus: it was done at 8:35 to 8:50, now at 7:56 to 8:21. Sentries cast Guardian Shield when
+the first enemy is 3.5 cells from shooting instead of 1.5: the first shields were up 3 to 4 s after the first shots.
+
+**How we stand and move made no difference.** Each of these was built, looked at in pictures and taken out again:
+
+- A wide arc across their road, zealots in front, held until a third of our shooters had somebody in reach. It stood as planned in
+  three whole pushes, and they still had 45 units in range and we 13: their ball meets one part of the arc, and the rest has to walk.
+- Standing still or stepping forward while reloading, because stimmed marines are faster than a stalker that steps back: 9,275 killed for 11,650 lost and
+  9,525 for 13,625 in three fights, against 9,475 for 10,275 as it was.
+- Zealots that wait beside the stalkers until marines are 4 cells away: 8,400 for 11,750. They are worth more as the ones that get shot.
+
+**What we bring does.** The same three fights at the same cost, all level 1 upgrades:
+
+| Swapped | Killed | Lost |
+| --- | --- | --- |
+| nothing (13 to 23 stalkers, 12 to 22 zealots, 3 colossi, 4 sentries) | 8,550 | 8,450 |
+| 8 stalkers for 14 zealots | 9,450 | 6,675 |
+| 4 stalkers and 3 zealots for 2 colossi | 9,250 | 6,750 |
+| 12 stalkers for 12 zealots and 4 templar with storm | 13,875 | 10,875 |
+| 5 stalkers for 4 templar with storm | 9,350 | 9,375 |
+
+Three fights are few, and one of them hardly took place, but every army with clearly fewer stalkers did better. So against marines and marauders
+the gateways make zealots once 16 stalkers stand and Charge is on its way (`BULWARK_PVT_STALKERS`), until 185 supply: near full supply
+a stalker is worth more for its room. Gas above 400 still becomes stalkers. The second forge comes at 5:20 instead of behind the gateways at 7:29 to
+8:36, so that armor 1 is done by the time of the push (`BULWARK_PVT_SECOND_FORGE`).
+
+Whole games say little about such steps. The same version, the same three pushes and seeds, played by two of us: 24,300 killed for 11,425 lost, and
+19,825 for 21,550.
