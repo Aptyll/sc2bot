@@ -140,3 +140,28 @@ From a clump of 30 stalkers that is 17 to 20. Which units it takes is settled at
 shoot. All our nexuses share one cooldown of 130 seconds. Liquipedia lists the same cost, radius and cooldown for the live game.
 In the 26 ladder fights far from home that we should have left, one cast would have taken 15.4 of 31.8 units as they stood, and 18 after one
 second of moving together.
+
+## What the changes did in tests
+
+`tools/called_home.py` plays real ladder attacks again. 60% of our army is out as a strike that was just called home, and all of it
+together is worth 1.0, 1.3 or 1.6 times the attack. 12 fights on two maps:
+
+| | Killed per 1 lost | Attacks beaten off | Bases lost |
+| --- | ---: | ---: | ---: |
+| Before | 1.04 | 8 | 8 |
+| With the recall | 1.46 | 8 | 5 |
+
+Per fight that is 927 resources (standard error 236), better in 11 and worse in none. It also adds to `bot/judge.py`: 1.68 against 1.09 in 7 of
+these fights.
+
+The other four changes are on because each fixes something measured above, but the tests so far show no clear gain:
+
+- *Meet first* acted in 1 of 6 attacks on an army at two bases: +162 per fight (standard error 575).
+- *No Sentries while attacked or rebuilding*: +544 of army left (standard error 705) in 14 pairs of ladder moments played on.
+- *Fast warp-ins*: two pairs of short games, one the same, one worse (an attack at 4:15 cost 13 more probes).
+- *New units follow an attack in groups*: only part of full games.
+- 4 full games against the cheating AI with everything on: no errors, no clear difference to the version before.
+
+Each has a switch in `bot/config.py` (REGROUP, FIGHTERS_FIRST, FAST_WARP, PACKS, RECALL). The ladder decides the rest.
+
+One moment played on once says little: the same moment differs by up to 3,600 between two runs in which no change acted.
