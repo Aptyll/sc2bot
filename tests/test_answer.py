@@ -7,6 +7,7 @@ from sc2.position import Point2
 
 from bot import config
 from bot.answer import Answer, pick_main, split_groups, squad_budget, squad_size, touching_share
+from bot.army import Army, Mode
 
 STALKER = 175.0
 
@@ -69,6 +70,27 @@ def test_the_first_unit_of_an_army_counts_with_the_army_behind_it():
     worth = Answer(army)._worth([[first], [zergling]])
     assert sum(worth) == 22 * STALKER                         # each unit behind them counts once, for the closest group
     assert Answer(army)._worth([[first]]) == [21 * STALKER]
+
+
+def test_the_army_our_attack_is_fighting_is_not_behind_a_raid():
+    # One zergling near our third base, their army in a fight with our attack: half of the attack was sent home.
+    zergling = FakeUnit(1, 100, 50)
+    theirs = [FakeUnit(10 + i, 90 - i, 50) for i in range(20)]
+    home = FakeUnit(200, 100, 52)
+    a = Army.__new__(Army)
+    a.bot = SimpleNamespace(time=600.0, state=SimpleNamespace(game_loop=0))
+    a._seen = {u.tag: (u, 599.0) for u in [zergling, *theirs]}
+    a.detached, a.value = {home.tag: "observer"}, lambda us: STALKER * len(us)
+    a.answer = SimpleNamespace(on=True, total=Answer(a).total)
+
+    def raid(x: float, mode: Mode = Mode.ATTACK) -> tuple[int, float]:
+        a.units, a.mode = lambda: [*(FakeUnit(100 + i, x, 50 + i) for i in range(20)), home], mode
+        a.bot.state.game_loop += 1
+        return len(a._fought()), a._raid_value([zergling]) / STALKER
+
+    assert raid(68) == (12, 1)                       # most of them are close to our attack: a raid of one zergling
+    assert raid(60) == (4, 17)                       # most of them are past us: it is the front of an army
+    assert raid(66, Mode.DEFEND) == (0, 21)          # nobody of ours is out there
 
 
 def test_no_squad_for_a_part_of_their_army():

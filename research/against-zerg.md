@@ -140,6 +140,26 @@ zerglings with 20 mutalisks 4 times out of 4. What mutalisks cost us in full gam
 stalkers with 3 colossi. Dug in they are about even at the same cost (0.9 to 1.1 killed per 1 lost), with an observer there. The fight
 forecast sees that and stays out. 14 of 139 Zergs in our replays built a lurker den.
 
+## The first ladder game with all of it
+
+TYPHON (Ultralove, 2026-12-24, match 5229771, our version of 05:16 UTC), won at 16:55. At 9:15 we had an army of 7,275 against 4,200 and still
+lost 1,900 for 975 in the next 20 seconds: the stalkers kept their distance while 19 zealots and a colossus fought alone. The bot of two hours
+later plays that fight on with everybody closing in, and kills 5,200 for 2,350 lost (three runs of three, 45 seconds, `tools/restage.py`).
+
+**Half of an attack called home by one zergling.** Played on from 9:05 instead, another thing went wrong every time. Our 43 units meet their army 30
+cells from our third base and are winning, when a single zergling comes near that base. It counts for their whole army, because all of it was seen
+within 30 cells of it (a rule for armies that arrive behind their first few units). So 15 units leave the fight as a guard, then the attack is
+called off and a nexus recalls 23 more.
+
+Now enemies within 15 cells of our attack count as fought, and if they are worth more than those behind the raid, the raid is only what we see at
+our base (`BULWARK_FOUGHT`).
+
+| 60 seconds from 9:05, six runs each | Before | Now |
+| --- | --- | --- |
+| Attack called off, half of it recalled | 6 of 6 | 0 of 6 |
+| Lost / killed per run | 3,025 / 5,280 | 2,810 / 6,150 |
+| Killed per 1 lost | 1.75 | 2.19 |
+
 ## Full practice games
 
 `tools/zerg_lab.py` plays a Zerg that follows the build orders, drone counts and attack times of opponents we met. It is simple (no
@@ -164,6 +184,12 @@ are a lean, not proof.** In six of them the plan still differed in small things 
 
 ## Tried and dropped
 
+- **Zealots, immortals and colossi stay with the stalkers in an even fight**, going only for enemies a stalker can reach too (our
+  first idea after the game against TYPHON). In 58 of our ladder fights with at least five zealots, staged at a distance all the time, that
+  was a little worse: 2.18 killed per 1 lost instead of 2.35, better in 9, worse in 18. Zealots in front take the hits.
+- **Stalkers from spare gas in a zergling flood:** TYPHON's 23 zerglings stayed at home while we made 20 zealots until 6:30, with 300 gas in the
+  bank. Stalkers from the sixth or from the ninth zealot on left less army at 6:30 in all six practice floods (2,390 to 3,240 against 3,140 to
+  3,950), and the gas stayed in the bank anyway: minerals are what we are short of then.
 - **Flyers first** (Stargates at 4:15 to 5:40): won against roaches, but the first zergling flood met 14 stalkers instead of 28 and
   the game was lost twice out of two.
 - **Stalkers only, no flyers at all:** strong until about 10:00, then the gas stayed in the bank. Against the roach flood we were

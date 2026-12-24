@@ -744,8 +744,29 @@ class Army:
     # ----------------------------------------------------------- home guard --
     def _raid_value(self, raid: Units | list[Unit]) -> float:
         """What hits our bases, with those we saw right behind it: the first few units of an army look like a raid, and
-        the attack went on while 12,000 walked into our front base behind a "raid" worth 900."""
-        return self.answer.total(list(raid)) if self.answer.on else self.value(raid)
+        the attack went on while 12,000 walked into our front base behind a "raid" worth 900.
+
+        But not when most of them are in a fight with our attack. In a ladder game played on from 9:05 (TYPHON) a single
+        zergling near our third base counted for their whole army, which we were beating 30 cells away: 15 units left that
+        fight as a guard, and a nexus recalled 23 more.
+        """
+        if not self.answer.on:
+            return self.value(raid)
+        fought = self._fought()
+        seen, total = self.value(raid), self.answer.total(list(raid), {u.tag for u in fought})
+        return seen if fought and self.value(fought) >= total - seen else total
+
+    @per_step
+    def _fought(self) -> list[Unit]:
+        """Enemies close to our attack a moment ago."""
+        attack = [u for u in self.units() if self.detached.get(u.tag) == "strike"
+                  or self.mode is Mode.ATTACK and u.tag not in self.detached]
+        seen = [u for u, at in self._seen.values() if self.bot.time - at <= config.FOUGHT_SECONDS]
+        if not attack or not seen:
+            return []
+        us, them = np.array([u.position for u in attack]), np.array([u.position for u in seen])
+        near = np.hypot(*(them[:, None] - us[None]).transpose(2, 0, 1)).min(axis=1) < config.FOUGHT_NEAR
+        return [u for u, yes in zip(seen, near) if yes]
 
     def _home_guard(self, threats: Units) -> Units:
         """The army is away and something hits our bases: send back enough to beat it, and let the rest go on.

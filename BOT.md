@@ -142,7 +142,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   bigger than ours just because we are maxed and rich. Results: [research/mid-game-strikes.md](research/mid-game-strikes.md).
 - **Using a lead** (2026-12-24, `BULWARK_LEAD=0` turns it off): near full supply and with 1.4 times our guess of their army,
   nearly everyone attacks (a big bank lowers that). The guess is every army unit we saw and did not see die. Before 10:00 a
-  strike needs a recent look at their army. A raid at home gets just enough units back instead of the whole attack.
+  strike needs a recent look at their army. A raid at home gets just enough units back instead of the whole attack. An army that is
+  busy with our attack does not count for a raid (`BULWARK_FOUGHT`).
   Against next to nothing we finish the game: bases first, then every building, phoenixes for the ones that fly.
   When the game is won and a strike is out, it takes the closest base next, and the units at home take another one as a second
   group, if they alone are 1.5 times their whole army (`BULWARK_FINISH_TOGETHER=0`).
