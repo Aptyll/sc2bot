@@ -31,6 +31,7 @@ from sc2.units import Units
 from bot import config
 from bot.build_read import WORKERS
 from bot.combat import Side, strength_ratio
+from bot.power import can_start
 
 if TYPE_CHECKING:
     from bot.army import Army
@@ -345,7 +346,7 @@ class RushDefense:
         at 2:45 with one of our own. (config.FIRST_ZEALOT, off: also one zealot while the core builds, without a read.)
         """
         bot = self.bot
-        if not config.RUSH_DEFENSE or bot.supply_left < 2 or not bot.structures(U.GATEWAY).ready.idle:
+        if not config.RUSH_DEFENSE or bot.supply_left < 2 or not can_start(bot.structures(U.GATEWAY)):
             return None
         if self.imminent or (bot.time < config.UNITS_FIRST_UNTIL and bot.macro.under_threat() and not self.ahead):
             return self.army.desired_type()

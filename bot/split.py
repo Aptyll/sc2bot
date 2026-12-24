@@ -15,10 +15,11 @@ This file has no game connection (unit tested in tests/test_split.py). bot/army.
 
 from __future__ import annotations
 
-import heapq
 import math
 
 import numpy as np
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import dijkstra
 
 from bot.wall import Cell, nearest_walkable
 
@@ -27,28 +28,40 @@ STEPS = [(1, 0, 1.0), (-1, 0, 1.0), (0, 1, 1.0), (0, -1, 1.0),
          (1, 1, 1.4142), (1, -1, 1.4142), (-1, 1, 1.4142), (-1, -1, 1.4142)]
 
 
-def walk_distance(walk: np.ndarray, start: Pos) -> list[list[float]]:
-    """Walking distance from `start` to every cell, [y][x], inf where unreachable. About 0.1 s per map."""
-    h, w = walk.shape
-    ok = walk.tolist()
-    dist = [[math.inf] * w for _ in range(h)]
-    first = nearest_walkable(walk, _cell(start), radius=8)
-    if first is None:
-        return dist
-    dist[first[1]][first[0]] = 0.0
-    heap = [(0.0, first[0], first[1])]
-    while heap:
-        d, x, y = heapq.heappop(heap)
-        if d > dist[y][x]:
-            continue
+class WalkMap:
+    """Walking distances on one grid. Listing the steps between its cells takes 3 ms, then every search another 3."""
+
+    def __init__(self, walk: np.ndarray) -> None:
+        self.walk = walk = np.asarray(walk, dtype=bool)
+        h, w = walk.shape
+        self.cells = np.nonzero(walk)       # (y, x) of every walkable cell
+        self.number = np.full((h, w), -1, dtype=np.int32)
+        self.number[self.cells] = np.arange(len(self.cells[0]), dtype=np.int32)
+        ends, costs = [], []
         for dx, dy, cost in STEPS:
-            nx, ny = x + dx, y + dy
-            if 0 <= nx < w and 0 <= ny < h and ok[ny][nx] and d + cost < dist[ny][nx]:
-                if dx and dy and not (ok[y][nx] and ok[ny][x]):
-                    continue  # no corner cutting through cliffs
-                dist[ny][nx] = d + cost
-                heapq.heappush(heap, (d + cost, nx, ny))
-    return dist
+            here = slice(max(0, -dy), h - max(0, dy)), slice(max(0, -dx), w - max(0, dx))
+            there = slice(max(0, dy), h - max(0, -dy)), slice(max(0, dx), w - max(0, -dx))
+            ok = walk[here] & walk[there]
+            if dx and dy:   # no corner cutting through cliffs
+                ok &= walk[here[0], there[1]] & walk[there[0], here[1]]
+            ends.append((self.number[here][ok], self.number[there][ok]))
+            costs.append(np.full(len(ends[-1][0]), cost))
+        n = len(self.cells[0])
+        a, b = (np.concatenate(side) for side in zip(*ends))
+        self.steps = csr_matrix((np.concatenate(costs), (a, b)), shape=(n, n))
+
+    def distance(self, start: Pos) -> list[list[float]]:
+        """Walking distance from `start` to every cell, [y][x], inf where unreachable."""
+        dist = np.full(self.walk.shape, math.inf)
+        first = nearest_walkable(self.walk, _cell(start), radius=8)
+        if first is not None:
+            dist[self.cells] = dijkstra(self.steps, indices=int(self.number[first[1], first[0]]))
+        return dist.tolist()
+
+
+def walk_distance(walk: np.ndarray, start: Pos) -> list[list[float]]:
+    """One search. For several on the same grid keep the WalkMap."""
+    return WalkMap(walk).distance(start)
 
 
 class Ground:
@@ -56,8 +69,9 @@ class Ground:
 
     def __init__(self, walk: np.ndarray, ours: Pos, enemy: Pos) -> None:
         self.walk = walk
-        self.from_us = walk_distance(walk, ours)
-        self.from_enemy = walk_distance(walk, enemy)
+        self.map = WalkMap(walk)
+        self.from_us = self.map.distance(ours)
+        self.from_enemy = self.map.distance(enemy)
         self._paths: dict[Cell, list[Pos]] = {}
 
     def _at(self, field: list[list[float]], p: Pos) -> float:
@@ -98,7 +112,7 @@ class Ground:
     def walk_between(self, a: Pos, b: Pos) -> list[Pos]:
         """The walk from a to b inside our half (one search per call: cache the result)."""
         g = Ground.__new__(Ground)
-        g.walk, g.from_enemy, g._paths = self.walk, walk_distance(self.walk, b), {}
+        g.walk, g.from_enemy, g._paths = self.walk, self.map.distance(b), {}
         return g.path_to_enemy(a)
 
     def _straighten(self, cells: list[Cell]) -> list[Pos]:

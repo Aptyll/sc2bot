@@ -46,17 +46,24 @@ with the true army in 12 ladder games, through our own fog (997 samples). 1.00 w
 
 ## How big a lead an attack needs
 
-All 33 attacks past the middle of the map in our 63 ladder games, 7:00 to 16:00, by the size of our army against their real one
-(cost, everything on the map):
+All 74 attacks past the middle of the map in 66 ladder games, 7:00 to 16:00, by the size of our army against their real one (cost,
+everything on the map). Army units killed / lost, and killed per 1 lost:
 
-| Our army | Attacks | Killed | Lost | Killed per 1 lost | Good trades |
-| --- | --- | --- | --- | --- | --- |
-| 1.0 to 1.5 times theirs | 9 | 36,675 | 38,875 | 0.94 | 5 of 9 |
-| 1.5 times or more | 24 | 101,450 | 55,725 | 1.82 | 17 of 24 |
+| Our army | Against Protoss | Against Terran | Against Zerg |
+| --- | --- | --- | --- |
+| 1.0 to 1.5 times theirs | 9 attacks: 41,525 / 47,125, 0.88 | 3: 29,650 / 17,850, 1.66 | 7: 39,300 / 27,525, 1.43 |
+| 1.5 to 2 times | 4: 13,825 / 20,000, 0.69 | 8: 47,050 / 42,125, 1.12 | 9: 70,350 / 27,600, 2.55 |
+| 2 times or more | 12: 31,450 / 22,775, 1.38 | 16: 59,150 / 51,550, 1.15 | 3: 5,575 / 2,150, 2.59 |
 
-At home with a smaller army it is worse still: 29,500 killed for 65,650 lost. So a lead is worth using while it is there, and
-below 1.5 a big attack is a coin flip. The damage-and-hit-points measure predicts results no better than cost (0.90 against
-0.88 for who wins, at 9:00), so the bot keeps using cost here. Few attacks per row, so take the numbers as a direction.
+(The other 3 were against a Random player.) Against Zerg a lead pays from 1.5 times on. Against Protoss it did not pay below 2 times:
+Stalkers ran into Immortals. That army has changed since ([pvp-army.md](pvp-army.md)), so the ladder has to show what it needs now.
+Against Terran the size of the lead said nothing about the trade. At home the size of the army decides much more: with the smaller
+one we lost 123,150 for 60,850 killed, with the bigger one 43,100 for 58,900. So a lead is worth using while it is there. The
+damage-and-hit-points measure predicts results no better than cost (0.90 against 0.88 for who wins, at 9:00), so the bot keeps
+using cost here. Few attacks per cell, so take the numbers as a direction.
+
+Correction, 2026-12-24: this table first had 33 attacks, with 1.8 killed per 1 lost from 1.5 times their army on and 0.9 below. By a
+mistake in the script it had left out every Terran and every Zerg that built a Lair.
 
 ## What the bot does now (`BULWARK_LEAD=0` turns it all off)
 
@@ -110,6 +117,12 @@ the bot played three of the copies again, same strength and seed. This is one ga
 In the Voltron copy the strikes now took eight bases for 450 lost before the first big fight, because they leave when the fight judge
 says so, and the bank stayed under 6,000. Joining the parts also showed a bug that none showed alone: a strike of 26 went home
 because one unit on its way to it met an enemy and was judged as if it were the whole group.
+
+**A lead lost on the ladder, played again.** NexusPrime (Protoss, Ultralove) beat the version of 03:47 UTC at 23:06, although we had
+1.4 to 1.8 times their army from 9:00 to 18:00. Five attacks near their bases killed 18,175 for 27,100 lost: about 40 Stalkers against
+6 to 13 Immortals. The bot of an hour later (main a40c542, with this change, the new army against Protoss and the early attacks) won
+both copies of that game: at 13:48 against the same units (26,625 killed / 4,800 lost), and at 11:24 against 30% more of them that also
+lost what the real ones had lost by then (19,850 / 3,675). Again one game each.
 
 What went wrong on the way, so nobody tries it again:
 

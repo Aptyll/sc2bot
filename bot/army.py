@@ -23,9 +23,11 @@ from __future__ import annotations
 
 import logging
 import math
+from collections.abc import Sequence
 from enum import Enum
 from typing import TYPE_CHECKING
 
+import numpy as np
 from sc2.data import Race
 from sc2.ids.ability_id import AbilityId
 from sc2.ids.buff_id import BuffId
@@ -34,6 +36,7 @@ from sc2.ids.upgrade_id import UpgradeId as Up
 from sc2.position import Point2
 from sc2.unit import Unit
 from sc2.units import Units
+from scipy.optimize import linear_sum_assignment
 
 from bot import config
 from bot.airsupport import AIR_TYPES
@@ -45,6 +48,7 @@ from bot.judge import Judge
 from bot.lance import best_line, colossus
 from bot.per_step import per_step
 from bot.posts import VISION_ROLES, Posts, RoverDuty
+from bot.power import can_start
 from bot.recall import Recall
 from bot.regroup import Packs, Regroup, main_group
 from bot.rush import RushDefense
@@ -1190,14 +1194,8 @@ class Army:
             return
         groups = [g for g in (front, mid, back) if g]
         slots = self.formation_slots(center, enemy, [g.amount for g in groups])
-        d = enemy - center
-        norm = math.hypot(d.x, d.y) or 1.0
-        perp = Point2((-d.y / norm, d.x / norm))
         for group, group_slots in zip(groups, slots):
-            # Units and slots both ordered across the line, so nobody walks through the others.
-            us = sorted(group, key=lambda u: u.position.x * perp.x + u.position.y * perp.y)
-            ss = sorted(group_slots, key=lambda p: p.x * perp.x + p.y * perp.y)
-            for u, slot in zip(us, ss):
+            for u, slot in zip(group, closest_places([u.position for u in group], group_slots)):
                 if not bot.in_pathing_grid(slot):
                     slot = center
                 if u.distance_to(slot) > 1.2:
@@ -1839,7 +1837,7 @@ class Army:
         if bot.supply_left < 2:
             return
         # Before warpgate: train from gateways.
-        idle_gates = bot.structures(U.GATEWAY).ready.idle
+        idle_gates = can_start(bot.structures(U.GATEWAY))
         for i, gate in enumerate(idle_gates):
             t = self.desired_type()
             if t is None:
@@ -1847,7 +1845,7 @@ class Army:
             if not self._leaves_room(t):
                 break
             if not self._affordable(t):
-                self.waiting_production = idle_gates.amount - i
+                self.waiting_production = len(idle_gates) - i
                 break
             gate.train(t)
             self._ordered_now[t] = self._ordered_now.get(t, 0) + 1
@@ -1919,6 +1917,16 @@ def behind(center: Point2, enemy: Point2, distance: float) -> Point2:
 
 def _key(p: Point2) -> tuple[int, int]:
     return (round(p.x), round(p.y))
+
+
+def closest_places(units: Sequence[Point2], places: Sequence[Point2]) -> list[Point2]:
+    """A place for each unit so that all of them together walk the least. Whoever stands on a place keeps it.
+
+    They used to be handed out in the order across the line. The rows stand behind each other, so there two units are
+    level: front and back row swapped places every few seconds (373 times in a 16-minute game).
+    """
+    away = np.array(units)[:, None] - np.array(places)[None]
+    return [places[i] for i in linear_sum_assignment((away ** 2).sum(axis=2))[1]]
 
 
 def formation_slots(center: Point2, toward: Point2, counts: list[int], spacing: float, width: int = 8) -> list[list[Point2]]:

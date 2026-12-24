@@ -244,8 +244,7 @@ class EarlyScout:
         self.stops = list(self.tour_plan)
         natural = bot.scouting.enemy_natural() or enemy
         self.thirds = self._their_thirds(natural)
-        ground = Ground.__new__(Ground)            # only its path search: the distance grids of the full object cost 0.1 s
-        ground.walk = self.walk
+        ground = Ground(self.walk, tuple(bot.start_location), tuple(enemy))
         path = ground.walk_between(tuple(natural), tuple(bot.natural or bot.start_location))
         self.holds = along(path, list(config.SCOUT_HOLD_DISTANCES))
         log.info("probe scout: %d stops in their main (%d cells), waits at %s", len(self.tour_plan), len(self.main),
