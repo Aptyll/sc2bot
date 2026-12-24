@@ -50,12 +50,12 @@ def tally(scan: dict) -> list[dict]:
             _, owner, kind, _, _ = deaths[n]
             k = kinds[str(kind)]
             # Buildings count too, but not eggs, larvae, broodlings and other things nobody paid for.
-            lost[owner] += k["cost"] if k["food"] > 0 or k["building"] else 0
+            lost[owner] += k["cost"] if (k["food"] > 0 or k["building"]) and "PhaseShift" not in k["name"] else 0
             n += 1
         row = {p: {"supply": 0.0, "workers": 0, "army": 0, "lost": lost[p]} for p in (1, 2)}
         for _, owner, kind, _, _, _, built in units:
             k = kinds[str(kind)]
-            if built < 1 or k["building"]:
+            if built < 1 or k["building"] or "PhaseShift" in k["name"]:  # an Adept's shade is not a unit
                 continue
             row[owner]["supply"] += k["food"]
             if k["worker"]:
