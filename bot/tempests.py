@@ -7,8 +7,9 @@ Tempests flew off, and when they were out of those 20 cells our army went home, 
 
 A Stalker walks 4.13 a second and a Tempest flies 3.15. Who has one in range keeps it there, also while it stops for its shots. So:
 
-- **When they come near our bases, or shoot at us, all free Stalkers go** if they win that fight, and also the cannons and batteries
-  that stand there count (`strong_enough`).
+- **When they come near our bases, or shoot at us, all free Stalkers gather out of their reach**, if all of them together win that fight.
+  Units, cannons and batteries beside the Tempests count.
+- **They go in together**, once most of that strength is there. The way in costs one or two of them, whether five go or fifteen.
 - **They go on wherever the Tempests fly**, until those are dead, or cover makes them too strong, or nobody has hit one for a while.
 - **Everybody else takes no notice of them** (`prey`): Zealots and Immortals can't hit them.
 - **With a ground army beside them** they are a part of that army, and all of ours meets it as usual.
@@ -42,9 +43,12 @@ HUNTERS = {U.STALKER, U.ARCHON, U.VOIDRAY}
 FREE = {None, ROLE, "homeguard", "airwatch", "guard", "drop", "dropguard", "picket", "rover", "tower", "poke", "spy", "homeward"}
 
 
-def strong_enough(ratio: float, going: bool) -> bool:
-    """Do we go, or go on? ratio: how much stronger than all of it we are."""
-    return ratio >= (config.TEMPEST_STAY if going else config.TEMPEST_GO)
+def go_in(there: float, going: bool, waited: bool) -> bool:
+    """Do those who are there go in, or go on? there: how many times stronger than all of it they are.
+    waited: nobody else is on the way, or they took too long."""
+    if going:
+        return there >= config.TEMPEST_STAY
+    return there >= (config.TEMPEST_WIN if waited else config.TEMPEST_GO)
 
 
 class TempestHunt:
@@ -53,9 +57,11 @@ class TempestHunt:
         self.bot = army.bot
         self.on = config.TEMPEST_HUNT
         self.prey: frozenset[int] = frozenset()     # the Tempests nobody else has to care about
-        self.hunting = False
-        self._since = -99.0
-        self._hit_at = -99.0                        # when they last lost hit points
+        self.hunting = False                        # the free Stalkers belong to us...
+        self.going = False                          # ...and are at the Tempests, not waiting for each other out of their reach
+        self.hunts = 0
+        self._since = -99.0                         # when they last began to wait, or to go
+        self._hit_at = -99.0                        # when the Tempests last lost hit points
         self._hp: dict[int, float] = {}
         self._not_before = -99.0
 
@@ -72,42 +78,61 @@ class TempestHunt:
             return self._stop(threats, "they are gone")
         ships = self._group(ships)
         center = Point2.center([s.position for s in ships])
+        # All we know of around there count, not only those in sight: two Stalkers went for one Tempest, and there were five.
+        fleet = [u for u, at in army._seen.values() if u.type_id is U.TEMPEST and now - at <= config.TEMPEST_KNOWN
+                 and u.position.distance_to(center) < 25]
         around = [e for e in army._enemies_around(center, 15.0) if e.type_id is not U.TEMPEST and e.type_id not in WORKERS]
-        if army.value(around) > config.TEMPEST_WITH_ARMY * army.value(ships):
+        if army.value(around) > (config.TEMPEST_ARMY_JOINS if self.hunting else config.TEMPEST_WITH_ARMY) * army.value(fleet):
             return self._stop(threats, "their army is with them")
-        tags = {s.tag for s in ships}
+        tags = {s.tag for s in fleet}
         elsewhere = [e for e in threats if e.tag not in tags and e.position.distance_to(center) > 15]
         team = self._team(center)
         if army.value(elsewhere) > config.TEMPEST_ELSEWHERE * army.value(team):
             return self._stop(threats, "others attack us somewhere else")
-        near = team.closer_than(config.TEMPEST_NEAR, team.closest_to(center)) if team else team
-        ratio = self._ratio(near, ships + around, center)
-        if not self.hunting and not (self._near_us(center, ships) and strong_enough(ratio, False)):
-            return self._stop(threats)
-        why = self._enough_of_it(ships, ratio)
-        if why:
+        if not self.going and not self._near_us(center, ships):
+            return self._stop(threats, "they left")
+        if team.amount < (1 if self.hunting else config.TEMPEST_LEAST):
+            return self._stop(threats, "nobody left")
+        # They fly together: when two are in sight, all others we ever saw are probably right behind them.
+        known = sum(s.type_id is U.TEMPEST for s in bot.scouting.army_book.values())
+        foes = fleet + around + [fleet[0]] * (0 if self.going else max(0, known - len(fleet)))
+        whole = self._ratio(team, foes, center)
+        gap = {u.tag: min(u.distance_to(s.position) for s in ships) for u in team}
+        there = team.filter(lambda u: gap[u.tag] < config.TEMPEST_RING + (6 if self.going else 3))
+        ratio = self._ratio(there, foes, center)
+        if self.going and self._out_of_reach(ships):
             self._not_before = now + config.TEMPEST_REST
-            return self._stop(threats, why)
+            return self._stop(threats, "we don't catch them")
+        waited = there.amount >= config.TEMPEST_MOST * team.amount or self.hunting and now - self._since > config.TEMPEST_WAIT
+        going = go_in(ratio, self.going, waited)
+        if not going and whole < (config.TEMPEST_STAY if self.hunting else config.TEMPEST_WIN):
+            return self._stop(threats, f"they are too strong ({whole:.1f})")
         if not self.hunting:
-            self.hunting, self._since, self._hit_at = True, now, now
-            log.info("[%s] tempests: %d of them at (%.0f, %.0f), %d of ours go after them, strength %.1f", bot.time_formatted, len(ships),
-                     *center, near.amount, ratio)
+            self.hunting, self._since, self.hunts = True, now, self.hunts + 1
+            log.info("[%s] tempests: %d of them at (%.0f, %.0f), %d of ours together are %.1f times as strong", bot.time_formatted,
+                     len(fleet), *center, team.amount, whole)
+        if going != self.going:
+            self.going, self._since, self._hit_at = going, now, now
+            log.info("[%s] tempests: %s, %d of %d against %d, strength %.1f", bot.time_formatted, "go in" if going else "back out of their reach",
+                     there.amount, team.amount, len(fleet), ratio)
         for tag in [t for t, r in army.detached.items() if r == ROLE and t not in team.tags]:
             del army.detached[tag]
         bot.early.guards -= team.tags
         army.detached |= {t: ROLE for t in team.tags}
         self.prey = frozenset(tags)
-        target = min(ships, key=lambda s: s.position.distance_to(near.center) + (s.health + s.shield) / 100)
-        blink = bot.already_pending_upgrade(UpgradeId.BLINKTECH) == 1
-        army._each(team, lambda u: self._shoot(u, target, team, blink), target.position)
+        if self.going:
+            blink = bot.already_pending_upgrade(UpgradeId.BLINKTECH) == 1
+            army._each(team, lambda u: self._shoot(u, self._closest(u, ships), team, blink), center)
+        else:
+            army._each(team, lambda u: self._wait(u, ships, gap[u.tag]), bot.structures.closest_to(center).position)
         return threats.tags_not_in(self.prey)
 
     def _stop(self, threats: Units, why: str = "") -> Units:
         if self.hunting:
-            log.info("[%s] tempests: the hunt is over after %.0f s, %s", self.bot.time_formatted, self.bot.time - self._since, why or "enough")
+            log.info("[%s] tempests: over, %s", self.bot.time_formatted, why or "enough")
             for tag in [t for t, r in self.army.detached.items() if r == ROLE]:
                 del self.army.detached[tag]
-        self.hunting = False
+        self.hunting = self.going = False
         self._hp.clear()
         return threats
 
@@ -123,8 +148,9 @@ class TempestHunt:
 
     def _near_us(self, center: Point2, ships: list[Unit]) -> bool:
         army = self.army
-        return (self.bot.structures.closest_distance_to(center) < config.TEMPEST_FROM
-                or any(s.position.distance_to(u.position) < config.TEMPEST_REACH for u in army.units() for s in ships
+        more = 6 if self.hunting else 0         # it used to end and begin again every second
+        return (self.bot.structures.closest_distance_to(center) < config.TEMPEST_FROM + more
+                or any(s.position.distance_to(u.position) < config.TEMPEST_REACH + more for u in army.units() for s in ships
                        if army.detached.get(u.tag) in FREE))
 
     def _ratio(self, ours: Units, foes: list[Unit], center: Point2) -> float:
@@ -137,21 +163,34 @@ class TempestHunt:
         side = army._side(foes + guns, list(ours)).plus(0.0, battery_hp(batteries))
         return strength_ratio(army._side(list(ours), foes + guns), side)
 
-    def _enough_of_it(self, ships: list[Unit], ratio: float) -> str:
-        """Why the hunt ends now, or nothing."""
+    def _out_of_reach(self, ships: list[Unit]) -> bool:
+        """Nobody has hit one of them for a while."""
         now = self.bot.time
-        if not self.hunting:
-            return ""
         for s in ships:
             hp = s.health + s.shield
             if hp < self._hp.get(s.tag, hp) - 5:
                 self._hit_at = now
             self._hp[s.tag] = hp
-        if not strong_enough(ratio, True):
-            return f"they are too strong here ({ratio:.1f})"
-        if now - max(self._hit_at, self._since) > config.TEMPEST_PATIENCE:
-            return "we don't catch them"
-        return ""
+        return now - max(self._hit_at, self._since) > config.TEMPEST_PATIENCE
+
+    @staticmethod
+    def _closest(u: Unit, ships: list[Unit]) -> Unit:
+        """Everybody goes for the one closest to himself, a little further for one that is nearly dead. When all went for the same one, the
+        others turned round and shot."""
+        return min(ships, key=lambda s: u.distance_to(s.position) + (s.health + s.shield) / 100)
+
+    def _wait(self, u: Unit, ships: list[Unit], gap: float) -> None:
+        """Around them, out of their reach: closer than that they shoot us one by one."""
+        ship = min(ships, key=lambda s: u.distance_to(s.position))
+        in_range = self.bot.enemy_units.filter(lambda e: u.target_in_range(e))
+        if gap < config.TEMPEST_RING - 1:
+            u.move(self.army._way_out(u, ships, 4.0) or u.position.towards(ship.position, -4))
+        elif in_range and loaded(u):
+            u.attack(in_range.closest_to(u))
+        elif gap > config.TEMPEST_RING + 1.5:
+            u.move(ship.position)
+        else:
+            u.stop()
 
     def _shoot(self, u: Unit, target: Unit, team: Units, blink: bool) -> None:
         army, bot = self.army, self.bot
