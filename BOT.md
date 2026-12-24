@@ -158,6 +158,9 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 - **Defence** (`bot/answer.py`, from 6:30; `BULWARK_ANSWER=0`): the army goes for the most valuable group of attackers, and small groups get a few
   units each. Before, it went for whatever enemy was closest to the middle of our bases. From 7 units on this also holds before 6:30, there
   only for tiny groups: one Zergling no longer leads the whole army around (`BULWARK_ANSWER_EARLY_UNITS=0`).
+  Nobody is sent at a few that stand in front of our army while we don't know where theirs is: they may be its front (`BULWARK_ANSWER_FRONTS=0`).
+- **Waiting at home** (from 6:30): an army that is not worth walking out to is met where we stand. Everybody stays in the rows and shoots until a
+  good part of it is upon us (`BULWARK_WAIT_LATE=0`, `BULWARK_BRACE=0`), except when it reaches further than we do, like tanks and Liberators.
 - `BULWARK_GATHER=1` turns on the older fall-back process for the home defence, see [research/army-losses.md](research/army-losses.md).
 - **Whole-army attacks:** siege units near our bases are attacked while the army can win that fight. Moves out at
   185 supply, or with a 2x army value lead on known enemy units after 6:30. It first gathers at the rally point (85% of the army, at most
@@ -191,7 +194,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   leaves there. It is built from 8:15 with 150 supply, after three Colossi and Immortals (seven Immortals and Disruptors
   against Protoss).
 - **Using a lead** (2026-12-24, `BULWARK_LEAD=0` turns it off): near full supply and with 1.4 times our guess of their army,
-  nearly everyone attacks (a big bank lowers that). The guess is every army unit we saw and did not see die. Before 10:00 a
+  nearly everyone attacks (a big bank lowers that). Against Protoss 1.0 times is enough, and below that nobody goes instead of
+  a part (`BULWARK_PVP_EVERYONE`). The guess is every army unit we saw and did not see die. Before 10:00 a
   strike needs a recent look at their army. A raid at home gets just enough units back instead of the whole attack; they go
   straight home and don't fight on the way, or a nexus recalls them (`BULWARK_GUARD_GOES_HOME`). An army that is busy with our
   attack does not count for a raid (`BULWARK_FOUGHT`).
@@ -210,7 +214,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   the two or three closest of ours. Everybody else shoots when it is in range, and walks on.
 - **Takes the base first** (`BULWARK_HALL_FIRST=0`): in front of a town hall nobody follows their army up or down a ramp. Whoever has no enemy
   in reach shoots at the town hall, which is gone in about five seconds.
-- **Early strikes:** from 5:00, when what we can send is worth 1.35 times everything they will have when we get there (what our
+- **Early strikes:** from 5:00, when what we can send is worth 1.35 times (against Protoss 1.15 times) everything they will have when we get there (what our
   scouts know, and they have just looked, plus 45 seconds of building, `BULWARK_EARLY_WALK`), everyone but two units attacks,
   the lookouts too (`BULWARK_EARLY_EVERYONE`).
   `BULWARK_EARLY_LEAD=0` turns it off. A base they come across on

@@ -39,6 +39,20 @@ def test_a_bank_lowers_the_bar():
     assert needed == sorted(needed, reverse=True)
 
 
+def test_against_protoss_everyone_goes_sooner(monkeypatch):
+    # Practice Protoss on Disco Bloodbath at 9:58: 9,424 against 8,759 as we thought (really 7,950).
+    about = {"ours": 9424, "theirs": 8759, "supply": 199, "minerals": 1415}
+    assert should_press(**about, protoss=True)
+    assert not should_press(**about)
+    assert not should_press(ours=8500, theirs=8759, supply=199, minerals=1415, protoss=True)       # even: the bank decides
+    assert should_press(ours=8500, theirs=8759, supply=199, minerals=6000, protoss=True)
+    assert not should_press(ours=9424, theirs=8759, supply=FULL - 10, minerals=1415, protoss=True)      # we still grow
+    needed = [lead_needed(m, protoss=True) for m in (0, 2999, 3000, 6000, 10000, 30000)]
+    assert needed == sorted(needed, reverse=True) and needed[-1] == lead_needed(30000)
+    monkeypatch.setattr(config, "PVP_EVERYONE", False)
+    assert not should_press(**about, protoss=True)
+
+
 def test_a_fleet_is_attacked_before_it_grows():
     # Practice against 5 to 14 Carriers behind cannons, 11:00 to 15:00: 10,426 against about 13,000 (really 10,782), 3,580 banked.
     assert should_press(ours=10426, theirs=13000, supply=196, minerals=3580, fleet=True)

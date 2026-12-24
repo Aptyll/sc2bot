@@ -659,6 +659,11 @@ JUDGE_CLOSE_IN_BIO = _number("BULWARK_CLOSE_IN_BIO", 1.0)      # 0: the old rule
 JUDGE_FIRST_LOOK = _number("BULWARK_FIRST_LOOK", 4.0)
 JUDGE_AWAY = 0.4                  # further than JUDGE_HOME from our bases a fight goes this much worse than its score...
 JUDGE_HARD = 0.6                  # ...and against Immortals, tanks and the like (at least 30% of them) this much more
+# Those two are from fights before PR 177, and against Protoss our attacks no longer go that much worse. 28 attacks at 6:30 to 9:40 played
+# on for a minute: log2(killed / lost) was 1.6 on average, the score without the handicap said 1.7, and with it 0.7 to 0.9. Ten attacks
+# that had gone home, played on both ways: staying was better in nine, by 2,000 (killed minus lost). With 0.4 and 0.6 it is as before.
+PVP_JUDGE_AWAY = _number("BULWARK_PVP_AWAY", 0.2)
+PVP_JUDGE_HARD = _number("BULWARK_PVP_HARD", 0.2)
 CARRIER_IS_ONE = _flag("BULWARK_CARRIER_IS_ONE", True)  # Interceptors belong to their Carrier and are no enemies of their own
 # Against Carriers (from 20% of what they have there) in or out, nothing in between: whoever steps back between two shots still has the
 # Interceptors on him. 50 stalkers, 4 sentries and 3 archons against 14 Carriers with company: stepping back all of ours died for half
@@ -695,7 +700,12 @@ JUDGE_JOINED = _flag("BULWARK_JOINED", True)
 JUDGE_JOIN_STEP = 15.0            # the head steps back this far
 JUDGE_CHECK_SECONDS = 12.0        # a fight that over this long...
 JUDGE_WRONG_SHARE = 0.2           # ...lost this share of the group...
-JUDGE_WRONG_TRADE = 2.0           # ...and this many times what it killed is called off, whatever the simulation says
+JUDGE_WRONG_TRADE = 2.0           # ...and this many times what it killed is called off...
+# ...unless the forecast is still good enough after we took off how badly it went so far (JUDGE_TREND). The first ones of a long column
+# always lose more than they kill: 36 units (6,160) met 3,850 behind a narrow way at 6:59, lost 1,575 for 525 in six seconds and
+# turned round. Played on from there, twice each: 5,400 killed for 650 lost when they stayed, 3,640 for 825 when they left. 0: whatever
+# the forecast says.
+JUDGE_WRONG_ASKS = _flag("BULWARK_WRONG_ASKS", True)
 # ...and one that goes better than forecast is not called off so easily: this times log2(killed / lost) of the same seconds,
 # less what the forecast had promised. Of 472 moments in ladder fights away from home it would have kept us in 8, which went
 # on at 1.44 killed per lost.
@@ -749,6 +759,11 @@ ANSWER_NEAR = 30.0                # ...this close to a group count for it: it ma
 ANSWER_IN_SIGHT = 0.5             # no squad goes to a group of which we see less than this share...
 ANSWER_BESIDE = 15.0              # ...that stands this close to the big one...
 ANSWER_PAST = 25.0                # ...or this close to it on its far side
+ANSWER_FRONTS = _flag("BULWARK_ANSWER_FRONTS", True)      # a few of them this close to the place where our army waits (WAIT_LATE)...
+ANSWER_FRONT_NEAR = 28.0
+ANSWER_FRONT_HALL = 12.0          # ...but not this close to a nexus (these are after the probes)...
+ANSWER_FRONT_BUILDING = 8.0       # ...or to another building of ours...
+ANSWER_FRONT_SHARE = 0.5          # ...are the front of an army if as much as this share of ours may be behind them: no squad goes there
 LOCUST_WORTH = _number("BULWARK_LOCUST_WORTH", 100)       # what a locust counts for the defence of our bases (bot/locusts.py). 0: nothing, the old rule
 LOCUST_LEAD = 8.0                 # probes leave when they are this far from having them in range: three seconds
 # We don't walk out of our bases to an even fight (JUDGE_GO_OUT). But once they are upon us it is on, and everybody fights: with
@@ -1625,6 +1640,11 @@ ARMY_INFO_SECONDS = 75.0          # without a look at their army, main or natura
 GREEDY_ARMY_SHARE = 0.9           # before STRIKE_FROM: go only if their army, as far as we know it, is under this share of ours
 PRESS_LEAD = 1.4                  # nearly full and this much more than our guess of their army: go now. Attacks between 1.5 and
                                   # 2 times their army killed 2.5 per 1 lost against Zerg, 1.1 against Terran, 0.7 against Protoss
+# Against Protoss a full army goes with everyone or not at all, and from PVP_PRESS_LEAD on (research/mid-game-strikes.md). Without a lead
+# of 1.4 a part of it went, three quarters at most: 28 units met the whole army on Disco Bloodbath and lost 4,225 for 1,475. Five such
+# moments played on, nine runs each: 62,750 more killed than lost with everyone, 43,525 with a part. Our guess is about 1.2 times the truth.
+PVP_EVERYONE = _flag("BULWARK_PVP_EVERYONE", True)
+PVP_PRESS_LEAD = 1.0
 PRESS_FROM = 7 * 60 + 30
 PRESS_SUPPLY = 183                # really used, room kept free for templar not counted...
 PRESS_LOCATED = 0.5               # ...and this share of their known army seen in the last PRESS_LOCATED_SECONDS: an army
@@ -1800,6 +1820,10 @@ SAME_TARGET = 8.0                 # buildings this close to each other are one t
 EARLY_LEAD = _flag("BULWARK_EARLY_LEAD", True)
 EARLY_LEAD_FROM = _number("BULWARK_EARLY_FROM", 5 * 60)
 EARLY_LEAD_RATIO = _number("BULWARK_EARLY_RATIO", 1.35)  # the group that goes, against their whole army as far as we know it
+# Against Protoss less is enough since PR 177 and 185. A practice Protoss with an army like the strongest human players, one game on
+# each of seven maps: with 1.15 all won, between 7:58 and 9:54. With 1.35 two of six were even at 14:00, because nobody attacked while we had
+# 1.5 times their army from 6:20 to 8:10. Our guess is 1.15 times their real army, so on arrival it is about 1.3 times in truth.
+PVP_EARLY_RATIO = _number("BULWARK_PVP_EARLY_RATIO", 1.15)
 # They go on building while we gather and walk: 1.35 times their army at home was an even fight or worse on arrival in 11
 # of 30 attacks (50 ladder games on paper). So their army counts as it will be this many seconds later (ARMY_GROWTH).
 EARLY_LEAD_WALK = _number("BULWARK_EARLY_WALK", 45)

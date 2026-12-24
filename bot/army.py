@@ -836,7 +836,7 @@ class Army:
                     army, spot, target, foes = answered.rest, answered.spot, answered.target, answered.group or known
                     if spot is None or not army:    # only raids, and squads deal with them: everybody else stays put
                         if army:
-                            self.stay(army, self.defense_point(), tethered=self.stands_fast())
+                            self.stay(army, rally if self.judge.on and self._waits() else self.defense_point(), tethered=self.stands_fast())
                         self._observers(army, rally)
                         return
                 close = bot.structures.closest_distance_to(spot) <= 8 or self._shelled(known)
@@ -1187,7 +1187,8 @@ class Army:
         """Nearly full and ahead (or rich) by what we know of them: time to go with everyone (bot/strike.py)."""
         sc = self.bot.scouting
         return (config.LEAD and sc.army_info_fresh() and sc.army_located()
-                and should_press(our_value, sc.army_estimate(), self.bot.supply_used, self.bot.minerals, self.they_fly()))
+                and should_press(our_value, sc.army_estimate(), self.bot.supply_used, self.bot.minerals, self.they_fly(),
+                                 self.bot.pvp is not None))
 
     def they_fly(self) -> bool:
         """A Protoss whose army is a fleet: it gets better the longer we wait, and ours at full supply does not."""

@@ -127,3 +127,20 @@ def test_the_exe_knows_which_version_it_is(monkeypatch, tmp_path):
     (tmp_path / "BUILD.txt").write_text("commit 69435db0123456789\n")
     monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path), raising=False)
     assert play.version() == "69435db"
+
+
+@pytest.mark.parametrize("answer, full_screen", [("", False), ("1", False), ("2", True)])
+def test_the_human_chooses_between_half_a_screen_and_all_of_it(answer, full_screen, loggers, monkeypatch, tmp_path):
+    seen, answers = {}, iter(["1", "1", "3", answer])       # play, the first map, the third race, how to see it
+    monkeypatch.setattr("builtins.input", lambda *a: next(answers, ""))
+    monkeypatch.setattr(sys, "argv", ["play.py"])
+    monkeypatch.setattr(play, "find_sc2", lambda: SimpleNamespace(BASE=tmp_path, MAPS=tmp_path, EXECUTABLE="SC2"))
+    monkeypatch.setattr(play, "find_maps", lambda folder: [tmp_path / "AcropolisLE.SC2Map"])
+    monkeypatch.setattr(play, "fix_windows_dll_search", lambda base: None)
+    monkeypatch.setattr(play, "replay_folder", lambda: tmp_path)
+    monkeypatch.setattr("sc2.maps.Map", lambda path: path)       # looks for an installed game
+    monkeypatch.setattr(window_layout, "start", lambda **how: seen.update(how))
+    monkeypatch.setattr("bot.human_game.play", lambda game_map, human, bot, replay: seen.update(human=human))
+    assert play.main() == 0
+    assert seen["full_screen"] is full_screen and seen["human"].fullscreen is full_screen
+    assert seen["human"].race.name.lower() == play.RACE_CHOICES[2][1]

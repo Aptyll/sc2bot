@@ -347,7 +347,8 @@ class Judge:
         # leaves: keeping the distance is worth more against them than the simulation knows.
         short = self._short_ranged(theirs + unseen)
         extra = config.JUDGE_DISTANCE * short - self._handicap(theirs + unseen, where)
-        better = self._better_than_forecast(g, where)
+        trend = self._trend(g, where)
+        better = max(0.0, trend)
         g.course.append((now, f.score))
         extra += better
         close_in = (config.JUDGE_CLOSE_IN + config.JUDGE_CLOSE_IN_SHORT * short + config.JUDGE_CLOSE_IN_BIO * self._bio(theirs + unseen)
@@ -366,7 +367,10 @@ class Judge:
         if before is Way.JOIN and not followers and (config.JUDGE_JOINED or now - g.wrong_at < config.JUDGE_LEAVE_SECONDS):
             g.wrong_at, g.trail = -99.0, g.trail[-1:]       # they are here: what the small group lost is no longer the measure
         if way is not Way.LEAVE and short < 1.0 and self._going_wrong(g, f, others):
-            g.wrong_at = now
+            if not config.JUDGE_WRONG_ASKS or score + extra + min(0.0, trend) < stay:
+                g.wrong_at = now
+            elif config.JUDGE_JOIN and followers and self._can_join(g, group, ours, theirs, unseen, hidden, extra, followers):
+                way = Way.JOIN      # we would win it like this, too, but more of ours are a few seconds away
         wrong = now - g.wrong_at < config.JUDGE_LEAVE_SECONDS
         if wrong:
             way = Way.LEAVE
@@ -446,10 +450,14 @@ class Judge:
 
     def _handicap(self, theirs: list[Unit], where: Point2) -> float:
         """How much worse than its score a fight out there will go, from 205 fights in 52 ladder games. At our own bases the
-        score was right. Further away we lost more than it said, and more still against Immortals, tanks and the like."""
+        score was right. Further away we lost more than it said, and more still against Immortals, tanks and the like.
+        Against Protoss there is hardly anything left of that."""
         if not self._away(where):
             return 0.0
-        return (config.JUDGE_AWAY + config.JUDGE_HARD * self._hard(theirs)) * (1.0 - self._fleet(theirs))
+        away, hard = config.JUDGE_AWAY, config.JUDGE_HARD
+        if self.bot.pvp is not None:
+            away, hard = config.PVP_JUDGE_AWAY, config.PVP_JUDGE_HARD
+        return (away + hard * self._hard(theirs)) * (1.0 - self._fleet(theirs))
 
     def _away(self, where: Point2) -> bool:
         bases = self.bot.townhalls
@@ -492,9 +500,9 @@ class Judge:
         if g is not None and g.where is not None:
             self.deaths.append(Death(now, g.where, g.values[tag], True))
 
-    def _better_than_forecast(self, g: _Group, where: Point2) -> float:
-        """What the last 12 s of this fight add to its score, if they went better than we said: the simulation can be wrong
-        about us, too. In 375 moments of 77 ladder games the trade so far said as much about the next 25 s as the forecast."""
+    def _trend(self, g: _Group, where: Point2) -> float:
+        """What the last 12 s of this fight add to its score, because they went better than we said, or take from it: the simulation
+        can be wrong. In 375 moments of 77 ladder games the trade so far said as much about the next 25 s as the forecast."""
         if not config.JUDGE_TREND or not g.course:
             return 0.0
         g.course = [c for c in g.course if self.bot.time - c[0] <= config.JUDGE_CHECK_SECONDS] or g.course[-1:]
@@ -504,7 +512,7 @@ class Judge:
         some = config.JUDGE_TREND_SOME
         trade = math.log2((killed + some) / (lost + some)) - config.JUDGE_TREND_EXPECTED * max(-3.0, min(3.0, said))
         enough = min(1.0, (killed + lost) / (1.5 * some))
-        return max(0.0, min(config.JUDGE_TREND_MOST, config.JUDGE_TREND * enough * trade))
+        return min(config.JUDGE_TREND_MOST, config.JUDGE_TREND * enough * trade)
 
     def _going_wrong(self, g: _Group, f: Forecast, others: list[_Group] | tuple = ()) -> bool:
         """The simulation can be wrong: units we never saw, a ramp it misreads. Believe the losses then."""
