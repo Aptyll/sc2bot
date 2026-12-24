@@ -364,7 +364,8 @@ class Macro:
         immortals_early = bot.midgame.immortals if bot.midgame_tech and bot.time > config.IMMORTALS_FROM else 0
         if not self.spare(275, config.SPARE_GAS):
             immortals_early = 0
-        late = config.LATE_TECH and bot.time >= config.LATE_TECH_TIME and not self.under_threat()
+        # While the army is being beaten an immortal is as good as two stalkers, and it doesn't take a gateway.
+        late = config.LATE_TECH and bot.time >= config.LATE_TECH_TIME and (not self.under_threat() or self.units_first())
         colossi = bot.units(U.COLOSSUS).amount + bot.already_pending(U.COLOSSUS)
         immortals = bot.units(U.IMMORTAL).amount + bot.already_pending(U.IMMORTAL)
         if immortals < immortals_early:
