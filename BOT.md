@@ -36,7 +36,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   nexus (~1:15), Cybernetics Core (~1:35), second gateway in the main (~2:00), warpgate, stalkers and a
   sentry. At most 2 zealots before 6:00 unless a rush is read.
   An early pool or a proxy gets a second gateway at once and units before everything else, and probes join when that
-  wins the fight. See `research/early-army.md` and `research/early-rushes.md`. Against Terran and Protoss the nexus waits
+  wins the fight. From 2:30 on, once our first units are twice as strong as every zergling seen and not killed, the
+  early pool counts as over and the second base goes down (`BULWARK_POOL_OVER`). See `research/early-army.md` and `research/early-rushes.md`. Against Terran and Protoss the nexus waits
   until 1:22 at most while the scout has not seen a gateway or barracks: then they are hidden, and a nexus that has just
   been started is cancelled once we find them (`research/early-scouting.md`). No probe harass (dropped 2026-12-21: not worth the probes).
   Against a known Protoss the nexus waits for a second gateway (PvP).

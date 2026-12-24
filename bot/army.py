@@ -142,6 +142,7 @@ class Army:
     def on_unit_destroyed(self, tag: int) -> None:
         self.worker_defenders.discard(tag)
         self._seen.pop(tag, None)
+        self.rush.on_unit_destroyed(tag)
         self.strike.on_unit_destroyed(tag)
         self.rovers.on_unit_destroyed(tag)
 
