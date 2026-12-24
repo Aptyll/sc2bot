@@ -240,8 +240,8 @@ One game each, our army against theirs at 7:00, and what we had killed and lost 
 Six gateways alone were no problem before either. Two of our versions in between lost such a game, and that led to the last rules of
 point 4. Single games differ a lot from one to the next, so this shows that the two attacks that beat us no longer do, and no more.
 
-Two quiet games against the version before (Magannatha and Ultralove) were level in probes and army at 8:00. At 10:00 it had a fourth
-base and 5% more army: our third nexus comes about 45 seconds later than its own.
+Two quiet games against the version before (Magannatha and Ultralove) were level in probes and army at 8:00 and at 12:00. In between this
+one had up to 10% less army and its fourth base a minute later: its third nexus comes about 45 seconds later.
 
 ## Whole games against the bot without it
 
