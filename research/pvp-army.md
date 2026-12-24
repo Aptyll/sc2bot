@@ -120,6 +120,8 @@ Seraph's attack at 4:35 we stood there with 925 instead of 1,625 at 5:00 and wer
 for each version, and they started in different corners, so it is a hint and no proof. 3:50 keeps the army of 5:00 nearly
 as it was.
 
+- In games between two of our versions it came at 5:13 to 6:00 all the same, until hallucinated phoenixes stopped counting
+  as an attack ([early-scouting.md](early-scouting.md#fake-phoenixes)). Now it is 4:08 and 4:26.
 - Two robotics facilities before 6:00 left us 5 to 6 stalkers short at 6:00. One with chrono boost makes an immortal
   every 28 seconds, which is enough until 6:30.
 - A later third nexus gained nothing: at 4:45 gas is what runs out, not minerals.

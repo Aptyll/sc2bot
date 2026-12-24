@@ -96,12 +96,38 @@ def estimate_army(known: list[tuple[float, float]]) -> float:
     return config.ARMY_UNSEEN_FACTOR * total + config.ARMY_UNSEEN + config.ARMY_GROWTH * age / 60
 
 
+class PhoenixDoubts:
+    """Which enemy Phoenixes may be hallucinations? A good Protoss scouts with them, and the game client shows a fake one exactly
+    like a real one: health, shields, energy, everything.
+
+    A real one lives on. So it counts once we have seen the same one for longer than a hallucination lasts, and all of them
+    count once we know of a Stargate or have seen three at a time."""
+
+    def __init__(self) -> None:
+        self._since: dict[int, float] = {}      # Phoenix -> when we first saw it
+        self._real: set[int] = set()
+        self.over = not config.FAKE_PHOENIXES   # they do have Phoenixes
+
+    def look(self, now: float, tags: set[int], stargate: bool) -> None:
+        many = len(tags) > config.FAKE_PHOENIXES_UP_TO
+        for tag in tags:
+            if many or now - self._since.setdefault(tag, now) > config.HALLUCINATION_DURATION + 1:
+                self._real.add(tag)
+        self.over = self.over or stargate or bool(self._real)
+
+    def ran_out(self, tag: int, now: float) -> bool:
+        """It was never seen for that long, so by now it is gone if it was a fake one."""
+        return (config.FAKE_PHOENIXES and tag in self._since and tag not in self._real
+                and now - self._since[tag] > config.HALLUCINATION_DURATION + 1)
+
+
 class Scouting:
     def __init__(self, bot: BulwarkBot) -> None:
         self.bot = bot
         self.units: dict[int, Sighting] = {}
         self.structures: dict[int, Sighting] = {}
         self.first_seen: dict[U, float] = {}
+        self.doubts = PhoenixDoubts()
         self._naturals: dict[Point2, Point2 | None] = {}
         self.started: dict[U, float] = {}           # building type -> when the first one we saw was started, at the latest
         self.read = BuildRead()
@@ -188,11 +214,11 @@ class Scouting:
                 del self.structures[tag]
         # Forget units not seen for a while: they may be dead or far away.
         cutoff = now - config.ENEMY_UNIT_MEMORY_SECONDS
-        for tag in [t for t, s in self.units.items() if s.last_seen < cutoff]:
+        for tag in [t for t, s in self.units.items() if s.last_seen < cutoff or self.doubts.ran_out(t, now)]:
             del self.units[tag]
             self._trail.pop(tag, None)
         old = now - config.ARMY_BOOK_SECONDS
-        for tag in [t for t, s in self.army_book.items() if s.last_seen < old]:
+        for tag in [t for t, s in self.army_book.items() if s.last_seen < old or self.doubts.ran_out(t, now)]:
             del self.army_book[tag]
         if self.enemy_main is not None and not self.seen_main and bot.is_visible(self.enemy_main):
             self.seen_main = True
@@ -231,7 +257,10 @@ class Scouting:
     def _remember_units(self) -> None:
         """All of them, also those that shoot at us from ground we can't see: the game shows where they stand."""
         now = self.bot.time
+        self.doubts.look(now, {u.tag for u in self.bot.enemy_units if u.type_id == U.PHOENIX}, U.STARGATE in self.first_seen)
         for u in self.bot.enemy_units:
+            if u.type_id == U.PHOENIX and not self.doubts.over:
+                continue
             self.first_seen.setdefault(u.type_id, now)
             self.units[u.tag] = Sighting(u.type_id, u.position, now, self._value(u.type_id))
             if u.type_id not in WORKERS and u.type_id not in NOT_ARMY:

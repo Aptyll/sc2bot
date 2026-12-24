@@ -149,6 +149,7 @@ class RushDefense:
         self._fight_at = -999.0
         self._base: int | None = None         # the base being fought for
         self.ratio: float | None = None       # our army against the enemy army seen lately; None: nobody seen
+        self.near_ratio = 99.0                # and against those of them on our half of the map
         self._alive: dict[int, Unit] = {}     # every enemy fighter ever seen that we didn't see die
         self.pool_over = False                # an early pool was read, but it was only an opening
         self.clearing: Point2 | None = None   # the enemy building on our side that a group is killing
@@ -172,7 +173,7 @@ class RushDefense:
             return
         self._watch_workers()
         bot, army = self.bot, self.army
-        if threats:
+        if any(t.type_id != U.PHOENIX for t in threats):    # one of these, real or a hallucination, only looks
             self.under_attack_at = bot.time
         known = self.known_enemies() + [t for t in threats if t.type_id in WORKERS]
         self._alive.update((e.tag, e) for e in known if e.type_id not in WORKERS)
@@ -183,13 +184,14 @@ class RushDefense:
         self.roaches = brings_roaches(by_type)
         self.pool_over = bot.scouting.pool_over = self._pool_is_over()
         if not known:
-            self.ratio = None
+            self.ratio, self.near_ratio = None, 99.0
             return
         self.ratio = self._against(known)
         # Those on our half of the map are on their way. A bigger army that stays at home is no attack, unless the
         # scouting read one: in 63 ladder games a fight followed within a minute 17% of the time, against 11% when ours
         # was bigger. Counting it cost a quarter of our probes in a normal game.
         near = self._on_their_way(known)
+        self.near_ratio = self._against(near) if near else 99.0
         checks = [(near, config.RUSH_MIN_WORTH_NEAR, config.RUSH_NEAR_RATIO)]
         if self._attack_read():
             checks.append((known, config.RUSH_MIN_WORTH, config.RUSH_WEAKER_RATIO))
@@ -394,8 +396,9 @@ class RushDefense:
 
     @property
     def pressed(self) -> bool:
-        """The same, and they are not just a few that our army beats with ease."""
-        return self.fighting and (self.ratio is None or self.ratio < config.RUSH_AHEAD_RATIO)
+        """The same, and they are not just a few that our army beats with ease. Their whole army, which our scout saw at their
+        base, does not count here: then any two units in front of our natural stopped the robotics facility and Blink."""
+        return self.fighting and self.near_ratio < config.RUSH_AHEAD_RATIO
 
     @property
     def all_hands(self) -> bool:
