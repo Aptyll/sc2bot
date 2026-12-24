@@ -7,6 +7,8 @@ at 6:00. An SCV that just stood there held it back for more than two minutes.
 
 Every second without that nexus costs us about ten minerals. Eight probes kill a pylon in 12 seconds, three kill a worker in four.
 They leave it alone when an enemy that can fight is near, or a finished cannon, bunker or spine crawler: bot/rush.py takes over.
+In a cannon rush bot/cannon_watch.py goes for all buildings beside us. The worker that places them runs around there all the time, so it
+only matters once nothing but it is in the way of a nexus that we can pay for.
 """
 
 from __future__ import annotations
@@ -67,6 +69,7 @@ class Unblock:
         self.clearing = False                       # something stands there
         self._open = False                          # we still want a nexus there, and nobody dangerous is near
         self._hopeless = False                      # it would take the probes too long
+        self._cannon_rush = False                   # what stands there is not ours to kill
         self._buildings: list[Unit] = []
         self._worker: Unit | None = None            # it stands on the spot
         self._worker_since: float | None = None
@@ -80,18 +83,24 @@ class Unblock:
 
     def handles(self, where: Point2) -> bool:
         """Is a building there a matter for our probes? Then it is no proxy (Scouting.snapshot), and the nexus stays wanted."""
-        return self._open and not self._hopeless and where.distance_to(self.bot.natural) < 2 * HALF_NEXUS
+        return self._open and not self._hopeless and not self._cannon_rush and where.distance_to(self.bot.natural) < 2 * HALF_NEXUS
 
     def look(self) -> None:
         """What is on the spot? Before the build read, which would call a pylon there a proxy."""
         bot, spot = self.bot, self.bot.natural
+        cannons = bot.army.rush.cannons
+        self._cannon_rush = cannons.rushed
+        if self._cannon_rush and self._buildings:
+            self._send_back()                       # before the army moves: cannon_watch takes the closest probes, and that is them
         self._buildings, self._worker, self.soon, self.clearing, self._open = [], None, False, False, False
         self._open = (config.UNBLOCK and spot is not None and bool(bot.townhalls) and bot.time < config.UNBLOCK_UNTIL
                       and bot.townhalls.closest_distance_to(spot) > 2 * HALF_NEXUS and not self._too_dangerous(spot))
         if not self._open:
             return
-        self._buildings = [s for s in bot.enemy_structures if not s.is_flying and overlaps(spot, s.position, s.footprint_radius or 1.0)]
-        self._worker = self._standing(spot)
+        if not self._cannon_rush:
+            self._buildings = [s for s in bot.enemy_structures if not s.is_flying and overlaps(spot, s.position, s.footprint_radius or 1.0)]
+        if not self._cannon_rush or cannons.goal is None and bot.macro.saving_for is U.NEXUS and bot.can_afford(U.NEXUS):
+            self._worker = self._standing(spot)
         self.clearing = bool(self._buildings or self._worker)
 
     def _too_dangerous(self, spot: Point2) -> bool:

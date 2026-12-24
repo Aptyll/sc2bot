@@ -883,7 +883,8 @@ class Macro:
         if bot.already_pending(U.NEXUS) or bot.worker_en_route_to_build(U.NEXUS):
             return False
         if n == 1:
-            if resp.hold_natural:
+            cannons = bot.army.rush.cannons
+            if resp.hold_natural or cannons.rushed and not cannons.natural_is_free():
                 return bot.time > 210 and army >= 8
             # Gateway -> nexus (~1:15) -> Cybernetics Core (~1:35). Nothing else can be bought while the first
             # gateway builds: core first left 450 minerals unused at 1:24 and the nexus 20 s later.
@@ -905,9 +906,11 @@ class Macro:
 
     def _nexus_before_core(self) -> bool:
         """The spot of our second nexus was blocked until now (bot/unblock.py): it still comes before the Cybernetics Core. With the core
-        first the 400 minerals took another 30 seconds."""
+        first the 400 minerals took another 30 seconds. Not when cannons are coming: then the first units matter more (bot/cannon_watch.py)."""
         bot = self.bot
-        return bot.unblock.just_cleared and self.bases < 2 and self.want_nexus()
+        cannons = bot.army.rush.cannons
+        cleared = bot.unblock.just_cleared and not cannons.rushed or cannons.only_a_pylon
+        return cleared and self.bases < 2 and self.want_nexus()
 
     def army_before_third(self) -> int:
         """Army supply that has to stand before 400 minerals go into the third nexus."""
@@ -1556,6 +1559,8 @@ class Macro:
             if not bot.enemy_structures.closer_than(8, spot) and (self._blocked_for(spot) < config.BASE_BLOCKED_PATIENCE
                                                                   or bot.unblock.just_cleared):
                 return spot, False
+        if self.bases < 2 and bot.army.rush.cannons.goal is not None:
+            return bot.natural, False       # cannons or pylons of theirs are in the way, and we are killing them right now
         return None, False
 
     def _not_worth_it(self, spot: Point2) -> bool:
@@ -1565,7 +1570,10 @@ class Macro:
             return False
         if not bot.mineral_field.closer_than(10, spot) or self.hot(spot):
             return True
-        return any(s.position.distance_to(spot) < 10 for s in bot.scouting.structures.values())
+        theirs = [s for s in bot.scouting.structures.values() if s.position.distance_to(spot) < 10]
+        if spot == bot.natural and bot.army.rush.cannons.rushed:
+            theirs = [s for s in theirs if s.type_id not in (U.PYLON, U.PHOTONCANNON)]     # want_nexus() has looked at those
+        return bool(theirs)
 
     def _blocked_for(self, spot: Point2) -> float:
         """How many seconds the game has refused this spot without a break."""
