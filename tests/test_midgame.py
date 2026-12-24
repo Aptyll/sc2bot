@@ -95,7 +95,8 @@ def test_stalkers_leave_supply_for_templar_near_the_cap():
 
     army = Army.__new__(Army)
     army.bot = SimpleNamespace(supply_used=190, midgame=SimpleNamespace(templar=True), structures=lambda t: [1], pvp=None, pvz=None, pvt=None,
-                               macro=SimpleNamespace(robo_supply=lambda: 0, probe_supply=lambda: 0, phoenix_supply=lambda: 0))
+                               macro=SimpleNamespace(robo_supply=lambda: 0, probe_supply=lambda: 0, phoenix_supply=lambda: 0,
+                                                     tempest_supply=lambda: 0))
     army.army_supply = lambda: 100
     army.templar_missing = lambda: 6
     assert not army._leaves_room(U.STALKER)

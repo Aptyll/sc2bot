@@ -2411,7 +2411,7 @@ class Army:
             cap = 0  # against proxied gateways 650 minerals lay unused at 3:00, waiting for a sentry's 100 gas
         zealots = army.of_type(U.ZEALOT).amount + self.pending(U.ZEALOT)
         early_zealot_cap = self.early_zealot_cap()
-        if core and bot.vespene >= 50 and self._shooters_first():
+        if core and bot.vespene >= 50 and self._shooters_first() and bot.macro.leaves_a_tempest(U.STALKER):
             return U.STALKER
         if core and bot.vespene >= 100 and (bot.gate.wants_sentry(sentries) or bot.macro.two_gates.sentry_due()):
             return U.SENTRY
@@ -2499,7 +2499,7 @@ class Army:
         room = macro.robo_supply() + macro.probe_supply()
         if bot.pvz is not None:
             return room + macro.flyer_room()
-        room += macro.phoenix_supply()
+        room += macro.phoenix_supply() + macro.tempest_supply()
         if bot.midgame.templar and self.army_supply() >= config.EXTRA_TECH_ARMY and (
                 bot.pvt is None or not config.ROOM_FOR_PLAN or macro.count(U.TEMPLARARCHIVE)):
             room += 2 * self.templar_missing()
@@ -2589,7 +2589,8 @@ class Army:
 
     def _affordable(self, t: U) -> bool:
         if t == U.STALKER and self._shooters_first():
-            return self.bot.can_afford(t)       # flyers kill probes and nobody can hit them: nothing else is worth saving for
+            # Flyers kill probes and nobody can hit them: nothing else is worth saving for, except the Tempest that is due.
+            return self.bot.can_afford(t) and self.bot.macro.leaves_a_tempest(t)
         if t == U.SENTRY and self.bot.macro.two_gates.sentry_due():
             return self.bot.can_afford(t)       # from gas that nothing else needs
         return self.bot.can_spend(t)

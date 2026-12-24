@@ -10,6 +10,7 @@ from sc2.ids.upgrade_id import UpgradeId as Up
 from sc2.position import Point2
 
 from bot import config
+from bot import macro as macro_module
 from bot.army import WARP_ABILITY, WARP_COOLDOWN, Army
 from bot.build_read import Signal
 from bot.macro import FORGE_UPGRADES, Macro
@@ -571,7 +572,7 @@ def test_nothing_else_takes_the_gas_for_blink():
     assert m.may_buy(U.PHOENIX)
 
 
-def next_unit(minerals, vespene, sentries=3, gas_for_blink=False, zealot_cap=None, flyers=False, holding=False):
+def next_unit(minerals, vespene, sentries=3, gas_for_blink=False, zealot_cap=None, flyers=False, holding=False, tempest_due=False):
     """Army.desired_type() with 12 stalkers and few zealots, three sentries wanted by now."""
     from sc2.units import Units
 
@@ -583,7 +584,7 @@ def next_unit(minerals, vespene, sentries=3, gas_for_blink=False, zealot_cap=Non
     if flyers:
         a.flak = SimpleNamespace(wanted=lambda: True)
     a.early_zealot_cap, a.wants_templar = lambda: zealot_cap, lambda: False
-    held = 150 if gas_for_blink else 0
+    held = 150 if gas_for_blink else 175 if tempest_due else 0
     a.bot = SimpleNamespace(
         time=430, minerals=minerals, vespene=vespene, reserve_minerals=held, reserve_vespene=held, midgame_tech=False,
         pvp=None, pvt=None, pvz=None, gate=NO_GATE, four_gate=NO_FOUR_GATE,
@@ -591,7 +592,7 @@ def next_unit(minerals, vespene, sentries=3, gas_for_blink=False, zealot_cap=Non
         structures=lambda t: SimpleNamespace(ready=[1]), already_pending=lambda t: 0,
         can_spend=lambda t: vespene - held >= (100 if t == U.SENTRY else 50) and minerals - held >= (50 if t == U.SENTRY else 125),
         macro=SimpleNamespace(under_threat=lambda: False, losing_early=lambda: False, holding=lambda: holding, gas_for_blink=gas_for_blink,
-                              two_gates=NO_TWO_GATES))
+                              two_gates=NO_TWO_GATES, leaves_a_tempest=lambda t: not tempest_due or vespene - 50 >= 175))
     return a.desired_type()
 
 
@@ -600,6 +601,82 @@ def test_stalkers_when_flyers_hit_our_bases_and_nobody_there_can_shoot_up():
     assert next_unit(500, 60, gas_for_blink=True) == U.ZEALOT
     assert next_unit(500, 60, gas_for_blink=True, flyers=True) == U.STALKER
     assert next_unit(500, 40, gas_for_blink=True, flyers=True) == U.ZEALOT      # no gas, no stalker
+
+
+def test_zealots_from_the_minerals_that_the_tempests_leave():
+    # In a replayed match the stalkers took the gas of the first Tempest, and 2,000 minerals lay unused.
+    assert next_unit(900, 120, flyers=True, tempest_due=True) == U.ZEALOT
+    assert next_unit(900, 240, flyers=True, tempest_due=True) == U.STALKER
+
+
+COST_OF = {U.STALKER: (125, 50), U.TEMPEST: (250, 175), U.ZEALOT: (100, 0), U.FLEETBEACON: (300, 200)}
+
+
+def against_a_fleet(minerals=300, vespene=200, wanted=5, have=0, beacon=True, idle=1, supply_left=20):
+    """A stargate or two and a Fleet Beacon, and so many Tempests wanted."""
+    m = macro(minerals)
+    orders = []
+
+    class Gate(SimpleNamespace):
+        def train(self, unit):
+            orders.append(unit)
+
+    gates = [Gate(tag=i, is_idle=True, is_ready=True, orders=[]) for i in range(idle)]
+    ready = {U.STARGATE: gates, U.FLEETBEACON: [1] if beacon else []}
+    m.bot.state.game_loop = 0
+    m.bot.army.shipwatch = SimpleNamespace(**{**vars(NO_SHIPS), "tempests": lambda: wanted})
+    m.bot.structures = lambda t: Buildings(ready[t])
+    m.bot.units = lambda t: SimpleNamespace(amount=have if t is U.TEMPEST else 0, filter=lambda f: SimpleNamespace(amount=0))
+    m.bot.already_pending = lambda t: 0
+    m.bot.vespene, m.bot.supply_left = vespene, supply_left
+    m.bot.calculate_cost = lambda t: SimpleNamespace(minerals=COST_OF[t][0], vespene=COST_OF[t][1])
+    m.bot.can_afford = lambda t: minerals >= COST_OF[t][0] and vespene >= COST_OF[t][1]
+    m.phoenixes_wanted, m.rebuilding, m.units_first, m.saving_for = lambda: 0, lambda: False, lambda: False, None
+    return m, orders
+
+
+class Buildings(list):
+    @property
+    def ready(self):
+        return self
+
+    @property
+    def amount(self):
+        return len(self)
+
+
+def test_the_stargates_make_tempests_against_a_fleet(monkeypatch):
+    monkeypatch.setattr(macro_module, "can_start", lambda buildings: list(buildings))
+    m, orders = against_a_fleet()
+    m.train_stargate()
+    assert orders == [U.TEMPEST]
+    for less in ({"have": 5}, {"beacon": False}, {"vespene": 150}, {"supply_left": 4}):
+        m, orders = against_a_fleet(**less)
+        m.train_stargate()
+        assert orders == []
+
+
+def test_the_gas_of_the_next_tempest_is_kept(monkeypatch):
+    monkeypatch.setattr(macro_module, "can_start", lambda buildings: list(buildings))
+    m, _ = against_a_fleet(minerals=500, vespene=200)
+    assert m.tempest_due() and not m.leaves_a_tempest(U.STALKER) and m.leaves_a_tempest(U.ZEALOT)
+    assert against_a_fleet(minerals=500, vespene=225)[0].leaves_a_tempest(U.STALKER)
+    assert not against_a_fleet(minerals=300, vespene=900)[0].leaves_a_tempest(U.ZEALOT)
+    for idle in ({"have": 5}, {"beacon": False}, {"idle": 0}):
+        m, _ = against_a_fleet(minerals=130, vespene=50, **idle)
+        assert not m.tempest_due() and m.leaves_a_tempest(U.STALKER)
+    # The Fleet Beacon before it as well: it began 45 seconds after the stargate stood, because the stalkers took its gas.
+    m, _ = against_a_fleet(minerals=400, vespene=240, beacon=False)
+    assert m.leaves_a_tempest(U.STALKER)
+    m.saving_for = U.FLEETBEACON
+    assert not m.leaves_a_tempest(U.STALKER) and m.leaves_a_tempest(U.ZEALOT)
+
+
+def test_room_for_tempests_near_full_supply():
+    assert against_a_fleet(idle=3)[0].tempest_supply() == 25                # all five
+    assert against_a_fleet(idle=2)[0].tempest_supply() == 20                # two rounds
+    assert against_a_fleet(idle=3, have=4)[0].tempest_supply() == 5
+    assert against_a_fleet(idle=3, beacon=False)[0].tempest_supply() == 0
 
 
 def test_zealots_from_minerals_that_would_wait_for_gas():
@@ -739,7 +816,7 @@ def test_a_geyser_for_the_units_when_gas_is_what_they_wait_for():
         m.bot.vespene, m.bot.supply_used, m.bot.supply_left, m.bot.can_afford = vespene, 60, 20, lambda t: True
         m.bot.structures = lambda t: SimpleNamespace(ready=SimpleNamespace(amount=12))
         m.bot.workers = SimpleNamespace(amount=32, filter=lambda f: [])
-        m.bot.army = SimpleNamespace(waiting_production=1, rush=NO_RUSH)
+        m.bot.army = SimpleNamespace(waiting_production=1, rush=NO_RUSH, shipwatch=NO_SHIPS)
         asyncio.run(m.build_structures())
         return len(tried)
     assert geysers(235, 4) == 1

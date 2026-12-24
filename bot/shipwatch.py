@@ -6,15 +6,19 @@ Stalker. The Stalkers that came afterwards walked or warped in one at a time and
 A copy of that match beat the bot in three practice games of three, with 64 to 78 dead probes.
 
 Together they win. In staged fights 8 Stalkers drove two ships away and lost two, 16 drove three away for two, and 20 killed two of
-three. Void Rays do even better: seven of them lost none against three ships. So:
+three. So:
 
 - From the first ship or Fusion Core we know of, Stalkers come first until there are enough for one ship more (`wanted`, `short`), and the
-  stargates make Void Rays. bot/army.py (`desired_type`) and bot/macro.py ask for it.
+  stargates make Tempests. bot/army.py (`desired_type`) and bot/macro.py ask for it.
 - A part of the Stalkers waits between the inner mineral lines (the place of bot/airwatch.py): on foot it is 15 seconds from our
   outer bases to the corner of the main.
 - When ships come, everybody who can hit them walks up to a ring around them, just out of their reach. Nobody goes in before there are
   enough of us (`strong_enough`), then everybody does, and all shoot at the same ship (`pick`). One that is hurt jumps home, gets
   repaired and is back a minute or two later, so half a kill is worth little.
+- Tempests are the answer to a whole fleet (`tempests`, `next_building`). The first two rules came from ships without upgrades. In the
+  rematch (5231602) his had Yamato Cannons, armor and weapons, flew with six Vikings and left as soon as they had lost a quarter of
+  their hit points: 90 Stalkers died for two of them. For the same money 16 Tempests beat ten such ships and lose one or two of theirs,
+  38 Stalkers all die for nothing, and Void Rays are worse still.
 - Everybody else takes no notice of them, unless they fly with their ground army.
 
 The functions at the top are plain numbers, so they are unit tested.
@@ -23,7 +27,7 @@ The functions at the top are plain numbers, so they are unit tested.
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -46,7 +50,7 @@ log = logging.getLogger(__name__)
 ROLE = "shipwatch"          # in Army.detached
 SHIP = U.BATTLECRUISER
 # Who fights them, and how many Stalkers one of them is worth against a ship.
-WORTH = {U.STALKER: 1.0, U.VOIDRAY: 2.0, U.ARCHON: 1.5}
+WORTH = {U.STALKER: 1.0, U.VOIDRAY: 2.0, U.ARCHON: 1.5, U.TEMPEST: 3.0}
 # Whose other work can wait while ships are over our bases.
 FREE = {None, ROLE, "homeguard", "airwatch", "guard", "drop", "dropguard", "picket", "rover", "tower", "poke", "spy"}
 LOOSE = 3.5                 # waiting: this close to the place is good enough
@@ -58,6 +62,11 @@ STALKER_DPS = 12.0          # against a ship's armor
 def stalkers_for(ships: int) -> int:
     """So many Stalkers beat this many ships at a small price."""
     return min(config.SHIP_STALKERS_MOST, config.SHIP_STALKERS * ships)
+
+
+def tempests_for(ships: int) -> int:
+    """So many Tempests beat this many ships and the Vikings that fly with them."""
+    return min(config.SHIP_TEMPESTS_MOST, round(config.SHIP_TEMPESTS * ships) + config.SHIP_TEMPESTS_MORE) if ships else 0
 
 
 def strong_enough(ours: float, ships: float, going: bool, waited: float) -> bool:
@@ -96,6 +105,8 @@ class ShipWatch:
         self._raid_at = -99.0
         self._meeting: Point2 | None = None
         self._busy, self._busy_until = "", -99.0        # why everybody is needed elsewhere
+        self._most = 0                              # so many ships we knew of at once
+        self._came_to: Point2 | None = None         # where they were near our bases the last time
 
     # ------------------------------------------------- what we need --
     @per_step
@@ -120,12 +131,37 @@ class ShipWatch:
         army = self.army
         if not self.wanted():
             return 0
-        have = sum(WORTH[t] * (army.units().of_type(t).amount + army.pending(t)) for t in (U.STALKER, U.VOIDRAY))
+        have = sum(WORTH[t] * (army.units().of_type(t).amount + army.pending(t)) for t in (U.STALKER, U.VOIDRAY, U.TEMPEST))
         return max(0, round(self.wanted() - have))
 
     def void_rays(self) -> int:
         """So many Void Rays the stargates should have made by now."""
-        return min(config.SHIP_VOID_RAYS, self.known() + 1) if self.wanted() else 0
+        return min(config.SHIP_VOID_RAYS, self.known() + 1) if self.wanted() and not config.FLEET_TEMPESTS else 0
+
+    @per_step
+    def fleet(self) -> int:
+        """Ships to be ready for. He makes one a minute: with two of three dead the next ones are on their way."""
+        self._most = max(self._most, self.known())
+        return max(self.known(), min(self._most, config.SHIP_FLEET))
+
+    @per_step
+    def tempests(self) -> int:
+        """So many Tempests the stargates should have made by now."""
+        return tempests_for(self.fleet()) if config.FLEET_TEMPESTS else 0
+
+    def next_building(self, stargates: int, beacons: int) -> U | None:
+        """What Tempests still need. stargates, beacons: those we have and those on their way.
+
+        The Fleet Beacon comes with the first ship, more stargates with the second and the third. But first the Stalkers for one ship
+        more than he has: a Tempest takes 43 seconds, and the first one flies two minutes after this. With three ships they can't wait."""
+        ships = self.fleet()
+        if not self.tempests() or ships < 3 and self.short() > 0:
+            return None
+        if not stargates:
+            return U.STARGATE
+        if not beacons:
+            return U.FLEETBEACON
+        return U.STARGATE if stargates < min(ships, config.SHIP_STARGATES) else None
 
     def ships(self, enemies: Units) -> set[int]:
         """Those of `enemies` that are a matter for this watch."""
@@ -151,6 +187,7 @@ class ShipWatch:
         if not self.on or not self.expected() or not halls:
             self._dismiss()
             return threats
+        far = self._tempests(halls)
         self._raid = [e for e in threats if e.type_id is SHIP]
         ground = [e for e in threats if not e.is_flying]
         busy = "they came with their army" if self._raid and self._with_army(ground) else (
@@ -164,7 +201,7 @@ class ShipWatch:
             if self._raid:
                 log.info("[%s] ship watch: %d battlecruisers, %s", bot.time_formatted, len(self._raid), busy or "back to them")
         if busy:
-            self._dismiss()
+            self._dismiss(far.tags)
             return threats
         if self._raid:
             if not self.raided:
@@ -173,7 +210,7 @@ class ShipWatch:
                          *Point2.center([e.position for e in self._raid]))
             self._raid_at = now
         place = self.army.airwatch.waiting_place(halls) or halls.closest_to(bot.start_location).position
-        team = self._choose(place, ground)
+        team = self._choose(place, ground, far.tags)
         if not self._raid:
             self._going, self._ring_since, self._target = False, None, None
             for u in team:
@@ -182,7 +219,7 @@ class ShipWatch:
             return threats
         self._fight(team, place)
         away = self.army.mode is Mode.ATTACK or self.army.strike.attacking
-        if away and sum(WORTH[u.type_id] for u in team) < config.SHIP_GO * len(self._raid):
+        if away and sum(WORTH[u.type_id] for u in [*team, *far]) < config.SHIP_GO * len(self._raid):
             return threats          # the old rules call those who are out there
         self.prey = frozenset(e.tag for e in self._raid)
         return threats.tags_not_in(self.prey)
@@ -202,29 +239,66 @@ class ShipWatch:
         gone = [u for u in home if u.type_id in WORTH][:stalkers_for(len(self._raid) or self.expected())]
         return army.value(home) - army.value(gone) < front * (config.AIRWATCH_FRONT_RAIDED if self._raid else config.AIRWATCH_FRONT)
 
-    def _dismiss(self) -> None:
-        for tag in [t for t, r in self.army.detached.items() if r == ROLE]:
+    def _dismiss(self, but: Collection[int] = ()) -> None:
+        for tag in [t for t, r in self.army.detached.items() if r == ROLE and t not in but]:
             del self.army.detached[tag]
         self._going, self._ring_since, self._target = False, None, None
 
-    def _choose(self, place: Point2, ground: list[Unit]) -> Units:
-        """Who is in the watch: while no ship is here enough for those we expect, at most half of our Stalkers. Once they are here everybody at
-        home, or enough for them if a ground army is at our bases too."""
+    def _tempests(self, halls: Units) -> Units:
+        """Our Tempests stay at home for his ships, also while everybody else attacks or the front needs them, and go for the closest ones
+        together. How they fight is in bot/airsupport.py: from twice as far as a ship shoots, so they need nobody beside them.
+
+        In a replayed match eight of them went over to the army because ground units came along. The army left that fight, and nine ships
+        stood over our fourth base for 40 seconds without a shot at them."""
+        army, bot = self.army, self.bot
+        ours = army.units().filter(lambda u: u.type_id is U.TEMPEST and army.detached.get(u.tag) in (None, ROLE))
+        if not ours:
+            return ours
+        for u in ours:
+            army.detached[u.tag] = ROLE
+        ships = [e for e in bot.enemy_units if e.type_id is SHIP and halls.closest_distance_to(e) < config.SHIP_TEMPESTS_GO]
+        if ships:
+            goal = self._came_to = min(ships, key=lambda s: sum(u.distance_to(s) for u in ours)).position
+        else:
+            goal = self._station(halls)
+        fighters = [e for e in bot.enemy_units if e.can_attack or e.type_id is SHIP]
+
+        def control(u: Unit) -> None:
+            near = Units([e for e in fighters if u.distance_to(e) < 12], bot)
+            if ships or near:
+                bot.air.fight(u, ours, near, goal)
+            elif u.distance_to(goal) > LOOSE + 2:
+                u.attack(goal)
+
+        army._each(ours, control, goal)
+        return ours
+
+    def _station(self, halls: Units) -> Point2:
+        """Where our Tempests wait: at the base the ships came to last. They are slow: at our natural they waited 70 cells from the base that
+        was hit three times in a row, and eight Stalkers were dead when they arrived. Before the first raid where the way to every base is short."""
+        if self._came_to is not None:
+            return halls.closest_to(self._came_to).position
+        return min(halls, key=lambda h: max(h.distance_to(other) for other in halls)).position
+
+    def _choose(self, place: Point2, ground: list[Unit], tempests: Collection[int]) -> Units:
+        """Who is in the watch beside the Tempests: while no ship is here enough for those we expect, at most half of our Stalkers. Once they
+        are here everybody at home, or enough for them if a ground army is at our bases too."""
         army, raid = self.army, self._raid
         roles = FREE if raid else {None, ROLE}
         around = Point2.center([e.position for e in raid]) if raid else place
-        able = sorted((u for u in army.units() if u.type_id in WORTH and army.detached.get(u.tag) in roles
+        able = sorted((u for u in army.units() if u.type_id in WORTH and u.tag not in tempests and army.detached.get(u.tag) in roles
                        and u.distance_to(around) < config.SHIP_CALL),
                       key=lambda u: u.distance_to(around) - (15.0 if army.detached.get(u.tag) == ROLE else 0.0))
         if not raid:
-            most = min(stalkers_for(self.expected()), round(config.SHIP_WATCH_SHARE * len(able)))
+            needed = stalkers_for(self.expected()) - round(WORTH[U.TEMPEST] * len(tempests))
+            most = max(0, min(needed, round(config.SHIP_WATCH_SHARE * len(able))))
         elif army.value(ground) > config.SHIP_GROUND * army.value(raid):
             most = stalkers_for(len(raid))
         else:
             most = len(able)
         chosen = able[:most]
         tags = {u.tag for u in chosen}
-        for tag in [t for t, r in army.detached.items() if r == ROLE and t not in tags]:
+        for tag in [t for t, r in army.detached.items() if r == ROLE and t not in tags and t not in tempests]:
             del army.detached[tag]
         self.bot.early.guards -= tags
         for tag in tags:

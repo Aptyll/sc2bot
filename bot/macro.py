@@ -397,6 +397,8 @@ class Macro:
             targets += [r for r in bot.structures(U.ROBOTICSFACILITY).ready
                         if r.orders and "COLOSSUS" in r.orders[0].ability.id.name]
             targets += [s for s in bot.structures(U.STARGATE).ready if not s.is_idle]
+        if bot.army.shipwatch.tempests():
+            targets += [s for s in bot.structures(U.STARGATE).ready if not s.is_idle]
         if bot.pvt is not None and not self.rebuilding():
             targets += [r for r in bot.structures(U.ROBOTICSFACILITY).ready
                         if r.orders and any(n in r.orders[0].ability.id.name for n in ("IMMORTAL", "COLOSSUS"))]
@@ -853,6 +855,38 @@ class Macro:
         bot = self.bot
         return bot.army.shipwatch.void_rays() - bot.units(U.VOIDRAY).amount - round(bot.already_pending(U.VOIDRAY))
 
+    @per_step
+    def tempests_missing(self) -> int:
+        """Against Battlecruisers (bot/shipwatch.py): how many the stargates have to make now, those on their way counted. 0 before the
+        Fleet Beacon stands."""
+        bot = self.bot
+        wanted = bot.army.shipwatch.tempests()
+        if not wanted or not bot.structures(U.FLEETBEACON).ready:
+            return 0
+        return max(0, wanted - bot.units(U.TEMPEST).amount - round(bot.already_pending(U.TEMPEST)))
+
+    def tempest_due(self) -> bool:
+        """A stargate could start one now: its money is kept, or the gateways take it 125 at a time."""
+        return self.tempests_missing() > 0 and bool(can_start(self.bot.structures(U.STARGATE)))
+
+    def leaves_a_tempest(self, unit: U) -> bool:
+        """After paying for this unit there is enough for the Tempest that is due, or for the Fleet Beacon before it. In a replayed match
+        the Stalkers took the money: the beacon began 45 s after the stargate stood, the first Tempest 80 s after the beacon."""
+        bot = self.bot
+        if self.tempest_due():
+            due = U.TEMPEST
+        elif self.saving_for is U.FLEETBEACON and bot.army.shipwatch.tempests():
+            due = U.FLEETBEACON
+        else:
+            return True
+        cost, needed = bot.calculate_cost(unit), bot.calculate_cost(due)
+        return bot.minerals - cost.minerals >= needed.minerals and bot.vespene - cost.vespene >= needed.vespene
+
+    def tempest_supply(self) -> int:
+        """Supply the gateways leave free near 200 for what the stargates start next, and for the round after that: in a replayed match
+        14 Zealots and 18 Stalkers had filled 194 when the second Tempest was out."""
+        return 5 * min(self.tempests_missing(), config.SHIP_TEMPEST_ROUNDS * self.bot.structures(U.STARGATE).ready.amount)
+
     def train_stargate(self) -> None:
         """Keep the phoenix guards alive, and the hunting group when there is one."""
         bot = self.bot
@@ -860,6 +894,11 @@ class Macro:
             self.train_flyers()
             return
         for sg in can_start(bot.structures(U.STARGATE)):
+            if self.tempests_missing() > 0:
+                if bot.can_afford(U.TEMPEST) and bot.supply_left >= 5:
+                    sg.train(U.TEMPEST)
+                    log.info("[%s] stargate starts a TEMPEST against battlecruisers", bot.time_formatted)
+                return
             if self.void_rays_missing() > 0:
                 if bot.can_afford(U.VOIDRAY) and bot.supply_left >= 4:
                     sg.train(U.VOIDRAY)
@@ -1274,6 +1313,16 @@ class Macro:
             return await self.two_gates.build()
         if self.holding() and not self.units_first():
             return await self._build_to_hold()
+        tech = bot.army.shipwatch.next_building(self.count(U.STARGATE), self.count(U.FLEETBEACON))
+        # The Fleet Beacon needs a finished stargate, and its money is there when that one finishes.
+        stargate = max((s.build_progress for s in bot.structures(U.STARGATE)), default=0.0) if tech is U.FLEETBEACON else 1.0
+        if tech is not None and stargate >= config.SHIP_BEACON_SAVES:
+            if stargate < 1 or not bot.can_afford(tech):
+                self.saving_for = tech
+                return False
+            if await self.build_near_pylon(tech):
+                log.info("[%s] %s for Tempests, he has %d battlecruisers", bot.time_formatted, tech.name, bot.army.shipwatch.known())
+                return True
         due = self.robo_due()       # the same against Terran
         if due in (U.ROBOTICSBAY, U.ROBOTICSFACILITY) and bot.can_afford(due):
             if await self.build_near_pylon(due):
@@ -1541,7 +1590,7 @@ class Macro:
         stargates = bot.structures(U.STARGATE).ready.amount if bot.pvz is not None else 0
         burn = bot.townhalls.ready.amount * 1 + gates * 2 + robos * self.robo_burn() + stargates * 4 + 2
         if bot.army.shipwatch.known():
-            burn += config.SHIP_PYLON_SPARE
+            burn += config.SHIP_PYLON_SPARE + self.tempest_supply()
         # Supply at a base the army is not holding is about to die. Replace it now: waiting for it cost us 40 s
         # without a single new unit, in the middle of the fight we were regrouping for.
         at_risk = self.supply_at_risk()

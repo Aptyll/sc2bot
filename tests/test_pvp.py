@@ -117,7 +117,7 @@ def robo(is_ready=True, is_powered=True):
 
 def fake_macro(immortals=0, disruptors=0, phoenix_supply=0, late=True):
     return SimpleNamespace(immortals=lambda: immortals, disruptors=lambda: disruptors, robo_supply=lambda: 0, probe_supply=lambda: 0,
-                           phoenix_supply=lambda: phoenix_supply, room_for_plan=lambda: late)
+                           phoenix_supply=lambda: phoenix_supply, tempest_supply=lambda: 0, room_for_plan=lambda: late)
 
 
 def leaves_room(used, robos, **macro):
