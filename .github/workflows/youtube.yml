@@ -1,0 +1,74 @@
+name: youtube
+# Films Bulwark's newest AI Arena matches from their replays and puts them on the YouTube channel (tools/youtube/).
+# Does nothing until the three YOUTUBE_ secrets are set (tools/youtube/README.md). Uploads are private unless the
+# repository variable YOUTUBE_PRIVACY says unlisted or public.
+on:
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      matches:
+        description: "Match numbers, separated by commas. Empty: the newest ones without a video"
+        default: ""
+      count:
+        description: "How many of the newest ones"
+        default: "2"
+
+concurrency:
+  group: youtube  # one run at a time, so that no match is filmed twice
+
+permissions:
+  contents: read
+
+env:
+  YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+  YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+  YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+  YOUTUBE_PRIVACY: ${{ vars.YOUTUBE_PRIVACY || 'private' }}
+
+jobs:
+  choose:
+    runs-on: ubuntu-latest
+    outputs:
+      matches: ${{ steps.pick.outputs.matches }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - id: pick
+        env:
+          MATCHES: ${{ inputs.matches }}
+          COUNT: ${{ inputs.count || '2' }}
+        run: |
+          if [ -z "$YOUTUBE_REFRESH_TOKEN" ]; then
+            echo "The YOUTUBE_ secrets are not set yet, so there is nothing to do."
+            echo "matches=[]" >> "$GITHUB_OUTPUT"
+          elif [ -n "$MATCHES" ]; then
+            echo "$MATCHES" | grep -Eq '^[0-9]+( *, *[0-9]+)*$' || { echo "Match numbers only, please."; exit 1; }
+            echo "matches=[$MATCHES]" >> "$GITHUB_OUTPUT"
+          else
+            pip install -q requests
+            found=$(python tools/youtube/upload.py todo --count "$COUNT")
+            echo "To film: $found"
+            echo "matches=$found" >> "$GITHUB_OUTPUT"
+          fi
+
+  film:
+    needs: choose
+    if: needs.choose.outputs.matches != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        match: ${{ fromJSON(needs.choose.outputs.matches) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: tools/youtube/setup.sh
+      - run: python tools/youtube/film.py ${{ matrix.match }} out
+      - run: python tools/youtube/upload.py send out/${{ matrix.match }}.mp4
