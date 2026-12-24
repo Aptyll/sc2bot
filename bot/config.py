@@ -263,6 +263,7 @@ CLEAR_SUPPLY = 14                 # 4 or 5 units took 30 s for a hatchery, and z
 CLEAR_START = 1.6                 # this much stronger to go, and to keep going
 CLEAR_STOP = 1.1
 CLEAR_LEASH = 16                  # attackers further than this from that building come first
+CLEAR_HOME_PROBES = 8             # it goes on while units at home and at most this many probes beat a raid there
 FOOTHOLD_REACH = 55               # a building of theirs this close to our natural or main is a proxy...
 FOOTHOLD_HALL = 25                # ...and a base of theirs this close is on our land
 PROBES_ON_BUILDINGS = 10          # probes against buildings next to our bases, at most...
