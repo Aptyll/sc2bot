@@ -194,7 +194,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   leaves there. It is built from 8:15 with 150 supply, after three Colossi and Immortals (seven Immortals and Disruptors
   against Protoss).
 - **Using a lead** (2026-12-24, `BULWARK_LEAD=0` turns it off): near full supply and with 1.4 times our guess of their army,
-  nearly everyone attacks (a big bank lowers that). The guess is every army unit we saw and did not see die. Before 10:00 a
+  nearly everyone attacks (a big bank lowers that). Against Protoss 1.0 times is enough, and below that nobody goes instead of
+  a part (`BULWARK_PVP_EVERYONE`). The guess is every army unit we saw and did not see die. Before 10:00 a
   strike needs a recent look at their army. A raid at home gets just enough units back instead of the whole attack; they go
   straight home and don't fight on the way, or a nexus recalls them (`BULWARK_GUARD_GOES_HOME`). An army that is busy with our
   attack does not count for a raid (`BULWARK_FOUGHT`).

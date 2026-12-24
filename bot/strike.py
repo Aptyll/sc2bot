@@ -96,22 +96,24 @@ def pack_size(available: int, fighters_home: int, fighters_out: int) -> int:
     return max(0, min(available, fighters_home - keep))
 
 
-def lead_needed(minerals: float, fleet: bool = False) -> float:
+def lead_needed(minerals: float, fleet: bool = False, protoss: bool = False) -> float:
     """How many times our guess of their army ours must be before everyone goes. A bank that rebuilds ours lowers it.
 
-    fleet: Carriers and the like. A Carrier takes 64 s and 600 resources, our gateways make that much every 10 s."""
+    fleet: Carriers and the like. A Carrier takes 64 s and 600 resources, our gateways make that much every 10 s.
+    protoss: nobody is sent instead when we stay below it (Strike._not_enough), so it is lower."""
     if fleet and minerals >= config.PRESS_FLEET_BANK:
         return config.PRESS_FLEET_LEAD
+    lead = config.PVP_PRESS_LEAD if protoss and config.PVP_EVERYONE else config.PRESS_LEAD
     if minerals < config.PRESS_BANK:
-        return config.PRESS_LEAD
+        return lead
     huge = min(1.0, (minerals - config.PRESS_BANK) / (config.PRESS_BANK_HUGE - config.PRESS_BANK))
-    return config.PRESS_BANK_LEAD - huge * (config.PRESS_BANK_LEAD - config.PRESS_BANK_HUGE_LEAD)
+    return min(lead, config.PRESS_BANK_LEAD - huge * (config.PRESS_BANK_LEAD - config.PRESS_BANK_HUGE_LEAD))
 
 
-def should_press(ours: float, theirs: float, supply: float, minerals: float, fleet: bool = False) -> bool:
+def should_press(ours: float, theirs: float, supply: float, minerals: float, fleet: bool = False, protoss: bool = False) -> bool:
     """(Nearly) full with a clearly bigger army than theirs, or full with a bank that rebuilds ours. Waiting only helps
     them: they keep growing and we can't."""
-    return supply >= config.PRESS_SUPPLY and ours >= lead_needed(minerals, fleet) * theirs
+    return supply >= config.PRESS_SUPPLY and ours >= lead_needed(minerals, fleet, protoss) * theirs
 
 
 def early_lead(group: float, theirs: float, protoss: bool = False) -> bool:
@@ -415,9 +417,10 @@ class Strike:
         return self._ahead()
 
     def _not_enough(self) -> bool:
-        """We can still grow, and all we could send is too little for what they probably have: then a part stays home as well."""
-        return (config.ALL_OR_NOBODY and not self.pressing and not self.early
-                and self.bot.supply_used < config.PRESS_SUPPLY and not self._enough)
+        """All we could send is too little for what they probably have, and we can still grow: then a part stays home as well.
+        Against Protoss also when we can't."""
+        full = self.bot.supply_used >= config.PRESS_SUPPLY and not (config.PVP_EVERYONE and self.bot.pvp is not None)
+        return config.ALL_OR_NOBODY and not self.pressing and not self.early and not full and not self._enough
 
     def _ahead(self) -> bool:
         """Is what we could send now far more than their whole army, and have we just seen it?"""
