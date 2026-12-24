@@ -1,7 +1,10 @@
 """Pressing a lead: when to attack with everyone, and how many stay home."""
 
+from types import SimpleNamespace as NS
+
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
+from sc2.units import Units
 
 from bot import config
 from bot.army import guard_need
@@ -71,7 +74,6 @@ class _Field:
     """Just enough of a game for Strike's choice of target."""
 
     def __init__(self, structures):
-        from types import SimpleNamespace as NS
         self.scouting = NS(structures=dict(enumerate(structures)))
         self.army = NS(bot=self, rally_point=lambda: Point2((0, 0)))
 
@@ -89,3 +91,37 @@ def test_strikes_any_building_when_no_base_is_left():
     assert strike.target == near and strike._target_stands()
     del field.scouting.structures[1]
     assert not strike._target_stands()
+
+
+class _Unit:
+    def __init__(self, tag, type_id):
+        self.tag, self.type_id, self.shield, self.shield_max = tag, type_id, 80, 80
+
+    def distance_to(self, _):
+        return float(self.tag)
+
+
+def _army(out: int, stalkers: int, sentries: int):
+    """A strike with `out` stalkers on the map, and an army at home that may send more."""
+    everyone = [_Unit(i, U.STALKER) for i in range(out + stalkers)]
+    everyone += [_Unit(100 + i, U.SENTRY) for i in range(sentries)]
+    bot = NS(state=NS(upgrades=set()))
+    army = NS(bot=bot, detached={i: "strike" for i in range(out)}, posts=NS(active=False),
+              units=lambda: Units(everyone, bot), rally_point=lambda: Point2((0, 0)))
+    return Strike(army)
+
+
+def test_spare_counts_only_real_guards():
+    # 20 stalkers and 5 sentries at home, nobody out: 14 may go, 6 stalkers stay and the sentries are not counted.
+    sent = _army(out=0, stalkers=20, sentries=5)._spare(6)
+    assert len(sent) == 14 and all(u.type_id is U.STALKER for u in sent)
+    # 40 out already: a quarter of 52 stays, so the 12 at home stay.
+    assert _army(out=40, stalkers=12, sentries=5)._spare(6) == []
+
+
+def test_spare_sends_nearly_everyone_when_pressing():
+    strike = _army(out=0, stalkers=40, sentries=5)
+    strike.pressing = True
+    sent = strike._spare(6)
+    assert len([u for u in sent if u.type_id is U.STALKER]) == 40 - config.PRESS_HOME_MIN
+    assert len([u for u in sent if u.type_id is U.SENTRY]) == 5

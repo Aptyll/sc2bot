@@ -298,7 +298,7 @@ class Strike:
             # Sentries and templar hold no base on their own: they don't count as guards, and go along on top.
             guards, along = home.exclude_type(SUPPORT), list(fit.of_type(SUPPORT))
             fit = fit.exclude_type(SUPPORT)
-        n = group_size(fit.amount, guards.amount, self.pressing, self.units.amount if config.LEAD else 0)
+        n = group_size(fit.amount, guards.amount, self.pressing, self.units().amount if config.LEAD else 0)
         posts = self.army.posts
         if from_one_post and posts.active:
             halves = [fit.filter(lambda u, g=g: posts.group.get(u.tag) == g) for g in (0, 1)]
