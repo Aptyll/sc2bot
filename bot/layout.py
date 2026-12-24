@@ -80,6 +80,8 @@ class Layout:
 
     def __post_init__(self) -> None:
         self.reserved = self.pockets.union(*(b.cells() for b in self.blocks))
+        self._boxed_for: frozenset[Cell] = frozenset()      # what was built when we last looked...
+        self._boxed: dict[frozenset[Cell], bool] = {}       # ...and what boxes_in() said then
 
     @property
     def buildings(self) -> list[Pos]:
@@ -94,6 +96,15 @@ class Layout:
         """
         if not any((x + dx, y + dy) in self.main for x, y in new for dx in (-2, 0, 2) for dy in (-2, 0, 2)):
             return False    # at another base (the search below takes 3 ms, and up to a hundred spots are tried there)
+        # A building that finds no place asks again seven times a second, sometimes for minutes.
+        if built != self._boxed_for:
+            self._boxed_for, self._boxed = frozenset(built), {}
+        spot = frozenset(new)
+        if spot not in self._boxed:
+            self._boxed[spot] = self._would_box_in(built, new)
+        return self._boxed[spot]
+
+    def _would_box_in(self, built: set[Cell], new: set[Cell]) -> bool:
         inside = self.road[0] if self.road else next(iter(self.main))
         before, _ = self.ground.pockets(built, self.main, inside)
         after, _ = self.ground.pockets(built | new, self.main, inside)
