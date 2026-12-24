@@ -43,7 +43,7 @@ then Void Rays and zealots, which beat zerglings, lose.
 
 ## Colossi against zerglings and hydralisks
 
-Since the evening of 2026-12-24 colossi aim at the line that burns the most. That turned them from worse than stalkers into the
+Since pull request 56 (2026-12-24) colossi aim at the line that burns the most. That turned them from worse than stalkers into the
 answer to the floods stalkers lose to. Here everything costs the same minerals at 9:30, tech included: 300 for robotics facility
 and bay, 450 for Stargate and Fleet Beacon. Share of our value left minus share of theirs, and fights won out of four:
 
@@ -60,7 +60,21 @@ and bay, 450 for Stargate and Fleet Beacon. Share of our value left minus share 
   hydralisks, 23 at least half roaches, 16 flew for more than a third. Of 15 ladder opponents of ours, about ten were light.
 - Mostly roaches still get Void Rays, an army that flies gets no more colossi.
 
-@@GAMES@@
+Six quick full games with it, one for each style of `tools/zerg_lab.py`, every wave with 40% free units. For the first three, the
+bot of an hour before on the same maps:
+
+| Practice Zerg | With colossi | Before |
+| --- | --- | --- |
+| Zergling opening, then everything | won 13:23, 19,600 killed, 5,850 lost, 2 probes lost by 12:30 | behind at 15:00, 20,800 and 11,575, 39 probes lost in one flood |
+| Zerglings, then hydralisks | won 11:39, 18,875 and 5,275 | ahead at 15:00, 31,075 and 9,390 |
+| Roach flood | won 11:04, 10,175 and 800 (Void Rays, no colossus) | won 11:36, 12,625 and 2,925 |
+| Zerglings, then hydralisks, other map | won 10:31, 14,375 and 3,150 | |
+| Roaches, then hydralisks | won 11:14, 10,850 and 3,650 | |
+| Zerglings and mutalisks | @@MUTA@@ | |
+
+One game each, and games with the same seed drift apart, so this shows that it works, not how much it gains. The first colossus is
+out between 8:50 and 9:20: the robotics facility comes at about 5:45, but a bay has to wait while a flood is at the door.
+With mutalisks the bot paid for phoenix guards and colossi at once, right before the first flood. Now the guards come first.
 
 ## Full practice games
 
