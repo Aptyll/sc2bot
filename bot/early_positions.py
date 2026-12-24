@@ -221,6 +221,7 @@ class EarlyPositions:
         self.entry: Point2 | None = None            # where a reaper jumps into our main
         self.spot: Point2 | None = None             # where the guard stands
         self.guards: set[int] = set()
+        self._front = 0                             # tag of the front base
 
     def on_start(self) -> None:
         bot = self.bot
@@ -252,7 +253,12 @@ class EarlyPositions:
         maps where our main lies behind a cliff facing the enemy (Torches, Persephone)."""
         if self.enemy_dist is None:
             return bases.closest_to(self.bot.scouting.enemy_main_guess)
-        return min(bases, key=lambda b: ground_distance(self.enemy_dist, b.position))
+        distance = {b.tag: ground_distance(self.enemy_dist, b.position) for b in bases}
+        front = min(bases, key=lambda b: distance[b.tag])
+        # Two bases can be equally far (Incorporeal): stay with one, or the army walks back and forth between them.
+        if distance.get(self._front, math.inf) > distance[front.tag] + 3:
+            self._front = front.tag
+        return bases.by_tag(self._front)
 
     def hold_point(self) -> Point2 | None:
         """The middle of the stalker row behind the natural's opening. None when the map has no choke there."""
