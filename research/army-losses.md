@@ -213,6 +213,15 @@ That is 498 per fight with a standard error of 523, better in 9 and worse in 7, 
 with it, to look for a fault in the rule: all beaten off, no base lost. In 5 full games it acted in one and caused no errors.
 `BULWARK_CLIFFS=0` turns it off, and the match tag `cliff_...` says when it acted for the first time.
 
+### A false alarm
+
+The first version measured from the middle of both armies. In a test game on Ultralove (8:02) 40 of our units passed a rock on
+both sides. The middle lay in a dead end between them, and 7,225 of ours turned round for 4 seconds in front of 4,125. Now
+80% of our main group must have the long way themselves, measured from where the units stand.
+
+Both versions looked at 24 recorded ladder games. The first would have acted for 75 seconds in 8 of them, the new one for 33
+in 4. The split against Vesper and the one in the Terran test game are still caught at the same second or 2 later.
+
 ## Tried and dropped: the recall for half of the army
 
 An army at two bases could also be brought together by the Nexus. In 37 staged attacks that saved bases (14 lost instead of 22), but we

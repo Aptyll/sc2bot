@@ -48,6 +48,13 @@ def is_behind(straight: float, on_foot: float, was: bool = False) -> bool:
     return on_foot >= slack * config.CLIFF_LEAST and on_foot > slack * (config.CLIFF_DETOUR * straight + config.CLIFF_EXTRA)
 
 
+def middle(units: list) -> Point2:
+    """Where the unit in the middle of a group stands. The average of their places can lie on the other side of a cliff:
+    in a test game on Ultralove that stopped 40 units on an open road (8:02)."""
+    center = Point2.center([u.position for u in units])
+    return min((u.position for u in units), key=center.distance_to)
+
+
 class Cliffs:
     def __init__(self, army: Army) -> None:
         self.army = army
@@ -78,17 +85,18 @@ class Cliffs:
         us = main_group(list(army), value)
         if len(us) < config.CLIFF_MIN_UNITS or not bot.townhalls:
             return None
-        here = Point2.center([u.position for u in us])
+        here = middle(us)
         near = [e for e in self.army._enemies_around(here, config.CLIFF_NEAR, memory=config.CLIFF_MEMORY)
                 if not e.is_flying and e.type_id not in WORKERS]
         them = main_group(near, value)
         if not them or value(them) < config.CLIFF_MIN_VALUE:
             return None
-        there = Point2.center([e.position for e in them])
+        there = middle(them)
         ground = self.army.posts.ground
         from_them = ground.map.distance(there)
-        on_foot = ground._at(from_them, here)
-        if not is_behind(here.distance_to(there), on_foot, was=self.plan is not None):
+        was = self.plan is not None
+        cut_off = [u for u in us if is_behind(u.position.distance_to(there), ground._at(from_them, u.position), was)]
+        if value(cut_off) < config.CLIFF_SHARE * (config.CLIFF_SLACK if was else 1.0) * value(us):
             return None
         from_us = ground.map.distance(here)
         behind = frozenset(e.tag for e in near
@@ -103,7 +111,7 @@ class Cliffs:
         if self.plan is None or self.plan.hold != hold:
             self.times += hold
             log.info("[%s] cliff: %d of theirs (%.0f) at (%.0f, %.0f) are %.0f away and %.0f on foot, %d of ours %s (%.0f, %.0f)",
-                     bot.time_formatted, len(them), value(them), *there, here.distance_to(there), on_foot, len(us),
+                     bot.time_formatted, len(them), value(them), *there, here.distance_to(there), ground._at(from_them, here), len(us),
                      "wait at the base" if hold else "go round together from", *(base if hold else here))
         if hold:
             self._via = None
