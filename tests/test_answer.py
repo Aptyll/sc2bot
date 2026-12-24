@@ -3,6 +3,7 @@
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 from sc2.units import Units
@@ -58,7 +59,7 @@ def test_share_of_the_army_in_contact():
 
 class FakeUnit:
     def __init__(self, tag, x, y, type_id=U.ROACH):
-        self.tag, self.position, self.type_id = tag, Point2((x, y)), type_id
+        self.tag, self.position, self.type_id, self.is_flying = tag, Point2((x, y)), type_id, type_id is U.BANSHEE
 
     def distance_to(self, p):
         return self.position.distance_to(p)
@@ -155,7 +156,7 @@ def test_a_squad_keeps_its_raid_when_another_one_is_worth_the_same():
         return u
 
     bot = SimpleNamespace(time=600.0, time_formatted="10:00", buried=SimpleNamespace(spots={}))
-    army = SimpleNamespace(bot=bot, value=lambda units: STALKER * len(units), _seen={}, _micro=lambda *a, **k: None, drops=NO_DROPS)
+    army = SimpleNamespace(bot=bot, value=lambda units: STALKER * len(units), _seen={}, _micro=lambda *a, **k: None, _waits=lambda: False, drops=NO_DROPS)
     answer, memory = Answer(army), _Memory()
     ours = Units([unit(i, 50, 50) for i in range(4)], bot)                # enough for one of them
     raids = [[unit(100, 20, 50)], [unit(101, 80, 50)]]
@@ -230,3 +231,70 @@ def test_once_they_are_upon_most_of_us_nobody_walks_back_to_the_base(monkeypatch
     army.judge.on = True
     monkeypatch.setattr(config, "UPON_US", False)
     assert not army._upon_us(ours, push)
+
+
+class Places(list):
+    def closest_distance_to(self, spot):
+        return min(spot.distance_to(p) for p in self)
+
+
+def front(group, *, may=20 * STALKER, waits=True, time=600.0, nexus=(40, 50), building=(45, 50), drops=NO_DROPS):
+    """Is this group the front of an army? Ours is worth 30 stalkers and waits at (50, 50). may: what may come behind them."""
+    bot = SimpleNamespace(time=time, townhalls=Places([Point2(nexus)]), structures=Places([Point2(nexus), Point2(building)]))
+    army = SimpleNamespace(bot=bot, drops=drops, _waits=lambda: waits, judge=SimpleNamespace(may_be_here=lambda where: may))
+    return Answer(army)._front(group, Point2((50, 50)), 30 * STALKER)
+
+
+@pytest.mark.parametrize("at, change, is_front", [
+    ((66, 50), {}, True),                                    # three marines in front of our rows, and nobody knows where the others are
+    ((66, 50), {"may": 10 * STALKER}, False),                # we just saw the others on the far side of the map
+    ((80, 50), {}, False),                                   # not where our army stands
+    ((44, 58), {}, False),                                   # among our probes
+    ((66, 50), {"building": (60, 50)}, False),               # they shoot at a gateway
+    ((66, 50), {"waits": False}, False),                     # tanks behind them: nobody waits
+    ((66, 50), {"time": 300.0}, False),                      # before 6:30 other rules hold
+])
+def test_the_first_few_of_an_army_are_no_raid(at, change, is_front, monkeypatch):
+    few = [FakeUnit(i, at[0] + i, at[1], U.MARINE) for i in range(3)]
+    assert front(few, **change) is is_front
+    monkeypatch.setattr(config, "ANSWER_FRONTS", False)
+    assert not front(few, **change)
+
+
+def test_a_drop_flyers_and_locusts_are_no_front():
+    assert not front([FakeUnit(1, 66, 50, U.BANSHEE)])
+    assert not front([FakeUnit(1, 66, 50, U.LOCUSTMP)])
+    assert not front([FakeUnit(1, 66, 50, U.MARINE)], drops=SimpleNamespace(is_drop=lambda group: True))
+
+
+@pytest.mark.parametrize("may, sent", [(20 * STALKER, 0), (0.0, 3)])
+def test_nobody_is_sent_at_the_front_of_an_army(may, sent):
+    def unit(tag, x, y, type_id):
+        u = FakeUnit(tag, x, y, type_id)
+        u.can_attack_air, u.can_attack_ground, u._proto = True, True, SimpleNamespace(pos=u.position)
+        return u
+
+    bot = SimpleNamespace(time=600.0, time_formatted="10:00", townhalls=Places([Point2((40, 50))]), structures=Places([Point2((40, 50))]))
+    army = SimpleNamespace(bot=bot, value=lambda units: STALKER * len(units), _seen={}, _micro=lambda *a, **k: None, _waits=lambda: True, drops=NO_DROPS,
+                           judge=SimpleNamespace(may_be_here=lambda where: may))
+    answer, memory = Answer(army), _Memory()
+    ours = Units([unit(100 + i, 50, 40 + i, U.STALKER) for i in range(20)], bot)
+    rest = answer._squads(memory, ours, [[unit(1, 66, 50, U.MARINE)]], [STALKER], [{1}], None, 0.0, Point2((50, 50)))
+    assert rest.amount == 20 - sent and len(memory.squads) == (1 if sent else 0)
+
+
+@pytest.mark.parametrize("waits, target", [(True, None), (False, Point2((50, 49.5)))])
+def test_their_army_stepped_out_of_sight_a_moment_ago(waits, target, monkeypatch):
+    monkeypatch.setattr("bot.answer.Units", lambda units, bot: Crowd(units))
+    army = SimpleNamespace(bot=SimpleNamespace(time=600.0, buried=SimpleNamespace(spots={})), value=lambda units: STALKER * len(units), _seen={},
+                           _waits=lambda: waits, prey=frozenset, posts=SimpleNamespace(behind=lambda group: 0.0), drops=NO_DROPS)
+    answer = Answer(army)
+    answer._memory[-1] = _Memory(main_value=20 * STALKER, main_seen=597.0)
+    answer._squads = lambda mem, ours, *a: ours
+    ours = Crowd(FakeUnit(100 + i, 50, 40 + i, U.STALKER) for i in range(20))
+    answered = answer.send(ours, [FakeUnit(1, 66, 50, U.MARINE)], Point2((40, 50)), Point2((45, 50)))
+    assert answered.target == target                         # None: everybody goes back to the place where we wait
+
+
+class Crowd(list):
+    center = property(lambda self: Point2.center([u.position for u in self]))

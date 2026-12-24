@@ -836,7 +836,7 @@ class Army:
                     army, spot, target, foes = answered.rest, answered.spot, answered.target, answered.group or known
                     if spot is None or not army:    # only raids, and squads deal with them: everybody else stays put
                         if army:
-                            self.stay(army, self.defense_point(), tethered=self.stands_fast())
+                            self.stay(army, rally if self.judge.on and self._waits() else self.defense_point(), tethered=self.stands_fast())
                         self._observers(army, rally)
                         return
                 close = bot.structures.closest_distance_to(spot) <= 8 or self._shelled(known)
