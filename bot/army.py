@@ -436,6 +436,7 @@ class Army:
     # ---------------------------------------------------------------- step --
     async def step(self) -> None:
         bot = self.bot
+        bot.air.update()
         self.detached = {t: r for t, r in self.detached.items() if bot.units.find_by_tag(t) is not None}
         threats = bot.early.leave_to_guards(self.threats())
         if threats and self.value(threats) > 0.8 * self.value(self.units()):

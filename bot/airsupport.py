@@ -42,14 +42,55 @@ def prefer(can_hit_us: bool, armored: bool, hp: float, armored_bonus: bool) -> t
     return (not can_hit_us, armored_bonus and not armored, hp)
 
 
+class Hangar:
+    """How many interceptors each Carrier has. The game only shows the ones in the air, and whether one is being built."""
+
+    START, FULL = 4, 8
+
+    def __init__(self) -> None:
+        self.count: dict[int, int] = {}
+        self._progress: dict[int, float] = {}
+
+    def building(self, carrier: int, progress: float | None) -> None:
+        """progress of the interceptor in the making, None when there is none."""
+        have = self.count.setdefault(carrier, self.START)
+        before = self._progress.get(carrier)
+        if before is not None and (progress is None or progress < before) and before > 0.8:
+            have += 1
+        self.count[carrier] = min(have, self.FULL)
+        self._progress[carrier] = progress
+
+    def lost_one(self, carrier: int) -> None:
+        self.count[carrier] = max(0, self.count.get(carrier, self.START) - 1)
+
+
 class AirSupport:
     def __init__(self, bot: BulwarkBot) -> None:
         self.bot = bot
         self._align_again: dict[int, float] = {}    # void ray tag -> when Prismatic Alignment is ready again
         self.alignments = 0
+        self.hangar = Hangar()
+        self._out: dict[int, Point2] = {}           # interceptors in the air a step ago
+        self._empty: set[int] = set()               # carriers that wait for new interceptors
+        self._updated = -1
+
+    def update(self) -> None:
+        """Once per step, also out of combat: keep count of the interceptors."""
+        if self._updated == self.bot.state.game_loop:
+            return
+        self._updated = self.bot.state.game_loop
+        carriers = self.bot.units(U.CARRIER).filter(lambda c: not c.is_hallucination)
+        for c in carriers:
+            building = [o.progress for o in c.orders if o.ability.id == AbilityId.BUILD_INTERCEPTORS]
+            self.hangar.building(c.tag, building[0] if building else None)
+        for tag in self.bot.state.dead_units & self._out.keys():
+            if carriers:
+                self.hangar.lost_one(carriers.closest_to(self._out[tag]).tag)
+        self._out = {i.tag: i.position for i in self.bot.units(U.INTERCEPTOR)} if carriers else {}
 
     def fight(self, u: Unit, army: Units, near: Units, target: Point2) -> None:
         """One step for one unit. near: enemies within 12 of it. target: where the army is going."""
+        self.update()
         static = self.bot.enemy_structures.of_type(STATIC_ANTI_AIR).ready
         if static:
             near = near + static.closer_than(12, u)
@@ -57,6 +98,11 @@ class AirSupport:
         threat = [e for e in shooters if e.distance_to(u) < reach_up(e) + e.radius + u.radius + config.AIR_MARGIN]
         if threat and u.shield <= config.AIR_LEAVE_SHIELD * u.shield_max and u.health < config.AIR_LEAVE_HEALTH * u.health_max:
             self._leave(u, threat)
+            return
+        if u.type_id == U.CARRIER and self._carrier(u, shooters):
+            return
+        if u.type_id == U.VOIDRAY and len(threat) >= config.VOID_RAY_SHY * max(1, army.of_type(U.VOIDRAY).closer_than(6, u).amount):
+            self._leave(u, threat)     # five hydralisks kill one in 2.5 s: leave them to the stalkers, shoot the rest
             return
         reach = AIR_REACH[u.type_id]
         if threat and u.type_id == U.TEMPEST and u.weapon_cooldown > 5:
@@ -85,6 +131,25 @@ class AirSupport:
             self._behind(u, ground, target)
         else:
             u.attack(target)
+
+    def _carrier(self, u: Unit, shooters: list[Unit]) -> bool:
+        """Step back when something that can shoot up comes close. The interceptors stay out and hit just as hard
+        while the Carrier is up to 13 away (measured), and pick their next targets themselves. An empty Carrier
+        leaves until it has new ones. True if it got its order.
+        """
+        have = self.hangar.count.get(u.tag, Hangar.START)
+        if have <= config.CARRIER_EMPTY:
+            self._empty.add(u.tag)
+        elif have >= config.CARRIER_READY:
+            self._empty.discard(u.tag)
+        margin = config.CARRIER_MARGIN * (3 if u.tag in self._empty else 1)
+        close = [e for e in shooters if e.distance_to(u) < reach_up(e) + e.radius + u.radius + margin]
+        if not close:
+            return False
+        if u.tag not in self._empty and not any(p.distance_to(u) < 14 for p in self._out.values()):
+            return False      # nothing sent out yet: launch first
+        self._leave(u, close)
+        return True
 
     def _expects_shooters(self, target: Point2) -> bool:
         """Something that can shoot up was seen lately where we are going, or we are leaving our own bases."""

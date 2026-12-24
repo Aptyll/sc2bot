@@ -288,13 +288,20 @@ TEMPLAR_KEEP_ENERGY = 20          # out of combat, a templar below this becomes 
 # Against Zerg (bot/pvz.py): Void Rays, then Carriers above the stalkers, instead of phoenix guards, a second forge and colossi.
 PVZ = _flag("BULWARK_PVZ", True)
 PVZ_FROM = 4 * 60                 # nothing changes before this: early rushes are handled the same against every race
-PVZ_STARGATES = [(255, 10), (330, 20), (540, 40)]   # 1st, 2nd, 3rd: (from second, ground army supply that stands first)
-PVZ_BEACON = (375, 24)            # Fleet Beacon, the same two numbers; earlier once they have anti-air
-PVZ_VOID_RAYS = 5                 # built until the Fleet Beacon is ready, or until...
+# Stalkers first: with Stargates at 4:30 and 5:40 we met the first flood with 14 stalkers instead of 28.
+# 1st, 2nd and 3rd Stargate: not before this second, probes, ground army supply and banked gas.
+PVZ_STARGATES = [(450, 58, 52, 200), (510, 62, 60, 250), (600, 64, 76, 400)]
+PVZ_BEACON = (450, 58, 56)        # Fleet Beacon: second, probes, ground army supply
+PVZ_VOID_FROM = (300, 30)         # against roaches the 1st Stargate comes already now: second, ground army supply
+PVZ_ROACH_SHARE = 0.5             # that much of their army has to be roaches and ravagers
+PVZ_ROBO_TIME = 8 * 60            # only observers come out of it now; earlier when we need them
+PVZ_GATEWAYS_PER_STARGATE = 2     # a Stargate at work eats the gas of two to three gateways: build that many fewer
+PVZ_GATEWAYS = 5                  # but never fewer than this; an idle Stargate gets the money before more than this
+PVZ_VOID_RAYS = 4                 # built until the Fleet Beacon is ready, or until...
 PVZ_ANTI_AIR = 900                # ...we have seen this much that can shoot up (6 hydralisks, or a den and 4)
 PVZ_CARRIERS = 8
 PVZ_AIR_WEAPONS_FROM = 3          # flyers out before their weapons are upgraded
-PVZ_GROUND_FIRST = 16             # below this much ground army supply no money is kept back for flyers
+PVZ_GROUND_FIRST = 30             # below this much ground army supply no money is kept back for flyers
 PVZ_SENTRIES = 3                  # enough for a scout in the air at all times; more only died in fights
 PVZ_MIX = {"stalker": 0.92, "zealot": 0.0, "sentry": 0.08}
 PVZ_GAS_BANK = 700                # probes stay on gas until this much is in the bank (450 against the others)
@@ -307,6 +314,10 @@ AIR_LEAVE_SHIELD = 0.1            # they leave with less than this share of thei
 AIR_LEAVE_HEALTH = 0.7            # ...and less than this share of their health, while something can hit them
 AIR_BEHIND = 2.5                  # distance behind the front ground unit
 ALIGNMENT_COOLDOWN = 43.0         # Void Ray: extra damage to armored units for 14 s (Liquipedia, checked in our test client)
+VOID_RAY_SHY = 1.5                # this many anti-air units per Void Ray about to have it in range: it steps back
+CARRIER_MARGIN = 2.5              # Carriers step back from an anti-air unit this close to having them in range
+CARRIER_EMPTY = 1                 # with this few interceptors left it leaves the fight...
+CARRIER_READY = 4                 # ...until it has this many again (9 s each)
 
 # Phoenix hunting group (bot/hunters.py)
 GRAVITON_ENERGY = 50

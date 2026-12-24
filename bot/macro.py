@@ -425,6 +425,8 @@ class Macro:
         else:
             base = max(6, min(14, bot.workers.amount // 6))
         base += resp.extra_gateways
+        if bot.pvz is not None:
+            base = max(min(base, config.PVZ_GATEWAYS), base - config.PVZ_GATEWAYS_PER_STARGATE * self.count(U.STARGATE))
         # Every gateway is busy and money still piles up: we can use another one. In rush games 300-470 minerals
         # sat unused from 3:36 to 4:30 while the army died in ones and twos.
         have = self.count(U.GATEWAY)
@@ -529,7 +531,7 @@ class Macro:
             wants += [(U.STARGATE, bot.pvz.stargates), (U.FLEETBEACON, int(bot.pvz.beacon))]
         elif config.PHOENIX_GUARDS and t > self.stargate_time():
             wants.append((U.STARGATE, 1))
-        if t > 330 or resp.need_detection:
+        if t > (330 if bot.pvz is None else config.PVZ_ROBO_TIME) or resp.need_detection:
             wants.append((U.ROBOTICSFACILITY, 1))
         if (bot.midgame.templar and t > config.TEMPLAR_TIME and self.bases >= 3 and not self.under_threat()
                 and self.upgrade_state(Up.BLINKTECH) > 0  # Blink first: stalkers are the core
@@ -545,8 +547,12 @@ class Macro:
         second_forge = config.SECOND_FORGE_TIME if bot.pvz is None else config.PVZ_SECOND_FORGE_TIME
         if self.bases >= 2 and t > second_forge and bot.structures(U.FORGE).ready:
             wants.append((U.FORGE, 2))
+        flyer_first = bot.pvz is not None and self._save_for_flyer()
         for type_id, n in wants:
             if self.count(type_id) >= n:
+                continue
+            if (flyer_first and type_id == U.GATEWAY and self.count(U.GATEWAY) >= config.PVZ_GATEWAYS
+                    and bot.minerals < 600):
                 continue
             # Idle gateways get the money before more gateways (past 2) or a 2nd forge. The first forge,
             # twilight and robo still go through unless an all-in is coming: delaying them all cost
@@ -565,7 +571,7 @@ class Macro:
                 self.saving_for = type_id
                 return False
             return await self.build_near_pylon(type_id)
-        if bot.pvz is not None and self._save_for_flyer():
+        if flyer_first:
             self.saving_for = self.next_flyer()
         return False
 

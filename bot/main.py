@@ -33,7 +33,7 @@ from bot.hunters import Hunters
 from bot.macro import Macro
 from bot.midgame import Evidence, MidgamePlan, make_plan, tech_on
 from bot.prism import PrismLogistics
-from bot.pvz import THEIR_FLYERS, Situation, ZergPlan, ZergWatch, make_zerg_plan
+from bot.pvz import THEIR_FLYERS, Situation, ZergPlan, ZergWatch, make_zerg_plan, roach_share
 from bot.recon import GUARD_TARGETS, Recon
 from bot.scouting import Scouting
 from bot.templar import TemplarControl
@@ -155,14 +155,16 @@ class BulwarkBot(BotAI):
         have = {t: self.units(t).filter(lambda u: not u.is_hallucination).amount for t in (U.VOIDRAY, U.CARRIER)}
         ground = self.army.army_supply() - 4 * have[U.VOIDRAY] - 6 * have[U.CARRIER]
         plan = make_zerg_plan(Situation(
-            time=self.time, bases=self.townhalls.amount, ground_supply=ground,
+            time=self.time, workers=self.workers.amount, ground_supply=ground,
             calm=not self.macro.under_threat() and not self.macro.losing_early(),
+            gas=self.vespene, roach_share=roach_share(seen.units),
             anti_air=self._zerg_watch.anti_air(seen.structures),
             their_flyers=any(t in self.scouting.first_seen for t in THEIR_FLYERS),
             stargates=self.structures(U.STARGATE).ready.amount, beacon=bool(self.structures(U.FLEETBEACON).ready),
             void_rays=have[U.VOIDRAY], carriers=have[U.CARRIER]))
         if plan != self.pvz:
-            log.info("[%s] against Zerg: %s", self.time_formatted, plan)
+            log.info("[%s] against Zerg: %s (roaches %.2f, anti-air %.0f)", self.time_formatted, plan,
+                     roach_share(seen.units), self._zerg_watch.anti_air(seen.structures))
         self.pvz = plan
 
     def _plan_midgame(self) -> None:
