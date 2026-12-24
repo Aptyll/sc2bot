@@ -342,7 +342,7 @@ class BulwarkBot(BotAI):
             "army_value": round(self.army.value(self.army.units())),
             "enemy_workers_killed": self.enemy_workers_killed,
             "probes_lost": self.probes_lost,
-            "probe_flights": [self.safety.left, self.safety.ducked, round(self.safety.closed_seconds)],
+            "probe_flights": [self.safety.left, self.safety.ducked, round(self.safety.closed_seconds), self.safety.hid],
             "enemy_bases": self.scouting.snapshot().bases,
             "enemy_types_seen": len(self.scouting.first_seen),
             "enemy_nat_at": self.scouting.enemy_natural_at,

@@ -7,6 +7,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | --- | --- |
 | `bot/economy.py` | Assigns every probe its own patch (2 per patch, 3 per gas), perfect opening split, rebalances oversaturation, and **speed mining**. |
 | `bot/probe_safety.py` | **Probes run from raids:** when a mineral line is being shot up, its probes mine at a quiet base until it is over. Works out in minerals whether leaving is cheaper than staying (`BULWARK_PROBE_SAFETY=0` switches it off). Against a raider that is alone, 7 to 10 probes fight it together (`BULWARK_PROBES_STAND=0`). See [research/probe-safety.md](research/probe-safety.md). |
+| `bot/safe_way.py` | **Ways around raiders:** probes that have to go walk around the enemy, or wait at a quiet spot until they can go back (`BULWARK_SAFE_WAYS=0`). |
 | `bot/prism.py` | **Warp prism worker transfers** to each new base. |
 | `bot/scouting.py` | Remembers every enemy unit/structure seen, finds their army (biggest recent group) and siege units near our bases. Says when an army is **coming**: a group that has walked towards us for some seconds, or stands right in front of a base, with its base, place and value (`incoming_army`). |
 | `bot/early_scout.py` | **The probe scout until 4:40:** leaves with the first pylon, tours their main without crossing the mining lanes, backs off before anything can hit it, and goes back in when a rush would show. A second probe searches our half of the map when their main looks too empty. See `research/early-scouting.md`. |
@@ -19,6 +20,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/pvp.py` | **Army against Protoss:** immortals from an early robotics facility, later zealots with charge and archons beside the stalkers, stalkers again when their army flies. `BULWARK_PVP_ARMY=0` turns it off. Results: `research/pvp-army.md`. |
 | `bot/pvt.py` | **Army against Terran:** colossi and immortals from two robotics facilities beside the stalkers, immortals only against many Vikings, stalkers when their army flies. `BULWARK_PVT_ROBO=0` turns it off. Results: `research/against-terran.md`. |
 | `bot/lance.py` | Colossi: aim where the beam burns the most, keep their distance while they reload. `BULWARK_LANCE=0` turns it off. |
+| `bot/chase.py` | Zealots without Charge on an attack: whoever runs two seconds and gets no closer hits a building instead. `BULWARK_CHASE=0` turns it off. |
 | `bot/build_read.py` | Turns sightings into a read of the opponent's plan (proxy, 12 pool, zergling flood, one base, timing attack, air, cloak, banelings, greed, worker rush) and a response. |
 | `bot/macro.py` | Probes to 70, supply ahead of production, gas, expansions, gateways, forge/twilight/robo, upgrades, chrono boost. While the army is being beaten (`Army.beaten`) only units and pylons are bought. Buildings about to die are cancelled. What leaked and what was fixed: `research/spending.md`. |
 | `bot/wall.py`, `bot/wall_planner.py` | **Natural wall from terrain, any map:** finds the natural's choke as a minimum cut of the ground grid, then puts one gateway and its pylon where they narrow the way in the most, leaving at least 3.5 cells. Tested on 15 maps (`tests/test_wall.py`, `tools/wall_preview.py`). |
@@ -131,8 +133,10 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   Lone stalkers search the map for hidden buildings only once hardly any army of theirs is left (`BULWARK_HUNT_LAST`).
   Evidence: [research/finishing.md](research/finishing.md).
 - **Early strikes:** from 5:00, when what we can send is worth 1.35 times everything they have (as far as our scouts know,
-  and they have just looked), everyone but two units attacks. `BULWARK_EARLY_LEAD=0` turns it off. Why:
-  [research/early-lead.md](research/early-lead.md).
+  and they have just looked), everyone but two units attacks. `BULWARK_EARLY_LEAD=0` turns it off. A base they come across on
+  the way is hit first, they walk past buildings that can't shoot, new units follow in fours, and only what somebody has seen
+  turns them back (`BULWARK_EARLY_HITS`). Zealots without Charge that catch nobody tear down buildings (`bot/chase.py`,
+  `BULWARK_CHASE`). Why: [research/early-lead.md](research/early-lead.md).
 
 ## The bot-only tricks
 
@@ -144,7 +148,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   probes keep mining with what the walk to another base costs. How fast raiders kill is a guess from 12 ladder games
   that gets corrected by what these ones really kill, and how long it goes on depends on when our army wins. One weak
   unit doesn't stop a base: only the probe it hits runs. If raiders come after the probes, the bot remembers that for
-  the rest of the game.
+  the rest of the game. On the way they go around the enemy, or wait out of sight if there is no way round, and nobody
+  changes bases past an enemy army.
 - **Warp prism transfers.** When a nexus finishes and the ground path from the most saturated base
   is long (and the air path clearly shorter), up to 8 probes ride the prism: it range-loads them,
   flies straight over cliffs and drops them on the new patches. A "leapfrog" mode does the

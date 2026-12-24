@@ -7,16 +7,20 @@ killed 28 in 52 seconds. A marine and SCV rush killed all 37 while our stalkers 
 There are three answers, and the choice is made in minerals:
 
 - Leave: when the raid would kill more than the walk costs, the whole mineral line empties. Everybody mines at the
-  quiet base they reach soonest. Three or four probes on a patch earn little, but they live.
+  quiet base they reach soonest. Three or four probes on a patch earn little, but they live. Where the road leads past
+  the raiders they walk around them, or wait out of sight until it is over (bot/safe_way.py).
 - Duck: a lone weak unit must not stop a base. Only the probe it hits runs, the others keep mining.
 - Stand: when one or two raiders are alone in a mineral line, enough probes to win attack them together. One Adept killed
   14 of 33 probes in 33 seconds because the other base was under attack and nobody was sent to fight it.
+
+Nobody changes bases past raiders either, and probes on the way go around when some appear.
 
 How much a raid will kill is a guess that gets better by the second (`kill_rate`): it starts from what raiders of that
 strength did in our ladder games and moves towards what these ones really kill.
 
 This module decides which bases are closed and which probes duck. bot/economy.py does the walking, because it owns
-the probes' orders. Probes in `bot.reserved_workers` (scouts, builders, probes pulled into a fight) are left alone.
+the probes' orders, except for the probes in `steered`: those walk around raiders or wait, step by step from here.
+Probes in `bot.reserved_workers` (scouts, builders, probes pulled into a fight) are left alone.
 """
 
 from __future__ import annotations
@@ -28,6 +32,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from sc2.constants import IS_LIGHT, IS_MECHANICAL, TARGET_GROUND
+from sc2.ids.ability_id import AbilityId
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.position import Point2
 from sc2.unit import Unit
@@ -35,6 +40,7 @@ from sc2.unit import Unit
 from bot import config
 from bot.army import DPS_FACTOR
 from bot.build_read import WORKERS
+from bot.safe_way import Plan, SafeWays, Way
 from bot.split import STEPS, walk_distance
 from bot.wall import nearest_walkable
 from bot.wall_planner import _walk_grid
@@ -151,13 +157,13 @@ def crowding(crew: int, others: int, patches: int) -> float:
 
 
 def leave_cost(crew: int, rate: float, fast_share: float, seconds: float, walk: float, loss: float,
-               follow: float = 0.0, past_raiders: bool = False) -> float:
+               follow: float = 0.0, past_raiders: bool = False, shot_on_the_way: float = 0.0) -> float:
     """What it costs, in minerals, if every probe of a base leaves for another one, `walk` seconds away.
 
     If the raiders let them go: the probes mine nothing on the way there and back, and less in between because the
     other bases are full (loss: see `crowding`). The raiders still get some of them, more if they are faster than a
     probe (fast_share: how much of `rate` those do) or if the way leads past them (past_raiders: they came up our only
-    ramp).
+    ramp. shot_on_the_way: the same in minerals, where we know who stands there).
     If the raiders come after them (follow: how likely that is): the walk was for nothing, and only raiders that are
     slower than a probe kill fewer of them.
     """
@@ -166,7 +172,8 @@ def leave_cost(crew: int, rate: float, fast_share: float, seconds: float, walk: 
     shot = config.EXPOSED_SECONDS + (config.EXPOSED_FAST - config.EXPOSED_SECONDS) * fast_share
     shot = min(seconds, shot + (config.EXPOSED_ROAD if past_raiders else 0.0))
     crowded = mining * loss * max(0.0, seconds - walk)
-    alone = walking + crowded + min(rate * shot, 0.6 * crew * config.PROBE_WORTH)
+    alone = walking + crowded + min(min(rate * shot, 0.6 * crew * config.PROBE_WORTH) + shot_on_the_way,
+                                    crew * config.PROBE_WORTH)
     share = config.CHASE_KILLS + (config.CHASE_KILLS_FAST - config.CHASE_KILLS) * fast_share
     chased = walking + share * stay_cost(crew, rate, seconds)
     return (1.0 - follow) * alone + follow * chased
@@ -177,11 +184,13 @@ def stay_away_cost(crew: int, seconds: float, loss: float) -> float:
     return max(crew, config.LEAVE_MIN_CREW) * config.PROBE_MINES * loss * seconds
 
 
-def bases_to_close(stay: dict[int, float], leave: dict[int, float], closed: set[int]) -> set[int]:
+def bases_to_close(stay: dict[int, float], leave: dict[int, float], closed: set[int],
+                   hide: set[int] = frozenset()) -> set[int]:
     """Which mineral lines to empty, given what it costs at each base if the probes are there, and if they are not.
 
-    The base where staying is cheapest is always kept: the probes have to go somewhere. A line that is open closes
-    only for a clear gain, and a closed one opens only for a clear gain, or the probes would turn around all the time.
+    The base where staying is cheapest is always kept: the probes have to go somewhere. Unless they do not go to a base
+    at all, but wait at a quiet spot (hide). A line that is open closes only for a clear gain, and a closed one opens only
+    for a clear gain, or the probes would turn around all the time.
     """
     if len(stay) < 2:
         return set()
@@ -189,7 +198,7 @@ def bases_to_close(stay: dict[int, float], leave: dict[int, float], closed: set[
     out = set()
     for base, cost in stay.items():
         price = leave[base] * config.REOPEN_SHARE if base in closed else leave[base] + config.LEAVE_MARGIN
-        if base != refuge and cost - stay[refuge] > price:
+        if base in hide and cost > price or base != refuge and cost - stay[refuge] > price:
             out.add(base)
     return out
 
@@ -275,6 +284,15 @@ class Stand:
 
 
 @dataclass
+class Steered:
+    """A probe that walks around raiders to a base (goal: its nexus), or to a quiet spot to wait (goal: None)."""
+    goal: int | None
+    stop: tuple[float, float] | None     # where it is walking right now
+    since: float                         # when it left
+    field: int | None = None             # the far mineral field it was sent to, because the way there starts like its own
+
+
+@dataclass
 class Flight:
     """Probes left a base. Did the raiders come after them?"""
     at: float
@@ -290,18 +308,30 @@ class ProbeSafety:
         self._probes: dict[int, tuple[float, Point2]] = {}   # probe tag -> (health and shield, where) at the last look
         self._walk = None                                    # walkable cells of the map
         self._fields: dict[int, list[list[float]]] = {}      # nexus tag -> walking distance to it from everywhere
-        self._roads: dict[tuple[int, int], tuple[float, bool]] = {}
+        self._paths: dict[tuple[int, int], tuple[float, list[tuple[int, int]]]] = {}   # the ground does not change
+        self._roads: dict[tuple[int, int], tuple[float, bool]] = {}                    # but who stands on it does
         self._guards: set[int] | None = None
         self._weapon_dps: dict[U, float] = {}
         self._home: dict[int, int] = {}                      # probe tag -> nexus it works at
         self.raiders: dict[int, list[Unit]] = {}             # nexus tag -> enemies in reach of its mineral line
         self._armed: list[Unit] = []                         # every enemy near a base that could kill probes
+        self._guns: list[tuple[float, float, float, float]] = []   # the same: x, y, how far from it a road is dangerous, minerals per second
+        self._last_seen: dict[int, tuple[float, tuple[float, float, float, float]]] = {}      # enemy tag -> when, and its gun then
         self.follow: dict[U, float] = {}                     # unit type -> chance that it comes after fleeing probes
         self._flights: list[Flight] = []
         self.stand: Stand | None = None                      # raiders the probes attack together
         self.left = 0             # times a mineral line was emptied
         self.stood = 0            # times probes went to fight raiders together
         self.ducked = 0
+        self.steered: dict[int, Steered] = {}                # probe tag -> where this module sends it. The economy leaves them alone
+        self.hid = 0              # probes that went to a quiet spot to wait
+        self._to_minerals: dict[tuple[float, float], list[list[float]]] = {}   # every base spot of the map -> walking distance to it
+        self._field_at: dict[tuple[float, float], Unit | None] = {}            # and a mineral field there, looked up once per check
+        self._headings: dict[tuple[int, int, tuple[float, float]], tuple[int, int]] = {}      # where the way there goes first
+        self._ways: SafeWays | None = None
+        self._plans: dict[bool, Plan] = {}                   # this check's search, made when the first one asks. False: no waiting
+        self._quiet: dict[int, bool] = {}                    # nexus tag -> no raid there right now
+        self._guns_at = -99.0                                # when we last saw raiders near a base
         self.closed_seconds = 0.0
         self.history: list[dict] = []
 
@@ -316,12 +346,16 @@ class ProbeSafety:
         crews = Counter(self._home.values())
         hurt = self._hurt()
         near = self._raiders_near(halls)
-        self._armed, self._roads = [u for u, _, _ in near], {}
-        held = self._held()
         now = bot.time
+        self._armed, self._roads, self._guns = [u for u, _, _ in near], {}, self._guns_around(near, now)
+        self._plans, self._guards, self._field_at = {}, None, {}
+        self._learn_minerals()
+        held = self._held()
         self.raiders = {}
         stay: dict[int, float] = {}
         leave: dict[int, float] = {}
+        judged: dict[int, tuple[float, float, float, float]] = {}
+        hide: set[int] = set()
         for tag in halls:
             self.raiders[tag] = self._in_reach(self.lines[tag], near, config.RAID_MARGIN if tag in eco.closed else 0.0)
         self._learn(now)
@@ -337,9 +371,16 @@ class ProbeSafety:
                 self.closed_seconds += config.RAID_CHECK_FRAMES / 22.4
             else:
                 line.crew = max(crews[tag], min(config.LEAVE_MIN_CREW, config.WORKERS_PER_PATCH * eco.patches_at(tag)))
-            rate, fast_share, follow, seconds = self._judge(line, close, is_closed)
-            walk, past = self._way_out(tag, halls) if close or is_closed else (0.0, False)
-            loss = self._crowding(tag, line.crew, is_closed) if close or is_closed else 0.0
+            judged[tag] = self._judge(line, close, is_closed)
+        self._quiet = {t: j[0] <= 0 and t not in eco.closed for t, j in judged.items()}
+        for tag in halls:
+            line, close = self.lines[tag], self.raiders[tag]
+            is_closed = tag in eco.closed
+            rate, fast_share, follow, seconds = judged[tag]
+            walk, past, shot, waits = self._way_out(tag, halls) if close or is_closed else (0.0, False, 0.0, False)
+            loss = 1.0 if waits else self._crowding(tag, line.crew, is_closed) if close or is_closed else 0.0
+            if waits:
+                hide.add(tag)
             if is_closed:
                 # They are away. If they turn back now, they meet what is left of the raid when they arrive.
                 stay[tag] = stay_cost(line.crew, rate, seconds - min(walk, now - line.closed_at))
@@ -349,7 +390,7 @@ class ProbeSafety:
                     stay[tag], leave[tag] = config.LEAVE_MIN_CREW * config.PROBE_WORTH / 2, 0.0
             else:
                 stay[tag] = stay_cost(line.crew, rate, seconds)
-                leave[tag] = (leave_cost(line.crew, rate, fast_share, seconds, walk, loss, follow, past) if crews[tag]
+                leave[tag] = (leave_cost(line.crew, rate, fast_share, seconds, walk, loss, follow, past, shot) if crews[tag]
                               else stay_away_cost(line.crew, seconds, loss))
             line.hull = [x for x in line.hull if now - x[0] < config.HULL_SECONDS] + [(now, halls[tag].health + halls[tag].shield)]
             if falls_in(line.hull) < config.NEXUS_FALLS_IN:
@@ -362,7 +403,7 @@ class ProbeSafety:
         if self.stand is not None:
             held = held | {self.stand.base}
             leave[self.stand.base] = math.inf
-        closed = bases_to_close(stay, leave, eco.closed & halls.keys())
+        closed = bases_to_close(stay, leave, eco.closed & halls.keys(), hide - held)
         for tag in closed:
             self.lines[tag].closed_until = now + config.REOPEN_SECONDS
         waiting = {t for t in eco.closed & halls.keys() if now < self.lines[t].closed_until}
@@ -376,11 +417,12 @@ class ProbeSafety:
         eco.closed = closed
         # Whoever is there stays, but nobody else goes there while it costs more than working at a full base does.
         eco.raided = {t for t in halls.keys() - closed if self.lines[t].judged[0] > config.RAIDED_RATE}
-        self._guards = None
         for w in hurt:
             home = self._home.get(w.tag)
             if home not in closed | held and self.raiders.get(home):
                 self._duck(w, home)
+        if config.SAFE_WAYS:
+            self._steer(halls)
 
     def _held(self) -> set[int]:
         """Bases where the army and the probes stand together against a rush (bot/rush.py). That fight needs everyone:
@@ -468,11 +510,16 @@ class ProbeSafety:
         return Line(nexus=(nexus.position.x, nexus.position.y), spots=[(p.x, p.y) for p in fields],
                     height=bot.get_terrain_z_height(nexus.position))
 
-    def _way_out(self, tag: int, halls: dict[int, Unit]) -> tuple[float, bool]:
-        """(seconds to walk to the best other base, do raiders stand on the way)."""
+    def _way_out(self, tag: int, halls: dict[int, Unit]) -> tuple[float, bool, float, bool]:
+        """(seconds to walk to the best place to go to, do raiders stand on the way, minerals of probes they shoot there, do
+        the probes only wait at that place)."""
+        plan = self._ways_now(halls)
+        way = None if plan is None else plan.way(halls[tag].position)
+        if way is not None:
+            return way.seconds, False, way.shot, way.goal is None
         roads = [self._road(halls[tag].position, t) for t in halls if t != tag]
         walk, past = min(roads, key=lambda r: shelter_seconds(r[0], 0.0, r[1]), default=(60.0 * PROBE_SPEED, False))
-        return walk / PROBE_SPEED, past
+        return walk / PROBE_SPEED, past, 0.0, False
 
     def _distance(self, pos: Point2, to: int) -> float:
         dist = self._fields.get(to)
@@ -530,6 +577,7 @@ class ProbeSafety:
             line.deaths = [t for t in line.deaths if now - t < config.RAID_EVIDENCE_SECONDS] + [now]
 
     def on_unit_destroyed(self, tag: int) -> None:
+        self._last_seen.pop(tag, None)
         for line in self.lines.values():
             line.raiders.discard(tag)
 
@@ -555,6 +603,7 @@ class ProbeSafety:
         """Enemies near our bases that kill probes: (unit, how far they reach within a second, dps)."""
         out = []
         spots = [(h.position.x, h.position.y) for h in halls.values()]
+        spots += {(w.position.x // 8 * 8 + 4, w.position.y // 8 * 8 + 4) for w in self.bot.workers if w.tag in self.steered}
         for u in self.bot.enemy_units:
             if u.is_hallucination or u.type_id in WORKERS or _only_remembered(u):
                 continue
@@ -704,11 +753,217 @@ class ProbeSafety:
         """(cells to walk to that nexus, do raiders stand on the way). Looked up once per check and 6x6 area."""
         key = (int(pos.x // 6) * 1000 + int(pos.y // 6), to)
         if key not in self._roads:
-            walk, cells = self._path(pos, to)
-            enemies = [u.position for u in self._armed]
-            risky = bool(enemies) and any(math.dist(c, pos) > 6 and min(math.dist(c, e) for e in enemies) < 5 for c in cells[::3])
-            self._roads[key] = (walk, risky)
+            if key not in self._paths:
+                walk, cells = self._path(pos, to)
+                self._paths[key] = walk, [c for c in cells[::3] if math.dist(c, pos) > 6]
+            walk, road = self._paths[key]
+            self._roads[key] = (walk, self._under_fire(road))
         return self._roads[key]
+
+    @staticmethod
+    def _gun(u: Unit, dps: float) -> tuple[float, float, float, float]:
+        reach = RAID_REACH.get(u.type_id, u.ground_range) + u.radius + 0.375 + config.ROAD_MARGIN
+        return u.position.x, u.position.y, min(max(5.0, reach), config.ROAD_REACH_MAX), dps * config.PROBE_WORTH / PROBE_HP
+
+    def _guns_around(self, near: list[tuple[Unit, float, float]], now: float) -> list[tuple[float, float, float, float]]:
+        """Every raider we see, and those we just lost sight of: when a nexus falls, its killers are still there."""
+        for u, _, dps in near:
+            self._last_seen[u.tag] = now, self._gun(u, dps)
+        visible = {u.tag for u in self.bot.enemy_units}
+        for tag, (at, gun) in list(self._last_seen.items()):
+            if at < now and (tag in visible or now - at > config.ROAD_MEMORY or self.bot.is_visible(Point2(gun[:2]))):
+                del self._last_seen[tag]      # it is somewhere else, or it has been too long
+        return [gun for _, gun in self._last_seen.values()]
+
+    def _under_fire(self, road: list[tuple[int, int]], least: float = config.ROAD_MIN_RATE) -> bool:
+        """Can raiders that are worth running from shoot at any part of this road?"""
+        rate = 0.0
+        for x, y, reach, worth in self._guns:
+            if any(abs(cx - x) < reach and abs(cy - y) < reach and math.hypot(cx - x, cy - y) < reach for cx, cy in road):
+                rate += worth
+                if rate >= least:
+                    return True
+        return False
+
+    def way_is_safe(self, pos: Point2, to: int) -> bool:
+        """Can a probe walk from there to that nexus without passing raiders?"""
+        return not (config.SAFE_WAYS and self._guns and to in self._fields and self._road(pos, to)[1])
+
+    def can_build(self, start: Point2, where: Point2) -> bool:
+        """Can a probe walk from there to a building place without being shot on the way or while it is there?"""
+        if not (config.SAFE_WAYS and self._guns) or self._walk is None:
+            return True
+        key = int(where.x), int(where.y)
+        if key not in self._fields:
+            places = [k for k in self._fields if isinstance(k, tuple)]
+            if len(places) >= 30:
+                del self._fields[places[0]]
+                self._paths = {k: v for k, v in self._paths.items() if k[1] != places[0]}
+            self._fields[key] = walk_distance(self._walk, where)
+        _, cells = self._path(start, key)
+        return not self._under_fire([key] + [c for c in cells[::3] if math.dist(c, start) > 6], config.BUILDER_MIN_RATE)
+
+    def _learn_minerals(self) -> None:
+        """Walking distances to one more base spot of the map: 6 ms each, all done in the first seconds."""
+        if config.SAFE_WAYS and self._walk is not None:
+            spot = next((p for p in self.bot.expansion_locations_list if (p.x, p.y) not in self._to_minerals), None)
+            if spot is not None:
+                self._to_minerals[spot.x, spot.y] = walk_distance(self._walk, spot)
+
+    # ------------------------------------------------- around the raiders --
+    def _ways_now(self, halls: dict[int, Unit], wait: bool = True) -> Plan | None:
+        """The best way from everywhere to a base without a raid, or to a quiet spot. Searched once per check, 4 ms."""
+        if wait not in self._plans and config.SAFE_WAYS and self._guns:
+            bot, eco = self.bot, self.bot.economy
+            if self._ways is None:
+                self._ways = SafeWays(self._walk, bot.start_location)
+            guns = [(x, y, reach, rate * config.WAY_SHARE) for x, y, reach, rate in self._guns]
+            counts, patches = eco._patch_counts(), {}
+            for patch, nexus in eco.patches_open().items():
+                if self._quiet.get(nexus):
+                    patches.setdefault(nexus, []).append(patch)
+            guarded = self._guarded()
+            bases = {t: (halls[t].position, shelter_seconds(0.0, sum(counts.get(p, 0) for p in ps) / len(ps), False, t in guarded)
+                         + config.GUARD_BONUS) for t, ps in patches.items() if t in halls}
+            fleeing = len(self.steered) + sum(1 for h in self._home.values() if not self._quiet.get(h, True))
+            outermost = max((self._ways.seconds_home(h.position) for h in halls.values()), default=0.0)
+            self._plans[wait] = self._ways.plan(guns, bases, max(config.LEAVE_MIN_CREW // 2, min(20, fleeing)), wait, outermost)
+        return self._plans.get(wait)
+
+    def _steer(self, halls: dict[int, Unit]) -> None:
+        """Orders for the probes that cannot simply walk to work: from closed bases, and on a road that raiders reach now."""
+        bot, eco, now = self.bot, self.bot.economy, self.bot.time
+        workers = {w.tag: w for w in bot.workers if w.tag not in bot.reserved_workers}
+        self.steered = {t: s for t, s in self.steered.items() if t in workers}
+        if not self._guns:
+            if self.steered and (now - self._guns_at > config.QUIET_SECONDS or not eco.closed):
+                for tag in list(self.steered):
+                    self._to_work(workers[tag], eco._best_patch(workers[tag].position))
+            return
+        self._guns_at = now
+        for tag, w in workers.items():
+            if tag not in self.steered:
+                to = self._bound_for(w, halls)
+                if to is None or to not in eco.closed and (w.distance_to(halls[to]) < config.ROAD_FAR
+                                                           or self.way_is_safe(w.position, to)):
+                    continue
+                patch = self.shelter(w.position) if to in eco.closed else None
+                if patch is not None and self.way_is_safe(w.position, eco.base_of(patch)):
+                    eco.send(w, patch)       # another base is simply a walk away
+                    continue
+            self._send_off(w, halls)
+        for w in bot.workers:
+            where = _building_at(w, bot)
+            if where is not None and not self.can_build(w.position, where):
+                self._to_work(w, eco._best_patch(w.position))      # it would not get there. The next try is safer
+
+    def _bound_for(self, w: Unit, halls: dict[int, Unit]) -> int | None:
+        """The base a mining probe walks to or works at."""
+        if not _mines(w):
+            return None
+        home = self._home.get(w.tag)
+        if home not in halls and halls:      # its base fell: the game sends it to the next nexus by itself
+            home = min(halls, key=lambda t: halls[t].distance_to(w))
+        return home if home in halls else None
+
+    def _send_off(self, w: Unit, halls: dict[int, Unit]) -> None:
+        """One probe takes its next steps to safety, or goes back to work if it has arrived."""
+        eco, plan = self.bot.economy, self._ways_now(halls)
+        way = None if plan is None else plan.way(w.position)
+        if way is None:              # nowhere to go: the economy finds something
+            if w.tag in self.steered:
+                self._to_work(w, eco._best_patch(w.position))
+            return
+        now, before = self.bot.time, self.steered.get(w.tag)
+        since = now if before is None else before.since
+        if way.goal is None and now - since > config.HIDE_LONGEST:
+            work = self._ways_now(halls, wait=False).way(w.position)
+            if work is not None and work.shot < config.HIDE_RISK:
+                way = work
+        if way.goal is not None:
+            patch = self._patch_at(way.goal, w.tag)
+            if patch is None:
+                return
+            if w.distance_to(halls[way.goal]) < config.ROAD_FAR or self.way_is_safe(w.position, way.goal):
+                if before is None:
+                    eco.send(w, patch)
+                else:
+                    self._to_work(w, patch)
+                return
+            eco.send(w, patch)
+        else:
+            eco.patch_of.pop(w.tag, None)
+            eco.gas_of.pop(w.tag, None)
+            if before is None or before.goal is not None:
+                self.hid += 1
+        if len(way.cells) < 2:
+            if before is None or before.stop is not None:
+                w.stop()
+            self.steered[w.tag] = Steered(way.goal, None, since)
+            return
+        field = self._field_beyond(plan, way, None if before is None else before.field)
+        if field is not None:
+            # Probes on their way to mine walk through other units. With a move order they got stuck in the fight.
+            stop = way.cells[-1]
+            if before is None or before.field != field.tag or not w.orders:
+                w.gather(field)
+        else:
+            stop = plan.next_stop(way)
+            if before is None or before.stop is None or before.field or math.dist(before.stop, stop) > 2 or not w.orders:
+                w.move(Point2(stop))
+            else:
+                stop = before.stop
+        self.steered[w.tag] = Steered(way.goal, stop, since, None if field is None else field.tag)
+
+    def _field_beyond(self, plan: Plan, way: Way, now: int | None = None) -> Unit | None:
+        """A mineral field somewhere on the map that a probe reaches by walking the next part of this way first. now: the
+        one it was sent to last."""
+        if len(way.cells) <= config.GHOST_BRAKE:
+            return None                # nearly there. It would run on
+        ahead, found = way.cells[:config.GHOST_AHEAD + 1], []
+        walked = sum(math.dist(a, b) for a, b in zip(ahead, ahead[1:]))
+        (x, y), (ax, ay) = ahead[0], ahead[-1]
+        for spot, dist in self._to_minerals.items():
+            if not config.GHOST_AHEAD + 6 < dist[y][x] < math.inf or walked + dist[ay][ax] - dist[y][x] > 1.0 + 0.1 * walked:
+                continue               # not there yet, or another way: a quick look, the next one takes longer
+            key = x // 2, y // 2, spot
+            if key not in self._headings:
+                self._headings[key] = self._ways.heading(dist, (x, y))
+            if plan.same_way(way, self._headings[key]) and (field := self._minerals_at(spot)) is not None:
+                if field.tag == now:
+                    return field
+                found.append(field)
+        return found[0] if found else None
+
+    def _minerals_at(self, spot: tuple[float, float]) -> Unit | None:
+        """Any mineral field of that base spot. They get new tags when they go out of sight, so this is looked up again."""
+        if spot not in self._field_at:
+            field = self.bot.mineral_field.closest_to(Point2(spot)) if self.bot.mineral_field else None
+            self._field_at[spot] = field if field is not None and field.distance_to(Point2(spot)) < 10 else None
+        return self._field_at[spot]
+
+    def _patch_at(self, nexus: int, probe: int) -> int | None:
+        """The patch this probe has at that base, or the emptiest one."""
+        eco = self.bot.economy
+        mine = eco.patch_of.get(probe)
+        there = [p for p, n in eco.patches_open().items() if n == nexus]
+        if mine in there:
+            return mine
+        counts = eco._patch_counts()
+        return min(there, key=lambda p: (counts.get(p, 0), p), default=None)
+
+    def _to_work(self, w: Unit, patch: int | None) -> None:
+        """A steered probe is back in the hands of the economy."""
+        eco = self.bot.economy
+        self.steered.pop(w.tag, None)
+        if patch is None:
+            w.stop()
+            return
+        eco.send(w, patch)
+        if w.is_carrying_resource:
+            w(AbilityId.SMART, eco._base_of_patch[patch])
+        else:
+            w.gather(eco._minerals[patch])
 
     def _path(self, pos: Point2, to: int) -> tuple[float, list[tuple[int, int]]]:
         """Walking distance to that nexus, and the cells on the way."""
@@ -780,6 +1035,25 @@ def _only_remembered(u: Unit) -> bool:
     dropped a cloaked Banshee behind our mineral line for its first six seconds, and it killed three probes in them.
     """
     return u._proto.display_type == SNAPSHOT
+
+
+def _mines(w: Unit) -> bool:
+    """Is it on its way to or from work, or without orders? Not on its way to build something."""
+    orders = [o.ability.id for o in w.orders]
+    harvest = {AbilityId.HARVEST_GATHER, AbilityId.HARVEST_RETURN}
+    return (not orders or orders[0] in harvest
+            or orders[0] == AbilityId.MOVE and len(orders) > 1 and orders[1] in harvest | {AbilityId.SMART})
+
+
+def _building_at(w: Unit, bot: BulwarkBot) -> Point2 | None:
+    """Where this probe is about to build something."""
+    if not w.orders or not w.orders[0].ability.id.name.startswith("PROTOSSBUILD"):
+        return None
+    where = w.orders[0].target
+    if isinstance(where, int):        # an assimilator is ordered on its geyser
+        geyser = bot.vespene_geyser.find_by_tag(where)
+        return None if geyser is None else geyser.position
+    return where
 
 
 def _can_shoot(ours: Unit, enemy: Unit) -> bool:

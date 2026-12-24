@@ -231,6 +231,31 @@ RAIDERS_ON_THE_WAY = 20.0         # the same for a road with raiders on it
 GUARD_BONUS = 5.0                 # and this much more if our army stands there, with at least...
 GUARD_UNITS = 3                   # ...this many units
 
+# Nobody changes bases past raiders. Whoever has to go walks around them, or waits at a quiet spot (bot/safe_way.py).
+SAFE_WAYS = _flag("BULWARK_SAFE_WAYS", True)
+ROAD_MARGIN = 1.5                 # a road is under fire this much further from a raider than it can shoot...
+ROAD_REACH_MAX = 9.0              # ...but no further than this: tanks have better things to shoot at
+ROAD_MIN_RATE = 75.0              # raiders that would kill less than this per second don't block a road: one Banshee, two Zerglings
+ROAD_FAR = 14.0                   # a probe further than this from the nexus it works for is on its way there
+ROAD_MEMORY = 15.0                # raiders we lost sight of still count for this long: a fallen nexus sees nothing
+WAY_SHARE = 0.6                   # raiders kill this share of what they could when probes pass. Fighting ones too: 5 busy
+                                  # Marauders shot 7 passing probes in 4 seconds
+WAY_EDGE = 3.0                    # they move: this much further out it is still dangerous...
+WAY_EDGE_SHARE = 0.25             # ...by this share
+WAY_LOOK = 12                     # cells: walk towards a point this far ahead
+GHOST_AHEAD = 6                   # cells: a way starts like the one to a mineral field if after this many...
+GHOST_OFF = 2.5                   # ...they are no further apart than this
+GHOST_LOOK = 96                   # cells: how far ahead units look for a straight line
+GHOST_BRAKE = 4                   # cells: on the last steps probes walk normally, or they would run past the end
+HIDE_SECONDS = 25.0               # what waiting costs a probe, in seconds of work. Five on a patch: 17
+HIDE_GAP = 10.0                   # raiders may turn on probes that wait less than this from where they can shoot...
+HIDE_THREAT = 1.5                 # ...which costs what they kill in this many seconds, less and less with the distance
+HIDE_FORWARD = 0.5                # a spot further from home than our outermost base costs this per second of walking
+HIDE_SLACK = 1.0                  # a waiting probe moves on only if that saves more than this many seconds
+HIDE_LONGEST = 25.0               # after this long it goes to work anywhere it can reach...
+HIDE_RISK = 60.0                  # ...unless a group would lose this much on the way
+BUILDER_MIN_RATE = 100.0          # no probe goes to build something past raiders that kill this much per second
+
 # The probes of a base attack one or two raiders together where that is cheaper than mining on or leaving.
 PROBES_STAND = _flag("BULWARK_PROBES_STAND", True)
 STAND_MARGIN = 20.0               # only when it saves this much
@@ -921,6 +946,24 @@ EARLY_LEAD_TURN = 1.1             # on the way: we find out they have more than 
 EARLY_LEAD_COMMIT = 30.0          # this close to the target only the fight itself can turn them around
 EARLY_LEAD_RECALL = 500.0         # an attack on our bases worth this much can call the group back...
 EARLY_LEAD_RECALL_SHARE = 0.3     # ...if it is also worth this share of our army
+# How they hit (BULWARK_EARLY_HITS=0 turns this block off). The first early attack on the ladder arrived with 2.5 times
+# their army and did nothing: zealots ran after probes, stalkers shot a pylon for 20 s, 10 new units stayed at home.
+EARLY_HITS = _flag("BULWARK_EARLY_HITS", True)
+EARLY_WALK_PAST = 10.0            # further from the target than this they walk past buildings that can't shoot
+EARLY_ARMED = 11.0                # a cannon, bunker or spine this close is a reason not to
+EARLY_BASE_ON_THE_WAY = 16.0      # a base this close to the group becomes the target
+EARLY_BLIND_SHARE = 0.35          # losing this share in 6 s to something unseen sends them home (later in the game: 0.15)
+EARLY_PACK = 4                    # new units follow in packs of this many, and all but EARLY_LEAD_KEEP go
+
+# Zealots without Charge that catch nobody hit buildings instead (bot/chase.py). BULWARK_CHASE=0 turns it off.
+CHASE = _flag("BULWARK_CHASE", True)
+CHASE_REACH = 0.6                 # cells to the edge of an enemy: closer than this it can be hit
+CHASE_SECONDS = 2.0               # after running this long...
+CHASE_RUNNING = 1.6               # ...at least this fast (cells a second, a zealot can do 3.15)...
+CHASE_CLOSER = 0.35               # ...and coming closer by less than this share of the way, it gives up...
+CHASE_REST = 8.0                  # ...for this long
+CHASE_BUILDING_RADIUS = 9.0
+CHASE_WAY_COST = 20.0             # a cell to walk counts like this much health of a building
 
 STAND_BY_WORKERS = _flag("BULWARK_STAND_BY_WORKERS", True)    # stalkers don't step back from workers while they reload
 

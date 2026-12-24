@@ -1279,7 +1279,8 @@ class Macro:
         bot = self.bot
         worker = bot.workers.find_by_tag(self._walker) if self._walker is not None else None
         self._release_walker()
-        worker = worker or bot.economy.pick_worker(spot)
+        if worker is None or not bot.safety.can_build(worker.position, spot):
+            worker = bot.economy.pick_worker(spot)
         if worker is None:
             return False
         worker.build(U.NEXUS, spot)
@@ -1309,7 +1310,10 @@ class Macro:
             self._walker = probe.tag
             bot.reserved_workers.add(probe.tag)
         self._walker_wanted = bot.time
-        if probe.distance_to(spot) > 2:
+        if not bot.safety.can_build(probe.position, spot):
+            probe.stop()                  # enemies stand there or on the way
+            self._release_walker()
+        elif probe.distance_to(spot) > 2:
             probe.move(spot)
 
     def call_off_walker(self) -> None:

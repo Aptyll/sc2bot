@@ -24,6 +24,7 @@ from sc2.main import run_game
 from sc2.paths import Paths
 from sc2.player import Bot, Computer, Human
 
+from bot import human_game
 from bot.main import BulwarkBot
 
 RACES = {"random": Race.Random, "zerg": Race.Zerg, "terran": Race.Terran, "protoss": Race.Protoss}
@@ -78,8 +79,7 @@ def main() -> int:
 
     if args.human:
         # The human is player 1 and gets the normal game window; the bot plays in a second window.
-        players = [Human(RACES[args.race], name="Challenger"), bot]
-        result = run_game(maps.get(args.map), players, realtime=True, save_replay_as=replay)
+        result = human_game.play(maps.get(args.map), Human(RACES[args.race], name="Challenger"), bot, replay)
     else:
         random.seed(args.seed)  # the bot itself picks warp-in spots at random
         difficulty = getattr(Difficulty, args.difficulty)
