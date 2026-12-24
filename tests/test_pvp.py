@@ -11,7 +11,7 @@ from sc2.units import Units
 from bot import config, pvp
 from bot.army import Army
 from bot.macro import Macro
-from tests.stand_ins import NO_SHIPS, NO_TWO_GATES
+from tests.stand_ins import NO_FOUR_GATE, NO_SHIPS, NO_TWO_GATES
 
 GROUND_ARMY = Counter({U.STALKER: 12, U.IMMORTAL: 4, U.ZEALOT: 6})
 AIR_ARMY = Counter({U.VOIDRAY: 5, U.CARRIER: 1, U.STALKER: 3})
@@ -251,7 +251,7 @@ def next_unit(minerals, gas, stalkers=8, zealots=9):
     army.bot = SimpleNamespace(
         time=780, minerals=minerals, vespene=gas, reserve_minerals=275, reserve_vespene=100, midgame_tech=False,
         pvp=plan(GROUND_ARMY, time=780), pvz=None, pvt=None, structures=lambda t: SimpleNamespace(ready=[1]), already_pending=lambda t: 0,
-        gate=SimpleNamespace(wants_sentry=lambda sentries: False),
+        gate=SimpleNamespace(wants_sentry=lambda sentries: False), four_gate=NO_FOUR_GATE,
         scouting=SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(mix={"stalker": 0.8, "zealot": 0.1, "sentry": 0.1}))),
         can_spend=lambda t: minerals - 125 >= 275 and gas - 50 >= 100,
         macro=SimpleNamespace(two_gates=NO_TWO_GATES, under_threat=lambda: False, losing_early=lambda: False, holding=lambda: False, gas_for_blink=False))

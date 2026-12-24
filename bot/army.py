@@ -126,6 +126,7 @@ ROLES_OF = {
     "strike": {"strike"}, "home_guard": {"homeguard"}, "runby": {"runby"}, "spies": {"spy"}, "worms": {"worm"}, "hunters": {"hunt"},
     "rovers": {"rover"}, "pickets": {"picket"}, "vision": {"tower", "poke"}, "walk_home": {"homeward"}, "early_posts": {"guard"},
     "gate": {"gate"}, "airwatch": {"airwatch"}, "shipwatch": {"shipwatch"}, "drops": {"dropguard"}, "tempests": {"tempests"},
+    "four_gate": {"fourgate"},
 }
 
 
@@ -693,6 +694,7 @@ class Army:
         run("runby", self.runby.count_losses, alive)
         self.detached = {t: r for t, r in self.detached.items() if t in alive}
         self._remember_enemies(self._without_onlookers(self.enemy_fighters()))
+        run("four_gate", bot.four_gate.lead)
         run("probe_fight", self.probe_fight.look_after_the_hurt)
         run("rush", self.rush.look, self.threats())
         run("rush", self.rush.save_refunds)
@@ -2287,6 +2289,8 @@ class Army:
 
     def desired_type(self) -> U | None:
         bot = self.bot
+        if bot.four_gate.attacking:
+            return bot.four_gate.next_unit()
         if self.rush.lings and (bot.pvz is None or self.rush.weaker or self.rush.flood_read()):
             mix = self.rush.flood_mix   # from 4:00 only for a real flood: most Zergs show nothing but zerglings until 6:00
         elif bot.pvz is not None and not bot.scouting.read.response.rushed:
@@ -2507,6 +2511,8 @@ class Army:
             return
         # Before warpgate: train from gateways.
         idle_gates = can_start(bot.structures(U.GATEWAY))
+        if bot.four_gate.attacking and bot.macro.warpgate_done:
+            idle_gates = []     # they are about to become warpgates: a unit begun now would block that for 27 s
         for i, gate in enumerate(idle_gates):
             t = self._next_unit()
             if t is None:
@@ -2584,6 +2590,10 @@ class Army:
 
     def _warp_pylon(self) -> Unit | None:
         """Where new units warp in, so that they join the army right away (bot/warpin.py)."""
+        if self.bot.four_gate.attacking:
+            there = self.bot.four_gate.warp_pylon()
+            if there is not None:
+                return there
         group = self.shipwatch.meeting()
         if group is not None:
             return self.warpin.pylon(group, 15)      # next to Battlecruisers they would die one by one

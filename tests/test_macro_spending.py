@@ -14,7 +14,7 @@ from bot.army import WARP_ABILITY, WARP_COOLDOWN, Army
 from bot.build_read import Signal
 from bot.macro import FORGE_UPGRADES, Macro
 from bot.pvt import TerranPlan
-from tests.stand_ins import NO_SHIPS, NO_TWO_GATES
+from tests.stand_ins import NO_FOUR_GATE, NO_SHIPS, NO_TWO_GATES
 
 
 # What Army.rush says while nobody rushes us.
@@ -380,7 +380,7 @@ def gates(minerals, ready_at, field=(), holding=False):
 
     a.bot = SimpleNamespace(
         prism=SimpleNamespace(front=SimpleNamespace(landing_spots=landing_spots, holding=lambda: holding)), time=100.0, minerals=minerals, supply_left=20, get_available_abilities=abilities, find_placement=placement,
-        can_spend=lambda t: minerals >= 125, macro=SimpleNamespace(is_reserved=lambda p: False),
+        can_spend=lambda t: minerals >= 125, macro=SimpleNamespace(is_reserved=lambda p: False), four_gate=NO_FOUR_GATE,
         structures=lambda t: SimpleNamespace(ready=warpgates if t == U.WARPGATE else Nothing()))
     asyncio.run(a.produce())
     return a, warped
@@ -408,7 +408,7 @@ def test_a_gateway_without_power_gets_no_order():
     a.desired_type, a._leaves_room, a.flak, a.shipwatch = lambda: U.STALKER, lambda t: True, NO_FLYERS, NO_SHIPS
     trained = []
     dark, lit = (SimpleNamespace(is_powered=p, train=lambda t, p=p: trained.append(p)) for p in (False, True))
-    a.bot = SimpleNamespace(supply_left=20, can_spend=lambda t: True,
+    a.bot = SimpleNamespace(supply_left=20, can_spend=lambda t: True, four_gate=NO_FOUR_GATE,
                             structures=lambda t: Finished([dark, lit] if t == U.GATEWAY else []))
     asyncio.run(a.produce())
     assert trained == [True]
@@ -586,7 +586,7 @@ def next_unit(minerals, vespene, sentries=3, gas_for_blink=False, zealot_cap=Non
     held = 150 if gas_for_blink else 0
     a.bot = SimpleNamespace(
         time=430, minerals=minerals, vespene=vespene, reserve_minerals=held, reserve_vespene=held, midgame_tech=False,
-        pvp=None, pvt=None, pvz=None, gate=NO_GATE,
+        pvp=None, pvt=None, pvz=None, gate=NO_GATE, four_gate=NO_FOUR_GATE,
         scouting=SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(mix={"stalker": 0.8, "zealot": 0.1, "sentry": 0.1}))),
         structures=lambda t: SimpleNamespace(ready=[1]), already_pending=lambda t: 0,
         can_spend=lambda t: vespene - held >= (100 if t == U.SENTRY else 50) and minerals - held >= (50 if t == U.SENTRY else 125),

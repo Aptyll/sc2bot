@@ -14,6 +14,7 @@ from bot import config
 from bot.army import ROLES_OF, Army
 from bot.macro import Macro
 from bot.parts import asking, part
+from tests.stand_ins import NO_FOUR_GATE
 
 HERE, THERE = Point2((10, 10)), Point2((90, 90))
 
@@ -126,7 +127,7 @@ def test_plain_orders_when_nothing_else_works(threats, supply, goal):
 def test_an_error_in_one_part_of_the_economy_does_not_stop_the_others(bad):
     macro, done = Macro.__new__(Macro), []
     macro.bot = Errors()
-    macro.bot.townhalls, macro.bot.actions = NS(ready=NS(amount=2)), []
+    macro.bot.townhalls, macro.bot.actions, macro.bot.four_gate = NS(ready=NS(amount=2)), [], NO_FOUR_GATE
     macro.most_bases, macro._last_structure_order = 1, 0.0
     macro.saving_for, macro._saved_for, macro.gas_for_blink = None, None, False
     for name in re.findall(r'", self\.(\w+)\)', inspect.getsource(Macro.step)):
