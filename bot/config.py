@@ -677,6 +677,7 @@ UPON_US = _flag("BULWARK_UPON_US", True)
 UPON_US_DISTANCE = 15.0           # they are upon us when an enemy is this close...
 UPON_US_SHARE = 0.5               # ...to this share of the army...
 UPON_US_SECONDS = 4.0             # ...or was this many seconds ago
+UPON_US_EARLY = _flag("BULWARK_UPON_US_EARLY", True)      # also before JUDGE_FROM
 # Strike (bot/strike.py): from the mid game on we attack their outer bases instead of waiting.
 STRIKE_LEVEL = 2                  # 0 off, 1 one base per trip, 2 keep going with reinforcements
 STRIKE_HOLD_MAXED = _flag("BULWARK_STRIKE_HOLD", True)   # with strikes on, no whole-army attack into a bigger army
@@ -768,11 +769,27 @@ ROAD_PICKET_LEAST = 14
 # we have to walk to that base. Six practice pushes at 6:20 out of six went to the base we didn't wait at, past the only lookout, and we
 # saw them 4 to 8 s before they were there. The walk takes 9 s, so our army arrived one by one.
 BOTH_ROADS = _flag("BULWARK_BOTH_ROADS", True)
+# Where lookouts stand while nobody knows where their army is (bot/lookouts.py)
+WATCH_LINE = _flag("BULWARK_WATCH_LINE", True)
+WATCH_DISTANCES = (30, 34, 38, 42, 46)      # cells of walking from our bases, the last one that sees (nearly) as much as any other counts
+WATCH_SIGHT = 9.5                 # a stalker sees 10
+WATCH_DETOUR = 16.0               # ways that are longer than the shortest one by more than this don't count...
+WATCH_DETOUR_HALF = 6.0           # ...and with this much detour half as much
+WATCH_CLIFF = 8                   # steps of the height map (1 of the game's units): higher ground than that is out of sight
+WATCH_LEAST = 0.08                # one more lookout has to see at least this much more of the ways
+WATCH_FURTHER = 0.05              # further out, and so seconds earlier, is worth this much of the ways
+FEW_UNITS = 16                    # with fewer units than this two share the line instead of three, nobody stands further out than that,
+                                  # and all of them come home as soon as their army is on its way
 INCOMING_RADIUS = 45.0            # an enemy army seen this close to our bases, and coming closer, is a push
 INCOMING_VALUE = 300.0            # smaller groups are a raid...
 INCOMING_SHARE = 0.1              # ...and so are groups worth less than this share of our army
 INCOMING_MEMORY = 20.0            # seconds since we saw it
 INCOMING_CLOSE = 30.0             # this close it counts even when it stands still
+AIR_SQUADS = _flag("BULWARK_AIR_SQUADS", True)      # flyers on their own are a raid and not the front of an army that walks
+AIR_SQUAD_SHARE = 0.7             # this much of the group's value flies...
+AIR_FORCE_SHARE = 0.5             # ...and less than this of their whole army. Else the flyers are their army
+EYES_STAY = _flag("BULWARK_EYES_STAY", True)        # the first few units of a push may be a feint: lookouts on the other ways stay out...
+EYES_STAY_UNTIL = 0.5             # ...until this much of the army we know of is on its way to us
 APPROACH_WINDOW = 4.0             # seconds of movement we judge it by
 APPROACH_SPEED = 1.2              # cells a second towards our base; marines walk 3.1, stalkers 4.1
 APPROACH_SHARE = 0.3              # of the group must be coming
@@ -1085,6 +1102,16 @@ WAR_SHARE = 0.1                   # this share of our army died in the last BEAT
 # costs a third of an archon's: they come back twice as fast after a fight.
 PVP_BANK_ROBOS = (2000, 4000) if _flag("BULWARK_PVP_BANK_ROBOS", True) else ()
 PVP_CHRONO_IMMORTALS = True       # after Blink, before probes
+PVP_IMMORTAL_FIRST = _flag("BULWARK_PVP_IMMORTAL_FIRST", True)     # the first one before the observer...
+PVP_FIRST_IMMORTAL_AHEAD = 12.0   # ...and its money is saved from this many seconds before our first robotics facility stands
+ROBOTICS_SECONDS = 46.4           # a Robotics Facility
+# Fights before JUDGE_FROM: stalkers stay and shoot when two of ours or more, and this many times the number of their zealots, stand in
+# front (zealots, immortals, archons) and zealots are at most this share of their army. Otherwise they step back between shots, and
+# later always: in ten close fights from the ladder after 7:00 staying was worse.
+PVP_STAND = _flag("BULWARK_PVP_STAND", True)
+PVP_STAND_FRONT = 0.5
+PVP_STAND_ZEALOTS = 0.25
+PVP_STAND_REACH = 12.0
 PVP_SAVE_AHEAD = 0.75             # save for the next immortal once the current one is this far along
 PVP_GAS_COMING = 100              # gas per minute: with less than this nothing waits for the next immortal
 PVP_PRISM_FROM_IMMORTALS = 8      # the probe-carrying warp prism waits for this many: it took the place of the 5th

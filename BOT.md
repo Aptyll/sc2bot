@@ -14,6 +14,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/early_scout.py` | **The probe scout until 4:40:** leaves with the first pylon, tours their main without crossing the mining lanes, backs off before anything can hit it, and goes back in when a rush would show. A second probe searches our half of the map when their main looks too empty. See `research/early-scouting.md`. |
 | `bot/split.py`, `bot/posts.py` | **Army position between fights:** two halves at our two outermost bases when we are ahead, together between them when not, and together where both are in reach when their army could be at one before our other half (`BULWARK_TOGETHER=0`). |
 | `bot/rovers.py` | **Roaming stalkers** for vision of the middle, left and right, with a blink escape. |
+| `bot/lookouts.py` | **Where lookouts stand** while nobody knows where their army is: two of them see 87% of the ways to three bases, the one on the shortest road saw 38%. |
 | `bot/recon.py` | **Hallucinated phoenix rotation** (sentries cast as energy allows, staggered, so one scout is always up from ~7:00) and **two real phoenix guards** over our mineral lines and drop paths. |
 | `bot/midgame.py`, `bot/templar.py`, `bot/hunters.py` | **On against Terran only** (`BULWARK_TECH=auto` or `none` overrides): High Templar with Storm, Archons, extra immortals and a phoenix hunting group, chosen by scouting. Results per race: `research/mid-game-units.md`. |
 | `bot/pvz.py` | **What to build against Zerg:** stalkers first, then up to three colossi, or Void Rays if the enemy is mostly roaches, and Carriers once 28 stalkers stand. `BULWARK_PVZ=0` turns it off, `BULWARK_PVZ_COLOSSI=0` only the colossi. Results: `research/against-zerg.md`. |
@@ -109,6 +110,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   - **Their army is close** and could be at one of the two bases before the other half of ours: everyone waits together, at the
     base it goes to, or in between while it can still go to either. The first few units that walk towards us count for all of
     their army that could have walked there since we last saw it (up to two minutes ago).
+    Flyers on their own don't: while less than half of the army we know of flies, three Banshees are a raid, whatever they are worth
+    (`BULWARK_AIR_SQUADS=0`). In a test game they pulled 35 units to one base, and the push met 12 of them at the other one.
     It stays where it is as long as both bases are reached 3 s before them.
   - **The roads.** Lookouts stand on the way from their army to each of our two outermost bases (`BULWARK_BOTH_ROADS=0`: only to where we wait), and the army
     faces along the one to where it waits (`BULWARK_FACE_THE_ROAD=0`). A nexus still being built moves nobody while their army could come (`BULWARK_TOGETHER_READY_ONLY=0`),
@@ -118,8 +121,11 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   Broodlings alone (archons too), unless they would have to walk around a cliff. Before, 4 Carriers beat 16 stalkers in staged fights
   without losing one. `BULWARK_MAKERS_FIRST=0` turns it off.
 - **Enemies we can't see properly.** Units that shoot from fog or high ground are shown by the game with their exact place, so they count and are attacked like any other. Dark Templar, Banshees and Ghosts without detection are shown too, but can't be attacked: our units leave their range, and an observer goes there. A strike takes an observer along when it has to expect them, and goes home if it loses units to something it can't hit. Burrowed lurkers are not shown at all without an observer, so the bot remembers them (`bot/buried.py`). When the last observer is dead and such enemies are near, a colossus in production is stopped for a new one, and from 8:00 there are two: one over the army, one at our bases. `BULWARK_BURIED=0`, `BULWARK_EYES_AT_ONCE=0` and `BULWARK_SECOND_OBSERVER=0` turn these off.
-- **Lookouts:** at most a quarter of the army (or 2 units). Pickets watch our next expansion and the enemy's road to each
-  army post, half way down it once we have 16 units. From 5:30, with 8 and 14 stalkers, one and then two **rovers**
+- **Lookouts:** at most a quarter of the army (or 2 units). While nobody has seen their army for 90 s, two (from 16 units on three) stand
+  where they together see most of the ways to our bases, 30 to 46 cells out (`bot/lookouts.py`, `BULWARK_WATCH_LINE=0` for the old single one
+  on the shortest road). Once we know where their army is, the roads from there come first, and our next expansions last. With fewer
+  than 16 units all of them come home as soon as a push is on its way, a bigger army keeps them out until at least half of the army we know
+  of is coming (`BULWARK_EYES_STAY=0`): the first few may be a feint. From 5:30, with 8 and 14 stalkers, one and then two **rovers**
   (`bot/rovers.py`) keep walking the left and right side of the middle, always to the place not seen for the longest.
   They leave when something stronger is near and blink away when it is about to shoot. All come home during a big attack.
   A lookout that gives up its place walks home around them and takes no orders from the army until it is there. Nobody goes back

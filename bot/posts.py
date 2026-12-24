@@ -187,7 +187,8 @@ class Posts:
         front = (coming.center, coming.last_seen) if coming is not None else None
         if front is None:
             seen = scouting.enemy_army_cluster(max_age=config.TOGETHER_FRONT_SEEN)
-            if seen is not None and seen[1] >= config.TOGETHER_FRONT * enough:
+            if (seen is not None and seen[1] >= config.TOGETHER_FRONT * enough
+                    and not scouting.air_squad_at(seen[0], config.TOGETHER_FRONT_SEEN)):
                 front = seen[0], seen[2]
         if front is not None:
             # Often only the front of it is in sight. Two practice pushes arrived while we still believed in the place where we had
@@ -431,7 +432,7 @@ class RoverDuty:
             if side in self.side.values() or not self.sides()[side]:
                 continue
             free = stalkers.filter(lambda u: a.detached.get(u.tag) in (None, "picket")
-                                   and u.shield > 0.7 * u.shield_max)
+                                   and u.shield > 0.7 * u.shield_max and not a.on_watch(u.tag))
             if a.vision_room() <= 0:
                 free = free.filter(lambda u: a.detached.get(u.tag) == "picket")
             if not free:
