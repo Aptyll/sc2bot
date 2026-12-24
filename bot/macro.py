@@ -259,14 +259,13 @@ class Macro:
         if not self.warpgate_done:
             return
         bot = self.bot
-        gates = bot.structures(U.GATEWAY).ready.idle
+        gates = bot.structures(U.GATEWAY).ready
+        ready = gates.idle
         if self.losing_early():
             # One at a time: with all of them changing at once nothing can be made for 7 s in the middle of the fight.
-            if any(not s.is_idle for s in bot.structures(U.GATEWAY).ready if s.orders and
-                   s.orders[0].ability.id == AbilityId.MORPH_WARPGATE):
-                return
-            gates = gates.take(1)
-        for g in gates:
+            changing = gates.filter(lambda g: g.orders and g.orders[0].ability.id == AbilityId.MORPH_WARPGATE)
+            ready = ready.take(0 if changing else 1)
+        for g in ready:
             # 5.0.16 made the transform cost 25/25; 5.0.17 made it free again. Guard in case of a rollback.
             if bot.minerals < 25 or bot.vespene < 25:
                 return
@@ -460,8 +459,8 @@ class Macro:
         # Order matters: earlier entries get the money first.
         if self.count(U.GATEWAY) < 1 and bot.supply_used >= 15:
             return await self.build_near_pylon(U.GATEWAY)
-        # An early pool: more gateways at once, without waiting for the core.
-        early_gates = 1 if not resp.rushed else 3 if bot.minerals >= 350 else 2
+        # An early pool or a proxy: more gateways at once, without waiting for the core.
+        early_gates = 1 if not (resp.rushed or bot.army.rush.proxied) else 3 if bot.minerals >= 350 else 2
         if self.count(U.GATEWAY) < early_gates and bot.can_afford(U.GATEWAY):
             return await self.build_near_pylon(U.GATEWAY)
         # Cybernetics Core the moment the first gateway finishes: stalkers, sentries (hallucination scouting)

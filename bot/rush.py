@@ -9,6 +9,8 @@ Why this exists (research/early-rushes.md has the numbers). A zergling flood bea
 - **We fought in pieces.** Stalkers stepped back from melee units one by one, in every direction, while probes were
   called to fight and sent back to mine every second. Now, while we are weaker, everyone fights around one spot in the
   mineral line, where only a few zerglings can reach each unit, and the probes there join and stay until it is over.
+- **We never cleaned up.** After holding, an army of 2,400 stood at home for three minutes next to a hatchery on our
+  natural, with 26 probes on one base. Once we are clearly stronger, everyone kills what they built on our side.
 
 It only acts before config.RUSH_UNTIL and only while the attack is a real match for us: a stronger army fights the
 normal way (bot/army.py). Probes that run from a fight they can't win are bot/probe_safety.py's job, not this one's.
@@ -33,6 +35,13 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 MELEE = {U.ZERGLING, U.ZEALOT}
+HALLS = {U.HATCHERY, U.LAIR, U.HIVE, U.NEXUS, U.COMMANDCENTER, U.ORBITALCOMMAND, U.PLANETARYFORTRESS}
+ARMED = {U.SPINECRAWLER, U.BUNKER, U.PHOTONCANNON}
+# What we kill first of a proxy: what shoots, then what powers or makes units.
+CLEAR_FIRST = [ARMED, {U.PYLON}, {U.GATEWAY, U.WARPGATE, U.BARRACKS, U.FACTORY, U.STARPORT, U.SPAWNINGPOOL}, HALLS]
+IGNORED = {U.CREEPTUMOR, U.CREEPTUMORBURROWED, U.CREEPTUMORQUEEN, U.BARRACKSFLYING, U.FACTORYFLYING, U.STARPORTFLYING,
+           U.COMMANDCENTERFLYING, U.ORBITALCOMMANDFLYING}
+BUNKER_DPS = 40.0                     # four marines
 STAY_HOME = {U.QUEEN, U.SPINECRAWLER, U.SPINECRAWLERUPROOTED}   # seen by a scout, but not on their way to us
 
 
@@ -47,6 +56,12 @@ def group_up(ratio: float, before: bool) -> bool:
     """Fight as one group with the probes? The bar to stop is higher than the bar to start, so nobody turns around
     every second."""
     return ratio < (config.RUSH_GROUP_UNTIL if before else config.RUSH_GROUP_BELOW)
+
+
+def on_our_side(ours: float, theirs: float, hall: bool) -> bool:
+    """Is a building this far from our natural or main, and this far from theirs, a proxy? A base of theirs only
+    counts right next to ours: on small maps their third can be closer to us than a proxy."""
+    return ours < (config.FOOTHOLD_HALL if hall else config.FOOTHOLD_REACH) and ours < 0.7 * theirs
 
 
 def probes_to_win(army: Side, probe: Side, enemy: Side, available: int, ratio: float) -> int | None:
@@ -69,6 +84,8 @@ class RushDefense:
         self._lings_at = -999.0
         self.striking = False                 # everyone goes for them, instead of waiting in the mineral line
         self._gather_since = -999.0
+        self.ratio: float | None = None       # our army against the enemy army seen lately; None: nobody seen
+        self.clearing: Point2 | None = None   # the enemy building on our side that the army is killing
 
     @property
     def early(self) -> bool:
@@ -87,9 +104,10 @@ class RushDefense:
         if self.flood_read() or (lings >= config.FLOOD_LINGS and mostly_melee(self._worth(known))):
             self._lings_at = bot.time
         if not known:
+            self.ratio = None
             return
         ours = list(army.units())
-        ratio = strength_ratio(army._side(ours, known), army._side(known, ours)) if ours else 0.0
+        self.ratio = ratio = strength_ratio(army._side(ours, known), army._side(known, ours)) if ours else 0.0
         worth = sum(self._worth(known).values())
         if worth >= config.RUSH_MIN_WORTH and ratio < config.RUSH_WEAKER_RATIO:
             if bot.time - self.weaker_at > 30:
@@ -122,12 +140,31 @@ class RushDefense:
         return self.early and (self.bot.time - self.weaker_at < config.RUSH_HOLD_SECONDS or self.flood_read())
 
     @property
+    def ahead(self) -> bool:
+        """The army beats everything we have seen lately with ease: back to a normal economy.
+
+        In practice games against an early pool we had four times their army at 3:45 and still put units first. The
+        natural started at 4:34 instead of 4:04."""
+        return (self.army.army_supply() >= config.RUSH_AHEAD_SUPPLY
+                and (self.ratio is None or self.ratio >= config.RUSH_AHEAD_RATIO))
+
+    @property
+    def proxied(self) -> bool:
+        """Hidden gateways or barracks near us, read before they can have sent much: a second gateway right away,
+        without waiting for the core. (Found by the "Spot early rushes sooner" thread: 445 to 555 minerals lay unused
+        at 2:00 with one gateway.)"""
+        from bot.build_read import Signal
+
+        return (config.RUSH_DEFENSE and self.bot.time < config.IMMINENT_UNTIL
+                and self.bot.scouting.read.has(Signal.PROXY))
+
+    @property
     def imminent(self) -> bool:
         """An attack that arrives before or with our first stalker: an early pool or proxied gateways or barracks."""
         from bot.build_read import Signal
 
         read = self.bot.scouting.read
-        return (config.RUSH_DEFENSE and self.bot.time < config.IMMINENT_UNTIL
+        return (config.RUSH_DEFENSE and self.bot.time < config.IMMINENT_UNTIL and not self.ahead
                 and (read.response.rushed or read.has(Signal.PROXY) or read.has(Signal.WORKER_RUSH)))
 
     def units_first(self) -> U | None:
@@ -139,7 +176,7 @@ class RushDefense:
         bot = self.bot
         if not config.RUSH_DEFENSE or bot.supply_left < 2 or not bot.structures(U.GATEWAY).ready.idle:
             return None
-        if self.imminent or (bot.time < config.UNITS_FIRST_UNTIL and bot.macro.under_threat()):
+        if self.imminent or (bot.time < config.UNITS_FIRST_UNTIL and bot.macro.under_threat() and not self.ahead):
             return self.army.desired_type()
         if (not bot.structures(U.CYBERNETICSCORE).ready and self.army.early_zealot_cap() and not bot.units(U.ZEALOT)
                 and not bot.already_pending(U.ZEALOT)):
@@ -271,6 +308,60 @@ class RushDefense:
         self.bot.reserved_workers.discard(w.tag)
         w.move(safe.closest_to(w).position)
         w.gather(minerals.closest_to(w), queue=True)
+        return True
+
+    # ------------------------------------------------------- cleaning up --
+    def foothold(self) -> Point2 | None:
+        """The enemy building on our side of the map to kill next: a hatchery on our natural, a proxied pylon, gateway
+        or barracks, a bunker."""
+        bot = self.bot
+        scouting = bot.scouting
+        ours = [p for p in (bot.start_location, bot.natural) if p is not None]
+        theirs = [p for p in (scouting.enemy_main_guess, scouting.enemy_natural()) if p is not None]
+        found = []
+        for s in scouting.structures.values():
+            if s.type_id in IGNORED:
+                continue
+            near = min(s.position.distance_to(p) for p in ours)
+            if on_our_side(near, min(s.position.distance_to(p) for p in theirs), s.type_id in HALLS):
+                rank = next((i for i, kinds in enumerate(CLEAR_FIRST) if s.type_id in kinds), len(CLEAR_FIRST))
+                found.append((rank, near, s.position))
+        # Stay on the one we are at until it is gone, unless something that shoots stands there too.
+        return min(found, key=lambda f: (f[0], f[1]))[2] if found else None
+
+    def clear_out(self, army: Units, threats: Units) -> bool:
+        """Clearly stronger than what they sent: the whole army kills what they built on our side. True if it goes.
+
+        A rush is only over once its gateways, barracks or hatchery next to us are gone. Until then it keeps
+        sending units, and a hatchery on our natural keeps us on one base.
+        """
+        bot, a = self.bot, self.army
+        spot = None
+        if config.RUSH_DEFENSE and bot.time < config.CLEAR_UNTIL and a.army_supply() >= config.CLEAR_SUPPLY:
+            spot = self.foothold()
+        if spot is None or any(e.distance_to(spot) > config.CLEAR_LEASH for e in threats):
+            self.clearing = None
+            return False
+        armed = [s for s in bot.enemy_structures if s.type_id in ARMED and s.is_ready and s.distance_to(spot) < 14]
+        foes = self.known_enemies() + armed
+        if foes:
+            theirs = a._side(foes, list(army)).plus(BUNKER_DPS * sum(s.type_id == U.BUNKER for s in armed))
+            ratio = strength_ratio(a._side(list(army), foes), theirs)
+            if ratio < (config.CLEAR_STOP if self.clearing else config.CLEAR_START):
+                if self.clearing:
+                    log.info("[%s] rush: too many of them at %s (%.2f), back home", bot.time_formatted, spot.rounded, ratio)
+                self.clearing = None
+                return False
+        if self.clearing is None:
+            log.info("[%s] rush: %d units kill their building at %s", bot.time_formatted, army.amount, spot.rounded)
+        self.clearing = spot
+        fighters = a.enemy_fighters()
+        building = next((s for s in bot.enemy_structures if s.distance_to(spot) < 1), None)
+        busy = army.filter(lambda u: building is None or u.distance_to(spot) > 12 or bool(fighters.closer_than(10, u)))
+        if busy:
+            a._micro(busy, spot, a.rally_point(), away=True)
+        for u in army.tags_not_in(busy.tags):
+            u.attack(building)
         return True
 
     def _send_back(self) -> None:

@@ -4,7 +4,7 @@ from sc2.ids.unit_typeid import UnitTypeId as U
 
 from bot import config
 from bot.combat import Side
-from bot.rush import group_up, mostly_melee, probes_to_win
+from bot.rush import group_up, mostly_melee, on_our_side, probes_to_win
 
 
 def test_zerglings_and_zealots_are_melee_rushes():
@@ -33,3 +33,11 @@ def test_only_as_many_probes_as_needed():
 
 def test_no_probes_when_the_army_wins_alone():
     assert probes_to_win(Side(100.0, 2000.0), Side(4.7, 40.0), Side(20.0, 200.0), 20, 1.6) == 0
+
+
+def test_proxies_and_hatcheries_next_to_us_are_on_our_side():
+    assert on_our_side(0, 120, hall=True)          # a hatchery on our natural
+    assert on_our_side(35, 90, hall=False)         # barracks on the way to our natural
+    assert not on_our_side(45, 110, hall=True)     # their third on a small map
+    assert not on_our_side(50, 60, hall=False)     # half way between us
+    assert not on_our_side(100, 5, hall=False)
