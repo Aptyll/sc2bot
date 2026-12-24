@@ -48,6 +48,8 @@ class Rush:
     hunt_workers: bool = False                  # run past the army and kill probes
     drones: int = 0                             # workers that join the first wave
     hatch_at: float = 0.0                       # when a hatchery goes up in our natural (0 = never), then a spine crawler
+    drones_at: float = 0.0                      # those workers leave at this time, without waiting for a wave
+    cannons: bool = False                       # pylons and photon cannons at our natural, then closer and closer to our nexus
 
 
 RUSHES = {
@@ -70,6 +72,8 @@ RUSHES = {
     "fourgate": Rush("Protoss", 22, [(18, "PYLON"), (38, "GATEWAY"), (46, "ASSIMILATOR"), (85, "CYBERNETICSCORE"),
                                      (95, "ASSIMILATOR"), (125, "GATEWAY"), (135, "GATEWAY"), (150, "GATEWAY")],
                      [("STALKER", None), ("ZEALOT", None)], 7, 4, gas=3),
+    "workers": Rush("Protoss", 12, [], [], 99, 99, hunt_workers=True, drones=12, drones_at=2),           # every worker attacks at once
+    "cannons": Rush("Protoss", 17, [(18, "PYLON")], [], 99, 99, cannons=True),
 }
 
 
@@ -108,6 +112,35 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             self.fighters: set[int] = set()
             self.hatch_worker = None
             self.hatch_done = self.spine_done = False
+            self.cannon_ordered_at = -99.0
+
+        async def cannon_rush(self) -> None:
+            nat, main = shared.get("natural"), self.enemy_start_locations[0]
+            if not spec.cannons or nat is None or self.time < 22 or self.time - self.cannon_ordered_at < 2.5:
+                return
+            home = self.structures(U.PYLON).ready.closer_than(20, self.start_location)
+            if not self.structures(U.FORGE):
+                if home and self.can_afford(U.FORGE) and not self.already_pending(U.FORGE):
+                    await self.build(U.FORGE, near=home.first)
+                return
+            w = self.units.find_by_tag(self.hatch_worker) if self.hatch_worker else None
+            if w is None:
+                if self.workers:
+                    self.hatch_worker = self.workers.random.tag
+                return
+            cannons = self.structures(U.PHOTONCANNON)
+            goal = nat.towards(main, 5 + 7 * min(cannons.amount // 2, 3))
+            if w.distance_to(goal) > 12:
+                w.move(goal)
+                return
+            powered = self.structures(U.PYLON).closer_than(8, goal)
+            t = U.PHOTONCANNON if powered.ready and self.structures(U.FORGE).ready else U.PYLON
+            if (t == U.PYLON and powered) or not self.can_afford(t):
+                return
+            spot = await self.find_placement(t, goal, max_distance=8, placement_step=1)
+            if spot is not None:
+                w.build(t, spot)
+                self.cannon_ordered_at = self.time
 
         async def forward_hatchery(self) -> None:
             nat = shared.get("natural")
@@ -140,9 +173,11 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                 self.proxy_spot = Point2(shared["path"][min(PROXY_DISTANCE, len(shared["path"]) - 1)])
             shared["army"] = sum(self.calculate_unit_value(u.type_id).minerals + self.calculate_unit_value(u.type_id).vespene
                                  for u in self.units.of_type(army_types) if u.type_id != U.ZERGLING) + 25 * self.units(U.ZERGLING).amount
+            shared["army"] += 150 * self.structures(U.PHOTONCANNON).ready.amount
             self.make_workers()
             await self.follow_build()
             await self.forward_hatchery()
+            await self.cannon_rush()
             await self.make_supply()
             self.make_units()
             self.upgrade()
@@ -291,6 +326,9 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
         def attack_waves(self, iteration: int) -> None:
             army = self.units.of_type(army_types)
             waiting = army.tags_not_in(self.sent)
+            if spec.drones_at and self.time >= spec.drones_at and not self.fighters:
+                self.fighters = self.workers.take(spec.drones).tags
+                shared["first_wave_at"] = round(self.time)
             need = spec.wave if self.sent else spec.first_wave
             if waiting.amount >= need:
                 if shared["first_wave_at"] is None:

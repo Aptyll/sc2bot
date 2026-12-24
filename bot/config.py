@@ -275,6 +275,8 @@ THREE_GATES_BY = 125
 EARLY_ROACH_WARREN = 155          # a warren started before this is for an attack, not for the mid game
 RUSH_ZEALOTS = 5
 RUSH_LOW_GAS_UNTIL = 165          # zealots cost no gas
+RUSH_GAS_UNTIL = 300              # with any rush read, one probe per geyser is enough above this much gas
+RUSH_GAS_BANK = 150
 
 # Rush defense (bot/rush.py): before RUSH_UNTIL, while the enemy army we know of is a match for ours. Ratios are army
 # sizes by damage and hp, 1.0 is an even fight.
@@ -298,6 +300,8 @@ CLEAR_STOP = 1.1
 CLEAR_LEASH = 16                  # attackers further than this from that building come first
 FOOTHOLD_REACH = 55               # a building of theirs this close to our natural or main is a proxy...
 FOOTHOLD_HALL = 25                # ...and a base of theirs this close is on our land
+CANCEL_BELOW = 0.06               # an unfinished building with less than this share of its full hp is cancelled
+RUSH_LINGER = 1.5                 # attackers out of sight this long: the group stays together
 RUSH_NO_BUILDING = 10             # no new building this close to enemy fighters
 RUSH_LEASH = 10.0                 # while standing there, nobody chases further than this from it
 RUSH_PROBE_REACH = 7.0            # attackers this close to there are in the mineral line

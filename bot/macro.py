@@ -107,11 +107,15 @@ class Macro:
         # Gas sat at 600-1,000 through every CheatInsane mid-game while minerals were at zero:
         # those probes are worth more on minerals. Step down early, step back up only once gas runs low.
         rushed = bot.army.rush.imminent or bot.scouting.read.response.rushed and bot.time < config.RUSH_LOW_GAS_UNTIL
+        # Against Firo's marines and SCVs 280 to 420 gas lay unused while every stalker waited for minerals.
+        short = bot.time < config.RUSH_GAS_UNTIL and self.under_threat()
         if rushed and bot.vespene > 100:
             eco.gas_workers_wanted = 1  # zealots cost no gas
+        elif short and bot.vespene > config.RUSH_GAS_BANK:
+            eco.gas_workers_wanted = 1
         elif bot.minerals < 400 and bot.vespene > (config.EARLY_GAS_BANK if self.under_threat() else 450):
             eco.gas_workers_wanted = 1 if bot.vespene > 900 else 2
-        elif bot.vespene < 200 and not rushed:
+        elif bot.vespene < (100 if short else 200) and not rushed:
             eco.gas_workers_wanted = config.WORKERS_PER_GAS
 
     # --------------------------------------------------------------- probes --
