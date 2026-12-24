@@ -187,7 +187,8 @@ nine were won:
 | PaperCuts | tie 45:00 | won 17:45 | 29,050 / 11,800 |
 | Voltron | lost 35:29 | won 19:32 | 32,600 / 3,700 |
 
-Read this as "nothing stalls any more", not as nine wins. A copy only walks at us: no focus fire, no spells, no upgrades, tanks never
+Not nine wins to count on, and not stable either: played again an hour later, the copies of v1 and Voltron stood undecided at 20:00
+(next section). A copy only walks at us: no focus fire, no spells, no upgrades, tanks never
 siege, and it does not answer what we do. Copied ladder attacks that start between 5:20 and 8:40 are harder: four of seven were held,
 and the fight at home decided the other three, not the money. That was spent in all seven.
 
@@ -224,7 +225,7 @@ less than half our army. A bank can't be scouted, bases can. So:
 | Opponent | Before | Now |
 | --- | --- | --- |
 | v1 (Terran) | undecided at 20:00 (won at 17:44 an hour earlier), one colossus and three immortals begun by 10:03 | won at 16:33, four colossi and three immortals by 10:03, then 12,750 killed for 4,500 in the minute after 13:00 |
-| Voltron (Terran) | undecided at 20:00, 14,300 killed (won at 19:32 an hour earlier) | four attacks still turned back until 13:28. At 15:36 it stayed in a fight it used to leave: 19,000 killed for 5,100 at 16:42, and hunting the last buildings |
+| Voltron (Terran) | undecided at 20:00, 14,300 killed (won at 19:32 an hour earlier) | still undecided at 20:00, but the last base was gone at 19:45: 33,400 killed for 6,675. Four attacks turned back until 13:28, at 15:36 it stayed in a fight it used to leave |
 | Prodoc (Protoss) | won at 12:10 | won at 11:43 |
 
 A copy never runs out of money, so the bases we destroy do nothing to it, and it does not come after us when a fight goes wrong. The
