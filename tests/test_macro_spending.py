@@ -604,3 +604,28 @@ def test_no_forge_and_no_stargate_with_half_the_usual_army():
     assert next_one(45) == [U.FORGE]
     assert next_one(20) == [U.ROBOTICSFACILITY]        # its units are army
     assert next_one(20, minerals=config.REBUILD_BASES_FROM) == [U.FORGE]
+
+
+def test_a_bigger_army_seen_lately_means_units_first(monkeypatch):
+    from bot import army as army_module
+
+    def weaker(race, rating, seen_ago=5.0):
+        monkeypatch.setattr(army_module, "strength_ratio", lambda ours, theirs: rating)
+        army = Army.__new__(Army)
+        army.bot = SimpleNamespace(
+            time=400.0, enemy_race=race, scouting=SimpleNamespace(enemy_army_value=lambda: 0),
+            state=SimpleNamespace(score=SimpleNamespace(lost_minerals_army=0, lost_vespene_army=0,
+                                                        killed_minerals_army=0, killed_vespene_army=0)))
+        army.beating = SimpleNamespace(update=lambda *a: None, on=lambda *a: False)
+        army._next_comparison, army._weaker_at = 0.0, -999.0
+        army._seen = {1: ("an army", 400.0 - seen_ago)}
+        army.units, army._side = lambda: [], lambda mine, theirs: None
+        army.value = lambda units: 3000 * len(units)
+        army._look_for_a_beating(3000)
+        return army.beaten
+
+    assert weaker(Race.Terran, 0.9)
+    assert not weaker(Race.Terran, 1.1)
+    assert not weaker(Race.Zerg, 0.9)       # rated 0.9 our stalkers clearly win
+    assert weaker(Race.Zerg, 0.5)
+    assert not weaker(Race.Terran, 0.9, seen_ago=60.0)

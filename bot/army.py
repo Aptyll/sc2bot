@@ -217,10 +217,11 @@ class Army:
                             score.killed_minerals_army + score.killed_vespene_army)
         if bot.time >= self._next_comparison:
             self._next_comparison = bot.time + 1.0
-            known = [u for u, _ in self._seen.values()]
+            known = [u for u, at in self._seen.values() if bot.time - at <= config.WEAKER_MEMORY]
             mine = list(self.units())
+            even = config.WEAKER_RATIO_ZERG if bot.enemy_race is Race.Zerg else config.WEAKER_RATIO
             if (config.WEAKER_FROM < bot.time < config.WEAKER_UNTIL and self.value(known) >= config.WEAKER_MIN_WORTH
-                    and strength_ratio(self._side(mine, known), self._side(known, mine)) < config.WEAKER_RATIO):
+                    and strength_ratio(self._side(mine, known), self._side(known, mine)) < even):
                 self._weaker_at = bot.time
         self.beaten = (self.beating.on(bot.time, ours, bot.scouting.enemy_army_value())
                        or bot.time - self._weaker_at < config.WEAKER_SECONDS)

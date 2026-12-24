@@ -93,7 +93,9 @@ BEATEN_SECONDS_WEAKER = 90.0      # and while the enemy army we remember is bigg
 # bigger enemy army meant a fight within a minute half of the time from 6:00 to 7:30, but only 17 to 27% before and after.
 WEAKER_FROM, WEAKER_UNTIL = 6 * 60, 7.5 * 60
 WEAKER_MIN_WORTH = 1000           # they are worth at least this much
-WEAKER_RATIO = 1.0                # by damage and health, 1.0 is an even fight
+WEAKER_RATIO = 1.0                # by damage and health, 1.0 is an even fight...
+WEAKER_RATIO_ZERG = 0.6           # ...but this is one against Zerg: 23 stalkers rated 0.51 came out even with 128 zerglings
+WEAKER_MEMORY = 40.0              # seconds
 WEAKER_SECONDS = 10.0
 # When only gas is missing, what costs none goes on: geysers, the next nexus, gateways, zealots. And nothing else takes the
 # gas that Blink waits for. With two geysers everything stood still for 75 s: six idle warpgates, 970 minerals banked.
