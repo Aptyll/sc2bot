@@ -27,7 +27,7 @@ from sc2.unit import Unit
 from sc2.units import Units
 
 from bot import config
-from bot.build_read import TOWNHALLS, WORKERS
+from bot.build_read import LIFTED, TOWNHALLS, WORKERS
 from bot.combat import strength_ratio
 from bot.scouting import NOT_ARMY
 from bot.split import gathered
@@ -116,6 +116,7 @@ class Strike:
         self.phase = Phase.IDLE
         self.target: Point2 | None = None
         self.next_at = 0.0
+        self._any_building = False      # the target is some building, not a townhall
         self._since = 0.0
         self._start_value = 0.0
         self._killed_at_start = 0.0
@@ -166,6 +167,28 @@ class Strike:
             for s in sc.structures.values() if s.type_id in TOWNHALLS and s.type_id is not U.COMMANDCENTERFLYING
         ]
 
+    def _next_target(self, bases: list[Base]) -> Base | None:
+        target = pick_base(bases)
+        self._any_building = target is None and config.LEAD
+        return self._last_building() if self._any_building else target
+
+    def _last_building(self) -> Base | None:
+        """No base of theirs known any more: any building we remember will do, the closest one first."""
+        front = self.army.rally_point()
+        left = [s for s in self.bot.scouting.structures.values()
+                if s.type_id not in LIFTED and s.type_id not in TOWNHALLS
+                and self.bot.in_pathing_grid(s.position.towards(front, 4))]
+        if not left:
+            return None
+        s = min(left, key=lambda s: s.position.distance_to(front))
+        return Base(s.position, 0.0, None, s.position.distance_to(front), 0)
+
+    def _seen_weak(self, ours: float) -> bool:
+        """Before the usual time only a look at their army counts: many bases with an army on its way to us is not greed.
+        On the ladder 13 of 20 first strikes left at 8:30 like that, and three of them lost the game at home."""
+        sc = self.bot.scouting
+        return sc.army_info_fresh() and sc.army_located() and sc.army_estimate() < config.GREEDY_ARMY_SHARE * ours
+
     def on_unit_destroyed(self, tag: int) -> None:
         self._joining.discard(tag)
         if self.army.detached.get(tag) == ROLE:
@@ -214,11 +237,13 @@ class Strike:
         their_army = sum(s.value for s in bot.scouting.units.values()
                          if s.type_id not in WORKERS and s.type_id not in NOT_ARMY)
         greedy = is_greedy(len(bases), bot.townhalls.ready.amount, their_army, ours)
+        if config.LEAD and bot.time < config.STRIKE_FROM:
+            greedy = greedy and self._seen_weak(ours)
         if bot.time < config.STRIKE_FROM and not greedy and not self.pressing:
             return
         cluster = bot.scouting.enemy_army_cluster(max_age=20.0)
         group = self._spare(config.STRIKE_MIN_UNITS)
-        target = pick_base(bases)
+        target = self._next_target(bases)
         # Their army unseen is no reason to stay: the group judges what it meets and can leave.
         wait = None
         if army.value([e for e in threats if e.type_id not in WORKERS]) >= config.STRIKE_RECALL_VALUE:
@@ -316,7 +341,7 @@ class Strike:
         if not self._target_stands():
             self._bases_hit += 1
             log.info("[%s] strike: base at (%.0f, %.0f) is gone", bot.time_formatted, self.target.x, self.target.y)
-            following = pick_base(self._bases()) if self.level >= 2 else None
+            following = self._next_target(self._bases()) if self.level >= 2 else None
             if following is None:
                 self._go_home("base destroyed")
                 self._retreat(group)
@@ -392,8 +417,8 @@ class Strike:
         return strength_ratio(army._side(body, enemies), army._side(enemies, body)), True
 
     def _target_stands(self) -> bool:
-        return any(s.type_id in TOWNHALLS and s.position.distance_to(self.target) < 3
-                   for s in self.bot.scouting.structures.values())
+        near = [s for s in self.bot.scouting.structures.values() if s.position.distance_to(self.target) < 3]
+        return any(s.type_id in TOWNHALLS for s in near) or (self._any_building and bool(near))
 
     @staticmethod
     def _too_big_for_home(their_value: float, home_value: float) -> bool:

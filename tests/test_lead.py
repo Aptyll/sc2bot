@@ -1,9 +1,12 @@
 """Pressing a lead: when to attack with everyone, and how many stay home."""
 
+from sc2.ids.unit_typeid import UnitTypeId as U
+from sc2.position import Point2
+
 from bot import config
 from bot.army import guard_need
-from bot.scouting import estimate_army
-from bot.strike import group_size, should_press
+from bot.scouting import Sighting, estimate_army
+from bot.strike import Strike, group_size, should_press
 
 FULL = config.PRESS_SUPPLY
 
@@ -48,3 +51,27 @@ def test_a_raid_gets_a_guard_and_a_real_attack_everyone():
     assert guard_need(raid=1500, there=0, army=9000) == 1500 * config.GUARD_RATIO
     assert guard_need(raid=1500, there=3000, army=9000) < 0
     assert guard_need(raid=4000, there=0, army=9000) is None
+
+
+class _Field:
+    """Just enough of a game for Strike's choice of target."""
+
+    def __init__(self, structures):
+        from types import SimpleNamespace as NS
+        self.scouting = NS(structures=dict(enumerate(structures)))
+        self.army = NS(bot=self, rally_point=lambda: Point2((0, 0)))
+
+    def in_pathing_grid(self, _):
+        return True
+
+
+def test_strikes_any_building_when_no_base_is_left():
+    # PaperCuts, 2026-12-23: 19 known buildings, no townhall, and nobody went for 24 minutes.
+    near, far = Point2((30, 0)), Point2((60, 0))
+    field = _Field([Sighting(U.REFINERY, far, 0.0, 75), Sighting(U.STARPORT, near, 0.0, 250),
+                    Sighting(U.BARRACKSFLYING, Point2((10, 0)), 0.0, 150)])
+    strike = Strike(field.army)
+    strike.target = strike._next_target([]).position
+    assert strike.target == near and strike._target_stands()
+    del field.scouting.structures[1]
+    assert not strike._target_stands()

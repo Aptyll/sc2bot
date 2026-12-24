@@ -300,6 +300,7 @@ ARMY_UNSEEN_FACTOR = 1.1          # their army is usually a bit bigger than what
 ARMY_UNSEEN = 500.0               # ...by this factor plus this much (ladder replays, 7:00 to 20:00)
 ARMY_GROWTH = 900.0               # ...and it grows about this much per minute since we saw the units we count
 ARMY_INFO_SECONDS = 75.0          # without a look at their army, main or natural this recent we know too little
+GREEDY_ARMY_SHARE = 0.7           # before STRIKE_FROM: go only if their army, as far as we know it, is under this share of ours
 PRESS_LEAD = 1.2                  # nearly full and this much more army than them: go now, whatever the clock says
 PRESS_FROM = 7 * 60 + 30
 PRESS_SUPPLY = 183                # really used, room kept free for templar not counted...
