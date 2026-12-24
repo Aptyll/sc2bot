@@ -126,3 +126,12 @@ def test_scouts_that_have_run_out_leave_the_books():
     assert not doubts.ran_out(7, 900.0)                     # not a Phoenix
     doubts.look(600.0, {3, 4, 5}, proof=True)               # a real group, seen for a moment
     assert not doubts.ran_out(3, 900.0)
+
+
+def test_the_first_few_in_front_of_our_base_are_no_look_at_their_army():
+    memory = scouting(race=Race.Protoss)
+    assert not memory.army_over_there()                     # nobody seen at all
+    memory.army_book = {1: Sighting(U.STALKER, OUR_NATURAL, 150.0, 175.0)}
+    assert not memory.army_over_there()
+    memory.army_book[2] = Sighting(U.IMMORTAL, THEIR_NATURAL, 150.0, 375.0)
+    assert memory.army_over_there()

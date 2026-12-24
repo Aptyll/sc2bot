@@ -392,9 +392,12 @@ class Strike:
                  if self.pressing or self.early else "")
 
     def _ahead_early(self) -> bool:
-        """Before STRIKE_FROM: far ahead?"""
+        """Before STRIKE_FROM: far ahead?
+
+        Not while a Protoss attack from two bases is on its way (Macro.holding): in a practice game 20 units left at 5:26, when only the
+        first five of theirs were in sight, and the rest met the attack alone."""
         if (not config.EARLY_LEAD or not config.EARLY_LEAD_FROM <= self.bot.time < config.STRIKE_FROM
-                or self.army.rush.unfinished):
+                or self.army.rush.unfinished or self.bot.macro.holding()):
             return False
         self.early = True       # decides who may go
         return self._ahead()

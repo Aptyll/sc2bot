@@ -1178,6 +1178,7 @@ PVP_HOLD_ENOUGH = 1.5             # ...or our army is worth this many times thei
 PVP_HOLD_EVEN = 1.1               # ...or this many times, when nothing but the size of their army speaks for an attack
 PVP_HOLD_KEEP = 0.2               # and so much more to stop once we have started
 PVP_HOLD_SURE = 5 * 60            # before that we have seen too little of it
+PVP_HOLD_BEATEN = 1000            # their first few in front of our base are no look at their army, unless we have killed this much
 PVP_HOLD_PROBES = 42              # two bases with three geysers are full
 PVP_HOLD_GATES = 4                # then the robotics facility, then as many gateways as we can feed
 PVP_HOLD_BANK = 800               # money that has nowhere else to go still buys the third nexus

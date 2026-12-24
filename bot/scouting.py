@@ -420,6 +420,14 @@ class Scouting:
         lately = self.bot.time - seconds
         return sum(s.value for s in self.army_book.values() if s.last_seen >= lately) >= config.PRESS_LOCATED * known
 
+    def army_over_there(self) -> bool:
+        """Was most of the army we know of on their half of the map when we saw it last? The first few in front of our base say
+        nothing about how many come behind them."""
+        ours, theirs = self.bot.start_location, self.enemy_main_guess
+        known = sum(s.value for s in self.army_book.values())
+        there = sum(s.value for s in self.army_book.values() if s.position.distance_to(theirs) < s.position.distance_to(ours))
+        return known > 0 and there >= 0.5 * known
+
     def army_info_fresh(self) -> bool:
         """Have we looked at their army, main or natural lately? If not, an empty book means nothing."""
         now = self.bot.time

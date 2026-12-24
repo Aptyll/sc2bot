@@ -226,8 +226,9 @@ class Macro:
 
         bot = self.bot
         army, sc = bot.army, bot.scouting
+        looked = sc.army_located() and (sc.army_over_there() or bot.state.score.killed_value_units >= config.PVP_HOLD_BEATEN)
         on = hold(bot.time, self._held, sc.read.has(Signal.TIMING_ATTACK), sc.base_count(), army.value(army.units()),
-                  sc.army_estimate(), sc.army_located())
+                  sc.army_estimate(), looked)
         if on != self._held:
             self._held, self._held_since = on, bot.time
             log.info("[%s] %s: our army %.0f, theirs about %.0f", bot.time_formatted,
@@ -1306,15 +1307,18 @@ class Macro:
     def _drop_third(self) -> None:
         """Our third nexus was begun seconds before we saw the attack coming: take the money back.
 
-        In a practice game it was paid for 12 s before, and 1,900 of ours met 3,150 in the open between the two bases. But a moment later,
-        because our scouts look for their third base first: in another one the alarm was over after 4 s, and our nexus gone."""
+        In a practice game it was paid for 12 s before, and 1,900 of ours met 3,150 in the open between the two bases. Not when only the
+        size of their army speaks for an attack, and not in the first seconds: in two quiet games our scouts then saw their third base, the
+        alarm was over after 4 and 25 s, and our nexus was gone."""
+        from bot.build_read import Signal
+
         bot = self.bot
         if bot.minerals >= config.PVP_HOLD_BANK:
             return
         for w in bot.workers.filter(lambda w: w.orders and w.orders[0].ability.id == AbilityId.PROTOSSBUILD_NEXUS):
             w.stop()
             self._forget_base_try(w.order_target)
-        if bot.time - self._held_since < config.PVP_HOLD_LOOK:
+        if bot.time - self._held_since < config.PVP_HOLD_LOOK or not bot.scouting.read.has(Signal.TIMING_ATTACK):
             return
         for n in bot.townhalls.not_ready:
             if n.build_progress < config.PVP_HOLD_DROP:

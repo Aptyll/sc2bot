@@ -450,6 +450,22 @@ def test_everything_into_units_when_an_attack_from_two_bases_is_coming(time, hel
     assert pvp.hold(time, held, read, bases, ours, theirs, seen) is holding
 
 
+@pytest.mark.parametrize("over_there, killed, holding", [
+    (False, 0, True),        # five of theirs in front of our base are all we know of: no look at their army
+    (True, 0, False),        # that is all they have at home
+    (False, 1500, False)])   # these five are what is left of it
+def test_the_first_few_in_front_of_our_base_dont_end_the_alarm(over_there, killed, holding):
+    bot = SimpleNamespace(
+        pvp=plan({U.STALKER: 9}), time=326.0, time_formatted="05:26", townhalls=SimpleNamespace(ready=SimpleNamespace(amount=2)),
+        state=SimpleNamespace(game_loop=7300, score=SimpleNamespace(killed_value_units=killed)),
+        army=SimpleNamespace(units=lambda: 2991.0, value=lambda army: army),
+        scouting=SimpleNamespace(read=SimpleNamespace(has=lambda signal: True), base_count=lambda: 2, army_estimate=lambda: 1518.0,
+                                 army_located=lambda: True, army_over_there=lambda: over_there))
+    m = Macro.__new__(Macro)
+    m.bot, m._held, m._held_since = bot, True, 210.0
+    assert m.holding() is holding
+
+
 @pytest.mark.parametrize("immortals, air, time, council, blink", [
     (0, False, 230, True, True), (1, False, 260, False, True), (2, False, 300, False, False), (0, False, 400, False, False), (0, True, 230, False, False)])
 def test_blink_waits_for_the_first_immortals(immortals, air, time, council, blink):
@@ -574,9 +590,10 @@ def test_we_step_up_to_them_near_our_place_only(closest, upon):
     assert not army._upon_us(ours, foes, config.PVP_TETHER + 1)
 
 
-@pytest.mark.parametrize("minerals, seconds, progress, cancelled", [
-    (300, 9, 0.2, True), (300, 4, 0.2, False), (300, 9, 0.5, False), (config.PVP_HOLD_BANK, 9, 0.2, False)])
-def test_a_third_nexus_that_was_just_begun_is_cancelled_when_an_attack_is_coming(minerals, seconds, progress, cancelled):
+@pytest.mark.parametrize("minerals, seconds, progress, gateways, cancelled", [
+    (300, 9, 0.2, True, True), (300, 4, 0.2, True, False), (300, 9, 0.5, True, False), (config.PVP_HOLD_BANK, 9, 0.2, True, False),
+    (300, 9, 0.2, False, False)])           # only the size of their army speaks for an attack
+def test_a_third_nexus_that_was_just_begun_is_cancelled_when_an_attack_is_coming(minerals, seconds, progress, gateways, cancelled):
     m, orders = Macro.__new__(Macro), []
 
     class Nexus(SimpleNamespace):
@@ -585,6 +602,7 @@ def test_a_third_nexus_that_was_just_begun_is_cancelled_when_an_attack_is_coming
 
     m._held, m._held_since = True, 250.0
     m.bot = SimpleNamespace(time=250.0 + seconds, time_formatted="4:20", minerals=minerals, workers=Crowd(),
+                            scouting=SimpleNamespace(read=SimpleNamespace(has=lambda signal: gateways)),
                             townhalls=SimpleNamespace(not_ready=[Nexus(build_progress=progress)]))
     m._drop_third()
     assert orders == ([AbilityId.CANCEL_BUILDINPROGRESS] if cancelled else [])
