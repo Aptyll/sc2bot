@@ -34,6 +34,8 @@ GROUND = {
 }
 # Buildings that promise ships before we see them.
 AIR_BUILDINGS = {U.STARGATE: 250, U.FLEETBEACON: 900}
+MELEE = frozenset({U.ZEALOT, U.DARKTEMPLAR})
+FRONT = MELEE | {U.IMMORTAL, U.ARCHON}         # they don't step back between shots
 
 
 @dataclass(frozen=True)
@@ -80,6 +82,19 @@ def air_share(units: Counter, structures: Counter) -> float:
     air = max(ships + max(0, raiders - config.PVP_FEW_RAIDERS), promised)       # not both: the ships are what was promised
     ground = sum(v * units[t] for t, v in GROUND.items())
     return air / max(air + ground, config.PVP_AIR_MIN_EVIDENCE)
+
+
+def stand(ours: Counter, theirs: Counter) -> bool:
+    """A fight in the first minutes: do our stalkers stay and shoot (True) or step back from zealots between two shots?
+
+    ours, theirs: the units in reach of each other. Staying, those behind come into range too. Stepping back, every stalker
+    leaves in its own direction. But somebody has to hold their zealots, and not too many of them: see "Fights before 6:30"
+    in research/pvp-army.md."""
+    front, melee = sum(ours[t] for t in FRONT), sum(theirs[t] for t in MELEE)
+    if not melee:
+        return bool(theirs)
+    share = sum(GROUND[t] * theirs[t] for t in MELEE) / sum(GROUND.get(t, 0) * n for t, n in theirs.items())
+    return front >= max(2, config.PVP_STAND_FRONT * melee) and share <= config.PVP_STAND_ZEALOTS
 
 
 def tech(plan: PvpPlan) -> dict[U, int]:

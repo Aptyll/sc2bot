@@ -56,6 +56,19 @@ def test_two_void_rays_early_or_a_fleet_beacon_are_an_air_force():
     assert plan({U.STALKER: 8}, {U.STARGATE: 2, U.FLEETBEACON: 1}).air              # before the first ship is out
 
 
+@pytest.mark.parametrize("front, theirs, stand", [
+    ({U.IMMORTAL: 1, U.ZEALOT: 1}, {U.STALKER: 8, U.IMMORTAL: 1, U.ZEALOT: 4}, True),
+    ({U.ZEALOT: 2}, {U.STALKER: 9, U.SENTRY: 1, U.ZEALOT: 2}, True),
+    ({U.IMMORTAL: 1}, {U.STALKER: 8, U.SENTRY: 1, U.IMMORTAL: 1, U.ZEALOT: 3}, False),      # one alone holds nobody
+    ({U.IMMORTAL: 1, U.ZEALOT: 1}, {U.STALKER: 7, U.ZEALOT: 5}, False),
+    ({U.IMMORTAL: 4, U.ZEALOT: 4}, {U.STALKER: 4, U.ZEALOT: 8}, False),                     # too many of them
+    ({}, {U.STALKER: 10, U.IMMORTAL: 1}, True),                                             # nothing to step back from
+    ({U.ZEALOT: 2}, {}, False),
+])
+def test_stalkers_stand_and_shoot_behind_zealots_and_immortals(front, theirs, stand):
+    assert pvp.stand(Counter({U.STALKER: 10, U.SENTRY: 2, **front}), Counter(theirs)) == stand
+
+
 def test_an_air_army_brings_the_stalkers_back():
     p = plan(AIR_ARMY, {U.STARGATE: 2, U.FLEETBEACON: 1})
     assert p.air and p.immortals <= 2 and p.mix["stalker"] > p.mix["zealot"]
@@ -245,14 +258,20 @@ def test_zealots_when_the_gas_is_held_back():
     assert next_unit(6000, 80) == U.ZEALOT
 
 
-def robotics(progress=None, gas=300, gas_income=700, losing_early=False, supply_left=20, powered=True):
-    """A Macro against Protoss with one robotics facility: idle, or this far with its unit."""
+class Buildings(list):
+    amount = property(len)
+    first = property(lambda self: self[0])
+    ready = property(lambda self: Buildings(b for b in self if b.build_progress >= 1))
+
+
+def robotics(progress=None, gas=300, gas_income=700, losing_early=False, supply_left=20, powered=True, built=1.0):
+    """A Macro against Protoss with one robotics facility: idle, or this far with its unit, or not finished yet."""
     robo = SimpleNamespace(is_idle=progress is None, orders=[] if progress is None else [SimpleNamespace(progress=progress)],
-                           is_powered=powered)
+                           is_powered=powered, build_progress=built)
     m = Macro.__new__(Macro)
     m.losing_early, m.robo_unit_wanted = lambda: losing_early, lambda: U.IMMORTAL
     m.bot = SimpleNamespace(
-        pvp=plan(GROUND_ARMY), supply_left=supply_left, vespene=gas, structures=lambda t: SimpleNamespace(ready=[robo]),
+        pvp=plan(GROUND_ARMY), supply_left=supply_left, vespene=gas, structures=lambda t: Buildings([robo]),
         state=SimpleNamespace(score=SimpleNamespace(collection_rate_vespene=gas_income)),
         calculate_cost=lambda t: SimpleNamespace(minerals=275, vespene=100))
     return m
@@ -289,6 +308,15 @@ def test_the_money_for_the_next_immortal_comes_first():
     assert not robotics(gas=20, gas_income=0).immortal_due()    # would stop all building for good
     assert not robotics(powered=False).immortal_due()           # its pylon is gone, the same
     assert not robotics(progress=0.8, powered=False).immortal_due()
+
+
+def test_the_money_for_the_first_immortal_is_there_when_its_facility_stands():
+    def seconds_left(s, **kw):
+        return robotics(built=1 - s / config.ROBOTICS_SECONDS, powered=False, **kw).immortal_due()
+
+    assert seconds_left(config.PVP_FIRST_IMMORTAL_AHEAD - 1)
+    assert not seconds_left(config.PVP_FIRST_IMMORTAL_AHEAD + 1)
+    assert not seconds_left(5, losing_early=True) and not seconds_left(5, gas=20, gas_income=0)
 
 
 def test_the_next_immortal_comes_before_two_more_stalkers():

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import logging
 import math
+from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from enum import Enum
 from typing import TYPE_CHECKING, Any
@@ -38,7 +39,7 @@ from sc2.unit import Unit
 from sc2.units import Units
 from scipy.optimize import linear_sum_assignment
 
-from bot import config
+from bot import config, pvp
 from bot.airsupport import AIR_TYPES
 from bot.answer import Answer, touching_share, xy
 from bot.build_read import LIFTED, TOWNHALLS, WORKERS
@@ -1133,7 +1134,7 @@ class Army:
 
     def _upon_us(self, army: Units, foes: Units) -> bool:
         """Has the fight come to most of us already? Then nobody goes back to wait for it at the base."""
-        if not config.UPON_US or not self.judge.on:
+        if not config.UPON_US or not (self.judge.on or config.UPON_US_EARLY):
             return False
         if touching_share(xy(army), xy(foes), config.UPON_US_DISTANCE) >= config.UPON_US_SHARE:
             self._upon_us_at = self.bot.time
@@ -1491,6 +1492,9 @@ class Army:
         if pull_back or meet is not None:
             self._pull_back(army, enemies, target if pull_back else meet, blink)
             return
+        if gather is None and cliff is None and leash is None and self._stand_and_shoot(army, enemies, target):
+            self._close_in(army, enemies, target, rally, blink)
+            return
         marching = config.WALK_PAST and self.mode is Mode.ATTACK and not away and not self.engage.slots
 
         def control(u: Unit) -> None:
@@ -1535,6 +1539,18 @@ class Army:
                 self._robo_unit(u, near, target)
 
         self._each(army, control, target)
+
+    def _stand_and_shoot(self, army: Units, enemies: Units, target: Point2) -> bool:
+        """Against Protoss, before bot/judge.py decides (6:30): do enough of ours stand in front to hold their zealots?
+
+        Only when we were sent to where they are, not when we wait for them at a base."""
+        if (not config.PVP_STAND or self.bot.pvp is None or self.judge.on or not army or not enemies
+                or enemies.closest_distance_to(target) > config.PVP_STAND_REACH):
+            return False
+        ours, theirs = xy(army), xy(enemies)
+        close = np.hypot(ours[:, None, 0] - theirs[None, :, 0], ours[:, None, 1] - theirs[None, :, 1]) < config.PVP_STAND_REACH
+        return pvp.stand(Counter(u.type_id for u, near in zip(army, close.any(axis=1)) if near),
+                         Counter(e.type_id for e, near in zip(enemies, close.any(axis=0)) if near))
 
     def _pull_back(self, army: Units, enemies: Units, point: Point2, blink: bool) -> None:
         """Everyone leaves together. Before, only stalkers and sentries did: zealots, immortals and archons attacked
