@@ -126,6 +126,7 @@ class Judge:
         self.fights = 0
         self.left = 0
         self._walkable: np.ndarray | None = None
+        self._usual_hp: dict[U, float] = {}      # type -> health and shield of the best one we saw
 
     @property
     def on(self) -> bool:
@@ -162,6 +163,11 @@ class Judge:
             out = []
             for u in side:
                 row, spell = fighter(u, faces, self._value(u), charge)
+                if row.hp > 0:
+                    self._usual_hp[u.type_id] = max(row.hp, self._usual_hp.get(u.type_id, 0.0))
+                else:
+                    # Shoots at us from the dark: the live client shows where it stands, but not its health.
+                    row.hp = self._usual_hp.get(u.type_id, 0.8 * row.value)
                 out.append(row)
                 key = row.kind + ("+" if u.is_mine else "-")
                 if key not in units or not units[key].is_ready:    # cloaked and undetected reads as unfinished: no damage
@@ -329,7 +335,7 @@ class Judge:
 
     def _contact(self, group: list[Unit]) -> tuple[Point2, float] | None:
         """(the spot between the armies, distance of the closest pair) if they are close enough to start shooting."""
-        foes = [u for u, at in self.army._seen.values() if self.bot.time - at <= self._memory(u)]
+        foes = [u for u, at in self._known() if self.bot.time - at <= self._memory(u)]
         if not foes or not group:
             return None
         a = np.array([u.position_tuple for u in group])
@@ -346,6 +352,11 @@ class Judge:
         # Plain floats: a Point2 of numpy numbers can't be used in an `if`.
         return Point2((float(a[i, 0] + b[j, 0]) / 2, float(a[i, 1] + b[j, 1]) / 2)), float(gap.min())
 
+    def _known(self) -> list[tuple[Unit, float]]:
+        """Their fighters, and when we last saw each. Without the invisible ones: nobody can shoot those, so they are not
+        a fight. Army._keep_away and Strike._blind deal with them."""
+        return [(u, at) for u, at in self.army._seen.values() if u.can_be_attacked]
+
     @staticmethod
     def _memory(u: Unit) -> float:
         """Sieged units stay where they are, the rest walks around."""
@@ -353,7 +364,7 @@ class Judge:
 
     def enemies(self, where: Point2) -> list[Unit]:
         now = self.bot.time
-        seen = [u for u, at in self.army._seen.values()
+        seen = [u for u, at in self._known()
                 if now - at <= self._memory(u) and u.distance_to(where) < config.JUDGE_RADIUS]
         static = [s for s in self.bot.enemy_structures if s.type_id in ARMED and s.is_ready and s.distance_to(where) < 14]
         return seen + static
@@ -364,8 +375,8 @@ class Judge:
         When the armies meet we see about a quarter of the units that are in the fight 12 seconds later. These make up
         the rest almost exactly: 193 fights in 63 ladder games, research/fight-choices.md."""
         now, known = self.bot.time, {u.tag for u in here}
-        return [u for tag, (u, at) in self.army._seen.items()
-                if tag not in known and u.type_id not in ROOTED and now - at <= config.JUDGE_REMEMBER
+        return [u for u, at in self._known()
+                if u.tag not in known and u.type_id not in ROOTED and now - at <= config.JUDGE_REMEMBER
                 and u.distance_to(where) < config.JUDGE_RADIUS + config.JUDGE_WALK * (now - at)]
 
     def closing_in(self, name: str, group: Units, near_home: bool = False) -> bool:

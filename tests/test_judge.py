@@ -68,7 +68,7 @@ def test_score_grows_with_a_better_trade():
 class FakeUnit:
     is_mine = False
     is_structure = is_flying = is_armored = False
-    is_ready = can_attack_ground = can_attack_air = True
+    is_ready = can_attack_ground = can_attack_air = can_be_attacked = True
     ground_range = air_range = 6.0
     movement_speed, radius, armor, shield = 2.95, 0.6, 1, 80
 
@@ -168,6 +168,23 @@ def test_their_units_out_of_sight_count_if_they_could_be_here():
         judge, bot = judge_with(ours, head)
         judge.army._seen |= {u.tag: (u, bot.time - age) for u in rest}
         assert judge.look("army", ours).way is Way.CLOSE_IN
+
+
+def test_units_in_the_dark_count_with_the_health_we_know():
+    ours, theirs = crowd(16, 40, 40, True), crowd(12, 54, 40, False, 100)
+    known = judge_with(ours, theirs)[0].look("army", ours).forecast
+    for u in theirs[2:]:
+        u.health = u.shield = 0
+    dark = judge_with(ours, theirs)[0].look("army", ours).forecast
+    assert abs(dark.score - known.score) < 0.1
+
+
+def test_invisible_units_are_not_a_fight():
+    ours, theirs = crowd(12, 40, 40, True), crowd(3, 48, 40, False, 100)
+    for u in theirs:
+        u.can_be_attacked = False
+    judge, _ = judge_with(ours, theirs)
+    assert judge.look("army", ours) is None
 
 
 def test_a_zergling_or_two_are_not_worth_a_decision():
