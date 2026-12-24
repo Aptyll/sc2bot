@@ -36,7 +36,7 @@ from sc2.units import Units
 
 from bot import config
 from bot.build_read import WORKERS
-from bot.combat import Side, Stance, battery_hp, choose_point, decide, probes_needed, sentry_cap, strength_ratio
+from bot.combat import Beating, Side, Stance, battery_hp, choose_point, decide, probes_needed, sentry_cap, strength_ratio
 from bot.engage import DIVE_TARGETS, Engage
 from bot.posts import VISION_ROLES, Posts, RoverDuty
 from bot.split import gathered
@@ -54,6 +54,7 @@ WARP_ABILITY = {
     U.SENTRY: AbilityId.WARPGATETRAIN_SENTRY,
     U.HIGHTEMPLAR: AbilityId.WARPGATETRAIN_HIGHTEMPLAR,
 }
+WARP_COOLDOWN = {U.ZEALOT: 20.0, U.STALKER: 23.0, U.SENTRY: 23.0, U.HIGHTEMPLAR: 32.0}   # seconds, without chrono
 MIX_KEYS = {"zealot": U.ZEALOT, "stalker": U.STALKER, "sentry": U.SENTRY}
 HARMLESS = {
     U.LARVA, U.EGG, U.OVERLORD, U.OVERLORDCOCOON, U.OVERSEER, U.OBSERVER, U.OBSERVERSIEGEMODE,
@@ -103,6 +104,9 @@ class Army:
         self.worker_defenders: set[int] = set()
         self._attack_cooldown_until = 0.0
         self.waiting_production = 0
+        self._gate_ready_at: dict[int, float] = {}   # warpgate -> when its cooldown is over
+        self.beating = Beating()
+        self.beaten = False                  # our army is losing right now: units before everything else
         self._closeout = False
         self._hunt_target: dict[int, Point2] = {}
         self.outmatched_at = -999.0  # last time an attack on our bases was bigger than our army
@@ -434,7 +438,11 @@ class Army:
         bot = self.bot
         self.detached = {t: r for t, r in self.detached.items() if bot.units.find_by_tag(t) is not None}
         threats = bot.early.leave_to_guards(self.threats())
-        if threats and self.value(threats) > 0.8 * self.value(self.units()):
+        ours, score = self.value(self.units()), bot.state.score
+        self.beating.update(bot.time, ours, score.lost_minerals_army + score.lost_vespene_army,
+                            score.killed_minerals_army + score.killed_vespene_army)
+        self.beaten = self.beating.on(bot.time, ours, bot.scouting.enemy_army_value())
+        if threats and self.value(threats) > 0.8 * ours:
             self.outmatched_at = bot.time
         # A raid that one half of the army handles is no reason to call the lookouts home.
         if threats.amount >= 4 and not self.posts.local:
@@ -1364,7 +1372,13 @@ class Army:
         abilities = await bot.get_available_abilities(warpgates)
         for wg, ab in zip(warpgates, abilities):
             t = self.desired_type()
-            if t is None or WARP_ABILITY[t] not in ab or bot.supply_left < 2 or not self._leaves_room(t):
+            if t is None or bot.supply_left < 2 or not self._leaves_room(t):
+                continue
+            if WARP_ABILITY[t] not in ab:
+                # The game leaves out units we can't pay for, and says nothing about cooldowns. So a gate that
+                # waited for money looked busy, and new buildings took the units' money.
+                if config.COUNT_POOR_GATES and bot.time >= self._gate_ready_at.get(wg.tag, 0.0):
+                    self.waiting_production += 1
                 continue
             if not self._affordable(t):
                 self.waiting_production += 1
@@ -1373,6 +1387,7 @@ class Army:
             if pos is None or bot.macro.is_reserved(pos):
                 continue
             wg.warp_in(t, pos)
+            self._gate_ready_at[wg.tag] = bot.time + WARP_COOLDOWN[t]
 
     def production_starved(self) -> bool:
         """Gateways are sitting idle for lack of money: units come before more buildings.

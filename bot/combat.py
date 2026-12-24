@@ -15,6 +15,7 @@ Everything here is plain numbers (no game connection), so it is unit tested. bot
 from __future__ import annotations
 
 import math
+from collections import deque
 from dataclasses import dataclass
 from enum import Enum
 
@@ -45,6 +46,31 @@ def strength_ratio(ours: Side, theirs: Side) -> float:
 def battery_hp(energies: list[float]) -> float:
     """Extra hp our side gets from shield batteries: 3 shields per energy, capped by how long a fight lasts."""
     return sum(min(e * config.BATTERY_SHIELDS_PER_ENERGY, config.BATTERY_MAX_SHIELDS) for e in energies)
+
+
+class Beating:
+    """Are we being beaten right now? What we lost and killed in the last seconds, against the army that is left.
+
+    Tried on paper on the 23 ladder games of 2026-12-23: it rings in 5 of 14 wins, for 20 s a game on average, and in
+    all 9 losses, for 166 s. A look at both armies' value rings too late: 45 zerglings cost less than our army and beat it.
+    """
+
+    def __init__(self) -> None:
+        self._totals: deque[tuple[float, float, float]] = deque()   # time, army value lost and killed so far
+        self.at = -999.0                                            # last time it rang
+
+    def update(self, now: float, army: float, lost: float, killed: float) -> None:
+        self._totals.append((now, lost, killed))
+        while now - self._totals[0][0] > config.BEATEN_WINDOW:
+            self._totals.popleft()
+        lost, killed = lost - self._totals[0][1], killed - self._totals[0][2]
+        if lost >= config.BEATEN_MIN_LOSS and lost >= config.BEATEN_SHARE * (army + lost) and lost > killed:
+            self.at = now
+
+    def on(self, now: float, army: float, enemy_army: float) -> bool:
+        """For a moment after it rang, and longer while the enemy army we remember is bigger than ours."""
+        since = now - self.at
+        return since < config.BEATEN_SECONDS or (since < config.BEATEN_SECONDS_WEAKER and army < enemy_army)
 
 
 class Stance(Enum):

@@ -121,6 +121,8 @@ class BulwarkBot(BotAI):
             self.reserve_minerals, self.reserve_vespene = cost.minerals, cost.vespene
         else:
             self.reserve_minerals = self.reserve_vespene = 0
+        if self.macro.last_probes():
+            self.reserve_minerals += 50
 
         # Order matters. Each module is isolated: a bug in one logs an error instead of losing the game.
         await self._run("templar", self.templar.merge)     # spent templar become archons; before army, which moves the rest

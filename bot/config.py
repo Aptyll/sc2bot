@@ -59,6 +59,23 @@ BANK_GAS_REFILL = 400
 # Only as many gateways as the income keeps busy, until money piles up. Off: not tested yet.
 GATEWAYS_BY_INCOME = _flag("BULWARK_GATES_BY_INCOME", False)
 INCOME_PER_GATEWAY = 520          # minerals a minute per gateway we keep busy, after probes, bases and pylons
+# A warpgate that waits for money counts as idle, so units come before more buildings. The game only lists units we can
+# pay for, and we took a gate without an affordable unit for one that is cooling down: at 8:00 we had 7 gates and used 4.
+COUNT_POOR_GATES = _flag("BULWARK_POOR_GATES", True)
+# The army stops buying while we save for a nexus. So does everything else (probes from this many on, phoenixes,
+# upgrades): they ate the savings, and no unit was started for 22 s on average before each nexus from 6:40 to 10:00.
+ALL_WAIT_FOR_NEXUS = _flag("BULWARK_ALL_WAIT", True)
+PROBES_BEFORE_NEXUS = 50
+# While our army is being beaten (bot/combat.py Beating): units first, no nexus, tech, upgrades, gas or phoenixes.
+# In three ladder losses only 15 to 37% of our minerals went into units while the army died.
+UNITS_FIRST = _flag("BULWARK_UNITS_FIRST", True)
+UNITS_FIRST_BANK = 500            # with more than this banked every gateway is busy anyway
+BEATEN_WINDOW = 20.0              # seconds: over this time...
+BEATEN_SHARE = 0.2                # ...we lost this share of the army...
+BEATEN_MIN_LOSS = 300             # ...at least this much, and more than we killed
+BEATEN_SECONDS = 20.0             # how long that counts
+BEATEN_SECONDS_WEAKER = 90.0      # and while the enemy army we remember is bigger than ours
+LAST_PROBES = 8                   # with fewer probes than this, the money for one more is never spent on anything else
 # Pylons up to 200 supply and no further. We used to reach 212 to 236 by 9:00: up to 4 pylons, while the army was small.
 SUPPLY_TO_THE_POINT = _flag("BULWARK_SUPPLY_POINT", True)
 NEXUS_SUPPLY_SOON = 0.7           # a nexus this far along finishes before a pylon started now

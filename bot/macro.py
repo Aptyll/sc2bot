@@ -131,12 +131,28 @@ class Macro:
         # Reads can miss (a CheatInsane ling flood read as "greedy"): being out-armied at home counts too.
         if bot.time - bot.army.outmatched_at < 45 and bot.time < 10 * 60:
             return True
-        return self.rebuilding()
+        return self.rebuilding() or self.units_first()
 
     def losing_early(self) -> bool:
         """An early attack is here that our first units don't clearly beat: all money into gateways and units."""
         bot = self.bot
         return bot.time < 6 * 60 and (bot.scouting.read.response.rushed or bot.time - bot.army.outmatched_at < 20)
+
+    def units_first(self) -> bool:
+        """Our army is being beaten right now: the money goes into units before bases, tech, upgrades and more probes."""
+        return config.UNITS_FIRST and self.bot.army.beaten and self.bot.minerals < config.UNITS_FIRST_BANK
+
+    def last_probes(self) -> bool:
+        """So few probes left that the next one must not wait. In one ladder game the last one died with 30 minerals
+        in the bank, and four healthy stalkers then stood there for eight minutes until we lost."""
+        bot = self.bot
+        return bool(bot.townhalls.ready) and bot.time > 60 and bot.workers.amount < config.LAST_PROBES
+
+    def may_buy(self, what: U | Up) -> bool:
+        """Affordable, and not with the money for the next nexus: the army waits for that one too."""
+        if config.ALL_WAIT_FOR_NEXUS and self.saving_for is U.NEXUS:
+            return self.bot.can_spend(what)
+        return self.bot.can_afford(what)
 
     def rebuilding(self) -> bool:
         """Our army was mostly wiped out: put everything into units until it is back.
@@ -155,7 +171,7 @@ class Macro:
         bot = self.bot
         wanted = bot.economy.ideal_worker_count()
         rich = config.REBUILD_ALL_BANK and bot.minerals >= config.REBUILD_PROBES_FROM and bot.time > 6 * 60
-        if self.rebuilding() and not rich:
+        if self.rebuilding() and not rich and not self.last_probes():
             return
         if self.under_threat() and not rich:
             # Stop around 2-base saturation and build units; tighter while the army is tiny.
@@ -164,7 +180,7 @@ class Macro:
         if have >= wanted:
             return
         for nexus in bot.townhalls.ready.idle:
-            if have >= wanted or not bot.can_afford(U.PROBE):
+            if have >= wanted or not (bot.can_afford if have < config.PROBES_BEFORE_NEXUS else self.may_buy)(U.PROBE):
                 return
             nexus.train(U.PROBE)
             have += 1
@@ -226,15 +242,17 @@ class Macro:
 
     def upgrades(self) -> None:
         bot = self.bot
+        if self.units_first():
+            return
         if bot.structures(U.TWILIGHTCOUNCIL).ready:
             # Blink first against every race: stalkers are the core of the army.
             if self.upgrade_state(Up.BLINKTECH) == 0:
-                if bot.can_afford(Up.BLINKTECH):
+                if self.may_buy(Up.BLINKTECH):
                     bot.research(Up.BLINKTECH)
-            elif bot.time > config.CHARGE_TIME and self.upgrade_state(Up.CHARGE) == 0 and bot.can_afford(Up.CHARGE):
+            elif bot.time > config.CHARGE_TIME and self.upgrade_state(Up.CHARGE) == 0 and self.may_buy(Up.CHARGE):
                 bot.research(Up.CHARGE)
         if bot.structures(U.TEMPLARARCHIVE).ready and self.upgrade_state(Up.PSISTORMTECH) == 0:
-            if bot.can_afford(Up.PSISTORMTECH):
+            if self.may_buy(Up.PSISTORMTECH):
                 bot.research(Up.PSISTORMTECH)
         ordered: set[Up] = set()
         for _ in bot.structures(U.FORGE).ready.idle:
@@ -244,7 +262,7 @@ class Macro:
                 prev = PREVIOUS_LEVEL.get(up)
                 if prev is not None and self.upgrade_state(prev) < 1:
                     continue  # previous level still researching
-                if not bot.can_afford(up):
+                if not self.may_buy(up):
                     return  # save up for the next one in order
                 # research() returns False if the requirement (Twilight for level 2+) is missing
                 if bot.research(up):
@@ -319,9 +337,9 @@ class Macro:
         """Keep the phoenix guards alive, and the hunting group when there is one."""
         bot = self.bot
         for sg in bot.structures(U.STARGATE).ready.idle:
-            if self.phoenixes() >= self.phoenixes_wanted() or self.rebuilding():
+            if self.phoenixes() >= self.phoenixes_wanted() or self.rebuilding() or self.units_first():
                 return
-            if bot.can_afford(U.PHOENIX) and bot.supply_left >= 2:
+            if self.may_buy(U.PHOENIX) and bot.supply_left >= 2:
                 sg.train(U.PHOENIX)
 
     def robo_unit_wanted(self) -> U | None:
@@ -355,7 +373,7 @@ class Macro:
     def robo_research(self) -> None:
         bot = self.bot
         for bay in bot.structures(U.ROBOTICSBAY).ready.idle:
-            if self.upgrade_state(Up.EXTENDEDTHERMALLANCE) == 0 and bot.can_afford(Up.EXTENDEDTHERMALLANCE):
+            if self.upgrade_state(Up.EXTENDEDTHERMALLANCE) == 0 and self.may_buy(Up.EXTENDEDTHERMALLANCE) and not self.units_first():
                 bay.research(Up.EXTENDEDTHERMALLANCE)
 
     # ----------------------------------------------------------- structures --
@@ -472,6 +490,13 @@ class Macro:
                 return await self.build_near_pylon(U.CYBERNETICSCORE)
             self.saving_for = U.CYBERNETICSCORE
             return True
+        if self.units_first():
+            # Only what makes units sooner: another gateway, when all of them are busy and there is money for both.
+            building = self.count(U.GATEWAY) - bot.structures({U.GATEWAY, U.WARPGATE}).ready.amount
+            if (not bot.army.waiting_production and bot.minerals >= 250 + 150 * building
+                    and self.count(U.GATEWAY) < self.gateway_target()):
+                return await self.build_near_pylon(U.GATEWAY)
+            return False
         # Save for Blink: production used to eat the money and it finished as late as 10:00.
         if (self.blink_wanted() and not self.losing_early() and bot.structures(U.TWILIGHTCOUNCIL).ready
                 and not bot.can_afford(Up.BLINKTECH)):
