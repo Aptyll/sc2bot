@@ -68,6 +68,7 @@ class Recon:
         self.hurt_until: dict[int, float] = {}
         self.poi_seen: dict[tuple[int, int], float] = {}
         self.looks: list[tuple[Point2, float]] = []  # where scouts looked in the last seconds, and when
+        self._saw_group = -math.inf                  # when a scout last looked at a group of theirs from close by
         self._main_looks: tuple[Point2, list[Point2]] | None = None  # their main, and where to look at it from
         self._next_freshness = 540.0
         self.last_cast = -math.inf
@@ -290,13 +291,15 @@ class Recon:
     def _their_group(self, max_age: float) -> Point2 | None:
         """The middle of their biggest group seen in the last max_age seconds, unless it is only a unit or two of many."""
         sc = self.bot.scouting
+        if self.bot.time - self._saw_group <= config.SCOUT_ARMY_EVERY:
+            return None         # looked at a moment ago, whoever is missing is somewhere else: don't follow this one around
         group = sc.enemy_army_cluster(max_age=max_age)
         if group is None or group[1] < config.SCOUT_ARMY_SHARE * sum(s.value for s in sc.army_book.values()):
             return None
         return group[0] if self.enemy_side(group[0]) else None
 
     def _looked_lately(self, p: Point2) -> bool:
-        """Also when what we looked at has moved a few steps since: a scout once followed a zergling around."""
+        """Also a few steps next to it."""
         return any(self.bot.time - t <= config.SCOUT_ARMY_EVERY and p.distance_to(q) <= config.SCOUT_ARMY_CLOSE
                    for q, t in self.looks)
 
@@ -335,6 +338,9 @@ class Recon:
         now = self.bot.time
         self.looks = [(p, t) for p, t in self.looks if now - t <= config.SCOUT_ARMY_EVERY] + [(job.target, now)]
         if job.kind == "find":
+            group = self._their_group(max_age=1.0)
+            if group is not None and group.distance_to(job.target) <= config.SCOUT_ARMY_CLOSE:
+                self._saw_group = now
             book = self.bot.scouting.army_book.values()
             log.info("[%s] scout looked for their army at (%.0f, %.0f): saw %.0f of the %.0f we know of",
                      self.bot.time_formatted, job.target.x, job.target.y,

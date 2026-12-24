@@ -75,3 +75,44 @@ units reach one of its buildings. "Ahead" is our army + 50 per worker + 400 per 
 
 Better in 4 of 6, by 362 on average. That is a hint, not proof: the spread is almost as big (+-281). The full game against a
 copy of yenniku was won at 12:43; the real one was lost at 15:30. The ladder has to judge the rest.
+
+## The first one on the ladder, and what it changed
+
+Slenderina (Protoss), 2026-12-24 04:36Z, won at 10:27. Our first early attack left at 5:08 and arrived at 5:35 with 1,500
+against 450 and a shield battery. It went home at 6:12 with next to nothing killed. The replay shows why:
+
+- **Zealots ran after probes and stalkers.** A zealot without Charge walks 3.15 cells a second, a probe 3.94, a stalker 4.13.
+  Our zealots spent 150 seconds together with an order on one of them and hit something in a third of that time.
+- **Two stalkers shot one pylon for 20 seconds.** An attack order stops at every building on the way.
+- **Ten new units stood at home**, because reinforcements wait for six that home can spare.
+
+Playing that moment on with today's bot showed two more:
+
+- **It turned back halfway for nothing.** The guess of their army grows by 15 a second since the last look. For a group of
+  1,150 that is enough to call it off while it walks.
+- **It left a won fight** because it lost one stalker to shots from high ground. One stalker is 15% of such a group, and that
+  rule was made for lurkers and big groups.
+
+Now (`BULWARK_EARLY_HITS`, `BULWARK_CHASE`): a zealot that runs for two seconds and gets no closer tears down a building for
+eight, unless something comes within reach (cannons and batteries first, then pylons). The group walks past buildings that
+can't shoot, takes a base it comes across on the way first, and turns back only for what somebody has seen. New units follow in
+fours, all but two. Leaving, they shoot what is in range.
+
+Six ladder moments played on for 200 seconds, one run each, this time against an army whose ranged units step back from our
+zealots and workers that run from them:
+
+| Game | Moment | Before: killed / lost, ahead | Now: killed / lost, ahead |
+| --- | --- | --- | --- |
+| Slenderina (Protoss) | 5:03 | 375 / 100, +4,181 | 1,925 / 200, **+7,639** (their only base gone at 6:30) |
+| yenniku (Terran) | 6:46 | 4,225 / 950, +2,336 | 4,400 / 1,150, +2,297 |
+| PaperCuts (Terran) | 5:27 | 4,200 / 4,000, +4,214 | 4,075 / 2,975, +4,448 |
+| Enyo (Zerg) | 5:39 | 5,175 / 1,525, +3,274 | 5,150 / 2,100, +3,182 |
+| Voltron (Terran) | 5:51 | 325 / 100, +2,847 | 275 / 0, +2,677 |
+| Enyo (Zerg) | 5:58 | 9,450 / 1,175, +7,589 | 8,300 / 2,125, +5,398 |
+
+One clear win and four about equal. In the last one both versions called the attack off at 6:23. The old one then went out
+again at 7:15, the new one had no fresh look at their army and stayed. Single runs: equal ones differ by that much too.
+
+One full game with everything in it, against the copy of that opponent: won at 9:54, 10,800 killed for 925 lost, no errors.
+Its first attack still did little (5:50 to 6:41, 100 killed for 350 lost): it turned to the closer base at 6:23 and was called
+off by the fight forecast at 6:41, with six more units ten seconds away.

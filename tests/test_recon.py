@@ -153,7 +153,8 @@ def test_a_scout_does_not_follow_one_zergling():
     assert lone.army_looks()[0] == Point2((118, 50))                    # 50 of the 500 we know of: not their army
     recon = _over_there(known=[(500, 40)], last=Point2((110, 80)))
     recon._looked(ScoutJob(Point2((107, 78)), "find", recon.bot.time))
-    assert recon.army_looks()[0] == Point2((118, 50))                   # looked at a moment ago, moved a little since
+    recon.bot.scouting.enemy_army_cluster = lambda max_age: (Point2((90, 95)), 500.0, recon.bot.time)
+    assert recon.army_looks()[0] == Point2((118, 50))                   # looked at a moment ago, has walked on since
 
 
 @pytest.mark.parametrize("known, looks", [([(500, 5)], 0), ([(500, 5), (900, 60)], 2), ([], 2)])
