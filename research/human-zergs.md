@@ -34,7 +34,7 @@ matchups, are in the project files (`human-games/README.md`).
 "Ours" is our army in practice games with the version of 15:31 UTC on 2026-12-24. Their queens are extra. From 4:30 on we have more than the biggest army of that minute in
 nearly every game, and at 8:00 four times the middle one: a human Zerg makes drones for as long as he can.
 
-The Protoss in 48 of the same games, next to our bot:
+The Protoss in 48 of these 817 games, next to our bot:
 
 | Time | Probes: middle, best quarter | Ours | Army: middle, best quarter | Ours |
 | --- | ---: | ---: | ---: | ---: |
@@ -69,9 +69,22 @@ Would that be right for people? On the 103 recorded games, with the real number 
 | nothing came | 2 |
 | such an attack from three bases without an alarm (mostly roaches) | 3 |
 
-@@FLOODS@@
+Seven recorded floods against the bot without and with the new rule, one game each, until 5:30. Army killed and lost, probes lost, and what we had at 5:30:
 
-@@FALSE@@
+| Recording, map | Before | Now |
+| --- | --- | --- |
+| b459997d, Incorporeal | 1,500 for 1,500, 7 probes; 39 probes, army 350 | 1,375 for 0, 1 probe; 47 probes, army 2,400 |
+| b459997d, Torches | 1,400 for 700, 0; 47, 1,114 | 1,275 for 100, 0; 50, 2,269 |
+| b459997d, Pylon | 1,325 for 1,175, 2; 50, 1,227 | 1,650 for 0, 0; 54, 2,146 |
+| bb6b434b, Incorporeal | 0 for 0, 0; 46, 3,150 | 0 for 0, 1; 48, 3,075 |
+| 963e5d7b, Ultralove | 700 for 500, 1; 47, 2,051 | 750 for 0, 1; 52, 2,402 |
+| 3b167c4d, Ley Lines | 475 for 650, 0; 55, 1,925 | 500 for 0, 1; 53, 2,522 |
+| d093f888, Magannatha | 775 for 450, 3; 41 at 5:00, 1,350 | 950 for 0, 1; 50, 2,501 |
+
+The alarm rang between 3:45 and 3:53 and the entrance was shut between 3:52 and 4:02, a few seconds before the zerglings came. The copies attack the wall once they find no way in.
+
+What a false alarm costs is not measured well: in two recorded games with many zerglings that stayed home the rule rang once, at 4:59, after our third nexus had been started, and changed
+nothing. Rung at 3:45 for nothing it holds the third nexus back until our army is twice as big as the zerglings we know, about a minute.
 
 ## The biggest attacks for their time, played against our bot
 
@@ -79,7 +92,26 @@ Would that be right for people? On the 103 recorded games, with the real number 
 attacks. When we kill drones, it gets fewer units from then on, as the person would. The copy only attack-moves, tears down a wall that keeps it out, and goes home when an
 attack has failed. One game each, with the version of 15:31 UTC:
 
-@@GAMES@@
+| Recording | What the person did | Map | Result against the copy | Killed for lost | Probes lost |
+| --- | --- | --- | --- | --- | ---: |
+| 2000fe49 | pool at 0:46, attack worth 1,000 at 3:55 | Pylon | won 6:57 | 1,825 for 550 | 1 |
+| 3b167c4d | attack worth 1,000 at 4:20 | Ley Lines | won 8:27 | 3,650 for 1,650 | 0 |
+| a453f1b8 | pool at 0:51, attack worth 1,200 at 3:45 | Persephone | won 8:49 | 2,100 for 300 | 2 |
+| 6adeace8 | two bases, attacks worth 1,025 at 3:15, 1,350 at 6:00, 1,625 at 7:45 | Torches | won 8:51 | 3,225 for 2,400 | 1 |
+| 963e5d7b | attacks worth 1,075 at 3:50, 1,475 at 7:10 | Ultralove | won 8:52 | 5,100 for 1,700 | 1 |
+| b459997d | attack worth 900 at 4:30 | Incorporeal | won 9:12 | 2,025 for 1,500 | 7 |
+| d093f888 | attacks without a pause from 3:45 to 10:20 | Magannatha | won 10:00 | 6,300 for 975 | 3 |
+| f72ff8b2 | pool at 0:22 | Torches | held, 58 workers against 12 at 8:00 | 550 for 0 | 2 |
+| c18cb46f | pool at 0:18 | Ultralove | held, 57 against 13 at 8:00 | 1,675 for 275 | 2 |
+| 71155127 | pool at 0:25 | Persephone | won 7:05 | 1,500 for 400 | 2 |
+| 30c84947 | pool at 0:19, attack worth 1,075 at 4:45 | Pylon | 64 workers against 10 at 8:30 | 2,425 for 950 | 2 |
+| 431f81c5 | drones, attack worth 4,325 at 7:50 | Magannatha | 64 against 28 at 6:30 | 300 for 475 | 0 |
+| 38c9c831 | drones, attack worth 5,925 at 8:30 | Ley Lines | 64 against 18 at 7:00 | 650 for 0 | 0 |
+| 4e31f85b | drones, attack worth 2,800 at 5:50 | Ultralove | 55 against 42 at 6:30 | 1,325 for 0 | 15 |
+
+The last four games were cut short by a mistake in the practice Zerg (fixed since); in the last three our first attack was in their bases before their big one could leave.
+
+The last line is the weak spot that is left: at 5:22 fourteen of our fifteen units went out for the first attack, at 5:35 sixteen zerglings ran in, and probes had to fight them.
 
 A pool before the first overlord is common among people: 13 of 109 games, and the Zerg won 9 of them. Against our bot the copies got two probes each.
 
