@@ -705,7 +705,11 @@ CLOSE_IN_GAP = 3.0                # closing in, stalkers walk up to this gap whi
 MAKERS_FIRST = _flag("BULWARK_MAKERS_FIRST", True)
 # Our bases are attacked (bot/answer.py): the army meets their biggest group, a few units each raid.
 ANSWER = _flag("BULWARK_ANSWER", True)
-ANSWER_FROM = 6.5 * 60          # before that a handful of units stays together (bot/early_positions.py)
+ANSWER_FROM = 6.5 * 60          # before that a handful of units stays together (bot/early_positions.py)...
+ANSWER_EARLY_UNITS = _number("BULWARK_ANSWER_EARLY_UNITS", 7)     # ...but no more than a handful: from this many on also before. 0: never
+ANSWER_EARLY_RAID = 0.15          # ...but only a tiny raid (3 of 50 or less): 9 stalkers against 16 zerglings lost one, all 15 of ours none
+ANSWER_EARLY_WINS = 1.5           # then a squad is at least this much stronger than its raid...
+ANSWER_SLOW = 15.0                # ...and zealots, still without Charge, catch nobody: taken last (counts as this much more distance)
 ANSWER_LINK = 9.0                 # enemies this close to each other belong together
 ANSWER_KEEP = 1.3                 # turn to another group only when it is worth this much more than the current one
 ANSWER_TOUCHING = 1.0             # a group all of us already fight counts this much extra

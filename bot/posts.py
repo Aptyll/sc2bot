@@ -354,12 +354,12 @@ class Posts:
             post = self.posts[g]
             if mine[g]:
                 target = min(mine[g], key=lambda e: e.distance_to(post)).position
-                if a.answer.on:
+                if a.answer.on or a.answer.early(half):
                     answered = a.answer.send(half, mine[g], post, post, key=g)
                     half, target = answered.rest, answered.target
                     if target is None or not half:    # only a raid, and a squad deals with it
                         if half:
-                            a.stay(half, post, self.facing[g], g)
+                            a.stay(half, post, self.facing[g], g, tethered=not a.answer.on)
                         continue
                 a._micro(half, target, post, name=f"half {g + 1}")
                 continue

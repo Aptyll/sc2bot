@@ -10,6 +10,7 @@ from sc2.units import Units
 from bot import config
 from bot.answer import Answer, _Memory, pick_main, split_groups, squad_budget, squad_size, touching_share
 from bot.army import Army, Mode
+from bot.combat import Side
 from bot.locusts import last_few
 from tests.stand_ins import NO_DROPS
 
@@ -162,6 +163,37 @@ def test_a_squad_keeps_its_raid_when_another_one_is_worth_the_same():
         answer._squads(memory, ours, groups, [STALKER, STALKER], [{e.tag for e in g} for g in groups], None, 0.0, Point2((50, 50)))
         assert [theirs for theirs, _, _ in memory.squads] == [{100}]
     assert answer.squads_sent == 1
+
+
+def test_before_six_thirty_a_few_stalkers_run_after_a_zergling_and_the_zealots_stay(monkeypatch):
+    """Atlas, 5:47: all 19 of ours followed one zergling past three of our bases."""
+    def unit(tag, x, type_id, cost):
+        u = FakeUnit(tag, x, 50, type_id)
+        u.can_attack_air, u.can_attack_ground, u.is_flying, u.cost = type_id is U.STALKER, True, False, cost
+        u._proto = SimpleNamespace(pos=u.position)
+        return u
+
+    bot = SimpleNamespace(time=347.0, time_formatted="5:47", buried=SimpleNamespace(spots={}),
+                          macro=SimpleNamespace(two_gates=SimpleNamespace(above=False)))
+    hp = {U.STALKER: 160, U.ZEALOT: 150, U.ZERGLING: 35}
+    army = SimpleNamespace(bot=bot, value=lambda units: sum(u.cost for u in units), _seen={}, _micro=lambda *a, **k: None, drops=NO_DROPS,
+                           _side=lambda us, them: Side(10.0 * len(us), sum(hp[u.type_id] for u in us)))
+    answer = Answer(army)
+    ours = Units([*(unit(i, 50, U.ZEALOT, 100.0) for i in range(5)), *(unit(10 + i, 45, U.STALKER, 175.0) for i in range(9))], bot)
+    assert answer.early(ours) and not answer.on and not answer.early(ours[:3])
+    one = [unit(100, 60, U.ZERGLING, 25.0)]
+    memory = _Memory()
+    rest = answer._squads(memory, ours, [one], [25.0], [{100}], None, 0.0, Point2((50, 50)))
+    assert rest.amount == 13 and memory.squads[0][1] == {10}                # one stalker, though the zealots are closer
+    eight = [unit(100 + i, 60, U.ZERGLING, 25.0) for i in range(8)]
+    memory = _Memory()
+    answer._squads(memory, ours, [eight], [200.0], [{e.tag for e in eight}], None, 0.0, Point2((50, 50)))
+    assert len(memory.squads[0][1]) == 6                                    # by their cost three would do, and lose
+    bot.time = 400.0
+    assert answer.on and not answer.early(ours)                             # from then on as before
+    monkeypatch.setattr(config, "ANSWER_EARLY_UNITS", 0)
+    bot.time = 347.0
+    assert not answer.early(ours)
 
 
 def test_no_squad_for_a_part_of_their_army():

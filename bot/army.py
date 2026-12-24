@@ -760,7 +760,8 @@ class Army:
             self.mode = Mode.DEFEND
             self._attack_cooldown_until = bot.time + 60
             self._leaving_until, self._called_home = bot.time + 25, True
-        known = self._with_recent(threats) if self.answer.on else threats
+        answers = self.answer.on or self.answer.early(army)
+        known = self._with_recent(threats) if answers else threats
         if self.mode is Mode.DEFEND and bot.macro.two_gates.above:
             known = run("two_gates", bot.macro.two_gates.who_comes_up, known, otherwise=known)
         if run("posts", self.posts.run, army, known):
@@ -803,7 +804,7 @@ class Army:
                 # them up to the main hands it over. Defend what we have, as long as it is close.
                 home = bot.townhalls.center if bot.townhalls else bot.start_location
                 foes = known
-                if config.GUARDS_BY_NEED and bot.pvt is not None and not self.answer.on:
+                if config.GUARDS_BY_NEED and bot.pvt is not None and not answers:
                     foes = self.answer.front(army, known)
                 spot = target = foes.closest_to(home).position
                 rally = self._place(rally)
@@ -812,12 +813,12 @@ class Army:
                     if not army:
                         self._observers(army, rally)
                         return
-                if self.answer.on:
+                if answers:
                     answered = self.answer.send(army, known, home, rally)
                     army, spot, target, foes = answered.rest, answered.spot, answered.target, answered.group or known
                     if spot is None or not army:    # only raids, and squads deal with them: everybody else stays put
                         if army:
-                            self.stay(army, self.defense_point())
+                            self.stay(army, self.defense_point(), tethered=not self.answer.on)
                         self._observers(army, rally)
                         return
                 close = bot.structures.closest_distance_to(spot) <= 8 or self._shelled(known)
@@ -1577,11 +1578,13 @@ class Army:
         """
         return formation_slots(center, facing, counts, config.FORMATION_SPACING)
 
-    def stay(self, army: Units, where: Point2, facing: Point2 | None = None, group: int = -1) -> None:
-        """Hold the position while squads deal with raids elsewhere. Whoever has an enemy near fights it."""
+    def stay(self, army: Units, where: Point2, facing: Point2 | None = None, group: int = -1, tethered: bool = False) -> None:
+        """Hold the position while squads deal with raids elsewhere. Whoever has an enemy near fights it.
+
+        tethered: but follows it only as far as _reach()."""
         fighters = self.enemy_fighters()
         if any(fighters.closer_than(12, u) for u in army):
-            self._micro(army, where, where, name=f"half {group + 1}" if group >= 0 else "army")
+            self._micro(army, where, where, name=f"half {group + 1}" if group >= 0 else "army", tether=where if tethered else None)
         else:
             self._formation(army, where, facing, group)
 

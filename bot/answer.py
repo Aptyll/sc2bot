@@ -13,6 +13,8 @@ Every step:
 3. Every smaller group gets the nearest units, worth `ANSWER_SQUAD` times as much as the group, as long as the
    army can spare them.
 
+Before 6:30 the same holds as soon as we have ANSWER_EARLY_UNITS units (`Answer.early`).
+
 The functions at the top are plain numbers, so they are unit tested. bot/army.py (`step`) and bot/posts.py (one half
 of the army) call `Answer.send`, which gives the squads their orders and returns the rest with its target.
 """
@@ -31,6 +33,7 @@ from sc2.unit import Unit
 from sc2.units import Units
 
 from bot import config, locusts
+from bot.combat import strength_ratio
 from bot.flak import SHOOTERS
 
 if TYPE_CHECKING:
@@ -150,6 +153,15 @@ class Answer:
     def on(self) -> bool:
         return self.enabled and self.bot.time >= config.ANSWER_FROM
 
+    def early(self, ours: Units) -> bool:
+        """Before ANSWER_FROM, once we are more than a handful: does `send` decide for these already?
+
+        One zergling that ran past our third base and our natural into our main had all 13 stalkers behind it (5:47 to 6:03 against
+        Atlas), while three zealots stood in front alone against 14 others. In that game the whole army followed one to four zerglings
+        for 58 of the 70 seconds with enemies near our bases."""
+        return (self.enabled and not self.on and 0 < config.ANSWER_EARLY_UNITS <= len(ours)
+                and not self.bot.macro.two_gates.above)        # then everybody waits on top of our ramp
+
     def send(self, ours: Units, threats: Units | list[Unit], home: Point2, rally: Point2, key: int = -1) -> Answered:
         """Send squads after the small groups, and say where everybody else goes.
 
@@ -169,7 +181,7 @@ class Answer:
         ours_value = army.value(ours)
         drop = config.ANSWER_SQUAD * values[main] <= config.DROP_RAID * ours_value and (
             army.drops.is_drop(groups[main]) or locusts.only_locusts(groups[main]))
-        if drop or config.ANSWER_SQUAD_RICH * values[main] <= config.ANSWER_RAID * ours_value:
+        if drop or config.ANSWER_SQUAD_RICH * values[main] <= (config.ANSWER_RAID if self.on else config.ANSWER_EARLY_RAID) * ours_value:
             # Only raids. If their army was here a moment ago and just stepped out of sight, keep facing it.
             waiting = now - mem.main_seen < config.ANSWER_REMEMBER and values[main] < 0.5 * mem.main_value
             rest = self._squads(mem, ours, groups, values, tags, None, mem.main_value if waiting else 0.0, rally)
@@ -206,6 +218,10 @@ class Answer:
                          [touching_share(here, xy(g), config.ANSWER_CONTACT) for g in foes])
         mem.main = {e.tag for e in foes[main]}
         return Units(foes[main], self.bot)
+
+    def _wins(self, squad: list[Unit], group: list[Unit]) -> bool:
+        """By what they cost three stalkers beat eight zerglings 2.6 times. In a fight they are about as strong."""
+        return strength_ratio(self.army._side(squad, group), self.army._side(group, squad)) >= config.ANSWER_EARLY_WINS
 
     def _same_army(self, ours: Sequence[Unit], main: list[Unit] | None, group: list[Unit], worth: float) -> bool:
         """Not a raid but a part of their army: most of it is out of sight, it stands beside the big group, or the way
@@ -267,6 +283,7 @@ class Answer:
             gap = np.hypot(here[:, None, 0] - foes[None, :, 0], here[:, None, 1] - foes[None, :, 1]).min(axis=1)
             busy = {u.tag for u, d in zip(ours, gap) if d < config.ANSWER_CONTACT}
         budget = squad_budget(army.value(ours), main_value)
+        early = not self.on
         before, mem.squads = mem.squads, []
 
         def first(i: int) -> float:
@@ -286,11 +303,14 @@ class Answer:
             landing = army.drops.goal(groups[i])        # a drop flies on to the next base: then others may be closer
             keep = 100.0 if landing is None else config.DROP_KEEP
             free.sort(key=lambda u: (u.distance_to(center) if landing is None else army.drops.walk(u, landing))
-                      + (config.ANSWER_BUSY if u.tag in busy else 0.0) - (keep if u.tag in sent else 0.0))
+                      + (config.ANSWER_BUSY if u.tag in busy else 0.0) + (config.ANSWER_SLOW if early and u.type_id is U.ZEALOT else 0.0)
+                      - (keep if u.tag in sent else 0.0))
             worth = [army.value([u]) for u in free]
             count = squad_size(worth, values[i], budget)
             if not count:
                 continue
+            while early and count < len(free) and sum(worth[:count + 1]) <= budget and not self._wins(free[:count], groups[i]):
+                count += 1
             squad = free[:count]
             budget -= sum(worth[:count])
             for u in squad:
