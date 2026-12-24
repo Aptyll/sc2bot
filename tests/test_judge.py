@@ -263,3 +263,19 @@ def test_nobody_left_in_the_fight_is_no_error():
     assert not judge.closing_in("army", Units([], None)) and not judge.leaving("army", Units([], None))
     bot.time += 0.1
     assert judge.leaving("army", ours[4:])      # back together: the four are not forgotten
+
+
+def test_nobody_left_in_the_group_is_no_error():
+    ours = crowd(10, 30, 40, True)
+    judge, bot = judge_with(ours, crowd(20, 41, 40, False, 100))
+    judge.look("army", ours)
+    # All of them die or are called away while they lose: the next look has no units and no middle.
+    judge.army._seen = {}
+    bot.units.tags, bot.time = set(), bot.time + 2
+    assert judge.look("army", []) is None
+    assert not judge.closing_in("army", []) and not judge.leaving("army", []) and not judge.staying("army", [])
+    # Somebody who asks later in the same step still gets an answer.
+    fresh, foes = crowd(20, 30, 40, True, 300), crowd(8, 41, 40, False, 400)
+    judge.army._seen = {u.tag: (u, bot.time) for u in foes}
+    bot.units.tags = {u.tag for u in fresh}
+    assert judge.look("army", fresh) is not None

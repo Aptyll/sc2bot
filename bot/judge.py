@@ -229,6 +229,8 @@ class Judge:
         if not group:
             # Everybody is walking back to meet the rest (bot/regroup.py). They still count as this group at the next look.
             return None
+        if not group:
+            return None     # all of them were called away (squads, bot/regroup.py) or died: nobody to decide for
         g = self.groups.setdefault(name, _Group())
         if g.asked != self.bot.time:
             g.asked, g.answer = self.bot.time, self._look(name, g, group)
