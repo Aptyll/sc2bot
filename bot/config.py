@@ -418,6 +418,7 @@ HALLUCINATION_ENERGY = 75         # Liquipedia, no research needed (checked 2026
 GUARDIAN_SHIELD_ENERGY = 75
 GUARDIAN_SHIELD_RADIUS = 4.5
 GUARDIAN_SHIELD_MIN_RANGED = 3    # ranged enemies nearby before a shield is worth it
+SHIELD_INTERCEPTORS = _flag("BULWARK_SHIELD_INTERCEPTORS", True)
 GUARDIAN_SHIELD_AHEAD = _number("BULWARK_SHIELD_AHEAD", 3.5)   # cast it when they are this far from having us in range: it was 1.5,
                                   # and with stimmed marines the first shields were up 3 to 4 s after the first shots
 SENTRY_FOLLOW_DISTANCE = 2.5      # sentries stand this far behind the middle of the stalkers
@@ -609,6 +610,11 @@ JUDGE_CLOSE_IN_SHORT = 0.6        # ...and the bar to go in this much higher: th
 JUDGE_CLOSE_IN_BIO = _number("BULWARK_CLOSE_IN_BIO", 1.0)      # 0: the old rule
 JUDGE_AWAY = 0.4                  # further than JUDGE_HOME from our bases a fight goes this much worse than its score...
 JUDGE_HARD = 0.6                  # ...and against Immortals, tanks and the like (at least 30% of them) this much more
+CARRIER_IS_ONE = _flag("BULWARK_CARRIER_IS_ONE", True)  # Interceptors belong to their Carrier and are no enemies of their own
+# Against Carriers (from 20% of what they have there) in or out, nothing in between: whoever steps back between two shots still has the
+# Interceptors on him. 50 stalkers, 4 sentries and 3 archons against 14 Carriers with company: stepping back all of ours died for half
+# of theirs, going in we killed everything and kept a third. The bar for fights far from home falls away as well.
+JUDGE_FLEET = _flag("BULWARK_JUDGE_FLEET", True)
 JUDGE_RICH = 0.5                  # both bars are this much lower at (nearly) full supply with money in the bank...
 # ...and lower still when they can't replace what the fight costs, and we can: by log2(our bases / theirs), up to this much,
 # as far as our bank and gateways bring it back within a minute. In 68 ladder games there were 21 trades that cost us 1,500 or
@@ -1128,8 +1134,8 @@ PVP_AIR_SHARE = 0.35              # this much of their army are ships (Void Rays
 PVP_AIR_LEAVE = 0.2               # ...until it is below this again
 PVP_AIR_MIN_EVIDENCE = 2000.0     # with less than this seen in total, one Void Ray decides nothing, two do
 PVP_FEW_RAIDERS = 1000            # Phoenixes and Oracles for up to this many resources don't count as ships
-PVP_IMMORTALS_VS_AIR = 2
-PVP_MIX_VS_AIR = {"stalker": 0.80, "zealot": 0.10, "sentry": 0.10}
+PVP_IMMORTALS_VS_AIR = int(_number("BULWARK_IMMORTALS_VS_AIR", 0))      # 34 stalkers, 5 archons, 5 immortals... lose to a fleet that 50 stalkers
+PVP_MIX_VS_AIR = {"stalker": 0.92, "zealot": 0.0, "sentry": 0.08}        # with a few archons and sentries beat for good (research/pvp-army.md)
 PVP_MEMORY_SECONDS = 180.0        # judge their army by the most of each unit seen at once in this time
 
 # Against Terran (bot/pvt.py): colossi and immortals next to the stalkers. Measured in staged fights: research/against-terran.md.
@@ -1302,6 +1308,8 @@ RUNBY = _flag("BULWARK_RUNBY", True)      # full, rich and no attack possible: Z
 RUNBY_SUPPLY = 190                # ...from this supply...
 RUNBY_BANK = 1500                 # ...and these minerals on...
 RUNBY_WAIT = 10.0                 # ...if it has been like that for so many seconds, and nobody attacks us
+RUNBY_LOCATED = 30.0              # most of their army seen in this many seconds, or...
+RUNBY_WAIT_UNSEEN = 30.0          # ...they wait this much longer for a scout to find it
 RUNBY_CALM = 0.1                  # enemies at our bases worth less than this share of our army don't count as an attack
 RUNBY_BANK_EACH = 125             # one Zealot for so many minerals in the bank, but...
 RUNBY_MIN = 6                     # ...at least this many, and...
@@ -1319,6 +1327,8 @@ RUNBY_THERE = 11.0                # this close to the townhall they start hittin
 RUNBY_LOOK_CLOSER = 5.0           # a Zealot sees 9 far: nothing there, seen from this close, means that the base is gone
 RUNBY_STUCK = 2.0                 # standing still for so long on the way: attack what is in the way
 RUNBY_LOOK_EVERY = 2.0
+RUNBY_AHEAD = 45                  # cells of the way ahead on which their army must not stand...
+RUNBY_SEEN_AHEAD = 12.0           # ...if we saw it there this many seconds ago
 RUNBY_KEEP = 40.0                 # on the way to a base another one has to be this much better: no running back and forth
 RUNBY_LEAVE = 1.5                 # they leave a base when this many times their value stands around them...
 RUNBY_FINISH = 0.35               # ...unless the townhall has less than this share of its health left
@@ -1328,6 +1338,10 @@ RUNBY_PAUSE = 20.0                # ...is followed by the next one after so many
 RUNBY_PAUSE_BAD = 90.0            # ...and any other one after so many
 FOUGHT_NEAR = 15.0 if _flag("BULWARK_FOUGHT", True) else 0.0     # enemies this close to our attack are in a fight with it...
 FOUGHT_SECONDS = 3.0              # ...if we saw them there this recently
+# Against a fleet (Carriers and the like) from this bank on: our own bot behind cannons had 5 Carriers at 11:00 and 14 at 15:00,
+# and we stood full beside it with 3,600 and then 7,000 minerals. 1.4: the same bar as against everybody else.
+PRESS_FLEET_LEAD = _number("BULWARK_FLEET_LEAD", 0.75)
+PRESS_FLEET_BANK = 1500
 PRESS_HOME_MIN = 3                # pressing, only this many units stay home (new ones warp in there anyway)...
 PRESS_HOME_SHARE = 0.06           # ...or this share
 PRESS_RECALL_SHARE = 0.4          # pressing, an attack on our bases by less than this share of their army is left to home
