@@ -255,3 +255,49 @@ What was left at 7:20 on Torches, one line per game:
 
 The price is Blink: it begins at 5:30 to 6:00 instead of 4:00 and is done at 7:30 to 8:00. In the staged fights the longer range of the colossi was worth at least as much.
 Games against other races keep the old order.
+
+## As many Marauders as Marines
+
+The practice pushes above are mostly Marines. A person makes nearly as many Marauders against Protoss (`tools/bio_lab.py REPLAY --even`). In whole games with that mix
+the version of "The push at 6:20" beat three of three pushes at 6:20 and held three of three at 8:20. The staged fights show what it should do better by 8:20.
+
+**What the gas should buy.** 34 Marines, 25 Marauders and 4 Medivacs (5,625) walk in, stim and step back between shots. Each of our armies costs 7,000, 2,000 of it gas, both sides
+have level 1 upgrades, 6 fights each (18 for the first line). The error of the last column is 200 to 600.
+
+| Our army | Killed | Lost | Killed minus lost |
+| --- | --- | --- | --- |
+| 20 stalkers, 14 zealots, 4 sentries, 3 colossi: what we had | 4,475 | 6,308 | -1,833 |
+| 18 stalkers, 14 zealots, 3 sentries, 4 colossi | 4,608 | 6,375 | -1,767 |
+| 28 stalkers, 6 zealots, 3 colossi | 4,688 | 6,046 | -1,358 |
+| 24 stalkers, 10 zealots, 2 sentries, 3 colossi | 4,646 | 5,775 | -1,129 |
+| 20 stalkers, 9 zealots, 3 sentries, 2 colossi, 3 immortals | 4,808 | 5,500 | -692 |
+| 16 stalkers, 14 zealots, 3 sentries, 4 colossi, 1 immortal | 4,796 | 5,133 | -338 |
+| 20 stalkers, 10 zealots, 5 colossi | 4,858 | 5,183 | -325 |
+| **16 stalkers, 11 zealots, 3 sentries, 3 colossi, 3 immortals** | 4,925 | 5,050 | -125 |
+| 22 stalkers, 5 zealots, 3 colossi, 3 immortals (nobody left to scout) | 5,325 | 4,700 | +625 |
+
+**Colossi or immortals** depends on how many Marines there are. Killed minus lost with 20 stalkers, 4 or 5 zealots, 4 sentries and, at the same cost:
+
+| Their army | Marines' share | 6 colossi | 3 colossi, 4 immortals | 8 immortals |
+| --- | --- | --- | --- | --- |
+| 50 Marines, 14 Marauders, 2 tanks | 52% | +3,788 | +2,850 | not tested |
+| 34 Marines, 25 Marauders | 35% | +996 | +1,408 | -567 |
+| 30 Marines, 10 Marauders, 8 tanks | 30% | +771 | -212 | -2,429 |
+| 38 Marauders | 0% | -825 | +2,221 | +2,612 |
+
+So the plan is three colossi, then immortals and colossi by turns. Turns from the start only when more than 80% of their ground army is armored. That bar was 65%, just what a person's
+mix is, and the plan changed at 6:35 in every one of these games. Nothing that waits for the colossi waited any more: in one game a stargate came at 6:48, in another the second robotics
+facility at 8:11.
+
+**Half a minute earlier.** From 6:30 to 9:00 gas is what our army waits for, 30 to 130 of it in the bank next to 200 to 1,100 minerals. So:
+
+- The assimilators of a new base start 28 seconds before its nexus is done, not 10 to 25 seconds after it (`BULWARK_GAS_AHEAD=0`, all races).
+- The second observer waits for the second colossus while an early Starport is all we have seen. In two of six games it came first, and that colossus was out at 6:52 and 7:15 instead of 6:30.
+- No second robotics facility while an army is on its way to us: its first unit is out 75 seconds later.
+- From 160 supply on zealots are no longer made, so minerals that wait for gas buy the fourth nexus. It used to wait for 1,000 in the bank as long as their army was about as big as ours.
+
+**Split against what they have by now.** At 5:35 our army split into two halves because we had last seen a small army of theirs. The rule now counts what they probably made since
+(`BULWARK_SPLIT_GUESS=0` for the old one).
+
+**Tried and dropped:** Force Fields through the middle of their army (they land behind the units that matter), stalkers that go in with the zealots (a little better against this mix, a little
+worse against Marines), colossi that keep less distance, shooting at Vikings first, 3 or 4 sentries instead of one at 6:20, more zealots, Archons.

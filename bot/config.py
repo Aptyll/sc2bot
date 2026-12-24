@@ -1156,6 +1156,7 @@ PVT_BAY = (3 * 60 + 45, 10, 2) if PVT_EARLY else (4 * 60 + 50, 18, 2) if PVT_SPL
 PVT_SECOND_ROBO = (6 * 60 + 30, 34, 3) if PVT_EARLY else (6 * 60 + 10, 34, 3) if PVT_SPLASH else (8 * 60, 80, 3)
 PVT_GASES = ((2 * 60 + 50, 3), (3 * 60 + 45, 4)) if PVT_EARLY else ()       # (second, geysers): 30 to 45 s earlier than otherwise
 PVT_SAVE_FOR_BAY = 14.0           # nothing is held back for the first colossus until the bay is this close: a nexus fits in between
+PVT_THIRD_FIRST_UNTIL = 5 * 60 + 5    # a third nexus that is due comes first: the money for the colossus once the bay stands, then the lance
 PVT_BLINK_AT_LATEST = 6 * 60 + 10     # Twilight Council and Blink wait for colossi and their longer range, but not longer than this
 PVT_FORGE_AFTER = 2 if PVT_EARLY else 0         # the forge waits until this many colossi are out or on their way...
 PVT_FORGE_AT_LATEST = 6 * 60                    # ...or until this second

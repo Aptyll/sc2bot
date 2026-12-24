@@ -562,14 +562,20 @@ class Macro:
                     and bot.structures(U.ROBOTICSFACILITY).ready and not self._no_gas_for(U.ROBOTICSBAY)):
                 return U.ROBOTICSBAY
             if (bot.pvt is not None and can_start(bay) and self.upgrade_state(Up.EXTENDEDTHERMALLANCE) == 0
-                    and self.enough_for_lance()):
+                    and self.enough_for_lance() and not self.third_base_first()):
                 return Up.EXTENDEDTHERMALLANCE
         unit = self.robo_unit_wanted()
         if unit is None or bot.supply_left < bot.calculate_supply_cost(unit) or self._no_gas_for(unit):
             return None
-        if config.PVT_EARLY and bot.pvt is not None and unit is U.COLOSSUS and self.bay_in() > config.PVT_SAVE_FOR_BAY:
+        if (config.PVT_EARLY and bot.pvt is not None and unit is U.COLOSSUS
+                and self.bay_in() > (0 if self.third_base_first() else config.PVT_SAVE_FOR_BAY)):
             return None
         return unit if self._robo_free(config.PVT_SAVE_AHEAD) else None
+
+    def third_base_first(self) -> bool:
+        """The third nexus is due and not placed yet. It fits in before the first colossus. Once that one held its money back, and then
+        its longer range did while it waited for gas, the nexus came at 5:16 in one game, 45 seconds later than in the others."""
+        return self.bases == 2 and self.bot.time < config.PVT_THIRD_FIRST_UNTIL and self.want_nexus()
 
     def colossi_early(self) -> bool:
         """Against Terran: robotics facility and bay come before Twilight Council, forge and a second observer, and more geysers

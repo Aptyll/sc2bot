@@ -125,7 +125,8 @@ class _Buildings(list):
 
 
 def robotics(progress=None, colossi=0, bay=True, gas=300, gas_income=700, supply_left=20, army=60, losing_early=False,
-             lance=0.0, small_army=False, powered=True, units=BIO, robos=1, time=300, bay_in=0.0, weaker=False, near_ratio=99.0):
+             lance=0.0, small_army=False, powered=True, units=BIO, robos=1, time=300, bay_in=0.0, weaker=False, near_ratio=99.0, bases=3,
+             nexus_due=False):
     """A Macro against Terran with one robotics facility: idle, or this far with its unit."""
     robo = SimpleNamespace(is_idle=progress is None, is_powered=powered,
                            orders=[] if progress is None else [SimpleNamespace(progress=progress)])
@@ -134,9 +135,11 @@ def robotics(progress=None, colossi=0, bay=True, gas=300, gas_income=700, supply
     m.losing_early, m.units_first, m.upgrade_state = lambda: losing_early, lambda: False, lambda up: lance
     m.colossi, m.immortals, m.small_army = lambda: colossi, lambda: colossi, lambda: small_army
     m.bay_in = lambda: bay_in if bay else None
+    m.want_nexus = lambda: nexus_due
     m.count = lambda t: len(buildings[t])
     m.bot = SimpleNamespace(
         pvp=None, pvz=None, pvt=replace(_plan(units=units), robos=robos), supply_left=supply_left, vespene=gas, structures=buildings.get,
+        townhalls=SimpleNamespace(amount=bases),
         army=SimpleNamespace(army_supply=lambda: army, outmatched_at=-999.0,
                              rush=SimpleNamespace(weaker=weaker, fighting=False, proxied=False, near_ratio=near_ratio)),
         scouting=SimpleNamespace(incoming_army=lambda: None,
@@ -165,6 +168,17 @@ def test_the_bay_comes_before_more_units():
 def test_nothing_is_saved_for_a_colossus_while_the_bay_is_far_from_done():
     assert robotics(bay_in=30.0).robo_due() is None             # the third nexus fits in between
     assert robotics(bay_in=5.0).robo_due() is U.COLOSSUS
+
+
+def test_a_third_nexus_that_is_due_comes_before_the_first_colossus():
+    # In one game the bay stood early, and the nexus came at 5:16, behind the colossus and its longer range.
+    third = dict(bases=2, nexus_due=True, time=280)
+    assert robotics(bay_in=5.0, **third).robo_due() is None
+    assert robotics(**third).robo_due() is U.COLOSSUS                        # the bay stands: no more waiting
+    assert robotics(colossi=1, progress=0.2, **third).robo_due() is None     # nor for the gas of the longer range
+    late = {**third, "time": config.PVT_THIRD_FIRST_UNTIL}
+    assert robotics(bay_in=5.0, **late).robo_due() is U.COLOSSUS             # the place may be blocked
+    assert robotics(colossi=1, progress=0.2, **late).robo_due() is Up.EXTENDEDTHERMALLANCE
 
 
 @pytest.mark.parametrize("near_ratio, due", [(99.0, U.COLOSSUS), (0.7, None)])
