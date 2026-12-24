@@ -103,3 +103,26 @@ def test_close_patches_fill_first_and_third_probes_go_far():
         order.append(eco.patch_of[n])
     assert order[0] == 1 and sorted(order[:4]) == [1, 1, 2, 2]
     assert order[4:] == [2, 1]
+
+
+def test_a_probe_that_waits_for_its_gas_building_goes_back_to_work():
+    """The live game counts that as an order (patch 5.0.14), one that python-sc2 has no name for."""
+    def probe(tag, order):
+        p = Probe(tag, 3)
+        p.is_carrying_minerals, p.is_carrying_vespene, p.order_target, p.sent = False, False, 99, []
+        p.orders[0].ability.id = order
+        p.gather = p.sent.append
+        return p
+
+    builder, building, on_gas = (probe(1, AbilityId.NULL_NULL), probe(2, AbilityId.PROTOSSBUILD_ASSIMILATOR),
+                                 probe(3, AbilityId.NULL_NULL))
+    eco = economy([builder, building, on_gas], on_gas=(3,))
+    eco.bot.safety = SimpleNamespace(steered=set())
+    eco.closed, eco.speed_mining = set(), True
+    patch = SimpleNamespace(tag=1, position=Point2((7, 0)))
+    eco._minerals = {1: patch}
+    eco._assign = lambda w, gas: None                   # it keeps its patch
+    eco._tell(eco.bot.workers, {99: GEYSER})
+    assert builder.sent == [patch]
+    assert building.sent == []                          # still on its way
+    assert on_gas.sent == []

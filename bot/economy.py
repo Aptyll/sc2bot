@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 from sc2.ids.ability_id import AbilityId
 from sc2.position import Point2
 from sc2.unit import Unit
+from sc2.units import Units
 
 from bot import config
 from bot.geometry import (
@@ -35,6 +36,10 @@ GATHER = AbilityId.HARVEST_GATHER
 RETURN = AbilityId.HARVEST_RETURN
 HARVEST = {GATHER, RETURN}
 MOVE = AbilityId.MOVE
+# Since patch 5.0.14 a worker that put up a gas building waits beside it until it is finished (21 s for ours), and the game counts
+# that as an order. python-sc2 knows it by the number it had then; in the live game of today it has another one, which reads as
+# NULL_NULL (bot/compat.py). For us such a probe has nothing to do. The version on the ladder doesn't know this order.
+WAITS_FOR_GAS = {AbilityId.NULL_NULL, AbilityId.WORKERSTOPIDLEABILITYVESPENE_GATHER}
 
 
 def order_id(unit: Unit, index: int = 0) -> AbilityId | None:
@@ -183,8 +188,12 @@ class Economy:
 
         self._balance_gas(gas)
         self._rebalance_oversaturation()
+        self._tell(bot.workers, gas)
 
-        for w in bot.workers:
+    def _tell(self, workers: Units, gas: dict[int, Unit]) -> None:
+        """Every probe that is ours to use gets a job, and the orders that belong to it."""
+        bot = self.bot
+        for w in workers:
             if w.tag in bot.reserved_workers:
                 self.patch_of.pop(w.tag, None)
                 self.gas_of.pop(w.tag, None)
@@ -192,7 +201,7 @@ class Economy:
             if w.tag in bot.safety.steered:
                 continue  # walks around raiders, or waits until they are gone
             first = order_id(w)
-            if first is None:
+            if first is None or first in WAITS_FOR_GAS and w.tag not in self.gas_of:
                 self._assign(w, gas)
             elif first in HARVEST:
                 if w.tag not in self.patch_of and w.tag not in self.gas_of:

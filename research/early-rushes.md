@@ -195,6 +195,26 @@ The idea: close the way into our natural behind the first few attackers. Measure
 So the bot would almost never use them. One thing found on the way: on Pylon our own pylon and gateway touch only at a corner, and
 zealots, marines and zerglings walk through between them.
 
+## Enemy buildings beside ours after 8:00
+
+`rush.clear_out` tears down what they build on our side, but only until 8:00. Enemy buildings put on the map in a test game (Pylon,
+main of 10:17 UTC, our attacks switched off), seconds until each one fell:
+
+| Building, when | Before | With the squad of stalkers (`bot/spies.py`) |
+|---|---|---|
+| Pylon at the road to our bases, 6:40 | 14 | 6 |
+| Three cannons and a pylon at the road, 8:00 | 2 to 10 | 2 to 10 |
+| **Pylon in a corner of our main, 9:20** | **never** | **26** |
+| **Enemy nexus on the spot of our next base, 6:40** | **never** | 110 (29 after 8:00) |
+| Pylon and three gateways far down the road, 8:20 | 10 to 48 | 24 to 47 |
+| Three spine crawlers, sensor tower, missile turret at the road | 2 to 11 | |
+| Two creep tumors at our next base, 8:00 | never (invisible without an observer) | |
+
+From 8:00 on five stalkers go for a building that stands within 12 of one of ours, ten for a base that is closer to ours than to any
+of theirs, while nobody attacks. The other rows are the old rules, and differ by chance. Cannons, bunkers, spine crawlers and guarded buildings are left to the whole army.
+Nobody looks into the dark corners of our main: a pylon there is only found when something of ours passes by.
+Script: `proxy_lab.py` in the project files.
+
 ## Left open
 
 - These are practice bots written by us. The first three ladder games with the rush defence (Slenderina, TYPHON, BigCheese, all

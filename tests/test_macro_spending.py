@@ -197,6 +197,13 @@ def test_pylons_stop_at_200_supply():
     assert not pylon_wanted(235, 200, minerals=3000)
 
 
+def test_all_missing_supply_comes_back_at_once():
+    """Twelve pylons dead at 8:00: with three on their way at a time nothing could be made for 75 s, at up to 955 minerals."""
+    assert pylon_wanted(100, 150, pending=5)
+    assert not pylon_wanted(100, 150, pending=8)               # 2 as always and 6 for the 50 supply
+    assert not pylon_wanted(100, 99, pending=2)                # nothing died
+
+
 def test_our_own_count_of_supply_goes_past_200():
     """The game's stops there. With 1,500 minerals banked we never had enough: 123 pylons in one test game, 52 on the ladder."""
     m = macro()
