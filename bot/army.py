@@ -517,6 +517,9 @@ class Army:
         bot = self.bot
         if self.regroup.active:
             return self.regroup.point    # a strike on its way home and lookouts come here too
+        nest = self.rush.nest.place()
+        if nest is not None:
+            return nest
         enemy = bot.scouting.enemy_main_guess
         bases = bot.townhalls.ready or bot.townhalls
         if bot.macro.two_gates.above and any(b.distance_to(bot.start_location) < 5 for b in bases):
@@ -593,7 +596,7 @@ class Army:
         together = max((near_workers.closer_than(config.WORKERS_TOGETHER, e).amount for e in near_workers), default=0)
         if together >= many or near_workers and bot.scouting.read.response.pull_workers:
             threats = threats + near_workers
-        return threats
+        return threats.filter(lambda e: not self.rush.nest.sheltered(e))
 
     def _without_onlookers(self, enemies: Units) -> Units:
         """A Phoenix that may be a hallucination only looks. Stalkers in range shoot at it anyway, but nobody leaves his place for it.
@@ -727,6 +730,7 @@ class Army:
         self._leash = self._going_to = None
         bot.economy.unsafe_bases = {n.tag for n in bot.townhalls.ready.tags_in(bot.economy.unsafe_bases)
                                     if self._enemies_around(n.position, 16.0)} | self.rush.cannons.bases_under_fire()
+        bot.economy.under_guns = self.rush.nest.fields()
         self.in_combat = bool(threats) or (bool(fighters) and any(fighters.closer_than(10, u) for u in army))
         if self.in_combat:
             self._last_combat = bot.time
@@ -2202,7 +2206,7 @@ class Army:
             th = bot.townhalls.tags_not_in(bot.economy.closed) or bot.townhalls
             # Probes only fight what has to come up to them. Against roaches, marines, stalkers... pulled probes
             # just die (lost a game to that).
-            close = threats.filter(lambda e: th.closest_distance_to(e) < 10 and not e.is_flying)
+            close = threats.filter(lambda e: th.closest_distance_to(e) < 10 and not e.is_flying and not self.rush.nest.covers(e.position))
             # Adepts shoot. The probes let them come to the mineral line, where they win (ProbeSafety._choose_stand): sent out
             # to the far side of the nexus, 8 of 14 died against two of them.
             guns = set() if config.PROBE_SAFETY and config.PROBES_STAND and config.PROBE_FIGHT else {U.ADEPT}

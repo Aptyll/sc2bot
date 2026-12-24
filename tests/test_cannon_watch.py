@@ -131,13 +131,14 @@ def watch():
     nexus = SimpleNamespace(tag=1, position=Point2((20, 20)), distance_to=lambda p: Point2((20, 20)).distance_to(p))
     bot = SimpleNamespace(
         time=80.0, time_formatted="01:20", natural=natural, townhalls=Some([nexus]), macro=SimpleNamespace(bases=1),
+        start_location=nexus.position, get_terrain_z_height=lambda p: 12.0 if p.x < 45 else 10.0,
         workers=Some(unit(100 + i, 20, 20) for i in range(18)), mineral_field=Some(), state=SimpleNamespace(game_loop=1),
         enemy_units=SimpleNamespace(of_type=lambda kinds: Some()),
         scouting=SimpleNamespace(read=SimpleNamespace(has=lambda s: s is Signal.CANNONS)))
     army = SimpleNamespace(worker_defenders=set(), units=Some, enemy_fighters=Some)
     w = CannonWatch(SimpleNamespace(bot=bot, army=army))
     w._seen_at = np.full(100, bot.time - 5.0)
-    w.set = lambda *there: setattr(w, "pieces", lambda: [(SimpleNamespace(name=p.kind.name), p) for p in there])
+    w.set = lambda *there: setattr(w, "pieces", lambda: [(SimpleNamespace(name=p.kind.name, position=p.place), p) for p in there])
     w.set()
     return w
 
@@ -183,6 +184,71 @@ def test_the_natural_is_free_once_we_have_looked_and_no_cannon_is_left(watch):
     assert not watch.natural_is_free()
 
 
+def test_cannons_up_in_our_main_do_not_keep_us_from_a_second_base(watch):
+    # With three of them there and nobody left to kill them our natural stayed empty, and that was the end of the game.
+    watch.set(cannon(12, 30), cannon(15, 33, left=10))
+    assert watch.natural_is_free()
+    watch.set(cannon(47, 20))                               # down there, and it reaches the nexus
+    assert not watch.natural_is_free()
+
+
+def fighters(zealots, stalkers, x=20.0):
+    army = Some([*(unit(i, x, 20, type_id=U.ZEALOT, ground_range=0.1, health=100, shield=50) for i in range(zealots)),
+                 *(unit(50 + i, x, 20, type_id=U.STALKER, ground_range=6.0, health=80, shield=80) for i in range(stalkers))])
+    for u in army:
+        u.ground_dps = 18.6 if u.type_id is U.ZEALOT else 9.7
+    return army
+
+
+class Going(Some):
+    center = Point2((20, 20))
+
+    def filter(self, keep):
+        return Going(u for u in self if keep(u))
+
+
+def test_zealots_find_no_room_beside_three_cannons_and_stalkers_do(watch):
+    # Persephone, 5:04: seven Zealots and a Stalker went for three cannons that stood between pylons, killed one, and all of them died.
+    three = [cannon(60, 25), cannon(65, 25), cannon(62, 29)]
+    watch.rush.nest, watch._send = SimpleNamespace(storming=False), lambda army: None
+    watch.set(*three)
+    assert not watch.units_go(Going(fighters(8, 1)))
+    assert watch.units_go(Going(fighters(0, 10)))
+    watch.step = watch._at_it.update(units=False)
+    watch.set(three[0])
+    assert watch.units_go(Going(fighters(4, 2)))            # one alone
+
+
+def test_nobody_leaves_a_cannon_that_falls_in_a_moment(watch):
+    # Persephone, 4:46: 7 hit points left, three Stalkers without a scratch beside it, and all of them went back.
+    watch.rush.nest, watch._send = SimpleNamespace(storming=False), lambda army: None
+    weak = Piece(U.PHOTONCANNON, Point2((65, 25)), 58)
+    watch.set(cannon(60, 25), weak, cannon(62, 29))
+    three = Going(fighters(0, 3))
+    assert not watch.units_go(three)                        # they don't start such a thing
+    watch._at_it["units"] = True
+    assert watch.units_go(three) and watch.goal.position == weak.place
+    watch.goal = None
+    watch.set(cannon(60, 25), cannon(65, 25), cannon(62, 29))
+    assert not watch.units_go(three)
+
+
+def test_the_way_from_one_to_the_next_counts_for_those_who_walk_it():
+    three = [cannon(0, 0), cannon(5, 0), cannon(0, 5)]
+    home = Point2((-30, 0))
+    assert under_fire(three, 80, 0, home, gap=1.5, pace=0.32) > under_fire(three, 80, 0, home, gap=1.5) + 5
+
+
+def test_a_few_of_them_between_their_pylons_do_not_turn_us_round(watch):
+    # Torches, 5:06 to 5:20: seven of ours, a Stalker with 3 hit points and one cannon.
+    watch.rush.army.value = lambda units: 175.0 * len(units)
+    watch.set(pylon(60, 25), cannon(62, 25))
+    ours = fighters(4, 3)
+    assert watch.among_themselves([unit(90, 64, 24)], ours)
+    assert not watch.among_themselves([unit(90, 20, 22)], ours)                     # he is at our nexus
+    assert not watch.among_themselves([unit(90 + i, 64, 24) for i in range(3)], ours)
+
+
 def test_probes_do_not_mine_under_a_finished_cannon(watch):
     fields = [SimpleNamespace(position=Point2((13, 14 + 2 * i))) for i in range(6)]
     watch.bot.mineral_field = Some(fields)
@@ -215,7 +281,7 @@ def test_a_builder_and_two_decoys_are_no_attack(cannons, places, attack):
     army = Army.__new__(Army)
     army.bot = SimpleNamespace(structures=Some([unit(1, 20, 35), unit(2, 60, 25)]),
                                scouting=SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(pull_workers=False))))
-    army.rush = SimpleNamespace(cannons=SimpleNamespace(rushed=cannons))
+    army.rush = SimpleNamespace(cannons=SimpleNamespace(rushed=cannons), nest=SimpleNamespace(sheltered=lambda e: False))
     army.answer = SimpleNamespace(on=True)
 
     class Crowd(Some):

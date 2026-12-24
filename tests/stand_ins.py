@@ -6,6 +6,9 @@ from types import SimpleNamespace
 NO_DROPS = SimpleNamespace(coming=lambda: [], landings=lambda: [], inside=lambda units: 0.0, menace=lambda e: 0.0,
                            is_drop=lambda group: False, brings=lambda e: False, goal=lambda group: None, on_unit_destroyed=lambda tag: None)
 
+# bot/cannon_nest.py in a game without cannons beside us.
+NO_NEST = SimpleNamespace(covers=lambda spot: False, sheltered=lambda enemy: False, storming=False, place=lambda: None)
+
 # bot/shipwatch.py in a game without Battlecruisers.
 NO_SHIPS = SimpleNamespace(known=lambda: 0, wanted=lambda: 0, short=lambda: 0, void_rays=lambda: 0, meeting=lambda: None,
                            ships=lambda enemies: set(), prey=frozenset(), fights=0)

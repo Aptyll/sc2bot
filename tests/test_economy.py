@@ -94,7 +94,7 @@ def test_close_patches_fill_first_and_third_probes_go_far():
 
     nexus = Spot((0, 0))
     eco = economy([])
-    eco.unsafe_bases, eco.raided = set(), set()
+    eco.unsafe_bases, eco.raided, eco.under_guns = set(), set(), set()
     eco._minerals = {1: Point2((6, 0)), 2: Point2((7, 0))}   # patch 1 is closer
     eco._base_of_patch = dict.fromkeys(eco._minerals, nexus)
     order = []
@@ -128,26 +128,49 @@ def test_a_probe_that_waits_for_its_gas_building_goes_back_to_work():
     assert on_gas.sent == []
 
 
+class Group(list):
+    ready = property(lambda self: self)
+
+    def tags_not_in(self, tags):
+        return Group(n for n in self if n.tag not in tags)
+
+    def closer_than(self, d, thing):
+        return Group(n for n in self if n.position.distance_to(thing.position) < d)
+
+    def closest_to(self, thing):
+        return min(self, key=lambda n: n.position.distance_to(thing.position))
+
+    def closest_distance_to(self, thing):
+        return min(n.position.distance_to(thing.position) for n in self)
+
+
+def works_at(nexuses, fields=(), under_guns=()):
+    """Which mineral fields (tags from 0 on) and which geysers (99, at (0, 0)) get probes."""
+    def thing(tag, at, **kw):
+        at = Point2(at)
+        return SimpleNamespace(tag=tag, position=at, distance_to=lambda o: at.distance_to(o.position), **kw)
+
+    eco, seen = economy([]), []
+    eco._target_cache, eco._points, eco.unsafe_bases, eco.closed, eco.under_guns = {}, {}, set(), set(), set(under_guns)
+    eco.bot.townhalls = Group(thing(i, p) for i, p in enumerate(nexuses))
+    eco.bot.mineral_field = Group(thing(i, p) for i, p in enumerate(fields))
+    eco.bot.gas_buildings = Group([thing(99, (0, 0), vespene_contents=900)])
+    eco.bot.natural = Point2((40, 0))
+    eco._balance_gas, eco._rebalance_oversaturation, eco._tell = seen.append, lambda: None, lambda workers, gas: None
+    eco.step()
+    return list(eco._base_of_patch), list(seen[0])
+
+
 def test_nobody_takes_gas_where_no_nexus_stands_yet():
     """Assimilators of a new base start before its nexus is done."""
-    class Group(list):
-        ready = property(lambda self: self)
+    assert works_at([(7, 0)]) == ([], [99])
+    assert works_at([(30, 0)]) == ([], [])
+    assert works_at([]) == ([], [])
 
-        def tags_not_in(self, tags):
-            return Group(n for n in self if n.tag not in tags)
 
-        def closest_distance_to(self, thing):
-            return min(n.position.distance_to(thing.position) for n in self)
-
-    def gas_at(*nexuses):
-        eco, seen = economy([]), []
-        eco._target_cache, eco._points, eco.unsafe_bases, eco.closed = {}, {}, set(), set()
-        eco.bot.townhalls, eco.bot.mineral_field = Group(SimpleNamespace(tag=i, position=Point2(p)) for i, p in enumerate(nexuses)), []
-        eco.bot.gas_buildings = Group([SimpleNamespace(tag=99, position=Point2((0, 0)), vespene_contents=900)])
-        eco._balance_gas, eco._rebalance_oversaturation, eco._tell = seen.append, lambda: None, lambda workers, gas: None
-        eco.step()
-        return list(seen[0])
-
-    assert gas_at((7, 0)) == [99]
-    assert gas_at((30, 0)) == []
-    assert gas_at() == []
+def test_nobody_works_where_their_cannons_reach():
+    """Three cannons in our main: one probe died every five seconds while it mined."""
+    fields = [(13, 2), (13, -2), (47, 0)]            # two at our only nexus, one at the place of our next base
+    assert works_at([(7, 0)], fields) == ([0, 1], [99])
+    assert works_at([(7, 0)], fields, under_guns=[1]) == ([0], [99])
+    assert works_at([(7, 0)], fields, under_guns=[0, 1, 99]) == ([2], [])        # the long way is better than none

@@ -58,6 +58,7 @@ class Economy:
         self.unsafe_bases: set[int] = set()    # nexus tags the army is not holding: probes work elsewhere
         self.closed: set[int] = set()          # nexus tags whose mineral line is being shot up (bot/probe_safety.py)
         self.raided: set[int] = set()          # nexus tags with a weak raider: the probes stay, nobody new goes there
+        self.under_guns: set[int] = set()      # mineral fields and geysers in the reach of their cannons (bot/cannon_nest.py)
         self.refill_gas_until = 0.0            # probes that ran away were taken off gas: fill the geysers up again
         self.gas_workers_wanted = config.WORKERS_PER_GAS
         self.speed_mine_commands = 0           # for measuring "worker APM"
@@ -165,8 +166,11 @@ class Economy:
             if not nexuses:
                 break
             n = nexuses.closest_to(m)
-            if n.distance_to(m) < 10:
+            if n.distance_to(m) < 10 and m.tag not in self.under_guns:
                 self._base_of_patch[m.tag] = n
+        if self.under_guns and nexuses and not self._base_of_patch and bot.natural is not None:
+            # Their cannons reach every field we have. The long way from those of our next base still brings a third.
+            self._base_of_patch = {m.tag: nexuses.closest_to(m) for m in bot.mineral_field.closer_than(10, bot.natural)}
         for tag, n in self._base_of_patch.items():
             m = self._minerals[tag]
             key = (tag, n.tag)
@@ -182,7 +186,7 @@ class Economy:
                 del self.patch_of[w]
         # Only where a nexus takes it: not at a base that was given up, or whose nexus is gone or not done yet.
         gas = {g.tag: g for g in bot.gas_buildings.ready
-               if g.vespene_contents > 0 and nexuses and nexuses.closest_distance_to(g) < 12}
+               if g.vespene_contents > 0 and g.tag not in self.under_guns and nexuses and nexuses.closest_distance_to(g) < 12}
         for w, g in list(self.gas_of.items()):
             if g not in gas:
                 del self.gas_of[w]
@@ -246,7 +250,7 @@ class Economy:
         if not self._base_of_patch:
             return None
         counts = self._patch_counts()
-        crowded = (config.WORKERS_PER_PATCH + 3,) if self.unsafe_bases else ()  # crowded beats dead
+        crowded = (config.WORKERS_PER_PATCH + 3,) if self.unsafe_bases or self.under_guns else ()  # crowded beats dead
         quiet = [t for t, n in self._base_of_patch.items() if n.tag not in self.raided] or list(self._base_of_patch)
         safe = {n.tag for n in {n.tag: n for n in self._base_of_patch.values()}.values() if self._way_is_safe(pos, n)}
         # A full base is better than a walk past raiders to one with room.

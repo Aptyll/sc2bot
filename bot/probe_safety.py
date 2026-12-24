@@ -554,9 +554,10 @@ class ProbeSafety:
 
     def _beatable(self, close: list[Unit]) -> list[Unit] | None:
         """Everyone the probes would have to fight there, or None if probes should keep their hands off."""
+        nest = self.bot.army.rush.nest
         foes = [u for u in self._armed if min(u.distance_to(c) for c in close) < config.STAND_ALL_WITHIN]
         for u in foes:
-            if u.is_flying or not u.can_be_attacked or u.type_id in SPLASH or u.is_structure:
+            if u.is_flying or not u.can_be_attacked or u.type_id in SPLASH or u.is_structure or nest.covers(u.position):
                 return None
         healers = self.bot.enemy_units.of_type(U.MEDIVAC) if foes else ()
         return None if any(m.distance_to(u) < 8 for m in healers for u in foes) else foes

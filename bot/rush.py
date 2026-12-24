@@ -32,6 +32,7 @@ from sc2.units import Units
 from bot import config, locusts
 from bot.build_read import WORKERS, Signal
 from bot.bunker_watch import BunkerWatch, bunker_crew
+from bot.cannon_nest import CannonNest
 from bot.cannon_watch import CannonWatch
 from bot.combat import Side, strength_ratio
 from bot.per_step import per_step
@@ -185,6 +186,7 @@ class RushDefense:
         self._biters: dict[int, float] = {}   # enemy workers that hit one of ours, and when they last did
         self._bitten: dict[int, float] = {}   # hit points of our probes that have an enemy worker next to them
         self.cannons = CannonWatch(self)
+        self.nest = CannonNest(self)
         self.bunkers = BunkerWatch(self)
 
     @property
@@ -197,6 +199,7 @@ class RushDefense:
         self._guns = self._find_guns()
         self._proxy = self.foothold() if config.RUSH_DEFENSE and self.bot.time < config.CLEAR_UNTIL else None
         self.cannons.step()
+        self.nest.look(threats)
         if not self.early:
             self.beaten = False
             return
@@ -488,7 +491,11 @@ class RushDefense:
         one, and each of them died to three cannons there.
         """
         bot = self.bot
-        if not threats and self.cannons.units_go(army):
+        if (not threats or self.nest.storming or self.cannons.among_themselves(threats, army)) and self.cannons.units_go(army):
+            return True
+        spot = self.nest.place()
+        if spot is not None and not threats:
+            self.nest.hold(army, spot)
             return True
         if not self._guns or not self.early or threats or not bot.townhalls:
             return False
@@ -516,7 +523,7 @@ class RushDefense:
         them fight there once the attackers come in.
         """
         bot = self.bot
-        ground = threats.filter(lambda e: not e.is_flying)
+        ground = threats.filter(lambda e: not e.is_flying and not self.nest.covers(e.position))
         if not self.early or not ground or not bot.townhalls or not self._melee(threats):
             if self.grouped and self.early and bot.time - self._fight_at < config.RUSH_LINGER:
                 return True  # out of sight for a moment: everyone goes on with their last order
@@ -533,7 +540,8 @@ class RushDefense:
         self._base = base.tag
         ratio = strength_ratio(side, theirs)
         was = self.grouped
-        self.grouped = group_up(ratio, was) and group_up(ratio, was, self._everybody(army, foes))
+        self.grouped = (group_up(ratio, was) and group_up(ratio, was, self._everybody(army, foes))
+                        and not self.nest.covers(self._stand_at(base)))
         if not self.grouped:
             self._stop()
             return False
@@ -697,7 +705,7 @@ class RushDefense:
         bot = self.bot
         return [e for e in bot.enemy_units.of_type(WORKERS)
                 if bot.time - self._biters.get(e.tag, -999.0) < config.BITER_MEMORY
-                and bot.townhalls.closest_distance_to(e) < config.BITER_REACH]
+                and bot.townhalls.closest_distance_to(e) < config.BITER_REACH and not self.nest.covers(e.position)]
 
     def _beside_us(self, s: Unit) -> bool:
         """Next to one of our bases, or to the place of our natural while there is no nexus."""
