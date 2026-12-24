@@ -92,7 +92,6 @@ class Response:
     extra_gateways: int = 0
     pull_workers: bool = False
     rushed: bool = False                       # units are coming before our first stalker: gateways before anything else
-    rush_eta: float | None = None              # game time at which the attackers we have seen can be at our natural
     mix: dict = field(default_factory=lambda: dict(config.DEFAULT_MIX))
 
 

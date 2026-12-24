@@ -228,7 +228,6 @@ PICKET_MIN_ARMY = 12 if GATHER else 4              # main army keeps at least th
 MAX_PICKETS = 3
 PICKET_FLEE_RATIO = 1.2           # a picket leaves when the enemy near it is worth this much more
 FORMATION_SPACING = 1.7           # spacing between units in the idle formation (splash: tanks, banelings, storms)
-RUSH_ETA_UNTIL = 6 * 60           # Response.rush_eta is only worked out before this
 INCOMING_RADIUS = 45.0            # an enemy army seen this close to our bases, and closing, is a push
 
 ALARM_SECONDS = 6.0               # lookouts called home by an attack stay this long after it was last seen

@@ -42,9 +42,9 @@ away within 60 s (mean of the 7 ladder maps).
 | Early roaches | Warren started by 2:35 | |
 | One base | None at the natural at 2:10. A base with gas and one or two production buildings gets until 2:45, if the scout has been back inside | Players who expand late |
 
-Two things follow from an early read: the first nexus waits until 1:22 at most while no production of theirs has been seen
-(it is due at 1:10, and the read of hidden gateways came 3 s too late), and `response.rush_eta` says when a group
-that is on its way can reach our natural.
+Our natural follows from it. The first nexus waits until 1:22 at most while no production of theirs has been seen (it is
+due at 1:10, and the read of hidden gateways came 3 s too late). If hidden production turns up while the nexus is less
+than 60% done, it is cancelled and comes back later.
 
 ## Phoenix scouts
 

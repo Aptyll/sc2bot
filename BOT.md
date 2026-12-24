@@ -7,7 +7,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | --- | --- |
 | `bot/economy.py` | Assigns every probe its own patch (2 per patch, 3 per gas), perfect opening split, rebalances oversaturation, and **speed mining**. |
 | `bot/prism.py` | **Warp prism worker transfers** to each new base. |
-| `bot/scouting.py` | Remembers every enemy unit/structure seen, finds their army (biggest recent group), an incoming push, when it can arrive (`rush_eta`), and siege units near our bases. |
+| `bot/scouting.py` | Remembers every enemy unit/structure seen, finds their army (biggest recent group), an incoming push, and siege units near our bases. |
 | `bot/early_scout.py` | **The probe scout until 4:40:** leaves with the first pylon, tours their main without crossing the mining lanes, backs off before anything can hit it, and goes back in when a rush would show. A second probe searches our half of the map when their main looks too empty. See `research/early-scouting.md`. |
 | `bot/split.py`, `bot/posts.py` | **Army position between fights:** two halves at our two outermost bases when we are ahead, together between them when not. |
 | `bot/rovers.py` | **Roaming stalkers** for vision of the middle, left and right, with a blink escape. |

@@ -193,7 +193,6 @@ class Scouting:
         snapshot = self.snapshot()
         snapshot.remembered = set(self._remembered)
         self.read = read_build(snapshot)
-        self.read.response.rush_eta = self.rush_eta()
         # A read that depends on what we can see right now flapped on and off every few seconds.
         # Once seen, keep it: a timing attack or air tech does not go away because we look away.
         self._remembered |= self.read.signals & STICKY_SIGNALS
@@ -364,34 +363,6 @@ class Scouting:
         if prev is not None and dist > prev + 2 and dist > 25:
             return None  # moving away
         return base.position
-
-    def rush_eta(self) -> float | None:
-        """When the enemy group we last saw on its way can be at our natural. None if none is on its way.
-
-        Early game only (config.RUSH_ETA_UNTIL). A group counts once it is worth 150 (6 zerglings, 3 marines) and
-        well outside their own bases. Ground distance, at the speed of its fastest common unit.
-        """
-        bot = self.bot
-        now = bot.time
-        natural = getattr(bot, "natural", None)
-        if now > config.RUSH_ETA_UNTIL or natural is None or self.enemy_main is None or self.scout.walk is None:
-            return None
-        homes = [p for p in (self.enemy_main, self.enemy_natural()) if p is not None]
-        away = [s for s in self.units.values()
-                if s.type_id not in WORKERS and s.type_id not in NOT_ARMY and now - s.last_seen <= 12.0
-                and min(s.position.distance_to(h) for h in homes) > 22]
-        if sum(s.value for s in away) < 150:
-            return None
-        steps = self.scout.distances(natural)
-        etas = []
-        for s in away:
-            d = steps[int(s.position.y), int(s.position.x)]
-            data = bot.game_data.units.get(s.type_id.value)
-            speed = 1.4 * data._proto.movement_speed if data is not None else 0.0
-            if d >= 0 and speed > 0:
-                etas.append(s.last_seen + 1.1 * float(d) / speed)  # a diagonal step is longer than a straight one
-        etas.sort()
-        return etas[len(etas) // 4] if etas else None  # the first quarter has arrived: not one lone runner
 
     def siege_threats(self, radius: float = 26.0) -> list[Sighting]:
         """Siege units (tanks, liberator zones, lurkers, swarm hosts...) seen near our bases: a contain."""
