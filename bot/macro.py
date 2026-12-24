@@ -243,9 +243,8 @@ class Macro:
                     break
 
     def charge_time(self) -> float:
-        """Right after Blink against Protoss, where zealots are most of the army (bot/pvp.py)."""
         plan = self.bot.pvp
-        return 0.0 if plan is not None and not plan.air else config.CHARGE_TIME
+        return config.PVP_CHARGE_TIME if plan is not None and not plan.air else config.CHARGE_TIME
 
     def blink_wanted(self) -> bool:
         """Blink not started yet, and enough army standing to spend 300/250 on it."""
@@ -286,17 +285,19 @@ class Macro:
         return self.bot.units(U.IMMORTAL).amount + self.bot.already_pending(U.IMMORTAL)
 
     def immortal_due(self) -> bool:
-        """Against Protoss: a robotics facility stands idle because the money for the next immortal isn't there."""
+        """Against Protoss: a robotics facility is free, or will be in a moment. The money for the next immortal comes first."""
         bot = self.bot
-        return (bot.pvp is not None and bool(bot.structures(U.ROBOTICSFACILITY).ready.idle) and bot.supply_left >= 4
-                and self.robo_unit_wanted() is U.IMMORTAL and not self.losing_early())
+        if bot.pvp is None or bot.supply_left < 4 or self.robo_unit_wanted() is not U.IMMORTAL or self.losing_early():
+            return False
+        return any(r.is_idle or r.orders[0].progress > config.PVP_SAVE_AHEAD for r in bot.structures(U.ROBOTICSFACILITY).ready)
 
     def train_robo(self) -> None:
         bot = self.bot
         resp = bot.scouting.read.response
         self._observers_wanted = 2 if resp.need_detection else 1
-        # Against Protoss an immortal comes before the observer (unless something cloaked is about) and a few before the prism.
-        observer_first = bot.pvp is None or resp.need_detection or self.immortals() >= 1
+        # Against Protoss an immortal comes before the observer, unless something cloaked is about or the money for the
+        # immortal isn't there yet. A few come before the prism.
+        observer_first = bot.pvp is None or resp.need_detection or self.immortals() >= 1 or not bot.can_afford(U.IMMORTAL)
         prism_first = bot.pvp is None or self.immortals() >= min(config.PVP_PRISM_FROM_IMMORTALS, bot.pvp.immortals)
         for robo in bot.structures(U.ROBOTICSFACILITY).ready.idle:
             observers = bot.units({U.OBSERVER, U.OBSERVERSIEGEMODE}).amount + bot.already_pending(U.OBSERVER)
@@ -518,8 +519,9 @@ class Macro:
                 and self.upgrade_state(Up.BLINKTECH) > 0  # Blink first: stalkers are the core
                 and self.spare(0, config.SPARE_GAS)):
             wants.append((U.TEMPLARARCHIVE, 1))
-        if (bot.pvp is not None and bot.pvp.archons and t > config.PVP_ARCHIVE_TIME and self.bases >= 3
-                and not self.under_threat() and self.upgrade_state(Up.CHARGE) > 0):
+        # Only from gas that piles up: stalkers and immortals come first.
+        if (bot.pvp is not None and bot.pvp.archons and self.bases >= 3 and not self.under_threat()
+                and self.upgrade_state(Up.BLINKTECH) > 0 and self.spare(0, config.SPARE_GAS)):
             wants.append((U.TEMPLARARCHIVE, 1))
         wants.append((U.GATEWAY, gates))
         if config.LATE_TECH and t > config.LATE_TECH_TIME and self.bases >= 3:

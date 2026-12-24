@@ -9,7 +9,7 @@ from bot.army import Army
 
 GROUND_ARMY = Counter({U.STALKER: 12, U.IMMORTAL: 4, U.ZEALOT: 6})
 AIR_ARMY = Counter({U.VOIDRAY: 5, U.CARRIER: 1, U.STALKER: 3})
-LATE = 9 * 60
+LATE = config.PVP_LATE_FROM
 
 
 def plan(units=None, structures=None, time=LATE, bases=4, had=None):
@@ -23,10 +23,10 @@ def test_robos_come_one_by_one():
     assert plan(time=config.PVP_SECOND_ROBO_TIME, bases=3).robos == 2
 
 
-def test_zealots_are_the_body_of_the_army():
-    assert not plan(time=config.PVP_ZEALOTS_FROM - 1).mix       # early on the build read decides
-    mix = plan(GROUND_ARMY).mix
-    assert mix["zealot"] > mix["stalker"] > 0.2                 # some stalkers stay: scouting, guards, a few flyers
+def test_the_army_changes_once_supply_is_nearly_full():
+    early, late = plan(GROUND_ARMY, time=config.PVP_LATE_FROM - 1), plan(GROUND_ARMY)
+    assert not early.mix and early.archons == 0 and early.immortals == config.PVP_IMMORTALS     # stalkers and immortals
+    assert late.archons == config.PVP_ARCHONS and late.mix["stalker"] >= late.mix["zealot"] > 0.3
 
 
 def test_nothing_seen_is_a_ground_army():
@@ -65,17 +65,33 @@ def test_memory_keeps_the_biggest_look_for_a_while():
     assert m.peak()[U.STALKER] <= 2 and m.peak()[U.ZEALOT] == 3
 
 
-@pytest.mark.parametrize("have, used, room", [(10, 196, True), (6, 196, False), (6, 180, True), (0, 170, False)])
-def test_supply_stays_free_for_the_next_immortals(have, used, room):
+class Group(list):
+    """As much of python-sc2's Units as these tests need."""
+
+    @property
+    def amount(self):
+        return len(self)
+
+
+@pytest.mark.parametrize("have, robos, used, room", [
+    (10, 2, 196, True),        # all there: nothing to keep free
+    (6, 2, 196, False),
+    (6, 2, 180, True),
+    (0, 2, 180, True),         # never more than two robos can fill soon
+    (0, 2, 184, False),
+    (0, 1, 188, True),
+])
+def test_supply_stays_free_for_the_next_immortals(have, robos, used, room):
     army = Army.__new__(Army)
-    army.bot = SimpleNamespace(supply_used=used, midgame=SimpleNamespace(templar=False), structures=lambda t: SimpleNamespace(ready=[1]),
+    army.bot = SimpleNamespace(supply_used=used, midgame=SimpleNamespace(templar=False),
+                               structures=lambda t: SimpleNamespace(ready=Group([1] * robos if t is U.ROBOTICSFACILITY else [])),
                                pvp=plan(GROUND_ARMY), macro=SimpleNamespace(immortals=lambda: have), vespene=0)
     assert army._leaves_room(U.ZEALOT) is room
 
 
 def test_no_room_is_kept_without_a_plan_or_a_robo():
     army = Army.__new__(Army)
-    army.bot = SimpleNamespace(supply_used=196, midgame=SimpleNamespace(templar=False), structures=lambda t: SimpleNamespace(ready=[]),
+    army.bot = SimpleNamespace(supply_used=196, midgame=SimpleNamespace(templar=False), structures=lambda t: SimpleNamespace(ready=Group()),
                                pvp=plan(GROUND_ARMY), macro=SimpleNamespace(immortals=lambda: 0), vespene=0)
     assert army._leaves_room(U.ZEALOT)
     army.bot.pvp = None

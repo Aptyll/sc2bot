@@ -1307,9 +1307,10 @@ class Army:
     def immortal_supply(self) -> int:
         """The same for the immortals against Protoss: gateways fill the last supply long before two robos do."""
         plan = self.bot.pvp
-        if plan is None or not self.bot.structures(U.ROBOTICSFACILITY).ready:
+        if plan is None:
             return 0
-        return int(4 * max(0, plan.immortals - self.bot.macro.immortals()))
+        robos = self.bot.structures(U.ROBOTICSFACILITY).ready.amount
+        return int(4 * min(2 * robos, max(0, plan.immortals - self.bot.macro.immortals())))
 
     def _leaves_room(self, t: U) -> bool:
         return t == U.HIGHTEMPLAR or 200 - self.bot.supply_used - 2 >= self.held_supply() + self.immortal_supply()

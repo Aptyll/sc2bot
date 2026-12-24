@@ -1,15 +1,16 @@
-"""Which army we build against Protoss: immortals in front of charging zealots, with a few Blink stalkers.
+"""Which army we build against Protoss: immortals next to the Blink stalkers, from the first robotics facility on.
 
 In our seven ladder losses to Protoss (up to 2026-12-24) enemy immortals did half of all the killing, 113,000 of
 225,000 resources. We met them with 40 to 46 stalkers and no more than one immortal: stalkers are armored, and an
 immortal does 50 instead of 20 damage to armored units. We were ahead in probes and army value in most of those games.
-Staged fights at equal cost say the same (research/pvp-army.md).
+Staged fights at equal supply say the same (research/pvp-army.md).
 
 - A robotics facility goes up before the third gateway, a second one after the third nexus starts, and both train
   immortals without a break. Supply for the next ones is kept free: stalkers used to fill all 200 by 9:30.
-- Zealots, not stalkers, take the minerals that are left. They are not armored, so immortals waste their shots on them.
-- Stalkers stay for what the others can't do: shoot up, guard the mineral line, scout.
-- When their army is in the air, immortals and zealots can't hit it: back to the stalker army.
+- Stalkers stay the body of the army until supply is nearly full.
+- From then on losses are replaced by the best army for 200 supply we found: fewer stalkers, charging zealots in
+  front (not armored, so immortals waste their shots on them) and archons from the gas that piles up.
+- When their army is in the air, immortals and zealots can't hit it: the stalker army instead.
 
 Pure logic (no game connection), so it is unit tested. bot/macro.py and bot/army.py act on the plan.
 """
@@ -86,5 +87,6 @@ def plan(time: float, bases: int, units: Counter, structures: Counter, had: PvpP
         robos = 1
     if time >= config.PVP_SECOND_ROBO_TIME and bases >= 3:
         robos = 2
-    mix = dict(config.PVP_MIX) if time >= config.PVP_ZEALOTS_FROM else {}
-    return PvpPlan(robos=robos, immortals=config.PVP_IMMORTALS, archons=config.PVP_ARCHONS, mix=mix)
+    late = time >= config.PVP_LATE_FROM
+    return PvpPlan(robos=robos, immortals=config.PVP_IMMORTALS, archons=config.PVP_ARCHONS if late else 0,
+                   mix=dict(config.PVP_MIX) if late else {})
