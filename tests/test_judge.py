@@ -442,6 +442,48 @@ def test_losing_units_to_something_it_cannot_see_it_leaves():
     assert judge.leaving("strike", ours[4:])
 
 
+class Fort(FakeUnit):
+    """A Planetary Fortress."""
+    is_structure, movement_speed, radius, shield = True, 0.0, 2.75, 0
+    health_max, shield_max = 1500, 0
+
+    def __init__(self, tag, x, y, health=1500):
+        super().__init__(tag, x, y, False)
+        self.type_id, self.health = U.PLANETARYFORTRESS, health
+
+
+def test_a_fortress_alone_is_an_enemy_we_can_see():
+    # Ephemeron, 14:02 and 14:27: 35 units turned around in front of one that had 238 of its 1,500 health left.
+    ours = crowd(20, 40, 40, True)
+    judge, bot = judge_with(ours, [])
+    fort = Fort(100, 54, 42)
+    bot.enemy_structures = [fort]
+    assert judge.look("strike", ours).way is Way.CLOSE_IN
+    bot.time += 6
+    bot.units.tags, fort.health = {u.tag for u in ours[4:]}, 500        # four fell
+    assert judge.look("strike", ours[4:]).way is Way.CLOSE_IN
+    few = crowd(3, 44, 40, True)
+    judge, bot = judge_with(few, [])
+    bot.enemy_structures = [fort]
+    fort.health = 1500
+    assert judge.look("strike", few).way is Way.LEAVE
+    far = crowd(20, 20, 40, True)
+    judge, bot = judge_with(far, [])
+    bot.enemy_structures = [fort]
+    assert judge.look("strike", far) is None        # it doesn't reach us there
+
+
+def test_the_part_of_a_fortress_we_shot_away_counts():
+    judge, bot = judge_with([], [])
+    fort = Fort(100, 54, 42, health=600)
+    bot.enemy_structures = [fort]
+    assert abs(judge.damage_done() - 0.6 * 175) < 1
+    fort.health = 0         # out of sight
+    assert abs(judge.damage_done() - 0.6 * 175) < 1
+    bot.enemy_structures = []       # gone: from here on it is in the score of the game
+    assert judge.damage_done() == 0
+
+
 def test_nobody_left_in_the_fight_is_no_error():
     """The last one that fought died, everyone else was on the way to the meeting point: that was an average of no
     positions, and the army played on without the judge, regrouping and recalls."""

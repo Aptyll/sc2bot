@@ -70,6 +70,29 @@ def test_a_raid_gets_a_guard_and_a_real_attack_everyone():
     assert guard_need(raid=4000, there=0, army=9000) is None
 
 
+def test_the_guard_goes_home_before_it_fights():
+    """12 units called back from the enemy's base against 40 zerglings stood there for 75 more seconds, in every fight around them."""
+    class Group(list):
+        tags = property(lambda self: {u.tag for u in self})
+
+        def closer_than(self, d, p):
+            return Group(u for u in self if u.position.distance_to(p) < d)
+
+        def tags_not_in(self, tags):
+            return Group(u for u in self if u.tag not in tags)
+
+    raid, asked, walking = Point2((10, 10)), [], []
+    here, far = [Group(NS(tag=i, position=Point2((x + i, 10))) for i in tags) for x, tags in ((20, (1, 2)), (120, (3, 4, 5)))]
+    halls = NS(closest_to=lambda p: NS(position=Point2((8, 8))))
+    army = NS(
+        bot=NS(townhalls=halls, already_pending_upgrade=lambda up: 1), units=lambda: Group([*here, *far]),
+        enemy_fighters=lambda: [], _pull_back=lambda units, enemies, spot, blink: walking.append((units.tags, spot)),
+        recall=NS(bring=lambda name, group, base, *a, **k: asked.append(group.tags) or {3}))
+    assert Army._send_home(army, Group([*here, *far]), raid, True, 500.0).tags == {1, 2}       # they are there, and fight
+    assert asked == [{3, 4, 5}]
+    assert walking == [({4, 5}, raid)]      # the nexus takes care of 3
+
+
 class _Field:
     """Just enough of a game for Strike's choice of target."""
 
@@ -107,7 +130,7 @@ def _army(out: int, stalkers: int, sentries: int):
     everyone += [_Unit(100 + i, U.SENTRY) for i in range(sentries)]
     bot = NS(state=NS(upgrades=set()), pvp=None, templar=NS(busy=lambda u: False))
     army = NS(bot=bot, detached={i: "strike" for i in range(out)}, posts=NS(active=False),
-              units=lambda: Units(everyone, bot), rally_point=lambda: Point2((0, 0)))
+              units=lambda: Units(everyone, bot), rally_point=lambda: Point2((0, 0)), flak=NS(keep=lambda home, most: set()))
     return Strike(army)
 
 

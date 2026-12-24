@@ -48,6 +48,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/rush.py` | **Early rushes, until 6:30:** compares both armies by damage and hit points, buys units before anything else while weaker, fights zerglings and zealots as one group with the probes, then kills enemy buildings on our side of the map. See `research/early-rushes.md`. |
 | `bot/worm.py` | **Nydus worms at our bases:** the closest units shoot one before it opens (14 seconds), probes help only when no units are near. Off with `BULWARK_WORMS=0`. |
 | `bot/spies.py` | **Spies above our bases:** while nobody attacks, up to three close stalkers walk over and shoot overlords, overseers, changelings and visible observers, then go back. Off with `BULWARK_SPIES=0`. |
+| `bot/flak.py` | **Flyers over our probes:** counts only units that can shoot up. The gateways make Stalkers next to the base that is hit until that is enough, some come back from an attack, and once flyers were here, Stalkers stay home. Off with `BULWARK_FLAK=0`. |
 | `bot/early_positions.py` | Where the first units stand until 6:30: an arc behind the natural's opening, plus a stalker by the main minerals against reapers, oracles and drops, helped by every stalker that is next to the intruder. Predicts where a reaper enters. See research/early-attacks.md. |
 
 ## Game plan
@@ -116,6 +117,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   real terrain. Clearly stronger, everyone goes in and nobody steps back. About even, stalkers keep their distance while they reload. Weaker,
   everyone leaves together, shooting on the way, to one base; at our own bases nobody runs. After leaving, attacks go somewhere else for 90 s.
   Away from home with more than about 1.4 times what they have there, an even trade is good enough to stay (`BULWARK_JUDGE_LEAD`).
+  A Planetary Fortress, bunkers, cannons and spines are part of that fight, also without units beside them; the workers that repair
+  them are shot first (`BULWARK_FORTS`).
   At full supply, with money banked and more bases than they have, even a losing trade is good enough if our gateways replace it within a
   minute and what is left of them can't finish us (`BULWARK_BANK_PAYS`).
   Their units out of sight count too, if we saw them in the last two minutes and they had the time to walk there.
@@ -147,8 +150,9 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   bigger than ours just because we are maxed and rich. Results: [research/mid-game-strikes.md](research/mid-game-strikes.md).
 - **Using a lead** (2026-12-24, `BULWARK_LEAD=0` turns it off): near full supply and with 1.4 times our guess of their army,
   nearly everyone attacks (a big bank lowers that). The guess is every army unit we saw and did not see die. Before 10:00 a
-  strike needs a recent look at their army. A raid at home gets just enough units back instead of the whole attack. An army that is
-  busy with our attack does not count for a raid (`BULWARK_FOUGHT`).
+  strike needs a recent look at their army. A raid at home gets just enough units back instead of the whole attack; they go
+  straight home and don't fight on the way, or a nexus recalls them (`BULWARK_GUARD_GOES_HOME`). An army that is busy with our
+  attack does not count for a raid (`BULWARK_FOUGHT`).
   Against next to nothing we finish the game: bases first, then every building, phoenixes for the ones that fly.
   When the game is won and a strike is out, it takes the closest base next, and the units at home take another one as a second
   group, if they alone are 1.5 times their whole army (`BULWARK_FINISH_TOGETHER=0`).

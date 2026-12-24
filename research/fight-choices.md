@@ -75,6 +75,9 @@ group for an army 118 times instead of 170. That is the rule now.
   Units seen near a group in the last 20 seconds count for it: of 482 small groups near our bases (63 ladder games) 138 were the front of an army 10
   seconds later. That rule recognises 85 of them and takes 18 of the 344 raids for an army. With 12 seconds and half the distance it was 40 and 2.
 
+- **Once they are upon us, everybody fights** (`BULWARK_UPON_US`). We don't walk out of our bases to an even fight: below a score of 0.4 the army waits at the base they come for.
+  That "no" ends when an enemy stands within 15 of half of the army. See "Walking back while the front row fights" below.
+
 Switches: `BULWARK_JUDGE=0`, `BULWARK_ANSWER=0`, `BULWARK_JOIN=0`. The bars are the `JUDGE_*` numbers in `bot/config.py`.
 
 ## How it was tested
@@ -249,3 +252,45 @@ average of two to six rounds (theirs in brackets if any was left; one round diff
 - **Running into stimmed Marines is wrong** unless we have twice their army, and even then it gains nothing. The bot starts with its distance and goes in only late, so it loses little by it.
 - An army worth 10% more than such a push loses everything and leaves them a third. Only Colossi changed that.
 - **Looked at and dropped:** counting a fight 20 to 25 cells from our bases as one at home. 26 ladder fights there went 0.60 worse than their score (standard error 0.20), like all others away from home.
+
+## Bases with a Planetary Fortress, cannons, bunkers or spines
+
+2026-12-24, a test game on Ephemeron against the computer with double income. At 14:02 a strike of 22 units left a base because of "losses to something we can't see", at 14:27 the
+whole army of 35. Both times the only thing that shot at them was a Planetary Fortress, with 238 and 510 of its 1,500 health left.
+
+- **A lone building was no enemy.** The judge looked for units only. Without one in sight, losing three Stalkers counted as an invisible attacker, and everybody left.
+- **Most of the army stood outside.** With an attack order the first ones stop at the edge of their range and shut the others out: 5 to 10 of 32 units shot at the fortress.
+- **SCVs repair it faster than 20 Stalkers shoot it down.** Ten of them kept it above 1,400 health while 22 Stalkers fired at it. Each SCV dies from three or four shots.
+
+Now (`BULWARK_FORTS=0` for the old rules): buildings that shoot are part of the fight the judge plays out, also alone. The share of one that we shot away counts as killed, because the score of
+the game shows nothing until it falls. Units with nothing else in front of them shoot the workers beside it first, and step closer while they reload when we are clearly stronger.
+
+Staged with the whole bot, a strike of 22 Stalkers (3,850) next to the base, all upgrades on both sides, two games each (script: fort_lab.py in the project files):
+
+| The base | Before | Now |
+| --- | --- | --- |
+| Planetary Fortress, SCVs repair it | gave up twice, lost 525 and 1,050, killed 150 and 250 | fell in both, lost 525 and 700, killed 1,300 |
+| the same with 12 Marines and 3 Marauders | gave up twice, lost 700, killed 975 | fell in both, lost 700, killed 2,275 |
+| two bunkers with 8 Marines | gave up once, 700 lost | fell in both, 525 lost, 15 seconds sooner |
+| four cannons and two batteries | fell, 525 lost | fell 7 to 10 seconds sooner, 350 lost |
+| four spines and two Queens | fell, 350 lost | fell 3 to 4 seconds sooner, 175 and 350 lost |
+| Planetary Fortress with 28 Marines and Marauders and 3 sieged tanks | leaves, about half lost | the same |
+
+Ten Stalkers are too few for a fortress that is being repaired, before and now. They leave, but take ten SCVs with them.
+
+## Walking back while the front row fights
+
+Found by the thread that works on Terran, in every recorded push of its practice opponent (`tools/bio_lab.py`): their army came at us, the judge said "not worth walking out for", and the army's target
+was our base. Units with an enemy within 12 fought, everybody else walked back. At 8:41 that was 32 of 42 units for 3.2 seconds, and after a second of "yes" 14 of 36 for another 4.2.
+
+Now the fight is on as soon as half of the army has an enemy within 15, and for 4 seconds after that. The same three pushes at 8:20 to 9:10, one game each, what stood at 10:20:
+
+| Seed | Before: killed / lost | Our army v theirs | Now: killed / lost | Our army v theirs |
+| --- | --- | --- | --- | --- |
+| 4 | 8,025 / 6,600 | 7,375 v 850 | 7,925 / 6,150 | 7,725 v 775 |
+| 5 | 6,200 / 7,075 | 7,700 v 2,775 | 8,425 / 3,300 | 8,550 v 0 |
+| 6 | 6,150 / 7,700 | 4,500 v 3,525 | 7,950 / 1,975 | 8,175 v 1,725 |
+| All | 20,375 / 21,375 = 0.95 | | 24,300 / 11,425 = **2.13** | |
+
+In home fights out of ladder games it hardly matters, because there we were mostly stronger and the judge said yes anyway: of 9 played on for a minute the army had walked back in 3, and the trade was
+about the same (4.23 killed per lost against 4.11).

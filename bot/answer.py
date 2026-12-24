@@ -31,6 +31,7 @@ from sc2.unit import Unit
 from sc2.units import Units
 
 from bot import config
+from bot.flak import SHOOTERS
 
 if TYPE_CHECKING:
     from bot.army import Army
@@ -95,7 +96,7 @@ def touching_share(ours: np.ndarray, group: np.ndarray, distance: float) -> floa
     return float((gap.min(axis=1) < distance).mean())
 
 
-def _xy(units: Sequence[Unit]) -> np.ndarray:
+def xy(units: Sequence[Unit]) -> np.ndarray:
     return np.array([(u.position.x, u.position.y) for u in units], dtype=float).reshape(-1, 2)
 
 
@@ -124,6 +125,7 @@ class Answered:
     rest: Units
     spot: Point2 | None      # the enemy closest to home in the group the army deals with; None: only raids, stay in position
     target: Point2 | None    # the one of that group closest to the army
+    group: Units | None = None      # that group
 
 
 @dataclass
@@ -160,8 +162,8 @@ class Answer:
         tags = [{e.tag for e in g} for g in groups]
         shared = [len(t & mem.main) for t in tags]
         was_main = shared.index(max(shared)) if max(shared) > 0 else None
-        here = _xy(ours)
-        touching = [touching_share(here, _xy(g), config.ANSWER_CONTACT) for g in groups]
+        here = xy(ours)
+        touching = [touching_share(here, xy(g), config.ANSWER_CONTACT) for g in groups]
         main: int | None = pick_main(values, was_main, touching)
         ours_value = army.value(ours)
         if config.ANSWER_SQUAD_RICH * values[main] <= config.ANSWER_RAID * ours_value:
@@ -174,7 +176,15 @@ class Answer:
         mem.main, mem.main_value, mem.main_seen = tags[main], values[main], now
         rest = self._squads(mem, ours, groups, values, tags, main, values[main], rally)
         group = Units(groups[main], self.bot)
-        return Answered(rest, group.closest_to(home).position, group.closest_to(rest.center if rest else rally).position)
+        if config.FLAK and all(e.is_flying for e in group):
+            # Nobody walks under what he can't hit: 8 Zealots stood below a Banshee for 25 seconds.
+            others = rest.filter(lambda u: u.type_id not in SHOOTERS)
+            if others:
+                army.stay(others, rally, group=key)
+                rest = rest.tags_not_in(others.tags)
+            if not rest:
+                return Answered(rest, None, None)
+        return Answered(rest, group.closest_to(home).position, group.closest_to(rest.center if rest else rally).position, group)
 
     def _same_army(self, ours: Sequence[Unit], main: list[Unit] | None, group: list[Unit], worth: float) -> bool:
         """Not a raid but a part of their army: most of it is out of sight, it stands beside the big group, or the way
@@ -184,7 +194,7 @@ class Answer:
             return True
         if main is None:
             return False
-        a, b = _xy(main), _xy(group)
+        a, b = xy(main), xy(group)
         gap = float(np.hypot(a[:, None, 0] - b[None, :, 0], a[:, None, 1] - b[None, :, 1]).min())
         if gap < config.ANSWER_BESIDE:
             return True
@@ -195,6 +205,8 @@ class Answer:
 
     def total(self, foes: list[Unit], fought: Set[int] = frozenset()) -> float:
         """What these are worth together, with those we saw near them a moment ago, except for the ones being fought."""
+        if not foes:
+            return 0.0
         return sum(self._worth([[foes[i] for i in g] for g in split_groups([e.position for e in foes], config.ANSWER_LINK)],
                                fought))
 
@@ -223,7 +235,7 @@ class Answer:
         rest = {u.tag: u for u in ours}
         busy: set[int] = set()
         if main is not None:
-            foes, here = _xy(groups[main]), _xy(ours)
+            foes, here = xy(groups[main]), xy(ours)
             gap = np.hypot(here[:, None, 0] - foes[None, :, 0], here[:, None, 1] - foes[None, :, 1]).min(axis=1)
             busy = {u.tag for u, d in zip(ours, gap) if d < config.ANSWER_CONTACT}
         budget = squad_budget(army.value(ours), main_value)

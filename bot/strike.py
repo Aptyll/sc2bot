@@ -199,7 +199,7 @@ class Strike:
 
     def _killed(self) -> float:
         sc = self.bot.state.score
-        return sc.killed_value_units + sc.killed_value_structures
+        return sc.killed_value_units + sc.killed_value_structures + self.army.judge.damage_done()
 
     def _bases(self) -> list[Base]:
         bot = self.bot
@@ -422,6 +422,8 @@ class Strike:
         n = group_size(fit.amount, guards.amount, self.pressing, self.units().amount if config.LEAD else 0)
         if self.early:
             n = min(fit.amount, home.amount - len(along) - keep)
+        fit = fit.tags_not_in(self.army.flak.keep(home, home.amount - len(along) - n))
+        n = min(n, fit.amount)
         posts = self.army.posts
         if from_one_post and posts.active:
             halves = [fit.filter(lambda u, g=g: posts.group.get(u.tag) == g) for g in (0, 1)]
@@ -600,7 +602,9 @@ class Strike:
         # One stalker is 15% of an early group, and shots from high ground are no lurkers: it turned back from a won fight.
         if fell > (config.EARLY_BLIND_SHARE if self.early and config.EARLY_HITS else 0.15) * self._start_value:
             seen = [e for e in army.enemy_fighters() if e.can_be_attacked and e.distance_to(middle) < 16]
-            static = bot.enemy_structures.of_type(STATIC_GROUND).closer_than(14, middle)
+            # From the closest of us: the middle of a column in front of a Planetary Fortress is more than 14 away.
+            static = (army.judge.forts(body) if config.FORTS
+                      else bot.enemy_structures.of_type(STATIC_GROUND).closer_than(14, middle))
             if not static and army.value(seen) < fell:
                 return f"we lose units ({fell:.0f}) to something we can't see"
         return None
@@ -737,6 +741,11 @@ class Strike:
         self._trouble = None
         attackers = [e for e in threats if e.type_id not in WORKERS]
         coming = self.bot.scouting.incoming_army()
+        if coming and army.guarded:
+            # The home guard deals with these. 34 units used to turn around with it, for six Mutalisks.
+            where, worth = army.guarded
+            if coming.center.distance_to(where) < config.GUARDED_NEAR and coming.value <= config.GUARDED_VALUE * worth:
+                coming = None
         if not attackers and coming and self.bot.time - coming.last_seen <= 8.0:
             # Their army walks to our bases and slipped past the strike: go back before it arrives, not after.
             home_value = army.value(army.units().tags_not_in(army.detached))

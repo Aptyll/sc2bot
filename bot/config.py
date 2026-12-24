@@ -460,6 +460,8 @@ ENGAGE_RATIO_AWAY = 1.15          # fight away from home only when this much str
 RETREAT_RATIO = 0.8               # leave a fight away from home below this ratio
 ATTACK_SUPPLY = 185               # push out only when (nearly) maxed...
 ATTACK_ARMY_RATIO = 2.0           # ...or with this big an army lead on known enemy units
+RAID_FIRST = _flag("BULWARK_RAID_FIRST", True)    # not while a big raid is at our bases: that attack was called off in the
+                                  # same second and the next one had to wait a minute (all nine in our test logs)
 # Army preservation (bot/combat.py). Ratios are army sizes: 1.0 is an even fight, 2.0 is twice their army.
 GATHER = _flag("BULWARK_GATHER", False)   # off: 18 full games each way showed no gain, see research/army-losses.md
 OPEN_FIGHT_RATIO = 0.9            # go out and fight an attack away from our batteries above this...
@@ -547,6 +549,7 @@ RECALL_FULL = 18                  # stalkers that fit into one cast
 RECALL_FULL_SHARE = 0.75          # cast at once when it takes this share of what could fit...
 RECALL_BUNCH_SECONDS = 1.0        # ...else bunch up first, at most this long (twice as long when nobody chases them)
 RECALL_TOGETHER = 0.6             # nobody chases them: only if it takes this share of the group...
+RECALL_ALONG = 0.25               # a cast for a part of the group takes at most this share of others along
 RECALL_ENOUGH = 1.2               # ...or if those at home are worth this many times the attack with the ones it takes
 # Close in, fight or leave (bot/judge.py): a simulated fight decides. Scores are about log2(killed / lost).
 JUDGE = _flag("BULWARK_JUDGE", True)
@@ -595,6 +598,9 @@ JUDGE_JOIN_STEP = 15.0            # the head steps back this far
 JUDGE_CHECK_SECONDS = 12.0        # a fight that over this long...
 JUDGE_WRONG_SHARE = 0.2           # ...lost this share of the group...
 JUDGE_WRONG_TRADE = 2.0           # ...and this many times what it killed is called off, whatever the simulation says
+FORTS = _flag("BULWARK_FORTS", True)    # a Planetary Fortress, bunkers, cannons or spines are an enemy too, also alone...
+FORT_REACH = 9.0                  # ...from this close to their edge
+FORT_GAP = 1.5                    # clearly stronger, we walk up to this gap while we reload: three rows get into range
 JUDGE_HOT_SECONDS = 90.0          # after leaving a fight, attack somewhere else for this long
 JUDGE_HOT_RADIUS = 22.0
 JUDGE_HOME = 20.0                 # a fight this close to one of our bases is defence: nobody leaves it for another base
@@ -629,6 +635,12 @@ ANSWER_NEAR = 30.0                # ...this close to a group count for it: it ma
 ANSWER_IN_SIGHT = 0.5             # no squad goes to a group of which we see less than this share...
 ANSWER_BESIDE = 15.0              # ...that stands this close to the big one...
 ANSWER_PAST = 25.0                # ...or this close to it on its far side
+# We don't walk out of our bases to an even fight (JUDGE_GO_OUT). But once they are upon us it is on, and everybody fights: with
+# the army's target still behind us, 32 of 42 units walked back to the base while the other 10 met the whole push.
+UPON_US = _flag("BULWARK_UPON_US", True)
+UPON_US_DISTANCE = 15.0           # they are upon us when an enemy is this close...
+UPON_US_SHARE = 0.5               # ...to this share of the army...
+UPON_US_SECONDS = 4.0             # ...or was this many seconds ago
 # Strike (bot/strike.py): from the mid game on we attack their outer bases instead of waiting.
 STRIKE_LEVEL = 2                  # 0 off, 1 one base per trip, 2 keep going with reinforcements
 STRIKE_HOLD_MAXED = _flag("BULWARK_STRIKE_HOLD", True)   # with strikes on, no whole-army attack into a bigger army
@@ -925,8 +937,15 @@ HUNTERS_FROM = 6 * 60
 # instead of 45 stalkers. Measured in staged fights and full games: research/pvp-army.md.
 PVP_ARMY = _flag("BULWARK_PVP_ARMY", True)
 PVP_ROBO_TIME = 230               # at 3:20 we were 3 stalkers short at 5:00 and held a copy of Seraph's attack at 4:35 worse
-PVP_SECOND_ROBO_TIME = 7 * 60 + 30   # and with a third base; at 5:00 it cost 5 stalkers at 6:00, one with chrono boost is enough
+PVP_SECOND_ROBO_TIME = _number("BULWARK_PVP_ROBO2", 6 * 60 + 30)    # and with a third base; at 5:00 it cost 5 stalkers at 6:00,
+                                  # at 7:30 its first unit came when we were nearly full
 PVP_IMMORTALS = 10                # keep this many; supply for the next ones stays free
+# The gateways filled 200 supply by 9:00. In four test games both robotics facilities then stood idle for one to two minutes, on
+# 2,000 minerals, with 22 zealots, 3 to 5 of the 10 immortals and no archon: a full army does not change until somebody fights. So
+# from PVP_LATE_FROM on the gateways leave room for this many units of each robotics facility, this many archons, and the phoenix guards.
+PVP_ROOM = _flag("BULWARK_PVP_ROOM", True)
+PVP_ROOM_PER_ROBO = int(_number("BULWARK_PVP_ROOM_PER_ROBO", 3))
+PVP_ROOM_ARCHONS = 2
 PVP_CHRONO_IMMORTALS = True       # after Blink, before probes
 PVP_SAVE_AHEAD = 0.75             # save for the next immortal once the current one is this far along
 PVP_GAS_COMING = 100              # gas per minute: with less than this nothing waits for the next immortal
@@ -1069,6 +1088,16 @@ GUARD_FROM = 400.0                # while the army is away: attacks on our bases
 GUARD_RATIO = 1.5                 # this much stronger than the attack...
 GUARD_MAX_SHARE = 0.45            # ...unless that takes more than this share of the army: then everyone comes home
 GUARD_STAY = 4.0                  # seconds the guard stays after the last attacker was seen
+GUARD_GOES_HOME = _flag("BULWARK_GUARD_GOES_HOME", True)      # it doesn't fight on its way there...
+GUARD_WALK = 30.0                 # ...before it is this close to the raid...
+GUARD_RECALL_UNITS = 5            # ...and a nexus recalls it if it has at least this many units
+GUARD_HEALTHY = 30.0              # rather a healthy unit from this much further away than one that is nearly dead
+GUARDED_NEAR = 15.0               # the army that seems to come is the raid the guard deals with, if it is this close to it...
+GUARDED_VALUE = 1.25              # ...and worth at most this many times as much
+FLAK = _flag("BULWARK_FLAK", True)        # against flyers over our bases count only units that can shoot up (bot/flak.py)...
+FLAK_NEAR = 25.0                  # ...this close to them; the gateways make Stalkers until that is enough...
+FLAK_WAIT = 3.0                   # ...and after this many seconds some of the units that are away come back too
+FLAK_BREAK = 5.0                  # flyers out of sight for this long: the next ones are a new raid
 FOUGHT_NEAR = 15.0 if _flag("BULWARK_FOUGHT", True) else 0.0     # enemies this close to our attack are in a fight with it...
 FOUGHT_SECONDS = 3.0              # ...if we saw them there this recently
 PRESS_HOME_MIN = 3                # pressing, only this many units stay home (new ones warp in there anyway)...
