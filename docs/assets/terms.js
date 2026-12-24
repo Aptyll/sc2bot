@@ -64,8 +64,9 @@
         const { w, name } = find.get(m[0].toLowerCase());
         if (seen.has(w) || (w.exact && m[0] !== name)) continue;
         seen.add(w);
-        const b = document.createElement("button");
-        b.type = "button";
+        const b = document.createElement("span");   // a real button is a box: a comma after it could start the next line
+        b.setAttribute("role", "button");
+        b.tabIndex = 0;
         b.className = "term";
         b.textContent = m[0];
         b.addEventListener("mouseenter", () => show(b, w));
