@@ -71,8 +71,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 - **Mid game (herO's skeleton, see `research/pro-study/hero.md`):** third nexus ~3:45-4:00,
   twilight once 8 army supply stands (~3:30) and Blink first against every race (Charge from 9:00, against Protoss or with 8 zealots 6:30), forge and +1 weapons ~4:30, gateways scale with
   probes to ~10, robo ~5:30 for an observer and the logistics prism (against Protoss 3:50, for immortals; robo and observer first when a starport tech lab, a very early
-  starport, a dark shrine or an invisible unit is seen), fourth ~7:00, second forge. The two assimilators of a new base start 28 s before
-  its nexus is done (`BULWARK_GAS_AHEAD=0`: after it), because from 6:00 on gas is what the army waits for.
+  starport, a dark shrine or an invisible unit is seen), fourth ~7:00, second forge. From 6:00 on gas is what the army waits for,
+  so the two assimilators of a new base start 28 s before its nexus is done (`BULWARK_GAS_AHEAD=0`: after it).
 - **Natural wall:** pylon at the natural's choke once two gateways are down (~2:05), the third gateway beside
   it (~2:55). Together they leave a way in about 4-5 cells wide. The army waits just behind that gap while
   the natural is the front.

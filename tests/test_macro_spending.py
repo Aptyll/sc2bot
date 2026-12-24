@@ -882,14 +882,13 @@ def test_the_fourth_base_comes_from_minerals_that_buy_no_good_unit():
 
 
 @pytest.mark.parametrize("time, seconds_left, threat, geysers", [
-    (config.THIRD_BASE_GAS, config.GAS_AHEAD - 1, False, 6), (config.THIRD_BASE_GAS, config.GAS_AHEAD + 1, False, 4),
-    (config.THIRD_BASE_GAS - 1, 5, False, 4), (config.THIRD_BASE_GAS, 5, True, 4)])
+    (500, config.GAS_AHEAD - 1, False, 8), (500, config.GAS_AHEAD + 1, False, 6), (500, 5, True, 6), (config.GAS_AHEAD_FROM - 1, 5, False, 6)])
 def test_the_assimilators_of_a_new_base_are_done_with_its_nexus(time, seconds_left, threat, geysers):
     m = macro(200, time=time)
     m.bot.scouting.read.response.rushed = False
     m.bot.army.rush = SimpleNamespace(imminent=False, air=False)
-    halls = [SimpleNamespace(build_progress=1.0)] * 2, [SimpleNamespace(build_progress=1 - seconds_left / config.NEXUS_SECONDS)]
-    m.bot.townhalls = SimpleNamespace(amount=3, ready=halls[0], not_ready=halls[1])
+    soon = SimpleNamespace(build_progress=1 - seconds_left / config.NEXUS_SECONDS)
+    m.bot.townhalls = SimpleNamespace(amount=4, ready=[SimpleNamespace(build_progress=1.0)] * 3, not_ready=[soon])
     m.colossi_early, m.under_threat, m.bot.supply_used, m.bot.vespene, m.bot.midgame_tech = lambda: False, lambda: threat, 90, 100, False
     assert m.gas_target() == geysers
 

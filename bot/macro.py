@@ -871,7 +871,7 @@ class Macro:
             return 1 if bot.supply_used < 20 or (config.CORE_BEFORE_GAS and not self.count(U.CYBERNETICSCORE)) else 2
         if bot.time < 270:
             return early or 3  # 4 gases this early floated 400+ gas while minerals sat near zero
-        if self.bases == 2 or bot.time < config.THIRD_BASE_GAS:
+        if self.bases == 2 or bot.time < 330:
             return 4
         target = min(8, 2 * len(self.gas_bases()))
         # Late in the mid game 2,000-9,000 minerals sat in the bank with gas near zero: take more geysers then.
@@ -882,10 +882,11 @@ class Macro:
         return min(config.MAX_GASES, target)
 
     def gas_bases(self) -> list[Unit]:
-        """Bases whose geysers we take, also one whose nexus will stand when the assimilators do. Ordered after the nexus, they
-        were done 30 to 50 seconds after it, and from 6:00 on gas is what our army waits for."""
+        """Bases whose geysers we take, from the mid game on also one whose nexus will stand when the assimilators do. Ordered after the
+        nexus, they were done 30 to 50 seconds after it, next to 800 to 1,500 minerals that waited for gas."""
         halls = self.bot.townhalls
-        soon = [n for n in halls.not_ready if (1 - n.build_progress) * config.NEXUS_SECONDS < config.GAS_AHEAD]
+        soon = [] if self.bot.time < config.GAS_AHEAD_FROM else [
+            n for n in halls.not_ready if (1 - n.build_progress) * config.NEXUS_SECONDS < config.GAS_AHEAD]
         return [*halls.ready, *(soon if soon and not self.under_threat() else [])]
 
     def gas_is_free(self) -> bool:

@@ -268,6 +268,8 @@ have level 1 upgrades, 6 fights each (18 for the first line). The error of the l
 | --- | --- | --- | --- |
 | 20 stalkers, 14 zealots, 4 sentries, 3 colossi: what we had | 4,475 | 6,308 | -1,833 |
 | 18 stalkers, 14 zealots, 3 sentries, 4 colossi | 4,608 | 6,375 | -1,767 |
+| 16 stalkers, 17 zealots, 4 sentries, 4 colossi | 4,850 | 5,608 | -758 |
+| 20 stalkers, 12 zealots, 2 sentries, 4 colossi | 4,958 | 4,788 | +171 |
 | 28 stalkers, 6 zealots, 3 colossi | 4,688 | 6,046 | -1,358 |
 | 24 stalkers, 10 zealots, 2 sentries, 3 colossi | 4,646 | 5,775 | -1,129 |
 | 20 stalkers, 9 zealots, 3 sentries, 2 colossi, 3 immortals | 4,808 | 5,500 | -692 |
@@ -285,15 +287,21 @@ have level 1 upgrades, 6 fights each (18 for the first line). The error of the l
 | 30 Marines, 10 Marauders, 8 tanks | 30% | +771 | -212 | -2,429 |
 | 38 Marauders | 0% | -825 | +2,221 | +2,612 |
 
+With four colossi and no immortal the result hangs on what stands around them, from -1,767 to +171. Three of each did about the same as the best of those (-125, and +625 without
+sentries), and it still works when they bring only Marauders. That makes it the safer choice, not a proven better one.
+
 So the plan is three colossi, then immortals and colossi by turns. Turns from the start only when more than 80% of their ground army is armored. That bar was 65%, just what a person's
 mix is, and the plan changed at 6:35 in every one of these games. Nothing that waits for the colossi waited any more: in one game a stargate came at 6:48, in another the second robotics
 facility at 8:11.
 
-**Half a minute earlier.** From 6:30 to 9:00 gas is what our army waits for, 30 to 130 of it in the bank next to 200 to 1,100 minerals. So:
+**Money.** From 6:30 to 9:00 gas is what our army waits for, 30 to 130 of it in the bank next to 200 to 1,100 minerals. So:
 
-- The assimilators of a new base start 28 seconds before its nexus is done, not 10 to 25 seconds after it (`BULWARK_GAS_AHEAD=0`, all races).
+- From 6:00 on the assimilators of a new base start 28 seconds before its nexus is done, not 10 to 25 seconds after it (`BULWARK_GAS_AHEAD=0`, all races). Not those of the third
+  base: with them done early 240 to 390 gas lay unused from 5:40 to 6:20, and we had mined 200 minerals less by 6:40.
 - The second observer waits for the second colossus while an early Starport is all we have seen. In two of six games it came first, and that colossus was out at 6:52 and 7:15 instead of 6:30.
 - No second robotics facility while an army is on its way to us: its first unit is out 75 seconds later.
+- A third nexus that is due comes before the first colossus. In one game the bay stood early, the colossus and then its longer range held the money back, and the nexus came at 5:16
+  instead of 4:30.
 - From 160 supply on zealots are no longer made, so minerals that wait for gas buy the fourth nexus. It used to wait for 1,000 in the bank as long as their army was about as big as ours.
 
 **Split against what they have by now.** At 5:35 our army split into two halves because we had last seen a small army of theirs. The rule now counts what they probably made since

@@ -51,8 +51,8 @@ WORKERS_PER_GAS = 3
 REFILL_GAS_FROM = 330              # from here mineral probes move to geysers that are short (before, new probes fill them)
 NEXUS_SECONDS = 71.4
 GAS_AHEAD = _number("BULWARK_GAS_AHEAD", 28)     # assimilators (21 s, and the probe has to walk) start this long before the nexus of their base
-                                   # is done. 0: after it
-THIRD_BASE_GAS = 310 if GAS_AHEAD else 330       # from here the third base gets its two: before, 400+ gas lay unused
+GAS_AHEAD_FROM = 360               # is done, from this second on. With those of the third base done early 240 to 390 gas lay unused from 5:40
+                                   # to 6:20, and it cost 200 minerals. 0 for GAS_AHEAD: after the nexus
 MORE_GAS_FROM = 540                # from here extra geysers are taken while minerals pile up and gas is short...
 MORE_GAS_MINERALS = 800            # ...with at least this many minerals banked
 MAX_GASES = 12
