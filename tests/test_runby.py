@@ -46,7 +46,7 @@ def an_army(zealots=10, minerals=3000, supply=200, theirs=(), upgrades=(Up.CHARG
     army.bot = NS(time=700.0, time_formatted="11:40", supply_used=supply, minerals=minerals, enemy_units=[], enemy_structures=[],
                   state=NS(upgrades=set(upgrades), dead_units=set()),
                   calculate_unit_value=lambda kind: NS(minerals=VALUE[kind], vespene=0),
-                  scouting=NS(units=units, structures=halls, enemy_main_guess=Point2((190, 190))))
+                  scouting=NS(units=units, structures=halls, enemy_main_guess=Point2((190, 190)), army_located=lambda seconds: True))
     ours = Units([Fake(i, U.ZEALOT, HOME) for i in range(zealots)], army.bot)
     army.units, army.rally_point = lambda: ours, lambda: HOME
     army.value = lambda group: sum(VALUE[u.type_id] for u in group)
@@ -255,3 +255,56 @@ def test_zealots_that_die_on_a_raid_are_counted_apart():
     army.detached = {0: ROLE, 1: ROLE}
     army.runby.count_losses(army.detached)
     assert army.runby.lost == 100.0
+
+
+def test_they_wait_for_a_scout_while_we_dont_know_where_their_army_is():
+    army = an_army()
+    army.bot.scouting.army_located = lambda seconds: False
+    play(army, config.RUNBY_WAIT + config.RUNBY_WAIT_UNSEEN - 2)
+    assert not army.detached
+    play(army, 4)
+    assert army.detached                                                # it may be nowhere we look: then they go anyway
+
+
+def on_the_road(theirs):
+    """10 Zealots at (60, 100) on a straight way east, and 20 Marauders of theirs seen now."""
+    army = an_army(theirs=[(U.MARAUDER, theirs)] * 20)
+    run = army.runby
+    army.bot.scouting.structures = {1: NS(type_id=U.COMMANDCENTER, position=Point2((180, 100)))}
+    for u in army.units():
+        u.position, army.detached[u.tag] = Point2((60, 100)), ROLE
+    run.goal, run._left, run._since, run.times = Point2((180, 100)), True, army.bot.time, 1
+    run._way = [(x + 0.5, 100.5) for x in range(60, 181)]
+    return army
+
+
+def test_a_new_way_when_their_army_steps_into_the_old_one():
+    army = on_the_road((90, 100))
+    play(army, 1)
+    assert army.runby.goal == Point2((180, 100)) and all(role == ROLE for role in army.detached.values())
+    assert min(math.dist(p, (90, 100)) for p in army.runby._way) >= config.RUNBY_AVOID - 1
+
+
+def test_the_way_stays_when_their_army_is_beside_it_or_behind_us():
+    for theirs in ((90, 130), (130, 100)):
+        army = on_the_road(theirs)
+        before = army.runby._way
+        play(army, 1)
+        assert army.runby._way is before
+
+
+def test_beside_their_army_a_way_that_leads_away_is_good_enough():
+    army = on_the_road((69, 100))           # 9 cells away already: no way keeps the full distance
+    run, middle = army.runby, Point2((60, 100))
+    play(army, 1)
+    assert min(math.dist(p, (69, 100)) for p in run._way) > 5
+    assert not run._in_the_way(middle, 1000.0)
+    run._way = [(x + 0.5, 100.5) for x in range(60, 181)]
+    assert run._in_the_way(middle, 1000.0)
+
+
+def test_they_go_home_when_there_is_no_way_around():
+    army = on_the_road((90, 100))
+    army.posts = NS(ground=NS(without=lambda circles: NS(walks=lambda start, halls: [math.inf], walk_between=lambda a, b: [])))
+    play(army, 1)
+    assert not army.detached and army.runby.goal is None

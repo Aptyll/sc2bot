@@ -175,5 +175,6 @@ def test_a_raid_without_walkers_is_worth_nothing_on_the_ground():
     army = an_army([], [])
     army.bot.buried, army._seen = NS(spots={}), {7: (Fake(7, U.MARINE, THEIRS), army.bot.time)}
     army.answer, army._fought, army.posts = Answer(army), lambda: [], NS(behind=lambda group: 0.0)
+    army.airwatch = NS(prey=frozenset())
     assert Army._raid_value(army, []) == 0.0
     assert Army._raid_value(army, crowd(U.BANSHEE, 2, BASE, 900)) == 500.0
