@@ -218,6 +218,7 @@ class Army:
 
     def on_unit_destroyed(self, tag: int) -> None:
         self.worker_defenders.discard(tag)
+        self.judge.on_unit_destroyed(tag)
         self._seen.pop(tag, None)
         # Whatever killed a lookout is still there: the next one used to walk into it two frames later.
         if tag in self._picket_spot:

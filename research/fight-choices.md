@@ -78,6 +78,9 @@ group for an army 118 times instead of 170. That is the rule now.
 - **Once they are upon us, everybody fights** (`BULWARK_UPON_US`). We don't walk out of our bases to an even fight: below a score of 0.4 the army waits at the base they come for.
   That "no" ends when an enemy stands within 15 of half of the army. See "Walking back while the front row fights" below.
 
+- **All of our groups in one fight count together** (`BULWARK_JUDGE_TOGETHER`), and **a fight that goes better than forecast isn't called off so easily**
+  (`BULWARK_JUDGE_TREND`, 0 is off). See "Leaving fights we were winning" below.
+
 Switches: `BULWARK_JUDGE=0`, `BULWARK_ANSWER=0`, `BULWARK_JOIN=0`. The bars are the `JUDGE_*` numbers in `bot/config.py`.
 
 ## How it was tested
@@ -305,3 +308,36 @@ Now the fight is on as soon as half of the army has an enemy within 15, and for 
 
 In home fights out of ladder games it hardly matters, because there we were mostly stronger and the judge said yes anyway: of 9 played on for a minute the army had walked back in 3, and the trade was
 about the same (4.23 killed per lost against 4.11).
+
+## On the ladder, the first night
+
+Fourteen games from 03:41 to 15:00 UTC on 2026-12-24, against the 59 before. This counts everything that changed in that night, not only the fight choices. Units lost and
+killed from 6:30 on, in resources:
+
+| | Games | Won | Killed per lost | 80% range | Middle game |
+| --- | ---: | ---: | ---: | --- | ---: |
+| Before | 59 | 38 | 1.19 | 1.07 to 1.34 | 1.50 |
+| Since | 14 | 12 | 1.40 | 1.13 to 1.78 | 1.77 |
+
+Against Terran 1.66 (before 1.15), Zerg 1.89 (1.69), Protoss 0.90 (0.88). Fights away from home 1.44 (1.19), at home 1.24 (1.13).
+
+## Leaving fights we were winning
+
+In the win against Voltron (5231268, 11:12 to 12:39) the bot broke off several fights that went well. Two reasons:
+
+1. **Every group was judged alone.** A strike and the main army stood in the same fight, 5,025 and 3,700 of ours against 5,700. Each of them was too weak alone, so both left. In 32 test
+   games 26 of 90 calls to leave came with another group of ours right there (within 20 cells and 15 seconds). Now everybody who fights there counts, for the forecast and for the losses
+   that call a fight off.
+2. **It ignored how the fight had gone so far.** In 375 moments of 77 ladder games, all away from home, we compared the next 25 seconds with the forecast and with the last 12 seconds. When the
+   forecast is close (-1.5 to 1.5), a point of the last 12 seconds, less what the forecast had promised for them, says three times as much about what comes as a point of the forecast (0.36 against 0.12).
+
+What the second rule changes is small on purpose: of 472 such moments it keeps us in 8 that we left before, and these went on at 1.44 killed per lost.
+
+| 472 moments away from home | Moments | Killed per lost in the next 25 s |
+| --- | ---: | ---: |
+| The bot stays | 391 | 1.38 |
+| The bot leaves | 81 | 0.59 |
+| Of these, now it stays | 8 | 1.44 |
+
+The other direction, leaving a fight that goes a little worse than forecast, is left out. It would have been 12 moments at 0.62, and leaving costs about a quarter of the army by itself. Fights that go much
+worse were called off before, too.

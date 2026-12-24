@@ -630,3 +630,121 @@ def test_losses_of_the_small_group_are_forgotten_once_the_pack_is_here():
     bot.time += 3.1
     judge.army._seen = {u.tag: (u, bot.time) for u in theirs}
     assert judge.look("strike", head[3:] + pack).way is Way.CLOSE_IN
+
+
+# ------------------------------------------------------------------ two groups in one fight, and how it goes so far --
+class Mine(list):
+    """bot.units, as far as the judge needs it."""
+    @property
+    def tags(self):
+        return {u.tag for u in self}
+
+    def of_type(self, kinds):
+        return []
+
+
+def two_groups(gap=0.0):
+    """A strike and the main army, each too weak alone for the fight that both are in."""
+    army, strike = crowd(9, 40, 40, True), crowd(9, 40, 48 + gap, True, 50)
+    judge, bot = judge_with(army + strike, crowd(13, 54, 44, False, 100))
+    bot.units = Mine(army + strike)
+    return judge, bot, army, strike
+
+
+def looks(judge, bot, army, strike):
+    for _ in range(12):
+        said = judge.look("army", army), judge.look("strike", strike)
+        bot.time += 0.5
+    return [v.way for v in said]
+
+
+def test_two_groups_in_the_same_fight_are_judged_together(monkeypatch):
+    monkeypatch.setattr(config, "JUDGE_TOGETHER", False)
+    assert looks(*two_groups()) == [Way.LEAVE, Way.LEAVE]
+    monkeypatch.setattr(config, "JUDGE_TOGETHER", True)
+    assert Way.LEAVE not in looks(*two_groups())
+
+
+def test_who_is_beside_us():
+    judge, bot, army, strike = two_groups()
+    here = Point2((47, 44))
+    judge.look("strike", strike)
+    assert {u.tag for u in judge.beside("army", army, here)} == {u.tag for u in strike}
+    assert judge.beside("army", army + strike, here) == []           # nobody counts twice
+    assert judge.beside("army", army, Point2((47, 44 + config.JUDGE_BESIDE + 5))) == []      # that is another fight
+    judge.groups["strike"].wrong_at = bot.time - 1
+    assert judge.beside("army", army, here) == []                    # they are leaving
+    judge.groups["strike"].wrong_at = -99.0
+    bot.time += 2
+    assert judge.beside("army", army, here) == []                    # nobody asked for them lately: that strike is over
+
+
+def test_what_both_groups_lost_says_whether_a_fight_goes_wrong():
+    judge, bot, army, strike = two_groups()
+    f = Forecast(1000, 1000, 3000, 2000, 25, 2.0)
+    for name, group in (("army", army), ("strike", strike)):
+        judge.look(name, group)
+    a, b = judge.groups["army"], judge.groups["strike"]
+    a.lost, b.lost = a.lost + 300, b.lost + 600
+    assert not judge._going_wrong(a, f)                 # 300 of 3,000 is not much
+    assert judge._going_wrong(a, f, [b])                # 900 of them is, and we killed nothing
+    a.trail.append((bot.time, a.lost, a.trail[-1][2] + 2000))
+    assert not judge._going_wrong(a, f, [b])
+
+
+def test_a_dead_unit_counts_where_its_group_is_now():
+    judge, bot, army, strike = two_groups()
+    judge.look("strike", army)
+    old = judge.groups["strike"]
+    old.where, old.asked = Point2((150, 150)), bot.time - 200       # over since minutes, and nobody cleared the list
+    judge.look("army", army)
+    judge.on_unit_destroyed(army[0].tag)
+    assert [d.place for d in judge.deaths] == [judge.groups["army"].where] and judge.deaths[0].mine
+
+
+def test_the_army_at_home_counts_the_strike_that_fights_out_there():
+    judge, bot, army, strike = two_groups()
+    there = Point2((54, 44))
+    assert not judge.worth("army", army, there)
+    judge.look("strike", strike)
+    bot.time += 2
+    judge.look("strike", strike)
+    assert judge.worth("army", army, there)
+
+
+def fight_so_far(ours_dead, theirs_dead, away=0.0, forecast=0.0):
+    """A fight that is a little too bad to stay in, after five seconds in which these died."""
+    ours, theirs = crowd(12, 40, 40, True), crowd(14, 54, 40, False, 100)
+    judge, bot = judge_with(ours, theirs)
+    judge.forecast = lambda *a, **k: Forecast(1000, 1000, 2000, 2000, 25, 2 ** (forecast / 0.9))
+    judge.look("army", ours)
+    judge.forecast = lambda *a, **k: Forecast(2000, 500, 2000, 2000, 25, 0.6)
+    bot.time += 5
+    for i in range(theirs_dead):
+        judge.army._seen[200 + i] = (FakeUnit(200 + i, 50 + away, 40, False), bot.time)
+        judge.on_unit_destroyed(200 + i)
+    for u in crowd(ours_dead, 40, 40, True, 300):
+        judge.groups["army"].values[u.tag] = 175.0
+        judge.on_unit_destroyed(u.tag)
+    judge.groups["army"].score = None
+    return judge.look("army", ours).way
+
+
+def test_a_fight_that_goes_better_than_forecast_is_not_called_off():
+    assert fight_so_far(0, 0) is Way.LEAVE
+    assert fight_so_far(1, 12) is not Way.LEAVE
+    assert fight_so_far(12, 12) is Way.LEAVE                      # as bad as we said
+    assert fight_so_far(1, 1) is Way.LEAVE                        # says little
+    assert fight_so_far(1, 12, away=60) is Way.LEAVE              # they died in another place
+    assert fight_so_far(3, 8, forecast=3.0) is Way.LEAVE          # we expected more of it
+
+
+def test_old_deaths_are_forgotten():
+    judge, bot = judge_with([], [])
+    for i in range(3):
+        judge.army._seen[i] = (FakeUnit(i, 50, 40, False), bot.time)
+        judge.on_unit_destroyed(i)
+        bot.time += config.JUDGE_CHECK_SECONDS / 2 + 1
+    assert len(judge.deaths) == 2
+    judge.on_unit_destroyed(12345)      # a probe, a building: not one to count
+    assert len(judge.deaths) == 1
