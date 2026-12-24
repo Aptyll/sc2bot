@@ -8,8 +8,8 @@ from sc2.position import Point2
 
 from bot import config
 from bot.combat import Side
-from bot.rush import (ZEALOT, group_up, mostly_melee, on_its_way_to_build, on_our_half, on_our_side, only_an_opening,
-                      out_of_reach, probes_to_win, ratio_at_proxy, worth_cancelling)
+from bot.rush import (ZEALOT, RushDefense, brings_roaches, group_up, mostly_melee, on_its_way_to_build, on_our_half,
+                      on_our_side, only_an_opening, out_of_reach, probes_to_win, ratio_at_proxy, worth_cancelling)
 
 
 def test_zerglings_and_zealots_are_melee_rushes():
@@ -24,6 +24,19 @@ def test_workers_come_along_with_both_kinds():
     assert mostly_melee({U.ZERGLING: 150, U.DRONE: 400})    # an early pool with its drones
     assert mostly_melee({U.PROBE: 600})                     # a worker rush
     assert not mostly_melee({U.MARINE: 150, U.SCV: 550})    # marines behind SCVs
+
+
+def test_a_flood_with_roaches_is_met_with_stalkers():
+    # Known at 4:19 of a roach and ravager attack: 18 zerglings, 4 roaches. It read as a flood, and the bot made ten zealots.
+    assert brings_roaches({U.ZERGLING: 18 * 25, U.ROACH: 4 * 100})
+    assert brings_roaches({U.ZERGLING: 26 * 25, U.ROACH: 200, U.RAVAGER: 200, U.DRONE: 2000})
+    assert not brings_roaches({U.ZERGLING: 24 * 25, U.ROACH: 100})
+    assert not brings_roaches({U.ZERGLING: 24 * 25})
+    assert not brings_roaches({})
+    rush = SimpleNamespace(roaches=False)
+    assert RushDefense.flood_mix.fget(rush)["zealot"] > 0.5
+    rush.roaches = True
+    assert RushDefense.flood_mix.fget(rush)["stalker"] > 0.5
 
 
 def test_the_group_does_not_form_and_break_up_around_one_number():

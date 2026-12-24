@@ -745,6 +745,8 @@ IMMINENT_PROBES = 19              # probes wait for the next unit too once we ha
 FLOOD_LINGS = 8                   # zerglings known at once: buy zealots
 FLOOD_HOLD_SECONDS = 75.0
 FLOOD_MIX = {"zealot": 0.70, "stalker": 0.30, "sentry": 0.0}
+FLOOD_ROACHES = 0.25 if _flag("BULWARK_FLOOD_ROACHES", True) else 9.0   # this share of it is roaches and ravagers...
+FLOOD_MIX_ROACHES = {"zealot": 0.30, "stalker": 0.70, "sentry": 0.0}    # ...then they shoot most zealots on their way in
 
 # Default army mix (fractions of gateway army by count). Build reads shift it. Stalkers with Blink are the
 # core (Noah, 2026-12-22). In three ladder losses stalkers did over 90% of our gateway units' killing and
