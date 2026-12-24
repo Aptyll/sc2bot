@@ -66,7 +66,7 @@ def test_the_first_unit_of_an_army_counts_with_the_army_behind_it():
     behind = [FakeUnit(10 + i, 70 + i % 3, 50) for i in range(20)]
     bot = SimpleNamespace(time=600.0, buried=SimpleNamespace(spots={}))
     army = SimpleNamespace(bot=bot, value=lambda units: STALKER * len(units), _seen={u.tag: (u, 585.0) for u in behind},
-                           line_up=SimpleNamespace(behind=lambda group: 0.0))
+                           posts=SimpleNamespace(behind=lambda group: 0.0))
     army._seen |= {u.tag: (u, 600.0) for u in (first, zergling)}
     army._seen[99] = (FakeUnit(99, 52, 50), 570.0)            # half a minute ago: long gone
     army._seen[98] = (FakeUnit(98, 10, 50), 599.0)            # on the other side of the base
@@ -75,7 +75,7 @@ def test_the_first_unit_of_an_army_counts_with_the_army_behind_it():
     assert Answer(army)._worth([[first]]) == [21 * STALKER]
     bot.buried.spots[99] = "a lurker went into the ground there"
     assert Answer(army)._worth([[first]]) == [22 * STALKER]
-    army.line_up.behind = lambda group: 60 * STALKER if first in group else 0.0     # our arc waits for an army it can't see
+    army.posts.behind = lambda group: 60 * STALKER if first in group else 0.0     # we wait for an army that is not in sight yet
     assert Answer(army)._worth([[first], [zergling]])[0] == 60 * STALKER
 
 
@@ -88,7 +88,7 @@ def test_the_army_our_attack_is_fighting_is_not_behind_a_raid():
     a.bot = SimpleNamespace(time=600.0, state=SimpleNamespace(game_loop=0))
     a._seen = {u.tag: (u, 599.0) for u in [zergling, *theirs]}
     a.detached, a.value = {home.tag: "observer"}, lambda us: STALKER * len(us)
-    a.line_up = SimpleNamespace(behind=lambda group: 0.0)
+    a.posts = SimpleNamespace(behind=lambda group: 0.0)
     a.answer = SimpleNamespace(on=True, total=Answer(a).total)
 
     def raid(x: float, mode: Mode = Mode.ATTACK) -> tuple[int, float]:

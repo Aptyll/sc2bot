@@ -306,7 +306,7 @@ class Macro:
         if self.under_threat():
             targets += [g for g in bot.structures({U.WARPGATE, U.GATEWAY}).ready if not g.is_idle or g.type_id == U.WARPGATE]
         targets += [s for s in bot.structures(U.TWILIGHTCOUNCIL).ready
-                    if self._is_researching(s) and (self.upgrade_state(Up.CHARGE) == 0 or self._charge_in_a_hurry())]
+                    if self._is_researching(s) and self.upgrade_state(Up.CHARGE) == 0]  # Blink
         if config.PVP_CHRONO_IMMORTALS and bot.pvp is not None and not self.rebuilding():
             targets += [r for r in bot.structures(U.ROBOTICSFACILITY).ready
                         if r.orders and any(n in r.orders[0].ability.id.name for n in ("IMMORTAL", "DISRUPTOR"))]
@@ -331,11 +331,6 @@ class Macro:
             caster = casters.closest_to(t)
             caster(AbilityId.EFFECT_CHRONOBOOSTENERGYCOST, t)
             return
-
-    def _charge_in_a_hurry(self) -> bool:
-        """Against Terran zealots without Charge die on the way to marines that walk backwards. In practice games 14 of our 42
-        units were zealots when the big push came at 8:30, and Charge was done at 8:40 to 9:10."""
-        return self.bot.pvt is not None and self.bot.units(U.ZEALOT).amount >= config.CHARGE_ZEALOTS
 
     @staticmethod
     def _is_researching(s: Unit) -> bool:
@@ -1054,6 +1049,9 @@ class Macro:
         if (bot.pvp is not None and bot.pvp.archons and self.bases >= 3 and not self.under_threat()
                 and self.upgrade_state(Up.BLINKTECH) > 0 and self.spare(0, config.SPARE_GAS)):
             wants.append((U.TEMPLARARCHIVE, 1))
+        if (bot.pvt is not None and t > config.PVT_SECOND_FORGE_TIME and self.bases >= 2 and bot.structures(U.FORGE).ready
+                and not self.under_threat()):
+            wants.append((U.FORGE, 2))
         wants.append((U.GATEWAY, gates))
         if config.LATE_TECH and t > config.LATE_TECH_TIME and self.bases >= 3:
             if self.wants_colossus():

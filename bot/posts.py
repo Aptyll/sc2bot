@@ -60,6 +60,7 @@ class Posts:
         self.joins = 0                       # times a big attack brought both halves together
         self.raids = 0                       # times one half was enough
         self.their_place: Point2 | None = None      # where we saw most of their army last
+        self.front: tuple[Point2, float, float] | None = None       # the first ones of it: (where, worth of all of it, seen at)
         self._looked_at = -99.0
         self._roads: dict[tuple, list[tuple[float, float]]] = {}
 
@@ -192,8 +193,17 @@ class Posts:
             where, at = front
             value = scouting.could_be_at(where, config.TOGETHER_REMEMBER)
             if value >= enough:
+                self.front = where, value, now
                 return [(where, value, self._their_pace(where), now - at)]
         return scouting.whereabouts(config.TOGETHER_MEMORY)
+
+    def behind(self, group: list[Unit]) -> float:
+        """What comes behind these few: their whole army, if they are the front of it. Half of our army once left its place for the
+        first 12 of 71, and met the others alone."""
+        if self.front is None or self.bot.time - self.front[2] > config.TOGETHER_FRONT_SEEN:
+            return 0.0
+        where, value, _ = self.front
+        return value if min(e.position.distance_to(where) for e in group) < config.TOGETHER_FRONT_NEAR else 0.0
 
     def _their_pace(self, center: Point2) -> float:
         """Cells a second of the typical unit there."""

@@ -49,7 +49,6 @@ from bot.engage import DIVE_TARGETS, Engage
 from bot.flak import RAIDERS, SHOOTERS, Flak
 from bot.judge import Judge
 from bot.lance import best_line, colossus
-from bot.lineup import LineUp
 from bot.march import WALKERS, March
 from bot.per_step import per_step
 from bot.posts import VISION_ROLES, Posts, RoverDuty
@@ -189,7 +188,6 @@ class Army:
         self.warpin = WarpIn(self)
         self.recall = Recall(self)       # a nexus brings a group home at once
         self.cliffs = Cliffs(self)       # their army is below a cliff: wait, or all go round the same way
-        self.line_up = LineUp(self)      # they are coming: take up a wide arc before they are here
         self.worms = Worms(self)         # nydus worms at our bases: shot before they open
         self.spies = Spies(self)         # overlords that watch our bases: shot while nothing else is going on
         self.march = March(bot)          # an attack on its way walks past buildings
@@ -567,9 +565,6 @@ class Army:
             self.judge.enabled = self.answer.enabled = self.regroup.on = self.recall.on = self.cliffs.on = False
             self.worms.on = self.spies.on = False
 
-    def lookouts_home(self) -> None:
-        self._alarm_until = self.bot.time + config.ALARM_SECONDS
-
     # ---------------------------------------------------------------- step --
     async def step(self) -> None:
         bot = self.bot
@@ -587,7 +582,7 @@ class Army:
         # A raid that one half of the army handles is no reason to call the lookouts home. Counting heads, 4 zerglings
         # called them all and 3 colossi nobody.
         if self.value(threats) >= config.ALARM_SHARE * ours and threats and not self.posts.local:
-            self.lookouts_home()
+            self._alarm_until = bot.time + config.ALARM_SECONDS
         no_lookouts = bot.time < self._alarm_until or self.rush.all_hands or self.strike.takes_everyone
         self.rovers.run(no_lookouts)
         self._pickets(no_lookouts)
@@ -1372,8 +1367,6 @@ class Army:
                         u.move(center)
             return
         enemy = config.FACE_THE_ROAD and self.posts.facing_to(center) or facing or bot.scouting.enemy_main_guess
-        if self.line_up.stand(army, center, enemy, group):
-            return
         groups = [g for g in (front, mid, back) if g]
         slots = self.formation_slots(center, enemy, [g.amount for g in groups])
         for group, group_slots in zip(groups, slots):
@@ -1395,9 +1388,6 @@ class Army:
         bot = self.bot
         enemies = self.enemy_fighters()
         blink = bot.already_pending_upgrade(Up.BLINKTECH) == 1
-        if (self.mode is Mode.DEFEND and name == "army" and not away and not pull_back and cliff is None
-                and not self.regroup.active and self.line_up.run(army)):
-            return
         idle_home = target == rally and not self.in_combat and not away
         if idle_home:
             self._formation(army, rally)
@@ -1454,8 +1444,6 @@ class Army:
                 ground = near.filter(lambda e: not e.is_flying)
                 if away and self.chase.on:
                     self.chase.order(u, ground, target)
-                elif ground and config.ZEALOTS_WAIT and self._zealot_waits(u, army, ground):
-                    pass
                 elif ground:
                     u.attack(ground.closest_to(u))
                 else:
@@ -1650,13 +1638,6 @@ class Army:
         soldiers = near.exclude_type(WORKERS) if config.STAND_BY_WORKERS else near
         if config.MAKERS_FIRST:
             soldiers = soldiers.filter(lambda e: e.type_id not in MADE)     # nobody gets away from Interceptors
-        if config.STAND_GROUND and soldiers and not loaded(u) and self._outrun(soldiers):
-            closest = soldiers.closest_to(u)
-            if in_range and u.distance_to(closest) - u.radius - closest.radius > config.STAND_GAP:
-                u.move(closest.position)    # make room for the ones behind
-            else:
-                u.attack(closest.position)
-            return
         if soldiers and not loaded(u):
             closest = soldiers.closest_to(u)
             # Step back from units that are shorter-ranged than us; otherwise hold ground.
@@ -1673,27 +1654,6 @@ class Army:
             u.attack(soldiers.closest_to(u).position)
             return
         u.attack(target)
-
-    def _zealot_waits(self, u: Unit, army: Units, ground: Units) -> bool:
-        closest = ground.closest_to(u)
-        if closest.ground_range < 3 or u.distance_to(closest) - u.radius - closest.radius < config.ZEALOTS_WAIT:
-            return False
-        shooters = army.of_type({U.STALKER, U.IMMORTAL, U.SENTRY})
-        if not shooters:
-            return False
-        front = shooters.closest_to(closest)
-        if front.distance_to(closest) - front.radius - closest.radius < config.ZEALOTS_WAIT + 1.0:
-            return False
-        beside = shooters.closest_to(u).position.towards(closest.position, 1.5)
-        if u.distance_to(beside) > 0.7:
-            u.move(beside)
-        return True
-
-    @staticmethod
-    def _outrun(soldiers: Units) -> bool:
-        """Most of these are faster than a stalker and shoot: whoever steps back from them is not hit less, but shoots less."""
-        stimmed = sum(1 for e in soldiers if e.has_buff(BuffId.STIMPACK) or e.has_buff(BuffId.STIMPACKMARAUDER))
-        return stimmed >= config.STAND_STIMMED and 2 * stimmed >= soldiers.amount
 
     def _storm(self, u: Unit, near: Units, close_in: bool) -> bool:
         """Orders for a unit that has only a Planetary Fortress, bunkers, cannons or spines (and workers) in front of it.
@@ -1829,7 +1789,9 @@ class Army:
             if u.distance_to(home) > 3:
                 u.move(home)
             return
-        if self.cast_shield(u, army, fighters, near):
+        if u.energy >= config.GUARDIAN_SHIELD_ENERGY and self._wants_shield(u, army, fighters, near):
+            u(AbilityId.GUARDIANSHIELD_GUARDIANSHIELD)
+            self._shield_cast_at = bot.time
             return
         # The main body: stragglers and fresh warp-ins far away must not pull the spot away from it.
         body = fighters.closer_than(12, fighters.closest_to(fighters.center))
@@ -1844,20 +1806,6 @@ class Army:
             spot = u.position.towards(shooting_at_us.closest_to(u).position, -3)
         if u.distance_to(spot) > 1:
             u.move(spot)
-
-    def cast_shield(self, u: Unit, army: Units, fighters: Units, near: Units) -> bool:
-        if u.energy < config.GUARDIAN_SHIELD_ENERGY or not self._wants_shield(u, army, fighters, near):
-            return False
-        u(AbilityId.GUARDIANSHIELD_GUARDIANSHIELD)
-        self._shield_cast_at = self.bot.time
-        return True
-
-    def shoot(self, u: Unit, in_range: Units, near: Units) -> None:
-        """Its weapon is ready and these are in range."""
-        if u.type_id is U.STALKER:
-            u.attack(self._stalker_target(u, in_range))
-        else:
-            self._robo_unit(u, near, u.position)
 
     def _wants_shield(self, u: Unit, army: Units, fighters: Units, near: Units) -> bool:
         """Ranged enemies are about to hit units this sentry would cover, and no other shield is up here."""
@@ -2071,7 +2019,19 @@ class Army:
         # Gas piling up: spend it on stalkers instead of zealots. Not next to immortals: there more stalkers lose fights.
         if best == U.ZEALOT and core and bot.vespene > 400 and not immortal_army:
             best = U.STALKER
+        elif best == U.STALKER and self._zealots_instead(army.of_type(U.STALKER).amount + self.pending(U.STALKER)):
+            best = U.ZEALOT
         return best
+
+    def _zealots_instead(self, stalkers: int) -> bool:
+        """Against marines and marauders, once Charge is on its way: enough stalkers, zealots from here on.
+
+        The same fights against a big push, set up again at the same cost with 14 zealots in place of 8 of 22 stalkers: 9,450 killed
+        for 6,675 lost, before 8,550 for 8,450. The gas goes to colossi and upgrades. Near full supply stalkers fight better."""
+        bot = self.bot
+        plan = bot.pvt
+        return (plan is not None and plan.first > 0 and not plan.air and stalkers >= config.PVT_STALKERS and bot.vespene <= 400
+                and bot.supply_used < config.PVT_ZEALOT_SUPPLY and bot.macro.upgrade_state(Up.CHARGE) > 0)
 
     def wants_templar(self) -> bool:
         """High Templar once the archives stand and storm is far enough along that they arrive with energy."""

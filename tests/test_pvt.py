@@ -9,9 +9,10 @@ from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.ids.upgrade_id import UpgradeId as Up
 
 from bot import config
+from bot.army import Army
 from bot.lance import lance_gain
 from bot.macro import Macro
-from bot.pvt import air_share, plan
+from bot.pvt import TerranPlan, air_share, plan
 from bot.pvz import ZergPlan
 
 BIO = Counter({U.MARINE: 40, U.MARAUDER: 15, U.SIEGETANK: 4, U.MEDIVAC: 6})
@@ -168,15 +169,16 @@ def test_the_lance_comes_with_the_first_colossus():
     assert robotics(colossi=1, units=MECH).robo_due() is Up.EXTENDEDTHERMALLANCE
 
 
-def test_charge_is_in_a_hurry_once_zealots_are_many():
-    m = robotics()
-    m.bot.units = lambda kind: SimpleNamespace(amount=zealots if kind is U.ZEALOT else 30)
-    zealots = config.CHARGE_ZEALOTS
-    assert m._charge_in_a_hurry()
-    zealots -= 1
-    assert not m._charge_in_a_hurry()
-    zealots, m.bot.pvt = 20, None
-    assert not m._charge_in_a_hurry()       # only against Terran: the others don't walk backwards
+def test_zealots_after_16_stalkers_once_charge_is_on_its_way():
+    a = Army.__new__(Army)
+    a.bot = SimpleNamespace(pvt=TerranPlan(first=4), vespene=120, supply_used=150, macro=SimpleNamespace(upgrade_state=lambda up: 0.3))
+    assert a._zealots_instead(config.PVT_STALKERS) and not a._zealots_instead(config.PVT_STALKERS - 1)
+    for name, value in (("pvt", None), ("pvt", TerranPlan(first=0)), ("pvt", TerranPlan(first=4, air=True)), ("vespene", 450),
+                        ("supply_used", 190), ("macro", SimpleNamespace(upgrade_state=lambda up: 0))):
+        before = getattr(a.bot, name)
+        setattr(a.bot, name, value)
+        assert not a._zealots_instead(30), name
+        setattr(a.bot, name, before)
 
 
 @pytest.mark.parametrize("quiet", [True, False])

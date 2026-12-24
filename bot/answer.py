@@ -227,7 +227,7 @@ class Answer:
             away = [u.distance_to(c) for c in centers]
             if min(away) < config.ANSWER_NEAR:
                 members[away.index(min(away))].append(u)      # with the closest group only
-        return [max(self.army.value(m), self.army.line_up.behind(g)) for m, g in zip(members, groups)]
+        return [max(self.army.value(m), self.army.posts.behind(g)) for m, g in zip(members, groups)]
 
     def _squads(self, mem: _Memory, ours: Units, groups: list[list[Unit]], values: list[float], tags: list[set[int]],
                 main: int | None, main_value: float, rally: Point2) -> Units:

@@ -498,28 +498,6 @@ REGROUP_FAR = 45.0
 REGROUP_MOVE_ON = 17.0            # ...and decide again when they get this close
 REGROUP_EVACUATE = 22.0           # probes leave a base we don't hold when they are this close to it
 REGROUP_COUNT_RADIUS = 40.0       # their army: all fighters seen in the last 40 s this close to where the main group is
-# A Terran army comes to our bases: take up a wide arc before they are here (bot/lineup.py). Only against Terran: in 24 pairs of
-# staged fights the arc of bot/engage.py killed more for its losses against them, and less against Zerg and Protoss.
-LINE_UP = _flag("BULWARK_LINE_UP", True)
-LINE_UP_FROM = 5 * 60             # before that a few units hold the natural (bot/early_positions.py)
-LINE_UP_UNITS = 8                 # of ours
-LINE_UP_VALUE = 600.0             # this much is an army...
-LINE_UP_SHARE = 0.25              # ...if it is also worth this share of ours
-LINE_UP_SEEN = 45.0               # who stands this close to us counts
-LINE_UP_FAR = _number("BULWARK_LINE_UP_FAR", 24.0)     # we take our places when the first one is this close: 5 s for stimmed marines
-LINE_UP_TURN = 20.0               # degrees: the arc turns when they come from this far beside where it points
-LINE_UP_RANGE = _number("BULWARK_LINE_UP_RANGE", 6.0)  # from the edge of their group to our front row once they are here
-LINE_UP_SPACING = 1.4             # between two units...
-LINE_UP_SENTRIES = 6.0            # ...and two sentries: a shield reaches 4.5
-LINE_UP_ANGLE = 60.0              # degrees to each side
-LINE_UP_ROWS = 8
-LINE_UP_IN_REACH = _number("BULWARK_LINE_UP_IN_REACH", 0.35)     # over when this share of our shooters has somebody in reach...
-LINE_UP_HIT = 1.5                 # ...or this long after the first hit...
-LINE_UP_BASE = 9.0                # ...or when they are this close to a nexus...
-LINE_UP_WAIT = 10.0               # ...or after this long, if they don't come closer
-LINE_UP_SIEGE = 0.3               # ...or when siege tanks and the like make up this much of what is in sight
-LINE_UP_AGAIN = 15.0              # the next time after this long without an army near
-LINE_UP_FRONT = 10.0              # a group this close to the first one of them is the front of their army, no raid
 WIDE_FRONT = _flag("BULWARK_WIDE_FRONT", True)  # against Terran a stalker with nobody in range goes for the one closest to itself
 
 # Cliffs (bot/cliffs.py): their army is close, but a cliff is in between and the way round is long.
@@ -618,10 +596,6 @@ HIDDEN_COUNT = _flag("BULWARK_HIDDEN_COUNT", True)
 HIDDEN_NEAR = 13.0                # those this close to the fight. With an observer this close they will be shown in a moment
 WAY_HOME_KEEP = 3.0               # a group on its way home keeps its destination, until nobody asked for this long
 CLOSE_IN_GAP = 3.0                # closing in, stalkers walk up to this gap while they reload
-STAND_GROUND = _flag("BULWARK_STAND_GROUND", True)
-STAND_GAP = _number("BULWARK_STAND_GAP", 4.0)
-STAND_STIMMED = 5
-ZEALOTS_WAIT = _number("BULWARK_ZEALOTS_WAIT", 0.0)
 # Stalkers go for a Carrier or Brood Lord first and leave its Interceptors and Broodlings alone, archons too. They shot what was
 # in range and stepped back from the Interceptors: in staged fights 4 Carriers killed 16 stalkers and none of them died, and one
 # Carrier with 10 stalkers and 3 immortals cost us 3,275 for 2,788. With this it is 300 to 440, and 500 for all 3,475.
@@ -780,6 +754,7 @@ TOGETHER_SNAP = 12.0              # closer than this to one of the two posts: we
 TOGETHER_MARGIN = 3.0             # we stay where we wait as long as we are at both posts this many seconds before them
 TOGETHER_FRONT = 0.4              # a group in sight worth this much of "their army" is its front: the others may be behind it...
 TOGETHER_FRONT_SEEN = 2.0         # ...if we saw it this many seconds ago
+TOGETHER_FRONT_NEAR = 12.0        # a group this close to that front is part of it, no raid
 TOGETHER_HOLD = 8.0               # stay together this long after the last sign of danger
 TOGETHER_MEMORY = 40.0            # seconds since we saw their army; until then it may have walked on
 TOGETHER_REMEMBER = 120.0         # with the front of an army in sight, who else may be there: everyone seen this recently
@@ -931,7 +906,7 @@ BLINK_MIN_ARMY = 8                # army supply that must stand before twilight/
 CHARGE_TIME = 9 * 60              # Charge after Blink, once zealots join in numbers
 # Spare minerals now make zealots while gas is short: 13 to 18 of them at 8:00 in quiet games, and Charge was done at 10:35.
 CHARGE_FOR_ZEALOTS = _flag("BULWARK_CHARGE_FOR_ZEALOTS", True)
-CHARGE_ZEALOTS = 8                # with this many, Charge follows Blink directly, and against Terran it gets chrono boost
+CHARGE_ZEALOTS = 8                # with this many, Charge follows Blink directly
 
 # Late game robotics units (immortals, colossi) on top of the gateway army.
 LATE_TECH = True
@@ -1017,7 +992,11 @@ PVT_AIR_SHARE = 0.4               # this much of their army flies: stalkers inst
 PVT_AIR_LEAVE = 0.25              # ...until it is below this again
 PVT_AIR_MIN_EVIDENCE = 4000.0     # count their army as at least this much: with 2,500 a few early Banshees were an air army
 PVT_IMMORTALS_VS_AIR = 1
-PVT_MIX = {"stalker": 0.90, "zealot": 0.0, "sentry": 0.10}     # zealots only from minerals that no gas goes with
+PVT_MIX = {"stalker": 0.90, "zealot": 0.0, "sentry": 0.10}     # zealots only from minerals that no gas goes with...
+PVT_STALKERS = int(_number("BULWARK_PVT_STALKERS", 16))        # ...and after this many stalkers, once Charge is on its way (999: never),
+PVT_ZEALOT_SUPPLY = 185           # ...until this much supply is used
+PVT_SECOND_FORGE_TIME = _number("BULWARK_PVT_SECOND_FORGE", 5 * 60 + 20)      # armor 1 before the first big push: marines hit often
+                                  # and little. With 6:00 the forge came at 7:29 to 8:36, behind the gateways, and armor 1 at 9:16
 
 # Colossi (bot/lance.py)
 LANCE_CONTROL = _flag("BULWARK_LANCE", True)
