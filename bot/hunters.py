@@ -41,6 +41,11 @@ LIFT = {
 }
 
 
+def rested(health: float, shields: float) -> bool:
+    """May they go out (again)? Only shields grow back: three phoenixes that had lost a third of their hull stayed home for good."""
+    return health > 0.8 or health > 0.55 and shields > 0.95
+
+
 def choose_prey(prey: list[tuple[int, float, float]], ours: float) -> int | None:
     """Which target to hunt. prey: (priority, distance, anti-air value next to it). Pure, unit tested.
 
@@ -104,7 +109,8 @@ class Hunters:
             return
         # Go out with a real group; go home when it is worn down.
         health = sum(p.health + p.shield for p in group) / sum(p.health_max + p.shield_max for p in group)
-        if group.amount >= config.MIN_PHOENIX_HUNTERS and health > 0.8:
+        shields = sum(p.shield for p in group) / sum(p.shield_max for p in group)
+        if group.amount >= config.MIN_PHOENIX_HUNTERS and rested(health, shields):
             self._out = True
         elif group.amount < 2 or health < 0.45:
             self._out = False

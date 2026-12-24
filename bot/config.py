@@ -23,6 +23,12 @@ def _number(name: str, default: float) -> float:
 # (measured in the 4.10 client). At normal speed nothing new is ordered before that (main.BulwarkBot._spend).
 ORDERS_SHOW_AFTER = 6
 
+# A unit that got several orders in one look follows the last one, also when it is already doing that (bot/orders.py).
+LAST_ORDER_COUNTS = _flag("BULWARK_LAST_ORDER", True)
+
+# Errors in the army's step before its newest parts are off for the rest of the game. A single one costs one look, 0.09 s.
+ARMY_ERRORS = 3
+
 # ---------------------------------------------------------------- economy ---
 
 # Speed mining. A worker is told to MOVE to a point just in front of its patch
@@ -1026,6 +1032,7 @@ COLLAPSED_FROM = 9 * 60
 # 16:00 against an army of 1,200, while 25 stalkers walked from base to base and the Zerg built new ones.
 FINISH_TOGETHER = _flag("BULWARK_FINISH_TOGETHER", True)
 SECOND_FRONT = 1.5                # those at home go when they alone are this many times the army of theirs we know of
+SAME_TARGET = 8.0                 # buildings this close to each other are one target: the groups don't go to the same one
 
 # Attacking early when clearly ahead (research/early-lead.md). BULWARK_EARLY_LEAD=0 turns it off.
 # In 63 ladder games our army was at least 1.5 times theirs in 43% of them at 5:00 and in 52% at 8:00, and stayed home
@@ -1091,7 +1098,11 @@ BURIED_REACH = 9.0                # cells their spines go, unless the game shows
 BURIED_SEEN = 10.0                # an observer this close would show it: nobody there any more
 BURIED_SECONDS = 60.0             # remember one this long after its last attack
 BURIED_STEPS = 5                  # units on their way out are sent this many cells ahead
-BURIED_DPS = 30.0                 # damage a second of one lurker to one of us, for "do the others here hurt us more?"
+BURIED_NEST = 10.0                # lurkers this close to each other are one place: everybody beside it stays, or everybody leaves
+BURIED_DETOUR = 4                 # they leave to our side if that is at most this many cells further than the closest way out
+BURIED_BELT = 4.0                 # who is this close to their reach doesn't walk in either
+BURIED_DPS = 100.0                # damage a second of one lurker, for "do the others here hurt us more?" Its spines go through
+                                  # 3 to 6 of us at once
 
 # Observers. One died and the next came 56 s later, because a colossus was being built: 50 units waited in front of 5 lurkers.
 EYES_AT_ONCE = _flag("BULWARK_EYES_AT_ONCE", True)      # stop the colossus, the game gives its cost back...

@@ -2,6 +2,7 @@
 
 import math
 from collections import Counter
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
@@ -11,6 +12,7 @@ from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 
 from bot import config
+from bot.buried import Spot
 from bot.economy import Economy
 from bot.probe_safety import (
     GAME_SPEED,
@@ -783,3 +785,46 @@ def test_closed_bases_still_count_as_room_for_probes():
     eco = two_bases([], closed={MAIN})
     eco.step()
     assert eco.mineral_slots_free() == 4 * config.WORKERS_PER_PATCH + 8 * config.WORKERS_PER_PATCH
+
+
+def mining(spots=(), units=()):
+    """16 probes at the third base, and what is near it: burrowed lurkers nobody sees, or enemies we do see."""
+    road = Road((52, 30), None)
+    ps, bot = road.safety, road.safety.bot
+    del ps._raiders_near, ps._in_reach, ps._judge
+    new_line = ps._new_line
+    ps._new_line = lambda nexus: replace(new_line(nexus), spots=[(nexus.position.x + 6, 30)], manned_since=0.0)
+    road.eco.patch_of = {n: THIRD * 10 + n % 8 for n in range(16)}
+    bot.buried = SimpleNamespace(hidden=lambda: [Spot(Point2(at), bot.time, 9.0) for at in spots])
+    bot.enemy_units = list(units)
+    bot.army._side = lambda units, others: SimpleNamespace(dps=0.0, hp=0.0)
+    return road
+
+
+def look(road, seconds, hit=False):
+    for _ in range(round(seconds * 5)):
+        if hit and road.safety.lines and THIRD not in road.eco.closed:
+            road.safety.lines[THIRD].hit_at = road.safety.bot.time
+        road.safety.step()
+        road.safety.bot.time += 0.2
+    return THIRD in road.eco.closed
+
+
+def test_probes_stay_away_from_lurkers_nobody_sees():
+    here = [(103, 28), (104, 30), (103, 32)]
+    assert not look(mining(here), 2)                      # they are busy with something else
+    road = mining(here)
+    assert look(road, 2, hit=True)
+    assert look(road, 30)                                 # still there: it used to open again after 6 s
+    road.safety.bot.buried.hidden = lambda: []
+    assert not look(road, 6)
+    assert not look(mining([(120, 30)] * 3), 2, hit=True)     # out of reach
+
+
+def test_probes_do_not_come_back_to_the_same_liberator():
+    liberator = Thing(9, 105, 30, radius=0.75, ground_range=0, type_id=UnitTypeId.LIBERATORAG, is_flying=True, health=180,
+                      movement_speed=3.4, can_be_attacked=True, is_hallucination=False, _proto=SimpleNamespace(display_type=1))
+    road = mining(units=[liberator])
+    assert look(road, 2, hit=True) and look(road, 30)
+    road.safety.bot.enemy_units = []
+    assert not look(road, 6)

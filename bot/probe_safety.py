@@ -40,6 +40,7 @@ from sc2.unit import Unit
 from bot import config
 from bot.army import DPS_FACTOR
 from bot.build_read import WORKERS
+from bot.buried import LURKER_RADIUS, Spot
 from bot.probe_fight import SPLASH
 from bot.safe_way import Plan, SafeWays, Way
 from bot.split import STEPS, walk_distance
@@ -69,6 +70,7 @@ RAID_DPS = {
     U.WIDOWMINE: 40.0, U.WIDOWMINEBURROWED: 40.0,
     U.DISRUPTOR: 60.0, U.DISRUPTORPHASED: 100.0,
     U.HIGHTEMPLAR: 40.0,
+    U.LURKERMPBURROWED: 35.0,     # 20 per hit every 1.43 s, through the whole line
 }
 RAID_REACH = {
     U.ORACLE: 4.0, U.VOIDRAY: 6.0, U.LIBERATORAG: 12.0, U.BANELING: 2.0, U.WIDOWMINE: 5.0, U.WIDOWMINEBURROWED: 5.0,
@@ -271,6 +273,7 @@ class Line:
     since: float = -99.0          # this raid began
     raiders: set[int] = field(default_factory=set)     # tags seen in this raid that did not die
     hit_at: float = -99.0         # a probe working here was hurt
+    closed: bool = False          # its probes are away
     hull: list[tuple[float, float]] = field(default_factory=list)   # (time, health and shield of the nexus), last few seconds
     deaths: list[float] = field(default_factory=list)  # when probes working here died, the last few seconds
     theory: float = 0.0           # what the raiders' weapons could kill per second (when it closed)
@@ -376,7 +379,7 @@ class ProbeSafety:
         self._learn(now)
         for tag in halls:
             line, close = self.lines[tag], self.raiders[tag]
-            is_closed = tag in eco.closed
+            is_closed = line.closed = tag in eco.closed
             if close:
                 if now - line.seen_at > config.QUIET_SECONDS:
                     line.since, line.raiders = now, set()
@@ -652,6 +655,9 @@ class ProbeSafety:
             reach = RAID_REACH.get(u.type_id, u.ground_range) + u.radius + 0.375
             lead = min(config.RAID_LEAD_MAX, config.RAID_LEAD_SECONDS * u.movement_speed * GAME_SPEED)
             out.append((u, reach + lead, dps))
+        for lurker in map(HiddenLurker, self.bot.buried.hidden()):
+            if any(lurker.distance_to(h) < 32 for h in halls.values()):
+                out.append((lurker, lurker.ground_range + lurker.radius + 0.375, self._dps(lurker)))
         return out
 
     def _dps(self, u: Unit) -> float:
@@ -683,7 +689,7 @@ class ProbeSafety:
         killed, watched = self._evidence(line, line.closed_at if is_closed else now)
         if sum(dps.values()) * worth < config.RAID_MIN_RATE and killed < config.RAID_WEAK_KILLS:
             return 0.0, 0.0, 0.0, 0.0        # too weak to stop a base: only ducking
-        hit = now - line.hit_at < config.RAID_EVIDENCE_SECONDS
+        hit = self._hits_probes(line, now)
 
         def theory(units: list[Unit]) -> float:
             """Tanks, liberators and the like mostly shoot at something else: they count once probes do get hit."""
@@ -712,7 +718,7 @@ class ProbeSafety:
                                                        if hit or RAID_REACH.get(u.type_id, u.ground_range) < config.RAID_FAR_REACH)
 
         now = self.bot.time
-        hit = now - line.hit_at < config.RAID_EVIDENCE_SECONDS
+        hit = self._hits_probes(line, now)
         seen = [u for u in close if u.can_be_attacked and any(_can_shoot(o, u) for o, _ in ours)]
         tags = {u.tag for u in seen}
         if theory([u for u in close if not u.can_be_attacked]) >= config.RAID_MIN_RATE:
@@ -726,6 +732,12 @@ class ProbeSafety:
             seconds = min(config.RAID_SECONDS, config.FIGHT_DRAGS_ON * seconds_to_win(us, them.dps * GAME_SPEED, them.hp))
         # The longer it has been going on, the longer it will: fights take longer than the plain numbers say.
         return max(seconds, min(config.RAID_SECONDS, (now - line.since) * config.RAID_GOES_ON))
+
+    @staticmethod
+    def _hits_probes(line: Line, now: float) -> bool:
+        """Was a probe hurt here a moment ago? Where they left: a moment before that, for as long as they stay away. It used to
+        count from now: they came back to the same Liberator or tank every ten seconds, until it had hit the next one."""
+        return (line.closed_at if line.closed else now) - line.hit_at < config.RAID_EVIDENCE_SECONDS
 
     @staticmethod
     def _evidence(line: Line, at: float) -> tuple[float, float]:
@@ -1062,6 +1074,19 @@ class ProbeSafety:
         self.history.append({"t": round(line.closed_at), "seconds": round(seconds, 1), "probes": line.crew,
                              "lost": line.lost, "why": line.why})
         log.info("[%s] probes go back to the base at (%.0f, %.0f) after %.0f s", self.bot.time_formatted, *nexus.position, seconds)
+
+
+class HiddenLurker(Point2):
+    """A burrowed lurker that the game doesn't list (bot/buried.py), with what this file asks of a raider."""
+
+    type_id = U.LURKERMPBURROWED
+    is_flying = can_be_attacked = False
+    radius, movement_speed = LURKER_RADIUS, 0.0
+
+    def __new__(cls, spot: Spot) -> HiddenLurker:
+        lurker = super().__new__(cls, spot.position)
+        lurker.tag, lurker.ground_range = ("lurker", *spot.position), spot.reach
+        return lurker
 
 
 def _only_remembered(u: Unit) -> bool:

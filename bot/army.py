@@ -138,6 +138,7 @@ class Army:
         self._ordered_now: dict[U, int] = {}      # units ordered in this step
         self._closeout = False
         self.second_front = False            # the attack of those at home is a second group beside a strike that is out
+        self.attack_spot = Point2((0, 0))    # where the whole-army attack is going
         self._raid_at = -99.0             # last time enemy units were at our bases
         self._collapsed = False           # closing out because they have next to no army left
         self._hunt_target: dict[int, Point2] = {}
@@ -145,13 +146,14 @@ class Army:
         self.peak_army_supply = 0.0
         # Units on vision duty, kept out of the main army: tag -> role ("tower" or "poke")
         self.detached: dict[int, str] = {}
-        self._tower_of: dict[int, int] = {}       # unit tag -> watchtower tag
+        # unit tag -> cell of its watchtower. Not the tower's tag: that changes whenever the tower goes out of sight.
+        self._tower_of: dict[int, Point2] = {}
         self._next_poke = 5 * 60 + 30
         self._poke_started = 0.0
         self._last_siege_log = -99.0
         self._picket_spot: dict[int, Point2] = {}
         self._picket_cooldown: dict[Point2, float] = {}
-        self._tower_cooldown: dict[int, float] = {}    # watchtower tag -> stay away until then
+        self._tower_cooldown: dict[Point2, float] = {}    # cell of a watchtower -> stay away until then
         self._homeward: dict[int, float] = {}     # lookouts on their way back: tag -> with the army then at the latest
         self._formation_at: dict[int, float] = {}
         # Army preservation: one stance for the whole army while our bases are attacked.
@@ -260,7 +262,8 @@ class Army:
         for u in fighters:
             if u.type_id not in WORKERS:
                 self._seen[u.tag] = (u, now)
-        for tag in [t for t, (_, at) in self._seen.items() if now - at > max(40.0, config.JUDGE_REMEMBER)]:
+        for tag in [t for t, (_, at) in self._seen.items() if now - at > max(40.0, config.JUDGE_REMEMBER)
+                    and t not in self.bot.buried.spots]:
             del self._seen[tag]
 
     def _enemies_around(self, where: Point2, radius: float = 20.0, memory: float | None = None) -> list[Unit]:
@@ -544,8 +547,7 @@ class Army:
         return Units(list(threats) + hidden, self.bot) if hidden else threats
 
     def play_safe(self) -> None:
-        """Something in here failed. It would fail again at every step and the army would stand still, so the newest parts
-        are off for the rest of this game."""
+        """Something in here keeps failing. The army would stand still, so the newest parts are off for the rest of this game."""
         if (self.judge.enabled or self.answer.enabled or self.regroup.on or self.recall.on or self.cliffs.on or self.worms.on
                 or self.spies.on):
             log.error("[%s] fight choices, regroup, recall, cliffs, worms and spies off, the old rules from here on",
@@ -627,7 +629,7 @@ class Army:
             self.packs.end()
         pull_back = False
         if self.mode is Mode.ATTACK:
-            target = self._attack_target()
+            target = self.attack_spot = self._attack_target()
             if self._mustering(army, rally):
                 if threats or self.in_combat:
                     self._micro(army, threats.closest_to(rally).position if threats else rally, rally)
@@ -1044,7 +1046,8 @@ class Army:
                 # the ladder, with a full army against next to nothing, because their economy kept going.
                 structures = [s for s in structures if s.type_id in TOWNHALLS] or structures
                 if self.second_front and self.strike.attacking:
-                    structures = [s for s in structures if s.position.distance_to(self.strike.target) > 8] or structures
+                    structures = [s for s in structures
+                                  if s.position.distance_to(self.strike.target) > config.SAME_TARGET] or structures
         if structures:
             if self.judge.on:
                 structures = [s for s in structures if not self.judge.avoid(s.position)] or structures
@@ -1077,17 +1080,18 @@ class Army:
         towers = bot.watchtowers.sorted_by_distance_to(rally)[:2] if bot.watchtowers else []
         held = set(self._tower_of.values())
         for tower in towers:
-            if tower.tag in held or bot.time < self._tower_cooldown.get(tower.tag, 0):
+            cell = tower.position.rounded
+            if cell in held or bot.time < self._tower_cooldown.get(cell, 0):
                 continue
             free = units.tags_not_in(self.detached).of_type({U.ZEALOT, U.STALKER})
             if free.amount < 6 or self.vision_room() <= 0 or push:
                 break
             pick = (free.of_type(U.ZEALOT) or free).closest_to(tower)
             self.detached[pick.tag] = "tower"
-            self._tower_of[pick.tag] = tower.tag
-        for tag, tower_tag in list(self._tower_of.items()):
+            self._tower_of[pick.tag] = cell
+        for tag, cell in list(self._tower_of.items()):
             u = units.find_by_tag(tag)
-            tower = bot.watchtowers.find_by_tag(tower_tag) if bot.watchtowers else None
+            tower = next((t for t in bot.watchtowers if t.position.rounded == cell), None)
             if u is None or tower is None:
                 self._tower_of.pop(tag, None)
                 self.detached.pop(tag, None)
@@ -1096,7 +1100,7 @@ class Army:
             if danger and self.value(danger) > self.value([u]) * 1.5:
                 # Outnumbered: give the tower up, rejoin the army, try again later.
                 self._tower_of.pop(tag)
-                self._tower_cooldown[tower_tag] = bot.time + config.LOOKOUT_COOL_OFF
+                self._tower_cooldown[cell] = bot.time + config.LOOKOUT_COOL_OFF
                 self.send_home(tag)
                 continue
             spot = tower.position.towards(rally, 1.5)
@@ -1725,11 +1729,11 @@ class Army:
             # Hidden enemies beat the last strike: this one gets the only observer if it has to.
             spots.insert(0 if self.strike.needs_eyes else 1, self.strike.lookout())
         # Something we can't see hits us: the closest observer goes there first.
-        for spot in self.blind_spots():
+        for spot, near in self.blind_spots():
             o = obs.closest_to(spot)
             obs.remove(o)
-            if o.distance_to(spot) > 5:
-                o.move(spot)
+            if o.distance_to(spot) > near + 0.5:
+                o.move(spot.towards(o.position, near))
             if not obs:
                 return
         for spot in spots[:obs.amount]:
@@ -1738,18 +1742,22 @@ class Army:
             if o.distance_to(spot) > 3:
                 o.move(spot)
 
-    def blind_spots(self) -> list[Point2]:
-        """Where cloaked and burrowed enemies are close to our buildings or units, one point for each group of them. Also those an
-        observer shows right now: it used to turn round as soon as it had found them, and they were gone again."""
+    def blind_spots(self) -> list[tuple[Point2, float]]:
+        """Where cloaked and burrowed enemies are close to our buildings or units: (where, how close an observer has to be), one
+        for each group of them. Also those an observer shows right now: it used to turn round as soon as it had found them, and
+        they were gone again."""
         bot = self.bot
         ours = self.units().filter(lambda u: self.detached.get(u.tag) in (None, "strike", "homeguard"))
-        out: list[Point2] = []
-        cloaked = [e.position for e in self.enemy_fighters() if e.is_cloaked]
-        for p in cloaked + [s.position for s in bot.buried.spots.values()]:
-            near_us = (bot.structures and bot.structures.closest_distance_to(p) < config.THREAT_RADIUS
-                       or bool(ours) and ours.closest_distance_to(p) < 14)
-            if near_us and all(o.distance_to(p) > 8 for o in out):
-                out.append(p)
+
+        def near_us(p: Point2) -> bool:
+            return (bool(bot.structures) and bot.structures.closest_distance_to(p) < config.THREAT_RADIUS
+                    or bool(ours) and ours.closest_distance_to(p) < 14)
+
+        # Lurkers stay where they are, and what guards them shoots flyers: from as far away as shows them all, over our army.
+        out = [(where, max(2.0, config.BURIED_SEEN - wide)) for where, wide in bot.buried.places() if near_us(where)]
+        for p in [e.position for e in self.enemy_fighters() if e.is_cloaked and e.tag not in bot.buried.spots]:
+            if near_us(p) and all(o.distance_to(p) > 8 for o, _ in out):
+                out.append((p, 0.0))
         return out
 
     # -------------------------------------------------------- worker defense --

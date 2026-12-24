@@ -1,6 +1,9 @@
+import math
 from types import SimpleNamespace
 
-from s2clientprotocol import raw_pb2, sc2api_pb2
+import pytest
+from s2clientprotocol import common_pb2, raw_pb2, sc2api_pb2
+from sc2.bot_ai import BotAI
 from sc2.game_data import GameData
 from sc2.game_state import EffectData
 from sc2.ids.ability_id import AbilityId
@@ -43,3 +46,20 @@ def test_a_unit_looks_its_type_up_once():
     unit = Unit(raw_pb2.Unit(unit_type=UnitTypeId.STALKER.value, tag=1), SimpleNamespace(state=SimpleNamespace(game_loop=1)))
     assert unit.type_id is UnitTypeId.STALKER
     assert unit.__dict__["type_id"] is UnitTypeId.STALKER
+
+
+def test_distance_to_a_unit_we_only_remember():
+    bot = BotAI()
+    bot._distances_override_functions(bot.distance_calculation_method)
+
+    def look(frame: int, *places: tuple[float, float]) -> list[Unit]:
+        bot.state = SimpleNamespace(game_loop=frame)
+        units = [Unit(raw_pb2.Unit(unit_type=UnitTypeId.STALKER.value, tag=i + 1, pos=common_pb2.Point(x=x, y=y)), bot,
+                      distance_calculation_index=i) for i, (x, y) in enumerate(places)]
+        bot.all_units = units
+        return units
+
+    remembered = look(1, (0, 0), (10, 0), (50, 0))[2]
+    ours, other = look(3, (47, 4), (0, 0))
+    assert ours.distance_to(remembered) == remembered.distance_to(ours) == 5      # there are only two units in this list now
+    assert ours.distance_to(other) == pytest.approx(math.hypot(47, 4))

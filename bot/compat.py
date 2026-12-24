@@ -8,6 +8,8 @@ and effects without a name get one that means nothing as well. For units and upg
 step starts, where one error ends the game.
 
 And keep it fast: a unit looks its type up only once (it did so every time it was asked, a quarter of our computing time).
+
+And right: the distance between two units also when one of them is an enemy we only remember.
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ import logging
 from functools import cached_property
 
 from s2clientprotocol import data_pb2
+from sc2.bot_ai_internal import BotAIInternal
 from sc2.game_data import AbilityData, GameData
 from sc2.ids.effect_id import EffectId
 from sc2.ids.unit_typeid import UnitTypeId
@@ -62,5 +65,19 @@ def remember_unit_types() -> None:
     Unit.type_id = kept
 
 
+def _distance_squared(self: BotAIInternal, a: Unit, b: Unit) -> float:
+    """python-sc2 looks it up by the places of both units in this step's list. A unit we remember has its place in an old list, so
+    we got the distance to some other unit, or an IndexError that stopped the whole army for a step."""
+    now = self.state.game_loop
+    if a.game_loop == now == b.game_loop:
+        return self._cdist[a.distance_calculation_index, b.distance_calculation_index]
+    return self.distance_math_hypot_squared(a.position_tuple, b.position_tuple)
+
+
+def measure_remembered_units() -> None:
+    BotAIInternal._distance_squared_unit_to_unit_method2 = _distance_squared      # the one python-sc2 uses unless told otherwise
+
+
 tolerate_unknown_ids()
 remember_unit_types()
+measure_remembered_units()
