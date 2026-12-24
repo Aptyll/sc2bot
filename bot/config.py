@@ -14,11 +14,6 @@ def _flag(name: str, default: bool) -> bool:
     return os.environ.get(name, "1" if default else "0") == "1"
 
 
-def _number(name: str, default: float) -> float:
-    """The same for a number, to try several values with one copy of the code."""
-    return float(os.environ.get(name, default))
-
-
 # ---------------------------------------------------------------- economy ---
 
 # Speed mining. A worker is told to MOVE to a point just in front of its patch
@@ -295,53 +290,6 @@ GRAVITON_ENERGY = 50
 LIFT_REACH = 18.0                 # look this far for something to lift while our army fights there
 GRAVITON_SECONDS = 7.0            # how long a phoenix that lifts is left alone
 HUNT_MAX_COVER = 0.8              # hunt where enemy anti-air is worth at most this share of the group
-
-# Pressing a lead (research/finishing.md). BULWARK_LEAD=0 brings the old rules back for comparing.
-# We fill up at 9 to 10 minutes with about 1.5 times their army. From then on ours can't grow and theirs does, so
-# that is the moment to go, with everybody.
-LEAD = _flag("BULWARK_LEAD", True)
-ARMY_BOOK_SECONDS = 240.0         # an enemy unit counts until we see it die, or have not seen it for this long
-ARMY_UNSEEN_FACTOR = 1.1          # their army is usually a bit bigger than what we know of...
-ARMY_UNSEEN = 500.0               # ...by this factor plus this much (ladder replays, 7:00 to 20:00)
-ARMY_GROWTH = 900.0               # ...and it grows about this much per minute since we saw the units we count
-ARMY_INFO_SECONDS = 75.0          # without a look at their army, main or natural this recent we know too little
-GREEDY_ARMY_SHARE = 0.9           # before STRIKE_FROM: go only if their army, as far as we know it, is under this share of ours
-PRESS_LEAD = 1.4                  # nearly full and this much more than our guess of their army: go now. On the ladder our
-                                  # attacks killed 1.8 per 1 lost from 1.5 times their army on, and 0.9 below that
-PRESS_FROM = 7 * 60 + 30
-PRESS_SUPPLY = 183                # really used, room kept free for templar not counted...
-PRESS_LOCATED = 0.5               # ...and this share of their known army seen in the last PRESS_LOCATED_SECONDS: an army
-PRESS_LOCATED_SECONDS = 45.0      # we can't find may be on its way to us, past ours
-GUARD_FROM = 400.0                # while the army is away: attacks on our bases from this value on get a guard sent back,
-GUARD_RATIO = 1.5                 # this much stronger than the attack...
-GUARD_MAX_SHARE = 0.45            # ...unless that takes more than this share of the army: then everyone comes home
-GUARD_STAY = 4.0                  # seconds the guard stays after the last attacker was seen
-PRESS_HOME_MIN = 3                # pressing, only this many units stay home (new ones warp in there anyway)...
-PRESS_HOME_SHARE = 0.06           # ...or this share
-PRESS_RECALL_SHARE = 0.4          # pressing, an attack on our bases by less than this share of their army is left to home
-PRESS_PAUSE = 30.0                # full again with the lead: this long after a bad trade is enough
-PRESS_BANK = 3000                 # full with this much banked: even a somewhat losing trade is rebuilt...
-PRESS_BANK_LEAD = 1.15            # ...so go with less...
-PRESS_BANK_HUGE = 10000           # ...and with this much banked (Voltron copy: idle for 5 minutes with 13,000 to 22,000)...
-PRESS_BANK_HUGE_LEAD = 0.7        # ...into a somewhat bigger army: we rebuild all of ours, and go again
-CLOSEOUT_LEAD = 1.5               # the older closeout rule (kills against losses) also needs this much more army today
-COLLAPSED_LEAD = 3.0              # this many times their army: finish it off, whatever the fights before cost...
-COLLAPSED_OVER = 1.5              # ...until they turn out to have more than ours divided by this
-COLLAPSED_FROM = 9 * 60
-
-# Attacking early when clearly ahead (research/early-lead.md). Off until its test games are done: BULWARK_EARLY_LEAD=1.
-# In 63 ladder games our army was at least 1.5 times theirs in 43% of them at 5:00 and in 52% at 8:00, and stayed home
-# until 8:30. The best bots win most of their games in exactly that window.
-EARLY_LEAD = _flag("BULWARK_EARLY_LEAD", False)
-EARLY_LEAD_FROM = _number("BULWARK_EARLY_FROM", 5 * 60)
-EARLY_LEAD_RATIO = _number("BULWARK_EARLY_RATIO", 1.5)   # the group that goes, against their whole army as far as we know it
-EARLY_LEAD_ALL = _flag("BULWARK_EARLY_ALL", False)       # sentries and zealots without Charge go along
-EARLY_LEAD_UNITS = 7              # no fewer than this many fighters go
-EARLY_LEAD_KEEP = 2               # units that stay home at least; new ones warp in there anyway
-EARLY_LEAD_TURN = 1.1             # on the way: we find out they have more than the group divided by this, so go back
-EARLY_LEAD_COMMIT = 30.0          # this close to the target only the fight itself can turn them around
-EARLY_LEAD_RECALL = 500.0         # an attack on our bases worth this much can call the group back...
-EARLY_LEAD_RECALL_SHARE = 0.3     # ...if it is also worth this share of our army
 
 STAND_BY_WORKERS = _flag("BULWARK_STAND_BY_WORKERS", True)    # stalkers don't step back from workers while they reload
 
