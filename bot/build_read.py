@@ -186,7 +186,8 @@ def read_build(s: EnemySnapshot) -> BuildRead:
     if proxied and s.time < 300:  # later on, "near us" is more likely just their far-away base
         add(Signal.PROXY, f"{proxied} enemy structure(s) near our bases or hidden on the map")
     elif s.time <= 210 and s.race in ("Terran", "Protoss") and (
-            money_missing(s) or s.seen_main and s.time >= 100 and production_at_home(s) == 0):
+            # A second base is where the money went, and the scout may have left before their first barracks was started.
+            money_missing(s) or s.seen_main and s.time >= 100 and s.bases <= 1 and production_at_home(s) == 0):
         add(Signal.PROXY, "their main is too empty at %ds: %d production, %d gas" % (
             s.time, production_at_home(s), _count(s.structures, GAS)))
 

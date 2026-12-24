@@ -28,6 +28,12 @@ def test_proxy_when_main_is_empty():
     assert r.response.extra_batteries_natural >= 1
 
 
+def test_a_second_base_explains_an_empty_main():
+    kw = dict(time=110, structures=Counter({U.COMMANDCENTER: 2, U.SUPPLYDEPOT: 1}))
+    assert not read_build(snap(bases=2, **kw)).has(Signal.PROXY)
+    assert read_build(snap(bases=1, **kw)).has(Signal.PROXY)
+
+
 def test_proxy_structure_near_us():
     s = snap(structures=Counter({U.BARRACKS: 2}), structures_near_us=Counter({U.BARRACKS: 2}))
     assert read_build(s).has(Signal.PROXY)
