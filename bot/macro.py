@@ -449,9 +449,6 @@ class Macro:
             base = 5
         else:
             base = max(6, min(14, bot.workers.amount // 6))
-            if config.GATEWAYS_BY_INCOME:
-                income = bot.state.score.collection_rate_minerals
-                base = min(base, max(5, 1 + int(income // config.INCOME_PER_GATEWAY)))
         base += resp.extra_gateways
         if config.BANK_GATEWAYS and t > 600 and bot.minerals > config.BANK_GATEWAYS_FROM:
             extra = 1 + int((bot.minerals - config.BANK_GATEWAYS_FROM) // config.BANK_PER_GATEWAY)

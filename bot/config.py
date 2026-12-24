@@ -42,7 +42,7 @@ BASE_SPOT_WINDOW = 90.0           # ...within this many seconds: something we ca
 BASE_SPOT_PAUSE = 60.0            # ...so leave the spot alone for this long
 NATURAL_ONLY_UNTIL = 180          # until then the first expansion goes to the natural or nowhere
 # Probes inside an assimilator are invisible to the bot: with 8 gases the cap of 70 really gave 77-78 probes.
-COUNT_ALL_PROBES = _flag("BULWARK_COUNT_ALL_PROBES", False)
+COUNT_ALL_PROBES = _flag("BULWARK_COUNT_ALL_PROBES", True)
 # New bases when the old ones run dry. Before, that needed 66 probes, so after losing some we mined out and starved.
 REPLACE_DRY_BASES = _flag("BULWARK_REPLACE_BASES", True)
 PATCH_NEARLY_DRY = 300            # minerals; two probes empty this in about the time a new nexus takes
@@ -56,11 +56,9 @@ BANK_GATEWAYS_MAX = 20
 # take extra geysers.
 BANK_GAS = _flag("BULWARK_BANK_GAS", True)
 BANK_GAS_REFILL = 400
-# Only as many gateways as the income keeps busy, until money piles up. Off: not tested yet.
-GATEWAYS_BY_INCOME = _flag("BULWARK_GATES_BY_INCOME", False)
-INCOME_PER_GATEWAY = 520          # minerals a minute per gateway we keep busy, after probes, bases and pylons
 # A warpgate that waits for money counts as idle, so units come before more buildings. The game only lists units we can
-# pay for, and we took a gate without an affordable unit for one that is cooling down: at 8:00 we had 7 gates and used 4.
+# pay for, and we took a gate without an affordable unit for one that is cooling down. In a quiet game that is less than
+# one gate at any time; it matters when money is short.
 COUNT_POOR_GATES = _flag("BULWARK_POOR_GATES", True)
 # The army stops buying while we save for a nexus. So does everything else (probes from this many on, phoenixes,
 # upgrades): they ate the savings, and no unit was started for 22 s on average before each nexus from 6:40 to 10:00.
