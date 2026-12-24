@@ -75,7 +75,7 @@ class _Field:
 
     def __init__(self, structures):
         self.scouting = NS(structures=dict(enumerate(structures)))
-        self.army = NS(bot=self, rally_point=lambda: Point2((0, 0)))
+        self.army = NS(bot=self, judge=NS(on=False), rally_point=lambda: Point2((0, 0)))
 
     def in_pathing_grid(self, _):
         return True
@@ -105,7 +105,7 @@ def _army(out: int, stalkers: int, sentries: int):
     """A strike with `out` stalkers on the map, and an army at home that may send more."""
     everyone = [_Unit(i, U.STALKER) for i in range(out + stalkers)]
     everyone += [_Unit(100 + i, U.SENTRY) for i in range(sentries)]
-    bot = NS(state=NS(upgrades=set()))
+    bot = NS(state=NS(upgrades=set()), pvp=None)
     army = NS(bot=bot, detached={i: "strike" for i in range(out)}, posts=NS(active=False),
               units=lambda: Units(everyone, bot), rally_point=lambda: Point2((0, 0)))
     return Strike(army)
