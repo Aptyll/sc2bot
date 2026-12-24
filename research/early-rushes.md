@@ -232,7 +232,7 @@ cannons did. One game each, at 6:30:
 | | Our second nexus | Our probes | Our army against theirs |
 |---|---|---|---|
 | before (`c991610`): Persephone, Torches, Ley Lines | 5:08 to 5:50 | 29, 29, 32 | 1,700 : 2,325, 2,285 : 2,150, 2,094 : 1,625 |
-| now (`bot/cannon_watch.py`) | 2:48, 2:30, 2:33 | 48, 48, 51 | 3,125 : 1,250, 2,862 : 1,800, 3,194 : 1,625 |
+| now (`bot/cannon_watch.py`) | 2:34, 2:28, 2:55 | 49, 50, 48 | 3,000 : 1,975, 2,955 : 1,800, 2,650 : 1,075 |
 | the same with the nexus before the Cybernetics Core | 1:38, 1:48, 1:49 | 24, 24, 56 | 1,910 : 2,550, 1,950 : 1,600, 3,175 : 1,800 |
 
 They had 32 to 37 probes at 6:30 in all of them. Now no cannon is finished and no probe dies.
@@ -247,6 +247,9 @@ They had 32 to 37 probes at 6:30 in all of them. Now no cannon is finished and n
 - **Core and zealot before the nexus.** With the nexus first (last row) nobody was there for the second round of cannons. On two of
   three maps five were finished around it, and in one game 18 probes that were sent to mine there died. Now nobody mines within reach
   of a finished cannon.
+- **One owner for every building.** For one version both this module and `bot/unblock.py` sent probes to the cannons on the spot of our
+  nexus, 20 in all, and nobody mined for a minute. In a cannon rush `unblock` only chases a worker that is in the way of a nexus that
+  we can pay for.
 - The game shows whether an enemy's cannon has power (`is_powered`), so a cannon whose pylon is dead is left standing.
 - False alarms: none of 22 Protoss opponents on the ladder had a forge before 2:23, or a building beside us before 5:00.
 - Not tried on us so far: cannons in our main from a corner that nobody sees, and a rush that goes on with shield batteries and void rays.
