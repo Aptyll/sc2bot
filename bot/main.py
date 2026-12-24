@@ -27,6 +27,7 @@ from bot.base_spots import repair_base_spots
 from bot.build_read import WORKERS
 from bot.compat import harden_game_data
 from bot.defense import StaticDefense
+from bot.dodge import Dodge
 from bot.early_positions import EarlyPositions
 from bot.economy import Economy
 from bot.hunters import Hunters
@@ -71,6 +72,7 @@ class BulwarkBot(BotAI):
         self.army = Army(self)
         self.macro = Macro(self)
         self.third_base = ThirdBaseTaker(self)
+        self.dodge = Dodge(self)
         self.timeline: list[dict] = []
         self.errors: dict[str, int] = {}
         self._next_stats = 60.0
@@ -140,6 +142,7 @@ class BulwarkBot(BotAI):
         await self._run("macro", self.macro.step)          # probes, pylons, buildings, upgrades, chrono
         await self._run("defense", self.defense.step)      # cannons and batteries
         await self._run("production", self.army.produce)   # spend the rest on gateway units
+        await self._run("dodge", self.dodge.step)          # last: gets units out of storms and shots, whatever they were told
         if self.time >= self._next_stats:
             self._next_stats += 60
             self.timeline.append(self.stats())

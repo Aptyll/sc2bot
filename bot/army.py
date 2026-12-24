@@ -1040,8 +1040,10 @@ class Army:
         if u.weapon_cooldown == 0 and in_range:
             u.attack(self._stalker_target(u, in_range))
             return
-        if near and u.weapon_cooldown > 0:
-            closest = near.closest_to(u)
+        # Walking away from a probe only gives it time to run or mine.
+        soldiers = near.exclude_type(WORKERS) if config.STAND_BY_WORKERS else near
+        if soldiers and u.weapon_cooldown > 0:
+            closest = soldiers.closest_to(u)
             # Step back from units that are shorter-ranged than us; otherwise hold ground.
             their_range = closest.ground_range if not u.is_flying else closest.air_range
             if their_range < u.ground_range:
