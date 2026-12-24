@@ -961,7 +961,8 @@ class Army:
 
     def _micro(self, army: Units, target: Point2, rally: Point2, away: bool = False, name: str = "army",
                pull_back: bool = False) -> None:
-        """name: which group this is, for bot/judge.py. pull_back: this fight is not worth it, everyone leaves. away: a strike group out on the map. The stance and leash of the home defence don't apply to it."""
+        """away: a strike group out on the map. The stance and leash of the home defence don't apply to it.
+        name: which group this is, for bot/judge.py. pull_back: this fight is not worth it, everyone leaves."""
         bot = self.bot
         enemies = self.enemy_fighters()
         blink = bot.already_pending_upgrade(Up.BLINKTECH) == 1

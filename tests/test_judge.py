@@ -120,11 +120,22 @@ def test_goes_in_when_it_wins_and_leaves_when_it_loses():
 
 
 def test_an_even_fight_is_fought_at_a_distance():
-    ours = crowd(16, 40, 40, True)
+    ours = crowd(13, 40, 40, True)
     judge, _ = judge_with(ours, crowd(15, 54, 40, False, 100))
     assert judge.look("army", ours).way is Way.FIGHT
     assert not judge.closing_in("army", ours)
     assert judge.staying("army", ours)
+
+
+def test_short_ranged_enemies_are_fought_at_a_distance_when_others_make_us_leave():
+    ours = crowd(12, 40, 40, True)
+    same = crowd(15, 54, 40, False, 100)
+    judge, _ = judge_with(ours, same)
+    assert judge.look("army", ours).way is Way.LEAVE
+    for u in same:
+        u.ground_range = 4.0
+    judge, _ = judge_with(ours, same)
+    assert judge.look("army", ours).way is not Way.LEAVE
 
 
 def test_a_zergling_or_two_are_not_worth_a_decision():
