@@ -177,6 +177,7 @@ class Army:
         # Army preservation: one stance for the whole army while our bases are attacked.
         self.stance = Stance.HOLD
         self.strongpoint: Point2 | None = None    # where the army gathers during an attack
+        self._stood: tuple[Point2, float] | None = None    # where everybody waited while nobody was near our bases, and when that was
         self._leash: Point2 | None = None         # don't chase further than STRONGPOINT_REACH from here
         self._stance_at = -99.0
         self._point_at = -99.0
@@ -780,6 +781,7 @@ class Army:
                 home = bot.townhalls.center if bot.townhalls else bot.start_location
                 spot = target = known.closest_to(home).position
                 foes = known
+                rally = self._place(rally)
                 if not self.answer.on:
                     army = self._shooters_only(army, known)
                     if not army:
@@ -810,6 +812,7 @@ class Army:
             target = self._intel_target(army)
             if target is None:
                 rally = self.defense_point()
+                self._stood = rally, bot.time
                 target = rally
                 tether = rally if self._waits_early() else None
                 if army and self.judge.on:
@@ -1189,6 +1192,17 @@ class Army:
     def _waits_early(self) -> bool:
         """Against Protoss, before bot/judge.py decides: an army that is too big for us is met at our place and not followed from there."""
         return config.PVP_TETHER > 0 and not self.judge.on and self.bot.pvp is not None
+
+    def _place(self, rally: Point2) -> Point2:
+        """Where we stood when they came: falling back means going there, and what is far away is measured from there.
+
+        With three bases we stand between the two outer ones. In a practice game everybody left an even fight there after five seconds and
+        walked 13 cells along our front to the rally point, with ten Zealots behind them: 1,700 of ours for 600 of theirs."""
+        if not config.PVP_KEEP_PLACE or not self._waits_early():
+            return rally
+        if self._stood is not None and self.bot.time - self._stood[1] < config.PVP_KEEP_PLACE:
+            return self._stood[0]
+        return self.posts.middle or rally
 
     def _upon_us(self, army: Units, foes: Units, out: float = 0.0) -> bool:
         """Has the fight come to most of us already? Then nobody goes back to wait for it at the base.

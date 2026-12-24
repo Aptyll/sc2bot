@@ -234,15 +234,32 @@ ladder has to show whether these trades are as good against somebody who does.
 ## On the ladder
 
 `python tools/ladder_numbers.py` shows probes, army and bank minute by minute in the newest ladder games, next to the average of the
-games before them. The first game with everything up to PR 87 in it, a win at 11:23 against BigCheese (Terran), against the 21 games
-from 2026-12-23 to 03:30 UTC on the 24th:
+games before them. The ten ranked games from 06:28 to 13:10 UTC on 2026-12-24, all with everything above in them, 9 won (six
+Terran, two Zerg, one of two Protoss), against the 25 games up to 03:32 UTC, 16 won:
 
-| Minute | 4 | 5 | 6 | 7 | 8 |
-| --- | --- | --- | --- | --- | --- |
-| Probes, that game | 40 | 49 | 61 | 70 | 70 |
-| Probes, before | 36 | 41 | 54 | 65 | 67 |
-| Army, that game | 1,125 | 2,075 | 3,900 | 5,975 | 7,375 |
-| Army, before | 967 | 1,804 | 2,696 | 4,099 | 6,138 |
+| Minute | 5 | 6 | 7 | 8 | 10 | 12 | 14 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Probes | 47 | 60 | 66 | 67 | 61 | 67 | 70 |
+| Probes, before | 41 | 53 | 64 | 67 | 68 | 67 | 65 |
+| Army | 1,968 | 2,978 | 4,070 | 5,375 | 7,212 | 9,764 | 10,117 |
+| Army, before | 1,772 | 2,660 | 3,974 | 5,950 | 8,214 | 8,858 | 7,988 |
+| Army lost by then | 48 | 228 | 882 | 1,895 | 3,712 | 5,621 | 11,283 |
+| Army lost, before | 174 | 252 | 376 | 520 | 2,340 | 4,952 | 10,977 |
+| Army killed by then | 105 | 240 | 980 | 2,065 | 4,870 | 9,450 | 18,050 |
+| Army killed, before | 329 | 485 | 714 | 1,025 | 3,954 | 8,531 | 12,215 |
+| Minerals banked | 98 | 118 | 208 | 132 | 702 | 1,704 | 1,956 |
+| Minerals banked, before | 58 | 73 | 113 | 60 | 700 | 3,245 | 5,384 |
 
-One game with little pressure on us before 7:00, so it shows that production runs in a real game as in the tests, not how much
-stronger the bot is.
+Nearly full supply (185 or more) with 3,000 minerals unused: 115 seconds a game, before 240. Ten games are few, and the other changes
+of that night are in them too, so this shows that the money is spent, not that spending it won the games.
+
+What is left, looked at and not changed:
+
+- **Minerals that wait against Terran**: 900 to 1,500 of them at some point from 8:20 to 10:20 in 3 of 6 ladder games, up to 1,680 in
+  three quick games. Gas is what is missing: six geysers feed colossi, immortals, stalkers and upgrades. The rest would have to
+  become zealots, and a zealot takes the place of a unit that is worth more half a minute later.
+- **Gateways that wait after a fight** although 14 supply is free and 800 minerals lie there: 90 seconds in all in the ten fights
+  against Terran that cost us a tenth of the army within 20 seconds, each followed for 90 seconds. More gateways would not help, the
+  room is kept for colossi and immortals.
+- **Geysers** bring what three probes each can carry in 52 of 67 looks, one a minute from 5:00 to 11:00. The others are mostly raids
+  and attacks: two Banshees killed 67 probes in the game against Reynard (fixed since, `bot/flak.py`), and the loss to Minomega.
