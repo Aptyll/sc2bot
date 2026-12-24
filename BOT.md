@@ -33,6 +33,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/answer.py`, `bot/way_home.py` | **Defence in several places:** the army meets their biggest group, a few units each raid. One fixed way home for a group that leaves a fight. |
 | `bot/combat.py` | Judges a fight from damage and hit points, and picks one answer for the whole army: fight, hold, or fall back together. Off by default (`BULWARK_GATHER=1`): no gain in tests. |
 | `bot/strike.py` | The mid-game attack: when to go, which base, when to come home, reinforcements. |
+| `bot/march.py` | An attack on its way: walks past what can't hurt it, doesn't stop on ramps. |
 | `bot/regroup.py` | **An army in parts meets first:** when we would join a fight at home one group after the other, it compares that with meeting at another base for some seconds. New units follow a whole-army attack in groups of 8. |
 | `bot/cliffs.py` | **An army behind a cliff:** when they are close but the way round is long, the army waits at the base they will come to, or goes round in one piece. |
 | `bot/recall.py` | **The Nexus brings a group home at once:** a strike or a called-off attack, when they are needed at home or being chased. |
@@ -97,6 +98,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   army post, half way down it once we have 16 units. From 5:30, with 8 and 14 stalkers, one and then two **rovers**
   (`bot/rovers.py`) keep walking the left and right side of the middle, always to the place not seen for the longest.
   They leave when something stronger is near and blink away when it is about to shoot. All come home during a big attack.
+  A lookout that gives up its place walks home around them and takes no orders from the army until it is there. Nobody goes back
+  for 30 seconds to a place where one died.
 - **Fights** (`bot/judge.py`, from 6:30; `BULWARK_JUDGE=0` for the old rules): once a second the bot plays the fight in front of it out over the
   real terrain. Clearly stronger, everyone goes in and nobody steps back. About even, stalkers keep their distance while they reload. Weaker,
   everyone leaves together, shooting on the way, to one base; at our own bases nobody runs. After leaving, attacks go somewhere else for 90 s.
@@ -133,6 +136,9 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   Against next to nothing we finish the game: bases first, then every building, phoenixes for the ones that fly.
   Lone stalkers search the map for hidden buildings only once hardly any army of theirs is left (`BULWARK_HUNT_LAST`).
   Evidence: [research/finishing.md](research/finishing.md).
+- **On the way** (`bot/march.py`, `BULWARK_WALK_PAST=0`): until 10 cells from its target every attack walks past buildings that can't shoot,
+  because an attack order stops at each of them. Nobody waits for the others on a ramp. Before, four stalkers shot at a gateway above
+  the enemy's ramp while 17 units stood below it for 45 seconds.
 - **Early strikes:** from 5:00, when what we can send is worth 1.35 times everything they have (as far as our scouts know,
   and they have just looked), everyone but two units attacks, the lookouts too (`BULWARK_EARLY_EVERYONE`).
   `BULWARK_EARLY_LEAD=0` turns it off. A base they come across on

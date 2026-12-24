@@ -364,7 +364,8 @@ class Strike:
         away, keep = self.army.detached, config.EARLY_LEAD_KEEP
         if self.early and config.EARLY_EVERYONE:
             keep = max(0, keep - sum(role == "guard" for role in away.values()))    # those stay at home already
-            away = {tag for tag, role in away.items() if role not in VISION_ROLES}
+            if not self.attacking:      # once it is out, a lookout comes home first and follows with the next pack
+                away = {tag for tag, role in away.items() if role not in VISION_ROLES | {"homeward"}}
         home = self.army.units().tags_not_in(away)
         fit = home.of_type(self._striker_types()).filter(
             lambda u: u.shield > (0.3 if self.pressing or self.early else 0.6) * u.shield_max)
@@ -474,20 +475,18 @@ class Strike:
         rally = army.rally_point()
         hall = [s for s in bot.enemy_structures if s.type_id in TOWNHALLS and s.distance_to(self.target) < 3]
         fighting = self._fighting(group)
-        walk_past = self.early and config.EARLY_HITS
-        armed = [s.position for s in bot.scouting.structures.values() if s.type_id in STATIC_GROUND] if walk_past else []
+        walk_past = config.WALK_PAST or self.early and config.EARLY_HITS
         if verdict is not None and verdict.way is Way.CLOSE_IN:
             fighting = group.tags_not_in(self._joining) or group     # everyone goes in, not only who has a target already
         army._micro(fighting, self.target, rally, away=True, name="strike")
         for u in group.tags_not_in(fighting.tags):
             if u.tag in self._joining:
                 u.attack(middle)
-            elif u.tag in ahead:
+            elif u.tag in ahead and not (walk_past and army.march.near_ramp(u.position)):
                 u.hold_position()
             elif hall and not hall[0].is_snapshot and u.distance_to(self.target) < 12:
                 u.attack(hall[0])
-            elif walk_past and u.distance_to(self.target) > config.EARLY_WALK_PAST and not any(
-                    p.distance_to(u.position) < config.EARLY_ARMED for p in armed):
+            elif walk_past and army.march.passes(u, self.target):
                 # An attack order also stops at every building on the way: one pylon takes a small group 20 seconds.
                 u.move(self.target)
             else:

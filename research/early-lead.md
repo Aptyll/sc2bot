@@ -131,4 +131,21 @@ On the 50 ladder games of the paper test that is the difference between attackin
 at home and 2.2 times in the group, and in 29 games, with 1.8 times at home and 1.6 times in the group. Now they go along, and
 nobody is sent out to watch while the attack lasts (`BULWARK_EARLY_EVERYONE`). The stalkers that guard the mineral line stay.
 
-QTABLE
+Quick games with it, one or two each, killed / lost, no errors:
+
+| Copy of | Without | With the lookouts |
+| --- | --- | --- |
+| Slenderina (Protoss) | won at 9:54, 10,800 / 925 | won at 8:55, 6,425 / 625 |
+| Enyo (Zerg) | 15,275 / 2,400 at 11:00, two bases left | 14,525 / 625 at 10:00, no base since 9:30 |
+| yenniku (Terran) | 13,175 / 350 at 11:00, no base since 10:00 | 13,000 / 1,400 and 11,400 / 2,675 at 10:00 |
+
+Against the copy of yenniku it does not help: there the guess of their army is the brake (2,400 instead of 1,400 at 6:00).
+
+## 27 units that stood together, counted as 16
+
+One of these games showed an attack with 4,650 turning around for 2,700. An attack on its way checks who is together, and lets the
+rest catch up. That check took the first unit with more than half of the others within 12 cells of it, and from a unit at the
+edge that was 16 of 27 that stood close together. The other 11 were "stragglers", the seconds of gathering counted as waiting
+for them, so they were left behind at the first look, and the 16 were worth less than 1.1 times their army. In 21 of 59 log
+lines of quick games less than 80% of an attack was "together". Now it is the biggest group around any unit, gathering is no
+waiting, and whoever follows counts. This was in every attack since strikes exist, not only in the early ones.
