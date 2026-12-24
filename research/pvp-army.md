@@ -237,7 +237,7 @@ One game each, our army against theirs at 7:00, and what we had killed and lost 
 | --- | --- | --- | --- |
 | four gateways and robotics, 5:15 | Pylon | **100 v 4,442**, 2,625 / 5,750, lost at 7:43 | 3,096 v 623, 6,375 / 3,525 |
 | six gateways and Blink, 5:30 | Torches | **1,466 v 2,255**, 3,825 / 5,000, all but lost at 9:00 | 3,012 v 2,005, 4,375 / 3,225 |
-| six gateways, 4:35 | Ley Lines | 2,996 v 752, 6,800 / 2,425 | 2,678 v 866, 6,575 / 4,225 and 2,928 v 1,050, 6,150 / 4,300 |
+| six gateways, 4:35 | Ley Lines | 2,996 v 752, 6,800 / 2,425 | 2,678 v 866, 6,575 / 4,225; 2,928 v 1,050, 6,150 / 4,300; 2,725 v 677, 6,950 / 2,925 |
 | six gateways, 4:35 | Persephone | 1,824 v 2,638, 4,225 / 3,300, held | 2,832 v 2,965, 3,875 / 4,400 |
 | six gateways, 4:35 | Incorporeal | not played | 2,834 v 918, 6,375 / 3,800 |
 
