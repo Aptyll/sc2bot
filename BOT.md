@@ -116,6 +116,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   real terrain. Clearly stronger, everyone goes in and nobody steps back. About even, stalkers keep their distance while they reload. Weaker,
   everyone leaves together, shooting on the way, to one base; at our own bases nobody runs. After leaving, attacks go somewhere else for 90 s.
   Away from home with more than about 1.4 times what they have there, an even trade is good enough to stay (`BULWARK_JUDGE_LEAD`).
+  A Planetary Fortress, bunkers, cannons and spines are part of that fight, also without units beside them; the workers that repair
+  them are shot first (`BULWARK_FORTS`).
   At full supply, with money banked and more bases than they have, even a losing trade is good enough if our gateways replace it within a
   minute and what is left of them can't finish us (`BULWARK_BANK_PAYS`).
   Their units out of sight count too, if we saw them in the last two minutes and they had the time to walk there.

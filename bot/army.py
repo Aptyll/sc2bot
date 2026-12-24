@@ -100,6 +100,7 @@ FLAT_DPS = {
 }
 OUTRANGES_US = {U.SIEGETANK, U.SIEGETANKSIEGED, U.LURKERMPBURROWED, U.COLOSSUS, U.DISRUPTOR, U.TEMPEST, U.BROODLORD}
 ARMED_STRUCTURES = {U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.PLANETARYFORTRESS}
+STORMERS = {U.STALKER, U.IMMORTAL, U.ZEALOT, U.ARCHON}      # go for these buildings, the others keep their own rules
 MAKERS = {U.CARRIER, U.BROODLORD}
 MADE = {U.INTERCEPTOR, U.BROODLING}
 # Walk up and shoot at our buildings from up to 12 away (tanks and lurkers: Judge.worth has its own rule for them).
@@ -459,6 +460,11 @@ class Army:
             and not u.is_hallucination
             and (u.can_attack or u.type_id in DANGEROUS_NO_WEAPON)
         )
+
+    @per_step
+    def forts(self) -> Units:
+        """Their buildings that shoot, as far as we see them now."""
+        return self.bot.enemy_structures.filter(lambda s: s.type_id in ARMED_STRUCTURES and s.is_ready and s.health > 0)
 
     def hidden_enemies(self) -> list[Unit]:
         """Armed enemies nobody can shoot because no detector is near: Dark Templar, cloaked Banshees and Ghosts.
@@ -1368,6 +1374,8 @@ class Army:
                 u.move(gather)
                 continue
             near = enemies.closer_than(12, u)
+            if (away or self.mode is Mode.ATTACK) and self._storm(u, near, close_in=False):
+                continue
             if leash is not None:
                 near = near.filter(lambda e: e.distance_to(leash) < config.STRONGPOINT_REACH or u.target_in_range(e))
             if cliff is not None and u.type_id != U.HIGHTEMPLAR:
@@ -1438,6 +1446,8 @@ class Army:
         self.engage.dive(army, enemies, blink)
         for u in army:
             near = enemies.closer_than(12, u)
+            if self._storm(u, near, close_in=True):
+                continue
             goal = min(known, key=lambda p: p.distance_to(u.position)) if known and not near else target
             if config.WALK_PAST and not near and u.type_id in WALKERS and self.march.passes(u, goal):
                 u.move(goal)
@@ -1588,6 +1598,30 @@ class Army:
             u.move(slot)
             return
         u.attack(target)
+
+    def _storm(self, u: Unit, near: Units, close_in: bool) -> bool:
+        """Orders for a unit that has only a Planetary Fortress, bunkers, cannons or spines (and workers) in front of it.
+
+        With an attack order the first ones stopped at the edge of their range and shut the others out: 8 of 32 shot at a
+        Planetary Fortress. They step closer while they reload. And ten SCVs repair one faster than 20 stalkers shoot it
+        down, but each of them dies from three or four shots."""
+        if not config.FORTS or u.type_id not in STORMERS or any(e.type_id not in WORKERS for e in near):
+            return False
+        forts = [s for s in self.forts() if s.distance_to(u) < config.FORT_REACH + s.radius]
+        if not forts:
+            return False
+        fort = min(forts, key=lambda s: s.distance_to(u))
+        crew = near.filter(lambda e: any(e.distance_to(s) < s.radius + 2 for s in forts))
+        hits = crew.filter(lambda e: u.target_in_range(e)) if u.type_id is not U.IMMORTAL else crew[:0]
+        if hits and loaded(u):
+            u.attack(self._stalker_target(u, hits))
+        elif crew and u.ground_range < 4:
+            u.attack(min(crew, key=lambda e: e.distance_to(u)))
+        elif close_in and not loaded(u) and u.distance_to(fort) - u.radius - fort.radius > config.FORT_GAP:
+            u.move(fort.position)       # make room for the ones behind
+        else:
+            u.attack(fort)
+        return True
 
     def _makers_first(self, near: Units) -> Units:
         """Without the Interceptors and Broodlings, if a Carrier or Brood Lord is near."""
