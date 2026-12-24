@@ -58,6 +58,16 @@ def test_flyers_nobody_can_shoot_are_not_a_fight_we_win():
     assert f.score < 0
 
 
+def test_who_cannot_be_shot_does_damage_until_the_others_are_dead():
+    ours, theirs = squad(14, 10), squad(8, 20)
+    ghosts = squad(3, 20, y=24, hidden=True, value=0.0)
+    seen, more = simulate(ours, theirs, damage), simulate(ours, theirs + ghosts, damage)
+    assert more.lost > seen.lost and more.score < seen.score
+    assert more.killed == more.theirs == seen.killed      # all that can be shot are dead, and that is the end of it
+    assert more.seconds < 25
+    assert simulate(ours, ghosts, damage).lost == 0       # nobody to shoot at: no fight
+
+
 def test_no_enemy_costs_nothing():
     f = simulate(squad(5, 10), [], damage)
     assert (f.lost, f.killed) == (0.0, 0.0)
@@ -114,7 +124,10 @@ class FakeBot:
 def judge_with(ours, theirs):
     bot = FakeBot()
     bot.units.tags = {u.tag for u in ours}
-    army = SimpleNamespace(bot=bot, _seen={u.tag: (u, bot.time) for u in theirs})
+    bot.units.of_type = lambda kinds: []                                  # no observer
+    bot.buried = SimpleNamespace(spots={}, hidden=lambda: [])
+    army = SimpleNamespace(bot=bot, _seen={u.tag: (u, bot.time) for u in theirs},
+                           hidden_enemies=lambda: [u for u in theirs if not u.can_be_attacked])
     return Judge(army), bot
 
 
@@ -161,6 +174,49 @@ def test_a_fresh_immortal_takes_a_hundred_more():
     hurt.shield, hurt.shield_percentage = 60, 0.6
     assert fighter(fresh, [], 375.0)[0].hp == 80 + 80 + 100       # the barrier comes up at the first hit
     assert fighter(hurt, [], 375.0)[0].hp == 80 + 60              # and has already been used
+
+
+def cloaked(tag, x, y=40):
+    u = FakeUnit(tag, x, y, False)
+    u.can_be_attacked, u.health, u.shield, u.ground_dps, u.air_dps = False, 0, 0, 27.0, 0.0
+    u.type_id, u.can_attack_air = U.BANSHEE, False
+    u.calculate_damage_vs_target = lambda other: (0, 0, 0)      # like in the game
+    return u
+
+
+def test_hidden_enemies_count_in_a_fight_but_not_as_something_to_kill():
+    def verdict(theirs):
+        ours = crowd(14, 40, 40, True)
+        judge, _ = judge_with(ours, theirs)
+        assert judge.look("strike", ours) and judge.decides("strike")
+        return judge.look("strike", ours).forecast
+
+    stalkers = crowd(10, 54, 40, False, 100)
+    plain, one, five = (verdict(stalkers + [cloaked(200 + i, 52, 38 + i) for i in range(n)]) for n in (0, 1, 5))
+    assert plain.lost < one.lost < five.lost
+    assert plain.score > one.score > five.score
+    assert plain.theirs == one.theirs == five.theirs
+
+
+def test_hidden_enemies_alone_are_no_fight_and_an_observer_shows_them():
+    ours, banshee = crowd(14, 40, 40, True), cloaked(200, 46)
+    judge, bot = judge_with(ours, [banshee])
+    assert judge.look("strike", ours) is None and not judge.decides("strike")
+    assert len(judge.hidden(Point2((42, 40)))) == 1
+    assert not judge.hidden(Point2((90, 40)))
+    bot.units.of_type = lambda kinds: [FakeUnit(300, 44, 40, True)]
+    assert not judge.hidden(Point2((42, 40)))
+
+
+def test_a_lurker_that_has_dug_in_is_not_one_we_can_shoot():
+    ours, theirs = crowd(14, 40, 40, True), crowd(10, 54, 40, False, 100)
+    theirs[0].type_id = U.LURKERMPBURROWED
+    judge, bot = judge_with(ours, theirs)
+    assert len(judge.enemies(Point2((50, 40)))) == 10
+    spot = SimpleNamespace(position=theirs[0].position, reach=9.0, listed=False)
+    bot.buried = SimpleNamespace(spots={theirs[0].tag: spot}, hidden=lambda: [spot])
+    assert len(judge.enemies(Point2((50, 40)))) == 9 and len(judge.hidden(Point2((50, 40)))) == 1
+    assert judge.look("strike", ours).forecast.lost > 0
 
 
 def test_the_head_of_a_long_column_waits_for_the_rest():

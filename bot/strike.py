@@ -482,14 +482,16 @@ class Strike:
         # stalkers against zerglings and roaches half of what they do.
         judging = judge.on or early and judge.enabled
         verdict = judge.look("strike", list(core), late) if judging else None
-        blind = self._blind(body, middle)
+        blind = self._blind(body, middle, judged=judging and config.HIDDEN_COUNT and judge.decides("strike"))
         if blind:
             if not (self.early and config.EARLY_HITS) or army.hidden_enemies():
-                self.needs_eyes, self._eyes_until = True, bot.time + config.STRIKE_EYES_SECONDS
+                self._ask_for_eyes()
             self._go_home(blind)
         elif judging:
             if verdict is not None and verdict.way is Way.LEAVE:
                 f = verdict.forecast
+                if judge.hidden(middle):
+                    self._ask_for_eyes()
                 self._go_home(f"this fight would cost {f.lost:.0f} for {f.killed:.0f}")
         elif contact and ratio < (config.STRIKE_LEAVE_RATIO_RICH if rich else config.STRIKE_LEAVE_RATIO):
             self._go_home(f"their army is stronger here ({ratio:.2f})")
@@ -568,11 +570,19 @@ class Strike:
             self.target = middle.closest(found)
             log.info("[%s] strike: a base on the way, at (%.0f, %.0f)", self.bot.time_formatted, self.target.x, self.target.y)
 
-    def _blind(self, body: list[Unit], middle: Point2) -> str | None:
+    def _ask_for_eyes(self) -> None:
+        """The next strikes take an observer, and wait for one for a while."""
+        self.needs_eyes, self._eyes_until = True, self.bot.time + config.STRIKE_EYES_SECONDS
+
+    def _blind(self, body: list[Unit], middle: Point2, judged: bool = False) -> str | None:
         """Why the group should leave: what hits it can't be shot, and no observer is here to change that.
 
         Hidden enemies read as 0 health, so the odds against them are always perfect. Staged: 14 stalkers lost 11 to
         3 burrowed Lurkers without firing at them, and 3 with an observer.
+
+        judged: there are others here that can be shot, and bot/judge.py decides about that fight. It counts the hidden ones.
+        Halfway through a fight half of our health is gone, and then a single lurker or widow mine was enough for the rule
+        here: 4 of 40 test games had an attack that turned round while it was winning.
         """
         bot, army = self.bot, self.army
         if any(o.distance_to(middle) < 13 for o in bot.units({U.OBSERVER, U.OBSERVERSIEGEMODE})):
@@ -582,8 +592,9 @@ class Strike:
         # Burrowed Lurkers are not listed at all, but we see their spines.
         spines = [e for e in bot.state.effects if e.id is EffectId.LURKERMP and any(p.distance_to(middle) < 14 for p in e.positions)]
         dps += len(spines) * FLAT_LURKER_DPS
-        if dps * config.STRIKE_BLIND_SECONDS > config.STRIKE_BLIND_SHARE * sum(u.health + u.shield for u in body):
-            return f"{len(hidden) + len(spines)} hidden enemies and no observer"
+        if not judged and dps * self._seconds_left(body, middle) > config.STRIKE_BLIND_SHARE * sum(u.health + u.shield for u in body):
+            kinds = {e.type_id.name for e in hidden} | ({"LURKER"} if spines else set())
+            return f"{len(hidden) + len(spines)} hidden enemies and no observer ({', '.join(sorted(kinds))})"
         self._fell = [(at, value) for at, value in self._fell if bot.time - at < 6]
         fell = sum(value for _, value in self._fell)
         # One stalker is 15% of an early group, and shots from high ground are no lurkers: it turned back from a won fight.
@@ -593,6 +604,19 @@ class Strike:
             if not static and army.value(seen) < fell:
                 return f"we lose units ({fell:.0f}) to something we can't see"
         return None
+
+    def _seconds_left(self, body: list[Unit], middle: Point2) -> float:
+        """How long the group has to stay to bring the base down, 30 stalkers need 6 seconds for a hatchery. No longer than
+        config.STRIKE_BLIND_SECONDS, whatever comes after that is another decision."""
+        most = config.STRIKE_BLIND_SECONDS
+        halls = [s for s in self.bot.enemy_structures if s.distance_to(self.target) < 3] if self.target is not None else []
+        if not halls or not config.HIDDEN_COUNT:
+            return most
+        hall = max(halls, key=lambda s: s.radius)
+        health = hall.health + hall.shield or hall.health_max + hall.shield_max
+        dps = sum(self.army._dps(u, hall) for u in body)
+        walk = max(0.0, middle.distance_to(self.target) - 8) / config.STRIKE_WALK_SPEED
+        return min(most, walk + health / max(dps, 1.0))
 
     def _observer_in_time(self, start: Point2) -> bool:
         """Will the observer be at the base when the group is? It is slower and left when we started to gather."""
@@ -620,6 +644,8 @@ class Strike:
     def _fighting(self, group: Units) -> Units:
         """Units with something to shoot at nearby. The army's own micro (bot/army.py) controls these."""
         enemies = self.army.enemy_fighters()
+        if config.HIDDEN_COUNT:      # we stay although something hidden is here (_blind): on with it, instead of stepping aside
+            enemies = enemies.filter(lambda e: e.can_be_attacked)
         if self.early and config.EARLY_HITS:
             # Workers only once they can be hit: whoever turned to one 10 away left the group for it.
             soldiers, workers = enemies.exclude_type(WORKERS), enemies.of_type(WORKERS)

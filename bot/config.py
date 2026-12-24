@@ -580,6 +580,10 @@ JUDGE_HOT_RADIUS = 22.0
 JUDGE_HOME = 20.0                 # a fight this close to one of our bases is defence: nobody leaves it for another base
 JUDGE_CHASE = 35.0                # defending, we go this far from our bases after an enemy we beat
 JUDGE_FORGET = 6.0                # no enemy near for this long: the fight is over
+# Cloaked and burrowed enemies that nothing of ours detects count in the forecast of a fight: they shoot until the others are dead.
+# Before, a strike went home as soon as one of them was near and half its shields were gone, also from a fight it was winning.
+HIDDEN_COUNT = _flag("BULWARK_HIDDEN_COUNT", True)
+HIDDEN_NEAR = 13.0                # those this close to the fight. With an observer this close they will be shown in a moment
 WAY_HOME_KEEP = 3.0               # a group on its way home keeps its destination, until nobody asked for this long
 CLOSE_IN_GAP = 3.0                # closing in, stalkers walk up to this gap while they reload
 # Stalkers go for a Carrier or Brood Lord first and leave its Interceptors and Broodlings alone, archons too. They shot what was
