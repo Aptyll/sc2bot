@@ -57,6 +57,29 @@ def test_the_nexus_at_the_army_keeps_its_energy():
     assert recall(late, [60, 60], next_=late + 100).reserve() is None      # used a moment ago: there is time to regain it
 
 
+class Group(list):
+    """Like the Units of python-sc2: the closest one of nobody is an error."""
+    amount = property(len)
+
+    def filter(self, f):
+        return Group(u for u in self if f(u))
+
+    def closest_distance_to(self, e):
+        assert self, "Units object is empty"
+        return min(abs(u.position[0] - e.position[0]) for u in self)
+
+
+def test_a_chased_group_that_is_nearly_home_just_walks_on():
+    # 2026-12-24, a full game: nobody was far enough from home to be worth it, and asking for the enemies near
+    # nobody stopped the control of the whole army.
+    unit = lambda x: SimpleNamespace(position=(x, 0.0), distance_to=lambda base: abs(x - base))
+    r = recall(config.RECALL_KEEP_FROM + 1, [60, 60, 60])
+    r._away, r._bunch = set(), {}
+    r._nexus = lambda base: SimpleNamespace(distance_to=lambda p: 0.0)
+    r.army = SimpleNamespace(enemy_fighters=lambda: [SimpleNamespace(position=(12.0, 0.0), type_id=None)], value=len)
+    assert r.bring("strike", Group(unit(10.0) for _ in range(12)), base=0.0, called=True) == set()
+
+
 def test_ready_needs_energy_and_the_cooldown():
     assert recall(600.0, [ENERGY, 0]).ready()
     assert not recall(600.0, [ENERGY - 1, 0]).ready()

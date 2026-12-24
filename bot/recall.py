@@ -101,8 +101,10 @@ class Recall:
             return set()
         nexus = self._nexus(base)
         far = group.filter(lambda u: saves_time(u.distance_to(base), nexus.distance_to(base)))
+        if far.amount < config.RECALL_MIN_UNITS:
+            return set()
         chased = self._chased(far)
-        if far.amount < config.RECALL_MIN_UNITS or not (called or chased):
+        if not (called or chased):
             return set()
         units = list(far)
         weights = self._weights(units)
