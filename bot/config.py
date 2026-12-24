@@ -84,6 +84,11 @@ PYLON_PER_BASE = _flag("BULWARK_PYLON_PER_BASE", True)    # one at every new bas
 PYLON_AT_PROGRESS = 0.75          # ordered when the nexus is this far along: a pylon takes 18 s, a nexus 71 s
 CORE_BEFORE_GAS = _flag("BULWARK_CORE_BEFORE_GAS", True)  # the second geyser waits for the Cybernetics Core
 SKIP_FULL_FROM = 6 * 60           # from here on a building there is no room for does not hold up the ones after it
+# The probe for a new nexus leaves so that it arrives together with the 400 minerals.
+WALK_AHEAD = _flag("BULWARK_WALK_AHEAD", True)
+PROBE_SPEED = 3.94                # per second (Liquipedia, checked 2026-12-20)
+WALK_DETOUR = 1.15                # the way on foot against the straight line
+WALK_INCOME_SHARE = 0.7           # of our income ends up in the bank while we save: probes and pylons go on
 LAST_PROBES = 8                   # with fewer probes than this, the money for one more is never spent on anything else
 # Pylons up to 200 supply and no further. We used to reach 212 to 236 by 9:00: up to 4 pylons, while the army was small.
 SUPPLY_TO_THE_POINT = _flag("BULWARK_SUPPLY_POINT", True)

@@ -68,6 +68,8 @@ class Macro:
         self._base_pylon_at: dict[int, float] = {}                   # nexus -> when we last ordered its first pylon
         self._power_pylon_at = -99.0
         self._saved_for: U | Up | None = None                        # what `saving_for` was half a second ago
+        self._walker: int | None = None                              # probe on its way to a nexus we can't pay for yet
+        self._walker_wanted = -99.0
         # Nexus spots that do not work. All keyed by the spot.
         self._base_blocked: dict[Point2, tuple[float, float]] = {}   # refused by the game since, last refused
         self._base_tries: dict[Point2, list[float]] = {}             # when we sent a probe there
@@ -105,6 +107,7 @@ class Macro:
         self.train_stargate()
         self.robo_research()
         self.cancel_dying()
+        self.call_off_walker()
         if self.units_first():
             self.units_first_seconds += self.bot.client.game_step / 22.4
         if self.bot.time - self._last_structure_order > 0.5:
@@ -543,6 +546,8 @@ class Macro:
             spot, free = await self.next_base_spot()
             if spot is not None and not (free and bot.can_afford(U.NEXUS)):
                 self.saving_for = U.NEXUS
+                if free:
+                    self._walk_ahead(spot)
                 return True
             if spot is not None and self.expand(spot):
                 return True
@@ -854,13 +859,49 @@ class Macro:
     def expand(self, spot: Point2) -> bool:
         """Send a probe to build the next nexus."""
         bot = self.bot
-        worker = bot.economy.pick_worker(spot)
+        worker = bot.workers.find_by_tag(self._walker) if self._walker is not None else None
+        self._release_walker()
+        worker = worker or bot.economy.pick_worker(spot)
         if worker is None:
             return False
         worker.build(U.NEXUS, spot)
         self._note_base_try(spot)
         log.info("[%s] expanding (base %d)", bot.time_formatted, self.bases + 1)
         return True
+
+    def _walk_ahead(self, spot: Point2) -> None:
+        """The probe leaves before the 400 minerals are there and arrives with them. The game takes the money at the
+        order, so waiting for all of it first made every nexus as late as the walk is long: 7 to 13 seconds."""
+        bot = self.bot
+        if not config.WALK_AHEAD:
+            return
+        probe = bot.workers.find_by_tag(self._walker) if self._walker is not None else None
+        if probe is None:
+            probe = bot.economy.pick_worker(spot)
+            if probe is None:
+                return
+            seconds = config.WALK_DETOUR * probe.distance_to(spot) / config.PROBE_SPEED
+            income = config.WALK_INCOME_SHARE * bot.state.score.collection_rate_minerals / 60
+            if bot.minerals + seconds * income < bot.calculate_cost(U.NEXUS).minerals:
+                return
+            self._walker = probe.tag
+            bot.reserved_workers.add(probe.tag)
+        self._walker_wanted = bot.time
+        if probe.distance_to(spot) > 2:
+            probe.move(spot)
+
+    def call_off_walker(self) -> None:
+        """No nexus after all (we are being beaten, or something else came first): back to the minerals."""
+        if self._walker is not None and self.bot.time - self._walker_wanted > 2:
+            probe = self.bot.workers.find_by_tag(self._walker)
+            if probe is not None:
+                probe.stop()
+            self._release_walker()
+
+    def _release_walker(self) -> None:
+        if self._walker is not None:
+            self.bot.reserved_workers.discard(self._walker)
+            self._walker = None
 
     async def next_base_spot(self) -> tuple[Point2 | None, bool]:
         """Where the next nexus goes, and whether the game lets us build there right now.
