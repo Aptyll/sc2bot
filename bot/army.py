@@ -1840,10 +1840,6 @@ class Army:
         if (config.NO_IDLE_GATES and core and best in (U.STALKER, U.SENTRY)
                 and bot.minerals - bot.reserve_minerals >= config.NO_IDLE_GATES_BANK and not bot.can_spend(best)):
             best = U.ZEALOT
-        # A flood: zealots for their price, but not from the gas that lies around meanwhile. TYPHON's 23 zerglings stayed at
-        # home and got 8 banelings; we made 20 zealots until 6:30 with 300 gas in the bank, and 19 of them died at once.
-        if (best == U.ZEALOT and self.rush.lings and core and zealots >= config.FLOOD_ZEALOTS and bot.can_spend(U.STALKER)):
-            best = U.STALKER
         # Gas piling up: spend it on stalkers instead of zealots. Not next to immortals: there more stalkers lose fights.
         if best == U.ZEALOT and core and bot.vespene > 400 and not immortal_army:
             best = U.STALKER

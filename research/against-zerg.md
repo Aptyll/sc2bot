@@ -142,7 +142,7 @@ forecast sees that and stays out. 14 of 139 Zergs in our replays built a lurker 
 
 ## The first ladder game with all of it
 
-TYPHON (Ultralove, 2026-12-24, match 5229771), won at 16:55. Two things went wrong, both are fixed.
+TYPHON (Ultralove, 2026-12-24, match 5229771), won at 16:55.
 
 **Half of our attack was called home by one zergling.** At 9:05 our 43 units (6,050) met 34 of theirs (2,400) on their side of our third
 base. From 9:00 to 10:00 we lost 22 zealots and a colossus, most of them with no stalker near them, and killed little. We played that moment
@@ -158,8 +158,6 @@ our base (`BULWARK_FOUGHT`).
 | Attack called off, half of it recalled | 6 of 6 | 0 of 6 |
 | Lost / killed per run | 3,025 / 5,280 | 2,810 / 6,150 |
 | Killed per 1 lost | 1.75 | 2.19 |
-
-@@FLOODGAS@@
 
 ## Full practice games
 
@@ -188,6 +186,9 @@ are a lean, not proof.** In six of them the plan still differed in small things 
 - **Zealots, immortals and colossi stay with the stalkers in an even fight**, going only for enemies a stalker can reach too (before we
   knew why TYPHON beat so many zealots). In 58 of our ladder fights with at least five zealots, staged at a distance all the time, that
   was a little worse: 2.18 killed per 1 lost instead of 2.35, better in 9, worse in 18. Zealots in front take the hits.
+- **Stalkers from spare gas in a zergling flood:** TYPHON's 23 zerglings stayed at home while we made 20 zealots until 6:30, with 300 gas in the
+  bank. Stalkers from the sixth or from the ninth zealot on left less army at 6:30 in all six practice floods (2,390 to 3,240 against 3,140 to
+  3,950), and the gas stayed in the bank anyway: minerals are what we are short of then.
 - **Flyers first** (Stargates at 4:15 to 5:40): won against roaches, but the first zergling flood met 14 stalkers instead of 28 and
   the game was lost twice out of two.
 - **Stalkers only, no flyers at all:** strong until about 10:00, then the gas stayed in the bank. Against the roach flood we were

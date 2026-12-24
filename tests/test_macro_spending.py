@@ -492,14 +492,14 @@ def test_nothing_else_takes_the_gas_for_blink():
     assert m.may_buy(U.PHOENIX)
 
 
-def next_unit(minerals, vespene, sentries=3, gas_for_blink=False, zealot_cap=None, zealots=1, rush=NO_RUSH):
+def next_unit(minerals, vespene, sentries=3, gas_for_blink=False, zealot_cap=None):
     """Army.desired_type() with 12 stalkers and few zealots, three sentries wanted by now."""
     from sc2.units import Units
 
     a = Army.__new__(Army)
-    kinds = [U.STALKER] * 12 + [U.SENTRY] * sentries + [U.ZEALOT] * zealots
+    kinds = [U.STALKER] * 12 + [U.SENTRY] * sentries + [U.ZEALOT]
     a.units = lambda: Units([SimpleNamespace(type_id=t) for t in kinds], None)
-    a.army_supply, a.sentries_scheduled, a.rush, a._ordered_now = lambda: 32, lambda: 3, rush, {}
+    a.army_supply, a.sentries_scheduled, a.rush, a._ordered_now = lambda: 32, lambda: 3, NO_RUSH, {}
     a.early_zealot_cap, a.wants_templar = lambda: zealot_cap, lambda: False
     held = 150 if gas_for_blink else 0
     a.bot = SimpleNamespace(
@@ -517,14 +517,6 @@ def test_zealots_from_minerals_that_would_wait_for_gas():
     assert next_unit(380, 120, gas_for_blink=True) == U.STALKER      # not much banked: the stalkers can wait
     assert next_unit(350, 70, sentries=2) == U.ZEALOT                # a sentry costs 100 gas
     assert next_unit(350, 120, sentries=2) == U.SENTRY
-
-
-def test_spare_gas_makes_stalkers_once_there_are_zealots_for_a_flood():
-    # TYPHON's 23 zerglings stayed at home: 20 zealots by 6:30, while 300 gas lay in the bank.
-    flood = SimpleNamespace(**{**vars(NO_RUSH), "lings": True, "flood_mix": config.FLOOD_MIX})
-    assert next_unit(200, 300, sentries=0, zealots=7, rush=flood) == U.ZEALOT
-    assert next_unit(200, 300, sentries=0, zealots=8, rush=flood) == U.STALKER
-    assert next_unit(200, 40, sentries=0, zealots=8, rush=flood) == U.ZEALOT          # no gas: zealots, as before
 
 
 def test_no_gateway_waits_for_gas_on_a_bank_not_even_early_on():
