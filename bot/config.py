@@ -324,6 +324,17 @@ COLLAPSED_LEAD = 3.0              # this many times their army: finish it off, w
 COLLAPSED_OVER = 1.5              # ...until they turn out to have more than ours divided by this
 COLLAPSED_FROM = 9 * 60
 
+STAND_BY_WORKERS = _flag("BULWARK_STAND_BY_WORKERS", True)    # stalkers don't step back from workers while they reload
+
+# Stepping out of storms, ravager and disruptor shots, nukes (bot/dodge.py)
+DODGE = _flag("BULWARK_DODGE", True)
+DODGE_MARGIN = 0.4                # this far clear of the edge
+DODGE_MAX_WALK = 10.0             # look this far for a way out (a nuke hits everything within 8)
+DODGE_REACH = {"bile": 0.1, "nova": 2.5}     # leave when this close to it. A disruptor shot rolls faster than we walk
+BILE_SECONDS = 1.34               # from the spot showing up until the ravager shot lands (measured, 4.10 client)
+DODGE_SHOT_SECONDS = 0.35         # what one shot costs before walking out
+NOVA_RADIUS = 1.5                 # what a disruptor shot hits around itself
+
 # Closeout: when far ahead, attack without retreating and sweep the map for every last building.
 CLOSEOUT_EARLIEST = 12 * 60
 CLOSEOUT_START_ARMY = 60          # army supply to start
