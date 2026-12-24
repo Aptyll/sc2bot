@@ -183,7 +183,7 @@ class Judge:
             return True
         f = self.forecast(list(group), theirs, config.JUDGE_SECONDS + 10)
         fresh = now - at < config.JUDGE_FORGET and spot.distance_to(where) < 20
-        said = f.score >= (config.JUDGE_STAY if said and fresh else config.JUDGE_GO)
+        said = f.score + config.JUDGE_DISTANCE * self._short_ranged(theirs) >= (config.JUDGE_STAY if said and fresh else config.JUDGE_GO)
         self._worth[name] = (said, now, where)
         return said
 
@@ -223,11 +223,12 @@ class Judge:
         close_in = config.JUDGE_CLOSE_IN - (config.JUDGE_CLOSE_IN_KEEP if before is Way.CLOSE_IN else 0.0)
         # Zerglings, roaches and zealots pay for every step back we take while reloading, and they run down whoever
         # leaves: keeping the distance is worth more against them than the simulation knows.
-        at_distance = f.score + config.JUDGE_DISTANCE * min(1.0, self._short_ranged(theirs) / 0.4)
+        short = self._short_ranged(theirs)
+        at_distance = f.score + config.JUDGE_DISTANCE * short
         way = Way.CLOSE_IN if f.score >= close_in else Way.LEAVE if at_distance < stay else Way.FIGHT
         if before is not None and (way is Way.LEAVE) != (before is Way.LEAVE) and now - g.since < config.JUDGE_MIN_SECONDS:
             way = before
-        if way is not Way.LEAVE and self._going_wrong(g, f):
+        if way is not Way.LEAVE and short < 1.0 and self._going_wrong(g, f):
             g.wrong_at = now
         if now - g.wrong_at < config.JUDGE_LEAVE_SECONDS:
             way = Way.LEAVE
@@ -236,11 +237,11 @@ class Judge:
         return g.verdict
 
     def _short_ranged(self, units: list[Unit]) -> float:
-        """Share of these (in resources) that has to come closer than 5 to hurt us."""
+        """1 when at least 40% of these (in resources) have to come closer than 5 to hurt us, less in proportion."""
         total = sum(self._value(u) for u in units)
         near = sum(self._value(u) for u in units
                    if u.type_id is U.BANELING or u.type_id not in SPELLS and 0 <= u.ground_range < 5 and not u.is_flying)
-        return near / total if total else 0.0
+        return min(1.0, near / total / 0.4) if total else 0.0
 
     def _say(self, g: _Group, name: str, verdict: Verdict, where: Point2, why: str) -> None:
         """Keep a verdict, and log it if it is a new one."""
