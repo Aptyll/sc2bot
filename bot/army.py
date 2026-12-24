@@ -35,6 +35,7 @@ from sc2.unit import Unit
 from sc2.units import Units
 
 from bot import config
+from bot.airsupport import AIR_TYPES
 from bot.build_read import WORKERS
 from bot.combat import Side, Stance, battery_hp, choose_point, decide, probes_needed, sentry_cap, strength_ratio
 from bot.engage import DIVE_TARGETS, Engage
@@ -47,7 +48,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-ARMY_TYPES = {U.ZEALOT, U.STALKER, U.SENTRY, U.IMMORTAL, U.COLOSSUS, U.HIGHTEMPLAR, U.ARCHON}
+ARMY_TYPES = {U.ZEALOT, U.STALKER, U.SENTRY, U.IMMORTAL, U.COLOSSUS, U.HIGHTEMPLAR, U.ARCHON} | AIR_TYPES
 WARP_ABILITY = {
     U.ZEALOT: AbilityId.WARPGATETRAIN_ZEALOT,
     U.STALKER: AbilityId.WARPGATETRAIN_STALKER,
@@ -72,7 +73,7 @@ DPS_FACTOR = {
 # Units whose damage is a spell or that have no weapon in the game data: a flat dps guess.
 FLAT_DPS = {
     U.BANELING: 40.0, U.DISRUPTOR: 60.0, U.WIDOWMINE: 25.0, U.WIDOWMINEBURROWED: 25.0, U.HIGHTEMPLAR: 40.0,
-    U.CARRIER: 60.0, U.LURKERMP: 20.0, U.INFESTOR: 15.0, U.SWARMHOSTMP: 20.0,
+    U.CARRIER: 60.0, U.VOIDRAY: 16.0, U.LURKERMP: 20.0, U.INFESTOR: 15.0, U.SWARMHOSTMP: 20.0,
 }
 OUTRANGES_US = {U.SIEGETANK, U.SIEGETANKSIEGED, U.LURKERMPBURROWED, U.COLOSSUS, U.DISRUPTOR, U.TEMPEST, U.BROODLORD}
 ARMED_STRUCTURES = {U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.PLANETARYFORTRESS}
@@ -341,6 +342,9 @@ class Army:
         supply = sum(self.bot.calculate_supply_cost(u.type_id) for u in self.units())
         self.peak_army_supply = max(self.peak_army_supply, supply)
         return supply
+
+    def ground_supply(self) -> float:
+        return sum(self.bot.calculate_supply_cost(u.type_id) for u in self.units() if u.type_id not in AIR_TYPES)
 
     def value(self, units: Units | list[Unit]) -> float:
         total = 0.0
@@ -871,7 +875,7 @@ class Army:
         enemy = facing or bot.scouting.enemy_main_guess
         front = army.of_type({U.ZEALOT, U.IMMORTAL, U.ARCHON})
         mid = army.of_type(U.STALKER)
-        back = army.of_type({U.SENTRY, U.COLOSSUS, U.HIGHTEMPLAR})
+        back = army.of_type({U.SENTRY, U.COLOSSUS, U.HIGHTEMPLAR} | AIR_TYPES)
         if bot.early.holding(center):
             spots = bot.early.hold_slots({"front": front.amount, "mid": mid.amount, "back": back.amount})
             for name, group in (("front", front), ("mid", mid), ("back", back)):
@@ -948,6 +952,8 @@ class Army:
             elif u.type_id == U.ARCHON:
                 # Splash, tanky, short range: walks at whatever is closest, air included.
                 u.attack(near.closest_to(u) if near else target)
+            elif u.type_id in AIR_TYPES:
+                bot.air.fight(u, army, near, target)
             else:
                 self._robo_unit(u, near, target)
 
@@ -1218,6 +1224,8 @@ class Army:
     def desired_type(self) -> U | None:
         bot = self.bot
         mix = bot.scouting.read.response.mix
+        if bot.pvz is not None and not bot.scouting.read.response.rushed:
+            mix = config.PVZ_MIX
         army = self.units()
         total = army.amount + 1
         core = bool(bot.structures(U.CYBERNETICSCORE).ready)
@@ -1254,7 +1262,8 @@ class Army:
         if best in (U.STALKER, U.SENTRY) and bot.vespene < 50 and bot.minerals > floor and zealot_ok:
             best = U.ZEALOT
         # Gas is short or held back for templar tech, an immortal or a phoenix: don't let minerals pile up.
-        if (bot.midgame_tech and best in (U.STALKER, U.SENTRY) and zealot_ok and bot.minerals - bot.reserve_minerals > 400
+        if ((bot.midgame_tech or bot.pvz is not None) and best in (U.STALKER, U.SENTRY) and zealot_ok
+                and bot.minerals - bot.reserve_minerals > 400
                 and not bot.can_spend(best)):
             best = U.ZEALOT
         # Gas piling up: spend it on stalkers instead of zealots.
@@ -1286,6 +1295,8 @@ class Army:
         in the bank with no room for a single templar.
         """
         bot = self.bot
+        if bot.pvz is not None:
+            return bot.macro.flyer_room()
         if not bot.midgame.templar or self.army_supply() < config.EXTRA_TECH_ARMY:
             return 0
         return 2 * self.templar_missing()
@@ -1312,7 +1323,7 @@ class Army:
             others = self.units().exclude_type(U.SENTRY).amount
             if bot.macro.under_threat() or others < 6 * n:
                 n = config.SCOUT_SENTRIES
-        return n
+        return n if bot.pvz is None else min(n, config.PVZ_SENTRIES)
 
     def early_zealot_cap(self) -> int | None:
         """Max zealots early on, or None once zealots are allowed freely.

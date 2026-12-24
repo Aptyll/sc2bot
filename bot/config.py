@@ -279,6 +279,29 @@ TEMPLAR_BEHIND = 4.0              # distance behind the front unit in a fight
 TEMPLAR_FIGHT_ENERGY = 45         # in a fight: next storm is 40 s or more away (fresh ones arrive with 50)
 TEMPLAR_KEEP_ENERGY = 20          # out of combat, a templar below this becomes half an archon
 
+# Against Zerg (bot/pvz.py): Void Rays, then Carriers above the stalkers, instead of phoenix guards, a second forge and colossi.
+PVZ = _flag("BULWARK_PVZ", True)
+PVZ_FROM = 4 * 60                 # nothing changes before this: early rushes are handled the same against every race
+PVZ_STARGATES = [(255, 10), (330, 20), (540, 40)]   # 1st, 2nd, 3rd: (from second, ground army supply that stands first)
+PVZ_BEACON = (375, 24)            # Fleet Beacon, the same two numbers; earlier once they have anti-air
+PVZ_VOID_RAYS = 5                 # built until the Fleet Beacon is ready, or until...
+PVZ_ANTI_AIR = 900                # ...we have seen this much that can shoot up (6 hydralisks, or a den and 4)
+PVZ_CARRIERS = 8
+PVZ_AIR_WEAPONS_FROM = 3          # flyers out before their weapons are upgraded
+PVZ_GROUND_FIRST = 16             # below this much ground army supply no money is kept back for flyers
+PVZ_SENTRIES = 3                  # enough for a scout in the air at all times; more only died in fights
+PVZ_MIX = {"stalker": 0.92, "zealot": 0.0, "sentry": 0.08}
+PVZ_GAS_BANK = 700                # probes stay on gas until this much is in the bank (450 against the others)
+PVZ_SECOND_FORGE_TIME = 9 * 60
+PVZ_PRISM_TIME = 9 * 60           # the prism's 250 minerals are two stalkers in the first big fight
+
+# Void Rays, Tempests and Carriers in the army (bot/airsupport.py)
+AIR_MARGIN = 1.5                  # an anti-air unit this close to having them in range counts as shooting
+AIR_LEAVE_SHIELD = 0.1            # they leave with less than this share of their shields...
+AIR_LEAVE_HEALTH = 0.7            # ...and less than this share of their health, while something can hit them
+AIR_BEHIND = 2.5                  # distance behind the front ground unit
+ALIGNMENT_COOLDOWN = 43.0         # Void Ray: extra damage to armored units for 14 s (Liquipedia, checked in our test client)
+
 # Phoenix hunting group (bot/hunters.py)
 GRAVITON_ENERGY = 50
 LIFT_REACH = 18.0                 # look this far for something to lift while our army fights there

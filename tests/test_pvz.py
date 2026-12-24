@@ -1,0 +1,57 @@
+from collections import Counter
+
+from sc2.ids.unit_typeid import UnitTypeId as U
+
+from bot import config
+from bot.airsupport import prefer
+from bot.pvz import Situation, ZergPlan, ZergWatch, make_zerg_plan
+
+
+def situation(**kw):
+    return Situation(**{"time": 300.0, "bases": 2, "ground_supply": 20.0, "calm": True, **kw})
+
+
+def test_no_stargate_before_the_first_stalkers_stand():
+    first, army = config.PVZ_STARGATES[0]
+    assert make_zerg_plan(situation(time=first - 1)).stargates == 0
+    assert make_zerg_plan(situation(time=first, ground_supply=army - 2)).stargates == 0
+    assert make_zerg_plan(situation(time=first, ground_supply=army)).stargates == 1
+
+
+def test_under_threat_nothing_new_is_started():
+    p = make_zerg_plan(situation(time=600, ground_supply=60, calm=False))
+    assert p.stargates == 0 and not p.beacon
+    p = make_zerg_plan(situation(time=600, ground_supply=60, calm=False, stargates=2, beacon=True))
+    assert p.stargates == 1 and p.beacon      # what stands is used
+
+
+def test_phoenix_guards_only_against_flyers():
+    assert make_zerg_plan(situation()).guards == 0
+    assert make_zerg_plan(situation(their_flyers=True)).guards == config.PHOENIX_GUARDS
+
+
+def test_carriers_come_first_once_the_beacon_stands():
+    p = ZergPlan(void_rays=3, carriers=8)
+    assert p.next_flyer(0, 0, 0, beacon=False) is U.VOIDRAY
+    assert p.next_flyer(0, 3, 0, beacon=False) is None
+    assert p.next_flyer(0, 0, 0, beacon=True) is U.CARRIER
+    assert p.next_flyer(0, 0, 8, beacon=True) is U.VOIDRAY
+    assert ZergPlan(guards=2, carriers=8).next_flyer(1, 0, 0, beacon=True) is U.PHOENIX
+
+
+def test_hydralisks_stop_void_rays_and_are_not_forgotten():
+    watch = ZergWatch()
+    watch.update(Counter({U.HYDRALISK: 6, U.ROACH: 20}))
+    watch.update(Counter({U.ROACH: 20}))
+    seen = watch.anti_air(Counter())
+    assert seen == 900
+    assert watch.anti_air(Counter({U.HYDRALISKDEN: 1})) > seen
+    p = make_zerg_plan(situation(anti_air=seen, stargates=1, ground_supply=30))
+    assert p.void_rays == 0 and p.beacon
+
+
+def test_flyers_shoot_what_can_shoot_back_first():
+    hydra, roach, ling = (True, False, 90), (False, True, 145), (False, False, 35)
+    order = sorted([roach, ling, hydra], key=lambda e: prefer(*e, armored_bonus=True))
+    assert order == [hydra, roach, ling]
+    assert sorted([roach, ling], key=lambda e: prefer(*e, armored_bonus=False)) == [ling, roach]

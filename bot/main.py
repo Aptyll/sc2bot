@@ -16,11 +16,12 @@ import time
 from collections import Counter
 
 from sc2.bot_ai import BotAI
-from sc2.data import Result
+from sc2.data import Race, Result
 from sc2.ids.unit_typeid import UnitTypeId as U
 from sc2.unit import Unit
 
 from bot import config
+from bot.airsupport import AirSupport
 from bot.army import Army
 from bot.build_read import WORKERS
 from bot.compat import harden_game_data
@@ -31,6 +32,7 @@ from bot.hunters import Hunters
 from bot.macro import Macro
 from bot.midgame import Evidence, MidgamePlan, make_plan, tech_on
 from bot.prism import PrismLogistics
+from bot.pvz import THEIR_FLYERS, Situation, ZergPlan, ZergWatch, make_zerg_plan
 from bot.recon import GUARD_TARGETS, Recon
 from bot.scouting import Scouting
 from bot.templar import TemplarControl
@@ -52,8 +54,11 @@ class BulwarkBot(BotAI):
         self.recon = Recon(self)
         self.hunters = Hunters(self)
         self.templar = TemplarControl(self)
+        self.air = AirSupport(self)     # Void Rays and Carriers
         self.evidence = Evidence()      # most of each enemy unit seen at once
         self.midgame = MidgamePlan()    # extra tech wanted on top of the stalker core
+        self.pvz: ZergPlan | None = None     # flyers above the stalkers, only against Zerg
+        self._zerg_watch = ZergWatch()
         self.economy = Economy(self)
         self.prism = PrismLogistics(self)
         self.enemy_workers_killed = 0
@@ -137,9 +142,30 @@ class BulwarkBot(BotAI):
     def midgame_tech(self) -> bool:
         return tech_on(self.enemy_race.name if self.enemy_race else None)
 
+    def _plan_against_zerg(self) -> None:
+        """Which flyers we want by now (bot/pvz.py)."""
+        seen = self.scouting.snapshot()
+        self._zerg_watch.update(seen.units)
+        have = {t: self.units(t).filter(lambda u: not u.is_hallucination).amount for t in (U.VOIDRAY, U.CARRIER)}
+        ground = self.army.army_supply() - 4 * have[U.VOIDRAY] - 6 * have[U.CARRIER]
+        plan = make_zerg_plan(Situation(
+            time=self.time, bases=self.townhalls.amount, ground_supply=ground,
+            calm=not self.macro.under_threat() and not self.macro.losing_early(),
+            anti_air=self._zerg_watch.anti_air(seen.structures),
+            their_flyers=any(t in self.scouting.first_seen for t in THEIR_FLYERS),
+            stargates=self.structures(U.STARGATE).ready.amount, beacon=bool(self.structures(U.FLEETBEACON).ready),
+            void_rays=have[U.VOIDRAY], carriers=have[U.CARRIER]))
+        if plan != self.pvz:
+            log.info("[%s] against Zerg: %s", self.time_formatted, plan)
+        self.pvz = plan
+
     def _plan_midgame(self) -> None:
         """Decide the extra tech about once a second."""
-        if not self.midgame_tech or self.state.game_loop % 22 >= self.client.game_step:
+        if self.state.game_loop % 22 >= self.client.game_step:
+            return
+        if config.PVZ and self.enemy_race is Race.Zerg and self.time >= config.PVZ_FROM:
+            self._plan_against_zerg()
+        if not self.midgame_tech:
             return
         seen = self.scouting.snapshot()
         self.evidence.update(seen.units)
@@ -193,7 +219,8 @@ class BulwarkBot(BotAI):
             "gates": self.structures({U.GATEWAY, U.WARPGATE}).amount,
             "upgrades": sorted(u.name for u in self.state.upgrades),
             "tech": sorted(t.name for t in {s.type_id for s in self.structures} if t in (
-                U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY, U.ROBOTICSBAY, U.STARGATE, U.TEMPLARARCHIVE)),
+                U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY, U.ROBOTICSBAY, U.STARGATE, U.TEMPLARARCHIVE,
+                U.FLEETBEACON)),
             "army_value": round(self.army.value(self.army.units())),
             "enemy_workers_killed": self.enemy_workers_killed,
             "probes_lost": self.probes_lost,

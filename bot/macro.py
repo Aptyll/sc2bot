@@ -36,6 +36,7 @@ FORGE_UPGRADES = [
     Up.PROTOSSGROUNDWEAPONSLEVEL3, Up.PROTOSSGROUNDARMORSLEVEL3,
     Up.PROTOSSSHIELDSLEVEL2,
 ]
+FLYER_UPGRADES = [Up.PROTOSSAIRWEAPONSLEVEL1, Up.PROTOSSAIRWEAPONSLEVEL2]
 PREVIOUS_LEVEL = {
     Up.PROTOSSGROUNDWEAPONSLEVEL2: Up.PROTOSSGROUNDWEAPONSLEVEL1,
     Up.PROTOSSGROUNDWEAPONSLEVEL3: Up.PROTOSSGROUNDWEAPONSLEVEL2,
@@ -104,7 +105,8 @@ class Macro:
         # those probes are worth more on minerals. Step down early, step back up only once gas runs low.
         if bot.scouting.read.response.rushed and bot.time < config.RUSH_LOW_GAS_UNTIL and bot.vespene > 100:
             eco.gas_workers_wanted = 1  # zealots cost no gas
-        elif bot.minerals < 400 and bot.vespene > (config.EARLY_GAS_BANK if self.under_threat() else 450):
+        elif bot.minerals < 400 and bot.vespene > (config.EARLY_GAS_BANK if self.under_threat()
+                                                   else 450 if bot.pvz is None else config.PVZ_GAS_BANK):
             eco.gas_workers_wanted = 1 if bot.vespene > 900 else 2
         elif bot.vespene < 200 and not (bot.scouting.read.response.rushed and bot.time < config.RUSH_LOW_GAS_UNTIL):
             eco.gas_workers_wanted = config.WORKERS_PER_GAS
@@ -170,6 +172,8 @@ class Macro:
             targets += [g for g in bot.structures({U.WARPGATE, U.GATEWAY}).ready if not g.is_idle or g.type_id == U.WARPGATE]
         targets += [s for s in bot.structures(U.TWILIGHTCOUNCIL).ready
                     if self._is_researching(s) and self.upgrade_state(Up.CHARGE) == 0]  # Blink
+        if bot.pvz is not None:
+            targets += [s for s in bot.structures(U.STARGATE).ready if not s.is_idle]
         if bot.time < 240 or (config.CHRONO_PROBES_FIRST and not self.under_threat() and self.wants_probes()):
             targets += [n for n in bot.townhalls.ready if not n.is_idle]
         for t in (U.CYBERNETICSCORE, U.GATEWAY, U.FORGE, U.TWILIGHTCOUNCIL, U.TEMPLARARCHIVE):
@@ -226,6 +230,10 @@ class Macro:
         if bot.structures(U.TEMPLARARCHIVE).ready and self.upgrade_state(Up.PSISTORMTECH) == 0:
             if bot.can_afford(Up.PSISTORMTECH):
                 bot.research(Up.PSISTORMTECH)
+        if bot.pvz is not None and bot.pvz.air_weapons and bot.structures(U.CYBERNETICSCORE).ready.idle:
+            wanted = next((up for up in FLYER_UPGRADES if self.upgrade_state(up) == 0), None)
+            if wanted is not None and bot.can_spend(wanted):
+                bot.research(wanted)
         ordered: set[Up] = set()
         for _ in bot.structures(U.FORGE).ready.idle:
             for up in FORGE_UPGRADES:
@@ -286,7 +294,7 @@ class Macro:
             prisms += bot.already_pending(U.WARPPRISM)
             if observers < self._observers_wanted and bot.can_afford(U.OBSERVER):
                 robo.train(U.OBSERVER)
-            elif prisms < 1 and bot.time > 300 and bot.can_afford(U.WARPPRISM):
+            elif prisms < 1 and bot.time > (300 if bot.pvz is None else config.PVZ_PRISM_TIME) and bot.can_afford(U.WARPPRISM):
                 robo.train(U.WARPPRISM)
             else:
                 unit = self.robo_unit_wanted()
@@ -304,9 +312,35 @@ class Macro:
             return 240
         return config.STARGATE_TIME
 
+    def next_flyer(self) -> U | None:
+        """Against Zerg: what an idle stargate should build now."""
+        bot = self.bot
+        have = {t: bot.units(t).filter(lambda u: not u.is_hallucination).amount + bot.already_pending(t)
+                for t in (U.VOIDRAY, U.CARRIER)}
+        return bot.pvz.next_flyer(round(self.phoenixes()), round(have[U.VOIDRAY]), round(have[U.CARRIER]),
+                                  bool(bot.structures(U.FLEETBEACON).ready))
+
+    def flyer_room(self) -> int:
+        """Supply the gateways leave free near 200: what the stargates can start next."""
+        bot = self.bot
+        unit = self.next_flyer() if bot.pvz is not None and bot.structures(U.STARGATE).ready else None
+        return 0 if unit is None else round(bot.calculate_supply_cost(unit)) * bot.structures(U.STARGATE).ready.amount
+
+    def train_flyers(self) -> None:
+        bot = self.bot
+        for sg in bot.structures(U.STARGATE).ready.idle:
+            unit = self.next_flyer()
+            if unit is None or not bot.can_spend(unit) or bot.supply_left < bot.calculate_supply_cost(unit):
+                return
+            sg.train(unit)
+            log.info("[%s] stargate starts a %s", bot.time_formatted, unit.name)
+
     def train_stargate(self) -> None:
         """Keep the phoenix guards alive, and the hunting group when there is one."""
         bot = self.bot
+        if bot.pvz is not None:
+            self.train_flyers()
+            return
         for sg in bot.structures(U.STARGATE).ready.idle:
             if self.phoenixes() >= self.phoenixes_wanted() or self.rebuilding():
                 return
@@ -338,8 +372,9 @@ class Macro:
         return None
 
     def wants_colossus(self) -> bool:
-        # One splash tech at a time: storm takes the place of colossi.
-        return self.enemy_race() in (Race.Terran, Race.Zerg) and not self.bot.midgame.templar
+        # One splash tech at a time: storm takes the place of colossi, and against Zerg the gas goes into flyers.
+        return (self.enemy_race() in (Race.Terran, Race.Zerg) and not self.bot.midgame.templar
+                and self.bot.pvz is None)
 
     def robo_research(self) -> None:
         bot = self.bot
@@ -483,7 +518,9 @@ class Macro:
             wants.append((U.TWILIGHTCOUNCIL, 1))
         if t > 270 or (danger and t > 150) or resp.need_detection:
             wants.append((U.FORGE, 1))
-        if config.PHOENIX_GUARDS and t > self.stargate_time():
+        if bot.pvz is not None:
+            wants += [(U.STARGATE, bot.pvz.stargates), (U.FLEETBEACON, int(bot.pvz.beacon))]
+        elif config.PHOENIX_GUARDS and t > self.stargate_time():
             wants.append((U.STARGATE, 1))
         if t > 330 or resp.need_detection:
             wants.append((U.ROBOTICSFACILITY, 1))
@@ -498,7 +535,8 @@ class Macro:
             if t > config.LATE_TECH_TIME + 120:
                 wants.append((U.ROBOTICSFACILITY, 2))
         # Second forge so weapons and armor research side by side (herO: armor from a 2nd forge at 6:50-8:10).
-        if self.bases >= 2 and t > config.SECOND_FORGE_TIME and bot.structures(U.FORGE).ready:
+        second_forge = config.SECOND_FORGE_TIME if bot.pvz is None else config.PVZ_SECOND_FORGE_TIME
+        if self.bases >= 2 and t > second_forge and bot.structures(U.FORGE).ready:
             wants.append((U.FORGE, 2))
         for type_id, n in wants:
             if self.count(type_id) >= n:
@@ -509,6 +547,7 @@ class Macro:
             first_tech = (type_id in (U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY, U.ROBOTICSBAY, U.STARGATE,
                                       U.TEMPLARARCHIVE)
                           and self.count(type_id) < (2 if type_id == U.FORGE else 1))
+            first_tech = first_tech or bot.pvz is not None and type_id in (U.STARGATE, U.FLEETBEACON)
             early_gate = type_id == U.GATEWAY and self.count(U.GATEWAY) < 2
             if bot.army.production_starved() and not early_gate and not (
                     first_tech and (type_id == U.TWILIGHTCOUNCIL or not self.under_threat())):
@@ -519,7 +558,15 @@ class Macro:
                 self.saving_for = type_id
                 return False
             return await self.build_near_pylon(type_id)
+        if bot.pvz is not None and self._save_for_flyer():
+            self.saving_for = self.next_flyer()
         return False
+
+    def _save_for_flyer(self) -> bool:
+        """A stargate stands idle: keep the money for its next unit, or the gateways spend it 125 at a time."""
+        bot = self.bot
+        return (bool(bot.structures(U.STARGATE).ready.idle) and not self.under_threat()
+                and bot.army.ground_supply() >= config.PVZ_GROUND_FIRST)
 
     def _core_due(self) -> bool:
         """The first gateway is (almost) done and the core is next."""
@@ -538,7 +585,8 @@ class Macro:
         # Supply that production can eat during one pylon build (~18s).
         gates = bot.structures({U.GATEWAY, U.WARPGATE}).ready.amount
         robos = bot.structures(U.ROBOTICSFACILITY).ready.amount
-        burn = bot.townhalls.ready.amount * 1 + gates * 2 + robos * 2 + 2
+        stargates = bot.structures(U.STARGATE).ready.amount if bot.pvz is not None else 0
+        burn = bot.townhalls.ready.amount * 1 + gates * 2 + robos * 2 + stargates * 4 + 2
         # Supply at a base the army is not holding is about to die. Replace it now: waiting for it cost us 40 s
         # without a single new unit, in the middle of the fight we were regrouping for.
         at_risk = self.supply_at_risk()
@@ -556,7 +604,7 @@ class Macro:
 
     # ------------------------------------------------------------ placement --
     PLANNED_TYPES = (U.GATEWAY, U.CYBERNETICSCORE, U.FORGE, U.TWILIGHTCOUNCIL, U.ROBOTICSFACILITY, U.ROBOTICSBAY,
-                     U.STARGATE, U.TEMPLARARCHIVE)
+                     U.STARGATE, U.TEMPLARARCHIVE, U.FLEETBEACON)
     SMALL_TYPES = (U.PYLON, U.PHOTONCANNON, U.SHIELDBATTERY)  # 2x2, the rest is 3x3
 
     def _spot_taken(self, spot: tuple[float, float]) -> bool:
@@ -787,13 +835,17 @@ class Macro:
         """
         if type_id not in (U.GATEWAY, U.FORGE) or self.count(U.GATEWAY) < 3:
             return False
+        if self.bot.pvz is not None:
+            to_come = max(0, 2 - self.count(U.STARGATE)) + (not self.count(U.FLEETBEACON))
+            return self._free_spots() <= to_come
         splash = (self.bot.midgame_tech and not self.count(U.TEMPLARARCHIVE)) or (
             config.LATE_TECH and self.wants_colossus() and not self.count(U.ROBOTICSBAY) and not self.count(U.TEMPLARARCHIVE))
         if not splash:
             return False
-        blocks = self.bot.layout.blocks
-        free = sum(not self._spot_taken(s) for b in blocks for s in b.buildings)
-        return free <= 1
+        return self._free_spots() <= 1
+
+    def _free_spots(self) -> int:
+        return sum(not self._spot_taken(s) for b in self.bot.layout.blocks for s in b.buildings)
 
     async def build_outside_plan(self, type_id: U) -> bool:
         """The main is full, or has no plan: a spot next to a pylon with room to walk all the way around it."""
