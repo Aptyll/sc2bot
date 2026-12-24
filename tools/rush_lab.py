@@ -10,6 +10,7 @@ from research/early-attacks.md. They keep attacking until --time-limit.
 
 --bot-dir runs the Bulwark code of another folder, to compare two versions on the same maps and seeds. Copy a version
 to its own folder before a long batch, so that edits don't leak into running games.
+--hide-race plays as against someone who picked Random: Bulwark learns the race from the first unit it sees (~1:00).
 A game counts as held when we end it with a nexus, at least 20 probes, and no bigger enemy army than ours at home.
 NO ATTACK means that the opponent never came, so the game proves nothing: read its RUSHER lines in the log. The same
 goes for one that leaves most of its money unspent.
@@ -121,7 +122,7 @@ RUSHES = {
 
 
 # ------------------------------------------------------------------ one game --
-def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, replay: str | None) -> dict:
+def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, replay: str | None, hide_race: bool = False) -> dict:
     sys.path.insert(0, bot_dir)
     from sc2 import maps
     from sc2.bot_ai import BotAI
@@ -329,9 +330,10 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             home = self.start_location
             if t == U.STARPORTTECHLAB:
                 port = self.structures(U.STARPORT).ready.idle
-                if port:
-                    port.first.build(t)
+                if self.structures(t):
                     self.done, self.ordered_at = self.done + 1, self.time
+                elif port:
+                    port.first.build(t)
                 return
             if spec.build[self.done][1] in gas_types:
                 free = [g for g in self.vespene_geyser.closer_than(10, home) if not self.gas_buildings.closer_than(1, g)]
@@ -355,7 +357,8 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
                 near = self.structures(U.PYLON).ready.closest_to(self.proxy_spot or home).position
             else:
                 near = self.proxy_spot if away else home.towards(self.game_info.map_center, 9)
-            spot = await self.find_placement(t, near, max_distance=16, placement_step=2 if spec.race != "Terran" else 3)
+            spot = await self.find_placement(t, near, max_distance=16, placement_step=2 if spec.race != "Terran" else 3,
+                                             addon_place=t == U.STARPORT)
             w = builder if away and builder is not None else self.select_build_worker(spot or home)
             if spot is not None and w is not None and (not away or w.distance_to(spot) < 25):
                 w.build(t, spot)
@@ -483,6 +486,11 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
         final: dict = {}
         next_line = 120.0
 
+        def _prepare_start(self, *args, **kwargs) -> None:
+            super()._prepare_start(*args, **kwargs)
+            if hide_race:
+                self.enemy_race = Race.Random  # python-sc2 replaces it once it sees something of theirs
+
         async def on_start(self) -> None:
             await super().on_start()
             natural = self.natural or self.start_location
@@ -552,7 +560,8 @@ def batch(args) -> None:
         seed, rush, map_name = job
         name = f"{rush}-{map_name}-{seed}"
         cmd = [sys.executable, str(Path(__file__).resolve()), "--one", rush, map_name, str(seed), "--bot-dir", args.bot_dir,
-               "--time-limit", str(args.time_limit), "--replay", str(logs / f"{name}.SC2Replay")]
+               "--time-limit", str(args.time_limit), "--replay", str(logs / f"{name}.SC2Replay"),
+               *(["--hide-race"] if args.hide_race else [])]
         with open(logs / f"{name}.log", "w") as log:
             try:
                 subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, env=dict(os.environ, PYTHONHASHSEED="0"), cwd=args.bot_dir, timeout=900)
@@ -599,6 +608,7 @@ def main() -> int:
     ap.add_argument("--parallel", type=int, default=3)
     ap.add_argument("--time-limit", type=int, default=390)
     ap.add_argument("--bot-dir", default=str(ROOT), help="folder with the Bulwark version to test")
+    ap.add_argument("--hide-race", action="store_true", help="their race is unknown at the start, as against a Random player")
     ap.add_argument("--out", default="replays/rush.jsonl")
     ap.add_argument("--summary", nargs="+", metavar="FILE")
     ap.add_argument("--one", nargs=3, metavar=("RUSH", "MAP", "SEED"), help="play a single game in this process")
@@ -609,7 +619,7 @@ def main() -> int:
     elif args.one:
         import logging
         logging.basicConfig(level=logging.INFO, format="%(message)s")
-        print("RESULT " + json.dumps(play(args.one[0], args.one[1], int(args.one[2]), args.time_limit, args.bot_dir, args.replay)))
+        print("RESULT " + json.dumps(play(args.one[0], args.one[1], int(args.one[2]), args.time_limit, args.bot_dir, args.replay, args.hide_race)))
     else:
         batch(args)
     return 0

@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from bot.early_scout import Threat, along, danger, descend, hiding_worth, lanes, safe_step, tour
+from bot.early_scout import LOOKS, TOURS, EarlyScout, Threat, along, danger, descend, hiding_worth, lanes, safe_step, tour
 from bot.wall import bfs
 
 GRIDS = sorted((Path(__file__).parent / "data" / "walls").glob("*.npz"))
@@ -49,6 +49,27 @@ def test_tour_goes_to_the_valuable_ground_first():
 
 def test_hidden_buildings_are_expected_on_the_way_to_us():
     assert hiding_worth(33, 13) > hiding_worth(40, 30) > hiding_worth(40, 60) == hiding_worth(16, 5) == hiding_worth(50, 5)
+
+
+def test_only_a_zerg_without_a_known_warren_gets_the_look_for_one():
+    from types import SimpleNamespace
+
+    from sc2.ids.unit_typeid import UnitTypeId as U
+
+    def worth(race, *structures):
+        scout = EarlyScout.__new__(EarlyScout)
+        seen = SimpleNamespace(race=race, structures=set(structures), bases=2)
+        scout.bot = SimpleNamespace(scouting=SimpleNamespace(snapshot=lambda: seen))
+        return scout._worth_it("warren")
+
+    assert worth("Zerg", U.SPAWNINGPOOL)
+    assert not worth("Zerg", U.SPAWNINGPOOL, U.ROACHWARREN)
+    assert not worth("Terran") and not worth("Protoss") and not worth("Unknown")
+
+
+def test_looks_are_in_order():
+    assert [t for t, _ in LOOKS] == sorted(t for t, _ in LOOKS)
+    assert {kind for _, kind in LOOKS} == {"natural", *TOURS}
 
 
 def test_tour_of_nothing_is_empty():
