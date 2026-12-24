@@ -101,9 +101,6 @@ class AirSupport:
             return
         if u.type_id == U.CARRIER and self._carrier(u, shooters):
             return
-        if u.type_id == U.VOIDRAY and len(threat) >= config.VOID_RAY_SHY * max(1, army.of_type(U.VOIDRAY).closer_than(6, u).amount):
-            self._leave(u, threat)     # five hydralisks kill one in 2.5 s: leave them to the stalkers, shoot the rest
-            return
         reach = AIR_REACH[u.type_id]
         if threat and u.type_id == U.TEMPEST and u.weapon_cooldown > 5:
             self._leave(u, threat)     # outranges all of them: step out of their reach while it reloads

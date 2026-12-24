@@ -110,7 +110,8 @@ class Macro:
         if bot.scouting.read.response.rushed and bot.time < config.RUSH_LOW_GAS_UNTIL and bot.vespene > 100:
             eco.gas_workers_wanted = 1  # zealots cost no gas
         elif bot.minerals < 400 and bot.vespene > (config.EARLY_GAS_BANK if self.under_threat()
-                                                   else 450 if bot.pvz is None else config.PVZ_GAS_BANK):
+                                                   else config.PVZ_GAS_BANK if bot.pvz is not None and self.count(U.STARGATE)
+                                                   else 450):
             eco.gas_workers_wanted = 1 if bot.vespene > 900 else 2
         elif bot.vespene < 200 and not (bot.scouting.read.response.rushed and bot.time < config.RUSH_LOW_GAS_UNTIL):
             eco.gas_workers_wanted = config.WORKERS_PER_GAS
@@ -359,6 +360,8 @@ class Macro:
         the fallback while the robotics bay is building.
         """
         bot = self.bot
+        if bot.pvz is not None:
+            return None      # against Zerg the Robotics Facility only makes observers: Carriers take that supply
         immortals_early = bot.midgame.immortals if bot.midgame_tech and bot.time > config.IMMORTALS_FROM else 0
         if not self.spare(275, config.SPARE_GAS):
             immortals_early = 0
@@ -541,7 +544,7 @@ class Macro:
         if config.LATE_TECH and t > config.LATE_TECH_TIME and self.bases >= 3:
             if self.wants_colossus():
                 wants.append((U.ROBOTICSBAY, 1))
-            if t > config.LATE_TECH_TIME + 120:
+            if t > config.LATE_TECH_TIME + 120 and bot.pvz is None:
                 wants.append((U.ROBOTICSFACILITY, 2))
         # Second forge so weapons and armor research side by side (herO: armor from a 2nd forge at 6:50-8:10).
         second_forge = config.SECOND_FORGE_TIME if bot.pvz is None else config.PVZ_SECOND_FORGE_TIME

@@ -99,8 +99,8 @@ def make_zerg_plan(s: Situation) -> ZergPlan:
         steps = sum(s.time >= t and s.workers >= probes and s.ground_supply >= army and s.gas >= gas
                     for t, probes, army, gas in config.PVZ_STARGATES)
         t, army = config.PVZ_VOID_FROM
-        if voids and s.time >= t and s.ground_supply >= army:
-            steps = max(steps, 1)
+        if (voids or s.their_flyers) and s.time >= t and s.ground_supply >= army:
+            steps = max(steps, 1)      # Void Rays against roaches, phoenix guards against mutalisks
         t, probes, army = config.PVZ_BEACON
         beacon = s.stargates > 0 and s.time >= t and s.workers >= probes and s.ground_supply >= army
     return ZergPlan(

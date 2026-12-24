@@ -39,8 +39,12 @@ def test_under_threat_nothing_new_is_started():
 
 
 def test_phoenix_guards_only_against_flyers():
-    assert make_zerg_plan(situation()).guards == 0
-    assert make_zerg_plan(situation(their_flyers=True)).guards == config.PHOENIX_GUARDS
+    second, army = config.PVZ_VOID_FROM
+    early = dict(time=second, workers=40, ground_supply=army, gas=0)
+    p = make_zerg_plan(situation(**early))
+    assert p.guards == 0 and p.stargates == 0
+    p = make_zerg_plan(situation(**early, their_flyers=True))
+    assert p.guards == config.PHOENIX_GUARDS and p.stargates == 1
 
 
 def test_carriers_come_first_once_the_beacon_stands():

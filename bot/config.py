@@ -292,7 +292,7 @@ PVZ_FROM = 4 * 60                 # nothing changes before this: early rushes ar
 # 1st, 2nd and 3rd Stargate: not before this second, probes, ground army supply and banked gas.
 PVZ_STARGATES = [(450, 58, 52, 200), (510, 62, 60, 250), (600, 64, 76, 400)]
 PVZ_BEACON = (450, 58, 56)        # Fleet Beacon: second, probes, ground army supply
-PVZ_VOID_FROM = (300, 30)         # against roaches the 1st Stargate comes already now: second, ground army supply
+PVZ_VOID_FROM = (300, 30)         # against roaches or mutalisks the 1st Stargate comes already now: second, ground army supply
 PVZ_ROACH_SHARE = 0.5             # that much of their army has to be roaches and ravagers
 PVZ_ROBO_TIME = 8 * 60            # only observers come out of it now; earlier when we need them
 PVZ_GATEWAYS_PER_STARGATE = 2     # a Stargate at work eats the gas of two to three gateways: build that many fewer
@@ -304,7 +304,7 @@ PVZ_AIR_WEAPONS_FROM = 3          # flyers out before their weapons are upgraded
 PVZ_GROUND_FIRST = 30             # below this much ground army supply no money is kept back for flyers
 PVZ_SENTRIES = 3                  # enough for a scout in the air at all times; more only died in fights
 PVZ_MIX = {"stalker": 0.92, "zealot": 0.0, "sentry": 0.08}
-PVZ_GAS_BANK = 700                # probes stay on gas until this much is in the bank (450 against the others)
+PVZ_GAS_BANK = 700                # with a Stargate, probes stay on gas until this much is in the bank (else 450)
 PVZ_SECOND_FORGE_TIME = 9 * 60
 PVZ_PRISM_TIME = 9 * 60           # the prism's 250 minerals are two stalkers in the first big fight
 
@@ -314,7 +314,6 @@ AIR_LEAVE_SHIELD = 0.1            # they leave with less than this share of thei
 AIR_LEAVE_HEALTH = 0.7            # ...and less than this share of their health, while something can hit them
 AIR_BEHIND = 2.5                  # distance behind the front ground unit
 ALIGNMENT_COOLDOWN = 43.0         # Void Ray: extra damage to armored units for 14 s (Liquipedia, checked in our test client)
-VOID_RAY_SHY = 1.5                # this many anti-air units per Void Ray about to have it in range: it steps back
 CARRIER_MARGIN = 2.5              # Carriers step back from an anti-air unit this close to having them in range
 CARRIER_EMPTY = 1                 # with this few interceptors left it leaves the fight...
 CARRIER_READY = 4                 # ...until it has this many again (9 s each)

@@ -1,0 +1,575 @@
+"""Practice Zerg opponents that copy the build orders of ladder games, to compare two versions of the bot.
+
+    python tools/zerg_lab.py --versions new=. old=/path/to/main --seeds 1 2 --out replays/zerg
+    python tools/zerg_lab.py --versions new=. --styles roach_flood --maps TorchesAIE_v4 --out replays/one
+    python tools/zerg_lab.py --summary replays/zerg/old.jsonl replays/zerg/new.jsonl
+
+The built-in AI attacks in one or two shapes and never floods. These copy the timings, worker counts and army mixes of
+Zerg bots from our ladder games (hatcheries, tech, drones and supply per minute were read from the replays), keep
+attacking in waves and retreat when a wave is beaten. They answer three or more flyers with hydralisks and spore
+crawlers. They are simple: attack-move, no burrow, no drops, no surrounds, so they need help to hit as hard as the 2,000 Elo bots they
+copy: every wave gets 40% free units (--bonus). With that, main of 2026-12-24 loses to the copy of Enyo like it did
+on the ladder; without it, it wins easily.
+
+Every version plays the same style, map and seed. A game ends when a side is dead or at --time-limit; then "ahead"
+compares what both sides have left (army plus 50 per worker). Copy a version to its own folder before a long batch, so
+that edits don't leak into running games. Each game runs two clients: 3 at once is the most for 4 cores and 16 GB.
+"""
+
+from __future__ import annotations
+
+import argparse
+import itertools
+import json
+import os
+import subprocess
+import sys
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+LADDER_MAPS = ["MagannathaAIE_v2", "UltraloveAIE_v2", "LeyLinesAIE_v3", "TorchesAIE_v4", "PersephoneAIE_v4",
+               "IncorporealAIE_v4", "PylonAIE_v4"]
+
+
+@dataclass
+class Style:
+    build: list = field(default_factory=list)    # (second, structure): hatcheries, extractors, tech
+    drones: list = field(default_factory=list)   # (second, drones wanted), straight lines in between
+    lings: list = field(default_factory=list)    # (second, zerglings to have out no matter what)
+    mix: list = field(default_factory=list)      # (from second, {unit: share of army value})
+    upgrades: list = field(default_factory=list)  # (second, upgrade)
+    queens: list = field(default_factory=lambda: [(0, 2), (200, 3), (330, 4), (390, 5), (500, 6)])   # (from second, queens)
+    waves: list = field(default_factory=list)    # (from second, army value that starts an attack)
+    army_from: float = 270                       # before this only the zerglings in `lings`
+    react: bool = True                           # answers air units with hydralisks and spore crawlers
+
+
+STYLES = {
+    # Enyo (losses 5223695, 5226966): 3 hatcheries by 2:46, roach warren 2:57, 200 supply at 8:00-9:00, floods from 6:50.
+    "roach_flood": Style(
+        build=[(47, "HATCHERY"), (56, "EXTRACTOR"), (62, "SPAWNINGPOOL"), (164, "HATCHERY"), (176, "ROACHWARREN"), (199, "EXTRACTOR"),
+               (210, "EVOLUTIONCHAMBER"), (265, "EVOLUTIONCHAMBER"), (261, "EXTRACTOR"), (294, "EXTRACTOR"), (312, "HATCHERY"), (339, "EXTRACTOR"), (355, "EXTRACTOR"), (380, "LAIR"), (395, "HATCHERY"),
+               (525, "HATCHERY"), (540, "HYDRALISKDEN"), (560, "EXTRACTOR")],
+        drones=[(0, 13), (120, 20), (150, 22), (180, 28), (210, 34), (240, 41), (300, 56), (360, 65), (480, 73), (600, 78)],
+        lings=[(110, 4), (240, 8), (330, 14)],
+        mix=[(0, {"ZERGLING": 1}), (270, {"ROACH": 0.62, "ZERGLING": 0.30, "RAVAGER": 0.08}), (600, {"ROACH": 0.5, "ZERGLING": 0.3, "RAVAGER": 0.1, "HYDRALISK": 0.1})],
+        upgrades=[(120, "ZERGLINGMOVEMENTSPEED"), (330, "ZERGMISSILEWEAPONSLEVEL1"), (420, "ZERGMELEEWEAPONSLEVEL1"), (450, "ZERGGROUNDARMORSLEVEL1"),
+                  (430, "GLIALRECONSTITUTION"), (560, "ZERGMISSILEWEAPONSLEVEL2")],
+        waves=[(405, 1600), (500, 3000), (600, 4000)], army_from=285),
+    # LiquidZ (loss 5224640): one-base roach tech into a roach, hydralisk and zergling push at 7:35.
+    "roach_hydra": Style(
+        build=[(51, "HATCHERY"), (60, "EXTRACTOR"), (62, "SPAWNINGPOOL"), (111, "ROACHWARREN"), (115, "EVOLUTIONCHAMBER"), (150, "EXTRACTOR"), (175, "LAIR"), (232, "HYDRALISKDEN"),
+               (250, "EXTRACTOR"), (300, "EXTRACTOR"), (330, "HATCHERY"), (400, "EXTRACTOR"), (480, "HATCHERY"), (500, "EXTRACTOR")],
+        drones=[(0, 13), (120, 18), (180, 24), (240, 37), (300, 45), (420, 50), (480, 60), (600, 75)],
+        lings=[(110, 4), (240, 8)],
+        mix=[(0, {"ZERGLING": 1}), (200, {"ROACH": 0.55, "ZERGLING": 0.45}), (300, {"ROACH": 0.42, "HYDRALISK": 0.36, "ZERGLING": 0.22})],
+        upgrades=[(130, "ZERGLINGMOVEMENTSPEED"), (230, "ZERGMISSILEWEAPONSLEVEL1"), (360, "EVOLVEGROOVEDSPINES"), (390, "ZERGMISSILEWEAPONSLEVEL2"), (430, "GLIALRECONSTITUTION")],
+        waves=[(445, 3500), (600, 4500)]),
+    # WITHOUTNUMBER (loss 5227912): 12 pool, then a normal economy, zerglings and hydralisks from 9:20.
+    "pool_macro": Style(
+        build=[(18, "SPAWNINGPOOL"), (114, "HATCHERY"), (150, "EXTRACTOR"), (254, "HATCHERY"), (261, "EVOLUTIONCHAMBER"), (276, "EVOLUTIONCHAMBER"), (286, "ROACHWARREN"), (300, "EXTRACTOR"),
+               (330, "EXTRACTOR"), (345, "LAIR"), (426, "HYDRALISKDEN"), (440, "EXTRACTOR"), (450, "EXTRACTOR"), (480, "HATCHERY"), (520, "EXTRACTOR")],
+        drones=[(0, 12), (1, 12), (60, 13), (120, 15), (180, 18), (240, 26), (300, 32), (360, 45), (420, 56), (480, 65), (600, 75)],
+        lings=[(60, 8), (240, 12), (330, 20)],
+        mix=[(0, {"ZERGLING": 1}), (300, {"ZERGLING": 0.6, "ROACH": 0.4}), (450, {"ZERGLING": 0.35, "HYDRALISK": 0.45, "ROACH": 0.2})],
+        upgrades=[(170, "ZERGLINGMOVEMENTSPEED"), (300, "ZERGMELEEWEAPONSLEVEL1"), (310, "ZERGMISSILEWEAPONSLEVEL1"), (470, "EVOLVEGROOVEDSPINES"), (500, "EVOLVEMUSCULARAUGMENTS")],
+        waves=[(65, 200), (110, 1e9), (555, 4200)]),
+    # Murmur, sludgement2 (wins): 3 hatcheries by 1:40, zerglings and many hydralisks, 200 supply at 9:00.
+    "ling_hydra": Style(
+        build=[(45, "HATCHERY"), (62, "SPAWNINGPOOL"), (70, "EXTRACTOR"), (97, "HATCHERY"), (230, "EVOLUTIONCHAMBER"), (240, "EXTRACTOR"), (260, "LAIR"), (270, "ROACHWARREN"), (300, "EXTRACTOR"),
+               (331, "HYDRALISKDEN"), (340, "EXTRACTOR"), (360, "HATCHERY"), (400, "EXTRACTOR"), (430, "EXTRACTOR"), (500, "EXTRACTOR")],
+        drones=[(0, 13), (120, 21), (180, 30), (240, 42), (300, 52), (360, 62), (480, 76), (600, 82)],
+        lings=[(110, 4), (240, 10), (300, 20)],
+        mix=[(0, {"ZERGLING": 1}), (360, {"ZERGLING": 0.35, "HYDRALISK": 0.6, "ROACH": 0.05})],
+        upgrades=[(120, "ZERGLINGMOVEMENTSPEED"), (300, "ZERGMISSILEWEAPONSLEVEL1"), (400, "EVOLVEGROOVEDSPINES"), (440, "EVOLVEMUSCULARAUGMENTS"), (480, "ZERGMISSILEWEAPONSLEVEL2")],
+        queens=[(0, 2), (170, 3), (240, 4), (300, 6), (400, 8)], waves=[(540, 5000)]),
+    # Roach-Timing-V0 (wins): two bases, nothing but roaches, attacks from 6:00.
+    "roach_timing": Style(
+        build=[(48, "HATCHERY"), (56, "EXTRACTOR"), (64, "SPAWNINGPOOL"), (150, "ROACHWARREN"), (180, "EXTRACTOR"), (215, "EXTRACTOR"), (240, "EXTRACTOR"), (260, "EVOLUTIONCHAMBER"), (300, "LAIR"),
+               (480, "HATCHERY"), (600, "HYDRALISKDEN")],
+        drones=[(0, 13), (120, 19), (180, 26), (240, 37), (300, 44), (420, 48), (540, 65)],
+        lings=[(110, 4), (200, 6)],
+        mix=[(0, {"ZERGLING": 1}), (200, {"ROACH": 0.95, "ZERGLING": 0.05})],
+        upgrades=[(300, "ZERGMISSILEWEAPONSLEVEL1"), (370, "GLIALRECONSTITUTION"), (480, "ZERGMISSILEWEAPONSLEVEL2")],
+        queens=[(0, 2), (200, 3), (400, 4)], waves=[(360, 3000), (520, 3500)]),
+    # Mutalisks behind zerglings (top bots Eris and Atlas mix them in; our phoenix guards are meant for these).
+    "muta_ling": Style(
+        build=[(48, "HATCHERY"), (62, "SPAWNINGPOOL"), (66, "EXTRACTOR"), (150, "HATCHERY"), (200, "EVOLUTIONCHAMBER"), (210, "EXTRACTOR"), (225, "LAIR"), (240, "EXTRACTOR"), (285, "SPIRE"), (290, "EXTRACTOR"),
+               (300, "EXTRACTOR"), (330, "EXTRACTOR"), (420, "HATCHERY"), (440, "ROACHWARREN")],
+        drones=[(0, 13), (120, 20), (180, 28), (240, 40), (300, 52), (420, 66), (540, 76)],
+        lings=[(110, 6), (240, 16), (330, 24)],
+        mix=[(0, {"ZERGLING": 1}), (390, {"MUTALISK": 0.6, "ZERGLING": 0.4}), (520, {"MUTALISK": 0.35, "ZERGLING": 0.35, "ROACH": 0.3})],
+        upgrades=[(110, "ZERGLINGMOVEMENTSPEED"), (260, "ZERGMELEEWEAPONSLEVEL1"), (430, "ZERGMELEEWEAPONSLEVEL2"), (440, "ZERGFLYERWEAPONSLEVEL1")],
+        waves=[(400, 2200), (560, 3500)]),
+}
+EARLY_DRONES = [(0, 14), (20, 15), (45, 17), (90, 19), (120, 20)]   # every normal opening; a pool before 0:30 has its own numbers
+COST = {"ZERGLING": 25, "BANELING": 50, "ROACH": 100, "RAVAGER": 200, "HYDRALISK": 150, "MUTALISK": 200, "CORRUPTOR": 250, "LURKERMP": 300}
+
+
+def between(points: list, t: float) -> float:
+    """Value at time t on the straight lines through `points`."""
+    before = [p for p in points if p[0] <= t]
+    after = [p for p in points if p[0] > t]
+    if not before or not after:
+        return (before[-1] if before else after[0])[1] if points else 0
+    (t0, a), (t1, b) = before[-1], after[0]
+    return a + (b - a) * (t - t0) / (t1 - t0)
+
+
+def latest(points: list, t: float, default):
+    """The last entry whose time has come."""
+    return next((v for when, v in reversed(points) if when <= t), default)
+
+
+# ------------------------------------------------------------------ one game --
+def play(style_name: str, map_name: str, seed: int, limit: int, bot_dir: str, replay: str | None, bonus: float = 0.0) -> dict:
+    sys.path.insert(0, bot_dir)
+    from sc2 import maps
+    from sc2.bot_ai import BotAI
+    from sc2.data import Race
+    from sc2.ids.ability_id import AbilityId
+    from sc2.ids.unit_typeid import UnitTypeId as U
+    from sc2.ids.upgrade_id import UpgradeId
+    from sc2.main import run_game
+    from sc2.player import Bot
+
+    from bot.main import BulwarkBot
+
+    style = STYLES[style_name]
+    army_types = {U[n] for n in COST}
+    halls = {U.HATCHERY, U.LAIR, U.HIVE}
+    air = {U.VOIDRAY, U.TEMPEST, U.CARRIER, U.PHOENIX, U.ORACLE, U.MOTHERSHIP}
+    theirs = {"army": 0.0, "drones": 0, "supply": 0, "halls": 0, "bank": [0, 0], "larva": 0, "units": {}, "waves": []}
+
+    class Foe(BotAI):
+        async def on_start(self) -> None:
+            self.client.game_step = 4
+            self.attacking = False
+            self.wave_value = 0.0
+            self.group: set[int] = set()
+            self.cooldown_until = 0.0
+            self.reserve = [0, 0]
+            self.air_seen = 0
+            self.next_help = 0.0
+            self.bile_ready: dict[int, float] = {}
+            self.free_units: list = []
+
+        async def on_step(self, iteration: int) -> None:
+            if iteration % 5 == 0:
+                self.report()
+            if not self.townhalls:
+                for u in self.units.idle:
+                    u.attack(self.enemy_start_locations[0])
+                return
+            self.air_seen = max(self.air_seen, self.enemy_units.of_type(air).filter(lambda e: not e.is_hallucination).amount)
+            await self.catch_up()
+            self.reserve = [0, 0]
+            await self.buildings()
+            self.queens()
+            self.larvae()
+            self.research_()
+            if iteration % 6 == 0:
+                self.mine()
+            if iteration == 0:
+                patches = Counter()
+                for w in self.workers:
+                    m = min(self.mineral_field.closer_than(10, self.start_location), key=lambda x: (patches[x.tag] >= 2, patches[x.tag] + x.distance_to(self.start_location) / 9))
+                    patches[m.tag] += 1
+                    w.gather(m)
+            for w in self.workers.idle:
+                w.gather(self.mineral_field.closest_to(self.townhalls.ready.closest_to(w) if self.townhalls.ready else w))
+            self.fight(iteration)
+            if self.free_units:
+                await self.client.debug_create_unit(self.free_units)
+                self.free_units = []
+
+        def value(self, units) -> float:
+            return sum(COST.get(u.type_id.name, 0) for u in units)
+
+        def report(self) -> None:
+            army = self.units.of_type(army_types)
+            theirs.update(army=self.value(army), drones=self.supply_workers, supply=self.supply_used, halls=self.townhalls.ready.amount,
+                          bank=[self.minerals, self.vespene], larva=self.larva.amount, units=dict(Counter(u.type_id.name for u in army)))
+
+        def afford(self, t) -> bool:
+            c = self.calculate_cost(t)
+            return self.minerals - self.reserve[0] >= c.minerals and self.vespene - self.reserve[1] >= c.vespene
+
+        async def catch_up(self) -> None:
+            """Our simple mining is slower than what ladder bots do. A few free drones keep the growth on the ladder's curve."""
+            t = self.time
+            if 90 < t < 330 and t >= self.next_help and theirs.get("helped", 0) < 20:
+                self.next_help = t + 8
+                short = between(style.drones, t + 5) - self.supply_workers
+                if short >= 1.5:
+                    await self.client.debug_create_unit([[U.DRONE, min(2, int(short)), self.townhalls.ready.random.position, self.player_id]])
+                    theirs["helped"] = theirs.get("helped", 0) + min(2, int(short))
+
+        async def buildings(self) -> None:
+            t = self.time
+            due = Counter({"HATCHERY": 1})
+            plan = list(style.build)
+            if style.react and self.air_seen >= 3:
+                plan += [(t, n) for n in ("LAIR", "HYDRALISKDEN") if n not in [x for w, x in plan if w <= t]]
+            for when, name in plan:
+                if when > t:
+                    # Save up in time: real bots have the money when the building is due.
+                    ahead = 12 if name == "HATCHERY" else 5
+                    if when - t < ahead and name in ("HATCHERY", "SPAWNINGPOOL", "ROACHWARREN"):
+                        cost = self.calculate_cost(U[name])
+                        self.reserve[0] += cost.minerals * (1 - (when - t) / ahead)
+                    continue
+                due[name] += 1
+                kind = U[name]
+                if name == "HATCHERY":
+                    have = self.townhalls.amount + self.already_pending(U.HATCHERY) - self.townhalls.not_ready.amount
+                elif name == "LAIR":
+                    have = self.structures({U.LAIR, U.HIVE}).amount + self.already_pending(U.LAIR)
+                    if any(o.ability.id == AbilityId.UPGRADETOLAIR_LAIR for h in self.townhalls for o in h.orders):
+                        have += 1
+                else:
+                    have = self.structures(kind).amount + self.already_pending(kind) - self.structures(kind).not_ready.amount
+                if have >= due[name]:
+                    continue
+                theirs["next"] = name
+                if name in ("LAIR", "ROACHWARREN", "EVOLUTIONCHAMBER") and not self.structures(U.SPAWNINGPOOL).ready:
+                    continue
+                if name in ("HYDRALISKDEN", "SPIRE") and not self.structures({U.LAIR, U.HIVE}).ready:
+                    continue
+                cost = self.calculate_cost(kind if name != "LAIR" else U.LAIR)
+                need = (150, 100) if name == "LAIR" else (cost.minerals, cost.vespene)
+                if self.minerals < need[0] or self.vespene < need[1]:
+                    self.reserve[0] += need[0]
+                    self.reserve[1] += need[1]
+                    return
+                home = self.start_location
+                if name == "HATCHERY":
+                    await self.expand_now()
+                elif name == "LAIR":
+                    main = self.townhalls(U.HATCHERY).ready
+                    if main:
+                        main.closest_to(home)(AbilityId.UPGRADETOLAIR_LAIR)
+                elif name == "EXTRACTOR":
+                    for hall in self.townhalls.ready:
+                        free = [g for g in self.vespene_geyser.closer_than(10, hall) if not self.gas_buildings.closer_than(1, g)]
+                        w = self.select_build_worker(hall)
+                        if free and w is not None:
+                            w.build_gas(free[0])
+                            break
+                else:
+                    await self.build(kind, near=home.towards(self.game_info.map_center, 7), max_distance=14, placement_step=1)
+                return
+            if style.react and self.air_seen >= 3 and self.structures(U.SPAWNINGPOOL).ready:
+                for hall in self.townhalls.ready:
+                    if not self.structures(U.SPORECRAWLER).closer_than(10, hall) and self.already_pending(U.SPORECRAWLER) < 2 and self.afford(U.SPORECRAWLER):
+                        await self.build(U.SPORECRAWLER, near=hall.position.towards(self.mineral_field.closest_to(hall), 5), max_distance=6, placement_step=1)
+                        return
+
+        def queens(self) -> None:
+            queens = self.units(U.QUEEN)
+            if self.structures(U.SPAWNINGPOOL).ready and queens.amount + self.already_pending(U.QUEEN) < latest(style.queens, self.time, 0):
+                for hall in self.townhalls.ready.idle:
+                    if self.afford(U.QUEEN):
+                        hall.train(U.QUEEN)
+                        break
+            free = list(queens)
+            for hall in self.townhalls.ready:
+                if not free:
+                    break
+                q = min(free, key=lambda x: x.distance_to(hall))
+                free.remove(q)
+                if q.energy >= 25 and q.is_idle:
+                    q(AbilityId.EFFECT_INJECTLARVA, hall)
+
+        def mine(self) -> None:
+            """Fill the mineral lines, and the extractors while gas is short."""
+            t = self.time
+            cap = 100 if t < 200 else 200 if t < 330 else 500
+            per_gas = 3 if self.vespene < cap or self.already_pending_upgrade(UpgradeId.ZERGLINGMOVEMENTSPEED) == 0 and t < 180 else 0 if t < 330 else 2
+            halls = self.townhalls.ready
+            if not halls:
+                return
+            busy = Counter(w.order_target for w in self.workers if w.orders)
+            miners = [w for w in self.workers if w.is_gathering and not w.is_carrying_resource and w.order_target not in self.gas_buildings.tags]
+            for g in self.gas_buildings.ready:
+                if halls.closest_distance_to(g) > 12 or not g.vespene_contents:
+                    continue
+                here = [w for w in self.workers if w.order_target == g.tag or w.is_carrying_vespene and w.distance_to(g) < 9]
+                if len(here) < per_gas and miners:
+                    w = min(miners, key=lambda x: x.distance_to(g))
+                    if w.distance_to(g) < 20:
+                        miners.remove(w)
+                        w.gather(g)
+                elif len(here) > per_gas:
+                    w = next((x for x in here if not x.is_carrying_vespene), None)
+                    if w is not None:
+                        w.gather(self.mineral_field.closest_to(halls.closest_to(w)))
+            # One move per call from the fullest base to the emptiest.
+            lines = [(h, self.mineral_field.closer_than(10, h)) for h in halls]
+            count = {h.tag: sum(1 for w in miners if h.distance_to(w) < 11) - 2 * m.amount for h, m in lines}
+            for _ in range(3):
+                if len(lines) < 2:
+                    break
+                full, empty = max(lines, key=lambda x: count[x[0].tag]), min(lines, key=lambda x: count[x[0].tag])
+                if count[full[0].tag] <= count[empty[0].tag] + 1 or count[full[0].tag] <= -3 or not empty[1]:
+                    break
+                near = [w for w in miners if full[0].distance_to(w) < 11]
+                if not near:
+                    break
+                w = near[0]
+                miners.remove(w)
+                w.gather(min(empty[1], key=lambda m: busy[m.tag]))
+                count[full[0].tag] -= 1
+                count[empty[0].tag] += 1
+
+        def larvae(self) -> None:
+            t = self.time
+            larva = list(self.larva)
+            pending = self.already_pending(U.OVERLORD)
+            margin = 2 if t < 100 else 3 + 0.09 * self.supply_used + 2 * self.townhalls.amount
+            while larva and self.supply_cap + 8 * pending < 200 and self.supply_left + 8 * pending < margin and pending < 6:
+                if not self.can_afford(U.OVERLORD):
+                    self.reserve[0] += 100
+                    break
+                larva.pop().train(U.OVERLORD)
+                pending += 1
+            pool = bool(self.structures(U.SPAWNINGPOOL).ready)
+            lings = self.units(U.ZERGLING).amount + 2 * self.already_pending(U.ZERGLING)
+            drones = self.supply_workers + self.already_pending(U.DRONE)
+            wanted = max(between(style.drones, t), between(EARLY_DRONES, t) if t < style.drones[1][0] else 0)
+            attacked = self.enemy_units.exclude_type({U.PROBE, U.OBSERVER}).filter(lambda e: self.townhalls.closest_distance_to(e) < 22).amount >= 6
+            mix = dict(latest(style.mix, t, {"ZERGLING": 1}))
+            if style.react and self.air_seen >= 3 and self.structures(U.HYDRALISKDEN).ready:
+                mix["HYDRALISK"] = max(1.0, mix.get("HYDRALISK", 0))
+            army = Counter({n: self.units(U[n]).amount + self.already_pending(U[n]) for n in mix})
+            if "ZERGLING" in army:
+                army["ZERGLING"] += self.already_pending(U.ZERGLING)
+            total = sum(mix.values())
+            for one in larva:
+                if self.supply_left < 1:
+                    return
+                if pool and lings < latest(style.lings, t, 0) and self.afford(U.ZERGLING):
+                    one.train(U.ZERGLING)
+                    lings += 2
+                elif drones < wanted and not attacked:
+                    if not self.afford(U.DRONE):
+                        return
+                    one.train(U.DRONE)
+                    drones += 1
+                elif pool and (t >= style.army_from or attacked):
+                    worth = sum(COST[n] * k for n, k in army.items()) + 1
+                    order = sorted((n for n in mix if n != "RAVAGER"), key=lambda n: COST[n] * army[n] / worth - mix[n] / total)
+                    for n in order:
+                        if self.tech_requirement_progress(U[n]) < 1 or self.supply_left < (1 if n == "ZERGLING" else 2):
+                            continue
+                        if self.afford(U[n]):
+                            one.train(U[n])
+                            army[n] += 2 if n == "ZERGLING" else 1
+                            break
+                        if self.vespene - self.reserve[1] >= self.calculate_cost(U[n]).vespene:
+                            return      # only minerals are missing: save for it instead of making more zerglings
+            if "RAVAGER" in mix and self.structures(U.ROACHWARREN).ready:
+                worth = sum(COST[n] * k for n, k in army.items()) + 1
+                roaches = self.units(U.ROACH)
+                if roaches.amount > 6 and 200 * (army["RAVAGER"] + 1) / worth < mix["RAVAGER"] / total and self.vespene > 150 and self.minerals > 50:
+                    roaches.random(AbilityId.MORPHTORAVAGER_RAVAGER)
+
+        def research_(self) -> None:
+            for when, name in style.upgrades:
+                up = UpgradeId[name]
+                if when <= self.time and not self.already_pending_upgrade(up):
+                    if self.can_afford(up):
+                        self.research(up)
+
+        def fight(self, iteration: int) -> None:
+            if iteration % 3:
+                return
+            t = self.time
+            army = self.units.of_type(army_types)
+            if not army:
+                self.attacking = False
+                return
+            enemies = self.enemy_units.exclude_type({U.OBSERVER, U.PROBE, U.INTERCEPTOR})
+            front = self.townhalls.closest_to(self.enemy_start_locations[0])
+            rally = front.position.towards(self.enemy_start_locations[0], 7)
+            for r in self.units(U.RAVAGER):
+                close = (enemies | self.enemy_structures).closer_than(9, r)
+                if close and t >= self.bile_ready.get(r.tag, 0):
+                    r(AbilityId.EFFECT_CORROSIVEBILE, close.closest_to(r).position)
+                    self.bile_ready[r.tag] = t + 7.5
+            raiders = enemies.filter(lambda e: self.townhalls.closest_distance_to(e) < 24)
+            if not self.attacking:
+                worth = self.value(army)
+                if t >= self.cooldown_until and (worth >= latest(style.waves, t, 1e9) or self.supply_used >= 194 and t > 420):
+                    self.attacking, self.wave_value = True, worth
+                    self.group = set(army.tags)
+                    theirs["waves"].append((round(t), round(worth)))
+                    self.free_units = [[k, round(bonus * n), rally, self.player_id]
+                                       for k, n in Counter(u.type_id for u in army).items() if round(bonus * n)]
+            group = army.tags_in(self.group) if self.attacking else army.tags_in(set())
+            waiting = army.tags_not_in(self.group) if self.attacking else army
+            if self.attacking:
+                if waiting and self.value(waiting) >= 600:       # reinforcements go in packs
+                    self.group |= set(waiting.tags)
+                    self.wave_value += self.value(waiting)
+                    group, waiting = army, army.tags_in(set())
+                here = self.value(group)
+                body = group.closer_than(16, group.center) if group else group
+                foes = enemies.closer_than(14, group.center) if group else enemies
+                beaten = here < 0.3 * self.wave_value and foes.amount >= 5
+                if not group or beaten:
+                    self.attacking = False
+                    self.group = set()
+                    self.cooldown_until = t + 25
+                else:
+                    bases = self.enemy_structures(U.NEXUS)
+                    target = bases.closest_to(rally).position if bases else self.enemy_start_locations[0]
+                    if not bases and group.closest_distance_to(target) < 6 and self.enemy_structures:
+                        target = self.enemy_structures.closest_to(group.center).position
+                    spread = body.amount < 0.6 * group.amount and not foes
+                    for u in group:
+                        if spread and u.distance_to(target) < group.center.distance_to(target) - 6:
+                            u.move(group.center)                  # the fast ones wait for the rest
+                        elif u.is_idle or u.is_moving or iteration % 30 == 0:
+                            u.attack(target)
+            for u in waiting:
+                if raiders:
+                    near = raiders.closest_to(u)
+                    if u.is_idle or u.is_moving or iteration % 9 == 0:
+                        u.attack(near.position)
+                elif u.distance_to(rally) > 9 and (u.is_idle or iteration % 30 == 0):
+                    u.move(rally)
+
+    class Reporter(BulwarkBot):
+        lines: list = []
+        final: dict = {}
+        next_line = 60.0
+
+        async def on_step(self, iteration: int) -> None:
+            await super().on_step(iteration)
+            s = self.state.score
+            army = self.army.units() | self.units({U.VOIDRAY, U.TEMPEST, U.CARRIER, U.PHOENIX}).filter(lambda u: not u.is_hallucination)
+            now = {"t": round(self.time), "probes": self.workers.amount, "army": round(self.army.value(army)), "supply": self.supply_used,
+                   "nexus": self.townhalls.ready.amount, "gates": round(self.macro.count(U.GATEWAY)), "bank": [self.minerals, self.vespene],
+                   "killed": round(s.killed_minerals_army + s.killed_vespene_army), "lost": round(s.lost_minerals_army + s.lost_vespene_army),
+                   "killed_eco": round(s.killed_minerals_economy), "probes_lost": self.probes_lost, "units": dict(Counter(u.type_id.name for u in army)),
+                   "interceptors": self.units(U.INTERCEPTOR).amount,
+                   "z_army": round(theirs["army"]), "z_drones": theirs["drones"], "z_supply": theirs["supply"], "z_halls": theirs["halls"], "z_bank": theirs["bank"], "z_larva": theirs["larva"], "z_helped": theirs.get("helped", 0), "z_next": theirs.get("next"), "z_units": theirs["units"]}
+            Reporter.final = now
+            if self.time >= self.next_line:
+                self.next_line += 30
+                Reporter.lines.append(now)
+                print("LINE", json.dumps(now), flush=True)
+            dead = self.workers.amount <= 3 and now["army"] < 1000
+            won = theirs["drones"] <= 5 and theirs["army"] < 1000 and self.time > 240
+            if self.time >= limit or dead or won:
+                await self.client.leave()
+
+    run_game(maps.get(map_name), [Bot(Race.Protoss, Reporter()), Bot(Race.Zerg, Foe())], realtime=False,
+             random_seed=seed, game_time_limit=limit + 20, save_replay_as=replay)
+    f = Reporter.final
+    ours, them = f["army"] + 50 * f["probes"], f["z_army"] + 50 * f["z_drones"]
+    if f["probes"] <= 8 or not f["nexus"] or ours < 0.4 * them:
+        result = "lost"
+    elif f["z_drones"] <= 8 or them < 0.4 * ours:
+        result = "won"
+    else:
+        result = "open"
+    return {"style": style_name, "map": map_name, "seed": seed, "result": result, "ahead": ours - them, **f, "waves": theirs["waves"], "lines": Reporter.lines}
+
+
+# -------------------------------------------------------------------- batches --
+def batch(args) -> None:
+    styles = list(STYLES) if args.styles == ["all"] else args.styles
+    maps = LADDER_MAPS if args.maps == ["ladder"] else args.maps
+    versions = dict(v.split("=", 1) for v in args.versions)
+    out = Path(args.out).resolve()
+    env = dict(os.environ, PYTHONHASHSEED="0", **dict(kv.split("=", 1) for kv in args.env))
+    done = set()
+    for v in versions:
+        (out / v).mkdir(parents=True, exist_ok=True)
+        if (out / f"{v}.jsonl").exists():
+            done |= {(v, r["style"], r["map"], r["seed"]) for r in map(json.loads, (out / f"{v}.jsonl").read_text().splitlines())}
+
+    def one(job) -> None:
+        seed, style, map_name, version = job
+        if (version, style, map_name, seed) in done:
+            return
+        name, folder = f"{style}-{map_name}-{seed}", str(Path(versions[version]).resolve())
+        log_file = out / version / f"{name}.log"
+        cmd = [sys.executable, str(Path(__file__).resolve()), "--one", style, map_name, str(seed), "--bot-dir", folder,
+               "--time-limit", str(args.time_limit), "--bonus", str(args.bonus), "--replay", str(log_file.with_suffix(".SC2Replay"))]
+        with open(log_file, "w") as log:
+            try:
+                subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT, env=env, cwd=folder, timeout=2400)
+            except subprocess.TimeoutExpired:
+                pass
+        rows = [line[7:] for line in log_file.read_text().splitlines() if line.startswith("RESULT ")]
+        if not rows:
+            print(f"{version:<6} {name}: no result, see {log_file}", flush=True)
+            return
+        with open(out / f"{version}.jsonl", "a") as f:
+            f.write(rows[-1] + "\n")
+        r = json.loads(rows[-1])
+        print(f"{version:<6} {r['result']:<5} {name}  {r['t'] // 60}:{r['t'] % 60:02d} probes {r['probes']} v {r['z_drones']}, army {r['army']}"
+              f" v {r['z_army']}, killed {r['killed']} lost {r['lost']}, waves {r['waves']}", flush=True)
+
+    # One map per style and seed, all versions of a game next to each other, so a batch can be stopped at any time.
+    jobs = [(s, st, maps[(i + 2 * j) % len(maps)], v) for j, s in enumerate(args.seeds) for i, st in enumerate(styles) for v in versions]
+    if args.every_map:
+        jobs = list(itertools.product(args.seeds, styles, maps, versions))
+    with ThreadPoolExecutor(args.parallel) as pool:
+        list(pool.map(one, jobs))
+    if len(versions) > 1:
+        summary([str(out / f"{v}.jsonl") for v in versions])
+
+
+def summary(paths: list[str]) -> None:
+    tables = [{(r["style"], r["map"], r["seed"]): r for r in map(json.loads, Path(p).read_text().splitlines())} for p in paths]
+    common = set(tables[0]).intersection(*tables[1:])
+    print(f"{len(common)} games in all files: {', '.join(Path(p).stem for p in paths)}")
+    print("won-open-lost, army killed per army lost, probes lost, average lead at the end (army + workers)")
+    for style in [s for s in STYLES if any(k[0] == s for k in common)] + ["all"]:
+        keys = [k for k in common if style in (k[0], "all")]
+        cells = []
+        for t in tables:
+            rows = [t[k] for k in keys]
+            res = Counter(r["result"] for r in rows)
+            cells.append(f"{res['won']:>2}-{res['open']}-{res['lost']:<2} {sum(r['killed'] for r in rows) / max(1, sum(r['lost'] for r in rows)):>5.2f}"
+                         f" {sum(r['probes_lost'] for r in rows) / len(rows):>5.1f} {sum(r['ahead'] for r in rows) / len(rows):>7.0f}")
+        print(f"  {style:<13} " + "   |   ".join(cells))
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--styles", nargs="+", default=["all"], choices=["all", *STYLES])
+    ap.add_argument("--maps", nargs="+", default=["ladder"], help="map names, or 'ladder' for the season's 7")
+    ap.add_argument("--seeds", nargs="+", type=int, default=[1])
+    ap.add_argument("--every-map", action="store_true", help="every map for every style and seed instead of one")
+    ap.add_argument("--parallel", type=int, default=3)
+    ap.add_argument("--time-limit", type=int, default=840)
+    ap.add_argument("--bonus", type=float, default=0.4, help="free units per wave, as a share of the wave")
+    ap.add_argument("--versions", nargs="+", default=[f"now={ROOT}"], metavar="NAME=FOLDER", help="the Bulwark versions to compare")
+    ap.add_argument("--env", nargs="*", default=[], metavar="NAME=VALUE", help="switches for the bot")
+    ap.add_argument("--out", default="replays/zerg", help="folder for results, logs and replays")
+    ap.add_argument("--summary", nargs="+", metavar="FILE")
+    ap.add_argument("--one", nargs=3, metavar=("STYLE", "MAP", "SEED"), help="play a single game in this process (used by the batch)")
+    ap.add_argument("--bot-dir", default=str(ROOT), help="with --one: folder of the version")
+    ap.add_argument("--replay", help="with --one: where to save it")
+    args = ap.parse_args()
+    if args.summary:
+        summary(args.summary)
+    elif args.one:
+        import logging
+        logging.basicConfig(level=logging.INFO, format="%(message)s")
+        print("RESULT " + json.dumps(play(args.one[0], args.one[1], int(args.one[2]), args.time_limit, args.bot_dir, args.replay, args.bonus)))
+    else:
+        batch(args)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
