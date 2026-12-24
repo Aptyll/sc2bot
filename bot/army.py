@@ -1187,7 +1187,8 @@ class Army:
         """Nearly full and ahead (or rich) by what we know of them: time to go with everyone (bot/strike.py)."""
         sc = self.bot.scouting
         return (config.LEAD and sc.army_info_fresh() and sc.army_located()
-                and should_press(our_value, sc.army_estimate(), self.bot.supply_used, self.bot.minerals, self.they_fly()))
+                and should_press(our_value, sc.army_estimate(), self.bot.supply_used, self.bot.minerals, self.they_fly(),
+                                 self.bot.pvp is not None))
 
     def they_fly(self) -> bool:
         """A Protoss whose army is a fleet: it gets better the longer we wait, and ours at full supply does not."""

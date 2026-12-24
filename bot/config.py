@@ -1643,6 +1643,11 @@ ARMY_INFO_SECONDS = 75.0          # without a look at their army, main or natura
 GREEDY_ARMY_SHARE = 0.9           # before STRIKE_FROM: go only if their army, as far as we know it, is under this share of ours
 PRESS_LEAD = 1.4                  # nearly full and this much more than our guess of their army: go now. Attacks between 1.5 and
                                   # 2 times their army killed 2.5 per 1 lost against Zerg, 1.1 against Terran, 0.7 against Protoss
+# Against Protoss a full army goes with everyone or not at all, and from PVP_PRESS_LEAD on (research/mid-game-strikes.md). Without a lead
+# of 1.4 a part of it went, three quarters at most: 28 units met the whole army on Disco Bloodbath and lost 4,225 for 1,475. Five such
+# moments played on, nine runs each: 62,750 more killed than lost with everyone, 43,525 with a part. Our guess is about 1.2 times the truth.
+PVP_EVERYONE = _flag("BULWARK_PVP_EVERYONE", True)
+PVP_PRESS_LEAD = 1.0
 PRESS_FROM = 7 * 60 + 30
 PRESS_SUPPLY = 183                # really used, room kept free for templar not counted...
 PRESS_LOCATED = 0.5               # ...and this share of their known army seen in the last PRESS_LOCATED_SECONDS: an army
