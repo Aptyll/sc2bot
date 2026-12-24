@@ -199,6 +199,23 @@ RAIDERS_ON_THE_WAY = 20.0         # the same for a road with raiders on it
 GUARD_BONUS = 5.0                 # and this much more if our army stands there, with at least...
 GUARD_UNITS = 3                   # ...this many units
 
+# Nobody changes bases past raiders. Whoever has to go walks around them, or waits at a quiet spot (bot/safe_way.py).
+SAFE_WAYS = _flag("BULWARK_SAFE_WAYS", True)
+ROAD_MARGIN = 1.5                 # a road is under fire this much further from a raider than it can shoot...
+ROAD_REACH_MAX = 9.0              # ...but no further than this: tanks have better things to shoot at
+ROAD_MIN_RATE = 40.0              # raiders that would kill less than this per second don't block a road
+ROAD_FAR = 14.0                   # a probe further than this from the nexus it works for is on its way there
+WAY_SHARE_FREE = 0.6              # raiders with nobody to fight kill this share of what they could when probes pass...
+WAY_SHARE_BUSY = 0.2              # ...and this much while our army is shooting at them
+WAY_BUSY_GAP = 8.0                # one of our fighters this close to them
+WAY_EDGE = 3.0                    # they move: this much further out it is still dangerous...
+WAY_EDGE_SHARE = 0.25             # ...by this share
+WAY_LOOK = 12                     # cells: walk towards a point this far ahead
+HIDE_GAP = 16.0                   # nobody waits closer to raiders than this
+HIDE_SECONDS = 25.0               # what waiting costs a probe, in seconds of work. Five on a patch: 17
+HIDE_LONGEST = 25.0               # after this long it goes to work anywhere it can reach...
+HIDE_RISK = 60.0                  # ...unless a group would lose this much on the way
+
 # The probes of a base attack one or two raiders together where that is cheaper than mining on or leaving.
 PROBES_STAND = _flag("BULWARK_PROBES_STAND", True)
 STAND_MARGIN = 20.0               # only when it saves this much

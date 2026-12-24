@@ -28,7 +28,7 @@ Every 0.18 s, for every base, in minerals:
   table above and moves towards what these raiders killed in the last 6 seconds. The raid lasts until our units nearby
   have won, 20 s if they can't, 40 s for cloaked units we can't detect.
 - **Leave:** mining lost on the way there and back, less income while the other bases are crowded (the third probe on
-  a patch earns a third, the fourth nothing), and some probes shot on the way. If the raiders come after them, all of
+  a patch earns a third, the fourth nothing, one that only waits nothing either), and some probes shot on the way. If the raiders come after them, all of
   it was for little. Whether a unit type does is a guess at first (40% for hellions, banshees, oracles and the like,
   15% for the rest) and known once we saw it.
 - The line empties if leaving is at least 100 cheaper, and fills again when waiting costs more than going back.
@@ -86,6 +86,28 @@ take, they stop for 30 seconds. `BULWARK_PROBES_STAND=0` switches it off.
 One game per race (`tools/raid_lab.py --drill 3`), so single rows are rough. Against Zerglings, Zealots and Adepts the
 old rule already sent probes, but only before 6:00, and these raids came before that. The Adept raid from the ladder,
 played again, cost 7 and 10 probes instead of 14.
+
+## Safe ways: around the raiders, or out of sight
+
+The first ladder game with running probes (NexusPrime, 5228722) showed the next leak: they ran past the enemy army. In 24
+recorded ladder games every road out led past the raiders in 28 of 73 raids. In one replayed raid 10 of 12 fleeing
+probes died that way, in another 13 that only changed from a crowded base to one with room.
+
+Now one search over the walkable map (`bot/safe_way.py`, 4 ms, only while raiders are near) answers for every probe at
+once. A step within reach of raiders costs extra, by how fast they kill. The result is the cheapest of three things:
+
+- the way to the next base, around the raiders if the detour is worth it;
+- a quiet spot at least 16 away from every raider, usually 2 to 6 seconds behind the base, where the probes wait and step
+  further back if the raiders come closer;
+- a walk past the raiders, if they are weak.
+
+While probes walk like that they get a new order whenever the picture changes. After 25 seconds of waiting they take any
+base they can reach without being shot. Nobody changes bases past raiders any more: the third probe on a patch stays where
+it is. `BULWARK_SAFE_WAYS=0` switches all of this off.
+
+At the 73 moments when probes left, priced where everybody stood: 94 probes shot on the shortest way, 3 on the safe one.
+
+RESULTS_HERE
 
 ## Stalkers next to an intruder keep shooting it
 

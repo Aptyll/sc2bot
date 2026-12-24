@@ -7,6 +7,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | --- | --- |
 | `bot/economy.py` | Assigns every probe its own patch (2 per patch, 3 per gas), perfect opening split, rebalances oversaturation, and **speed mining**. |
 | `bot/probe_safety.py` | **Probes run from raids:** when a mineral line is being shot up, its probes mine at a quiet base until it is over. Works out in minerals whether leaving is cheaper than staying (`BULWARK_PROBE_SAFETY=0` switches it off). Against a raider that is alone, 7 to 10 probes fight it together (`BULWARK_PROBES_STAND=0`). See [research/probe-safety.md](research/probe-safety.md). |
+| `bot/safe_way.py` | **Ways around raiders:** probes that have to go walk around the enemy, or wait at a quiet spot until they can go back (`BULWARK_SAFE_WAYS=0`). |
 | `bot/prism.py` | **Warp prism worker transfers** to each new base. |
 | `bot/scouting.py` | Remembers every enemy unit/structure seen, finds their army (biggest recent group) and siege units near our bases. Says when an army is **coming**: a group that has walked towards us for some seconds, or stands right in front of a base, with its base, place and value (`incoming_army`). |
 | `bot/early_scout.py` | **The probe scout until 4:40:** leaves with the first pylon, tours their main without crossing the mining lanes, backs off before anything can hit it, and goes back in when a rush would show. A second probe searches our half of the map when their main looks too empty. See `research/early-scouting.md`. |
@@ -138,7 +139,8 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   probes keep mining with what the walk to another base costs. How fast raiders kill is a guess from 12 ladder games
   that gets corrected by what these ones really kill, and how long it goes on depends on when our army wins. One weak
   unit doesn't stop a base: only the probe it hits runs. If raiders come after the probes, the bot remembers that for
-  the rest of the game.
+  the rest of the game. On the way they go around the enemy, or wait out of sight if there is no way round, and nobody
+  changes bases past an enemy army.
 - **Warp prism transfers.** When a nexus finishes and the ground path from the most saturated base
   is long (and the air path clearly shorter), up to 8 probes ride the prism: it range-loads them,
   flies straight over cliffs and drops them on the new patches. A "leapfrog" mode does the
