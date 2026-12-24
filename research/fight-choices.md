@@ -221,3 +221,31 @@ on the way. Hence the lower bar.
 
 Nearly all of the gain is one fight that used to be called off (+4,825 against LFUX). So it is rare and not worse, more these fights can't say. At home it gains nothing, and
 the rule is only for fights away from our bases. Four early ladder moments played on for 200 seconds were about equal (+130 on average).
+
+## Stimpack: counted, tested, left out
+
+20 of 27 Terran opponents on the ladder had it. Marines and Marauders with Stimpack run and shoot half as fast again, for 10 and 20 hit points. The simulation knows
+that only while they are using it. A version that remembered it for the rest of the game and counted it for all of them was built and tested on 78 ladder fights with a score between
+-0.5 and 2, against Terrans who had it and at least 30% Marines and Marauders. Off = what really happened minus the score, in the same log2 numbers:
+
+| | Off, all | Off, at home | Off, away |
+| --- | ---: | ---: | ---: |
+| Stimpack not counted | -0.30 (standard error 0.13) | -0.02 | -0.46 |
+| counted | -0.07 (standard error 0.14) | +0.13 | -0.19 |
+
+**The score gets more honest, the choices don't get better.** The bot already asks for more odds away from home, and that covers it: of 127 away fights against Terran it takes 84 at 1.30 killed per
+lost and declines 43 at 0.81. With Stimpack counted and half of the extra odds it would take 85 at 1.27 and decline 42 at 0.83.
+
+Staged fights against a Terran who steps back between shots like a person: 54 Marines, 16 Marauders, 6 Medivacs and 3 tanks, worth 6,725, everything upgraded. Share of our army that was left,
+average of two to six rounds (theirs in brackets if any was left; one round differs from the next by about 6%):
+
+| Our army | Worth | Nobody goes in | Everybody goes in | The bot as it is | Stimpack counted, goes in later |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Stalkers, Zealots, Immortals, Sentries | 7,400 | 0 (39%) | 0 (53%) | 0 (35%) | 0 (42%) |
+| four Colossi in it | 9,050 | 52% | 28% (15%) | 43% (1%) | 44% |
+| bigger | 11,225 | 33% | 21% (6%) | 35% | 33% |
+| twice their army | 13,450 | 49% | 50% | 50% | 46% |
+
+- **Running into stimmed Marines is wrong** unless we have twice their army, and even then it gains nothing. The bot starts with its distance and goes in only late, so it loses little by it.
+- An army worth 10% more than such a push loses everything and leaves them a third. Only Colossi changed that.
+- **Looked at and dropped:** counting a fight 20 to 25 cells from our bases as one at home. 26 ladder fights there went 0.60 worse than their score (standard error 0.20), like all others away from home.

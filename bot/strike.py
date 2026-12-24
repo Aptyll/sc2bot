@@ -157,6 +157,7 @@ class Strike:
         self._bases_hit = 0
         self._logged = -99.0
         self._looked = -99.0
+        self._enough = True             # could everyone together beat what they probably have?
         self._ended = -999.0
         self._waited = 0.0        # seconds the leaders have been waiting for the rest
         self._stepped = 0.0
@@ -286,8 +287,9 @@ class Strike:
         raid = [e for e in threats if e.type_id not in WORKERS]
         self._raid = self.army.value(raid)
         self._raid_at = _middle(main_group(raid, self.army.value)) if raid else None
-        if self.bot.time >= config.STRIKE_FROM:
-            self.early = False      # from here on the usual rules say who may go and when to leave
+        if self.early and self.bot.time >= config.STRIKE_FROM:
+            # From here on the usual rules say when to leave. Who is out is still nearly everyone, so new units follow too.
+            self.early, self.pressing = False, config.ALL_OR_NOBODY
         if self.phase is not Phase.RETREAT:
             reason = self._home_in_trouble(threats)
             if reason:
@@ -303,7 +305,7 @@ class Strike:
     def _maybe_launch(self, threats: Units) -> None:
         bot, army = self.bot, self.army
         ours = army.value(army.units())
-        self.pressing = army.has_lead(ours)
+        self.pressing = army.has_lead(ours) or self._ahead_late()
         first, pause_over = config.STRIKE_FROM_GREEDY, self.next_at
         if self.pressing:
             first, pause_over = config.PRESS_FROM, min(self.next_at, self._ended + config.PRESS_PAUSE)
@@ -340,6 +342,8 @@ class Strike:
             wait = "no enemy base known"
         elif not group:
             wait = "not enough units to spare"
+        elif self._not_enough():
+            wait = f"everyone goes or nobody, and they have about {bot.scouting.army_estimate():.0f}"
         elif not self.pressing and army.value(group) < config.STRIKE_ARMY_RATIO * their_army:
             wait = f"they have more army ({their_army:.0f} seen, {army.value(group):.0f} to send)"
         if wait:
@@ -362,19 +366,38 @@ class Strike:
                  if self.pressing or self.early else "")
 
     def _ahead_early(self) -> bool:
-        """Before STRIKE_FROM: is what we could send now far more than their whole army, and have we just seen it?"""
-        sc, now = self.bot.scouting, self.bot.time
-        if not config.EARLY_LEAD or not config.EARLY_LEAD_FROM <= now < config.STRIKE_FROM or self.army.rush.unfinished:
+        """Before STRIKE_FROM: far ahead?"""
+        if (not config.EARLY_LEAD or not config.EARLY_LEAD_FROM <= self.bot.time < config.STRIKE_FROM
+                or self.army.rush.unfinished):
             return False
         self.early = True       # decides who may go
-        group = self.army.value(self._spare(config.EARLY_LEAD_UNITS))
+        return self._ahead()
+
+    def _ahead_late(self) -> bool:
+        """The same from STRIKE_FROM on, also when we are not full: right after a fight we won, for example."""
+        if not config.ALL_OR_NOBODY or self.bot.time < config.STRIKE_FROM:
+            return False
+        self.early, self.pressing = False, True
+        return self._ahead()
+
+    def _not_enough(self) -> bool:
+        """We can still grow, and all we could send is too little for what they probably have: then a part stays home as well."""
+        return (config.ALL_OR_NOBODY and not self.pressing and not self.early
+                and self.bot.supply_used < config.PRESS_SUPPLY and not self._enough)
+
+    def _ahead(self) -> bool:
+        """Is what we could send now far more than their whole army, and have we just seen it?"""
+        sc, now = self.bot.scouting, self.bot.time
+        group = self.army.value(self._spare(self._fewest()))
         theirs, known = sc.army_estimate(), sc.army_info_fresh() and sc.army_located()
         there = theirs + config.ARMY_GROWTH * config.EARLY_LEAD_WALK / 60
         if now - self._looked > 15:
             self._looked = now
-            log.info("[%s] early lead? %.0f could go, they have about %.0f, %.0f when we get there%s", self.bot.time_formatted,
-                     group, theirs, there, "" if known else ", but we have not seen enough of it lately")
-        return known and group > 0 and early_lead(group, there)
+            log.info("[%s] %s lead? %.0f could go, they have about %.0f, %.0f when we get there%s", self.bot.time_formatted,
+                     "early" if self.early else "clear", group, theirs, there,
+                     "" if known else ", but we have not seen enough of it lately")
+        self._enough = group > 0 and early_lead(group, there)
+        return known and self._enough
 
     def _fewest(self) -> int:
         return config.EARLY_LEAD_UNITS if self.early else config.STRIKE_MIN_UNITS
