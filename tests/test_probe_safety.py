@@ -708,7 +708,7 @@ def test_builders_come_from_a_base_with_an_open_road():
 
 def test_builders_do_not_come_from_below_the_cliff():
     """Incorporeal: six building places in the main are 15 from the third base and 20 from the main nexus, but those probes had
-    to walk around the cliff. Every pylon and gateway there was begun 20 to 24 s after the order."""
+    to walk around the cliff. Every pylon and gateway there was begun 18 to 24 s after the order."""
     up, below = Worker(100, -4, target=11), Worker(101, 36, target=21)
     for detours, builder in (((), below), (((NATURAL, 60.0),), up)):
         eco = two_bases([up, below], detours=detours)
