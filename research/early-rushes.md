@@ -57,7 +57,8 @@ the rest: did they attack, and with how much?
   its own natural at 2:48 cost us 16 probes in a normal game.
 - **Units first.** While a rush is read before 4:00, a unit for an idle gateway comes before any building, warpgate or
   probe. Once our army is twice what we saw, the normal economy goes on.
-- **Zealots against many zerglings**, no sentries: 70% zealots, 30% stalkers.
+- **Zealots against many zerglings**, no sentries: 70% zealots, 30% stalkers. With roaches among them (a quarter of what we
+  know of their army) the other way round, see [against-zerg.md](against-zerg.md).
 - **One group.** Against zerglings and zealots that are a match for us, units and the fewest probes that win the fight
   gather in the mineral line and strike together. If even most probes don't win it, the probes keep mining and everyone
   fights in the mineral line once the attackers are in it.
