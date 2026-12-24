@@ -428,6 +428,53 @@ times what we think they have (our guess is 15 to 20% too high here).
 Both games again with all of it, one each: 10,430 of army against 5,158 at 15:00 on Ley Lines (before: 8,525 against 9,686), and
 9,462 against 6,032 with two of their bases gone on Magannatha (before: 10,632 against 12,175).
 
+## Tempests that keep their distance
+
+ArgoBot, test match 5231592 on Pylon, 2026-12-24. We won at 22:10, and it should have been over ten minutes earlier: from 6:40 to
+12:00 six Tempests killed 12,350 of our units and lost 1,425. He had one base and 23 probes until 7:20.
+
+**What happened.** A Tempest shoots 10 far at the ground, and his stayed 20 to 30 cells from our third base. We only counted enemies
+within 20 cells of our buildings as attackers. So 15 to 20 Stalkers walked up to them, the Tempests flew off with us nearly in range, and
+in that moment nobody was attacking us any more: the whole army turned round and was shot in the back. Then the same again.
+
+**What a Stalker can do.** It walks 4.13 a second, a Tempest flies 3.15. In range it hits every 1.34 s, and a Tempest that turns round
+to shoot (every 2.36 s) loses more way than the Stalker that stops for its own shot. Who has caught one keeps it. The way there costs one
+or two Stalkers.
+
+**What the bot does now** (`bot/tempests.py`, `BULWARK_TEMPEST_HUNT`):
+
+- When Tempests come near one of our bases or units, all free Stalkers, Archons and Void Rays within 45 cells belong to the hunt, if
+  together they are 1.3 times as strong as all Tempests we know of, plus the units, cannons and batteries beside them.
+- They wait for each other 14 cells away, out of reach, and go in once those who are there are 1.8 times as strong (13 Stalkers for 5
+  Tempests), or after 8 seconds. Going in five at a time as they came lost 4,925 and 5,900 in the moment below.
+- Everybody goes for the Tempest closest to himself. When all went for the same one, the others turned round and shot: after 31 seconds
+  two Tempests were dead for six Stalkers, now four for three.
+- They stay on their heels wherever the Tempests fly, until those are dead, or we are weaker than 0.7 times what is there, or nobody
+  has hit one for 12 seconds. Blink closes the gap, and saves who is hurt.
+- Without Blink nobody goes in while a cliff is in between, that is, while the way to where a Stalker reaches them is 10 cells longer on foot
+  than straight. In one of the games below twelve Stalkers had walked along such an edge and died one by one.
+- Zealots, Immortals and everybody else take no notice: they can't hit a Tempest.
+- With more ground army beside the Tempests than they are worth themselves, or with others attacking somewhere else, nothing changes: all of
+  ours meet that army as before.
+
+The moment at 6:32 played on for 160 to 200 seconds (`tools/restage.py --skilled`, whose Tempests now shoot and step back like his),
+army value lost for army and buildings killed, one entry for each game:
+
+| | before | the hunt, first versions | as it is now |
+|---|---|---|---|
+| with Blink | 4,000 for 4,350, 3,925 for 4,150 | 1,225 for 3,625, 1,050 for 4,100, 175 for 3,700 | 350 for 2,725 |
+| without Blink | 6,375 for 2,225, 7,350 for 850 | 875 for 2,950, 1,250 for 4,050, 1,225 for 2,950, 1,850 for 3,925, 1,925 for 4,175, 975 for 3,275, 3,500 for 4,300 | 875 for 3,650, 1,475 for 3,575, 2,400 for 3,775 |
+| without Blink, his cannons and batteries stand | 6,725 for 1,875, 4,750 for 3,250 | 2,225 for 5,125, 1,250 for 6,975, 3,775 for 3,950, 2,075 for 4,725, 2,525 for 4,725, 2,150 for 5,725 | 2,175 for 6,150, 2,675 for 4,800 |
+
+His Tempests are 2,125 to 2,550 of what we kill, and nearly always all of them die.
+
+The same match at 12:00, 44 Stalkers against 13 Tempests, played on for 215 seconds. In the real game we lost 12,375 there and killed 5,725.
+Without the hunt it is 12,700 for 6,725, so the practice Tempests come close to the real ones. With it 5,775 and 5,075 for 7,475, everything
+he had, and the game is over at 14:26 and 13:58 instead of 22:10.
+
+A copy of ArgoBot from the start of the game (`tools/ghost.py`, its Tempests come to our bases from the third on): five games won at 8:29 to
+10:24 with 1,400 to 3,550 lost. Without the hunt at 11:27 with 5,000 lost.
+
 ## Tried and dropped
 
 - Charging zealots with immortals and hardly any stalkers from the first minutes on: lost to the built-in AI at 12:29,

@@ -91,6 +91,8 @@ class Report:
             self._once("airwatch")
         if bot.army.shipwatch.fights:
             self._once("ships")
+        if bot.army.tempests.hunts:
+            self._once("tempests")
         if bot.army.drops.count:
             self._once("drop")
         if bot.unblock.times:

@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
-from duelist import NO_FIGHTERS, Duelist  # noqa: E402
+from duelist import FLYERS, NO_FIGHTERS, Duelist  # noqa: E402
 from loguru import logger  # noqa: E402
 from sc2 import maps  # noqa: E402
 from sc2.bot_ai import BotAI  # noqa: E402
@@ -170,15 +170,17 @@ class Ghost(BotAI):
 
 
     def fight(self, ghosts, army):
-        """Good unit control for the ground units, from the moment they meet us. Returns those who go on along their paths."""
-        fighters = ghosts.filter(lambda u: not u.is_flying and u.type_id not in NO_FIGHTERS and u.type_id not in SIEGERS)
+        """Good unit control for the ground units and Tempests, from the moment they meet us. Returns those who go on along their paths."""
+        fighters = ghosts.filter(lambda u: (not u.is_flying or u.type_id in FLYERS) and u.type_id not in NO_FIGHTERS | SIEGERS)
         if not self.met:
             foes = self.enemy_units.filter(lambda e: e.type_id not in NO_FIGHTERS)
-            self.met = any(foes.closer_than(13, u) for u in fighters) if foes else False
+            self.met = any(foes.closer_than(14, u) for u in fighters) if foes else False
         if not self.met or not fighters:
             return ghosts
         goal = fighters.center.closest(Shared.bases) if Shared.bases else army or self.enemy_start_locations[0]
-        self.duelist.order(fighters, goal, self.start_location)
+        flyers = fighters.of_type(FLYERS)
+        self.duelist.order(fighters.tags_not_in(flyers.tags), goal, self.start_location)
+        self.duelist.fly(flyers, flyers.center.closest(Shared.bases) if flyers and Shared.bases else goal, self.start_location)
         return ghosts.tags_not_in(fighters.tags)
 
 

@@ -7,7 +7,8 @@
 The built-in AI does not play like the bots that beat us: this gives the real unit mix, growth and bases of one of them.
 The "ghost" gets every building, worker and unit at the time and place the opponent had it. It is a stand-in, not
 the opponent: its units only attack-move (no micro, no spells, no upgrades), so compare two versions of our bot
-with it, don't read a win as "we would have won".
+with it, don't read a win as "we would have won". Only Tempests are played the way ArgoBot does it: from three on they fly
+to our closest base and shoot from where our units don't reach them.
 
 - Killing its workers hurts: units appear in proportion to the workers it still has, compared with the replay.
 - It never goes above 200 supply. It defends together, wherever we attack a base.
@@ -29,6 +30,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
+from duelist import FLYERS, Duelist  # noqa: E402
 from replay_stats import mpyq, versions  # noqa: E402
 from sc2 import maps  # noqa: E402
 from sc2.bot_ai import BotAI  # noqa: E402
@@ -38,6 +40,7 @@ from sc2.main import run_game  # noqa: E402
 from sc2.paths import Paths  # noqa: E402
 from sc2.player import Bot  # noqa: E402
 from sc2.position import Point2  # noqa: E402
+from sc2.units import Units  # noqa: E402
 
 from bot.main import BulwarkBot  # noqa: E402
 
@@ -111,6 +114,7 @@ def schedule(path: Path, name: str = "Bulwark", copy: str = "") -> tuple[str, st
 class Shared:
     our_value = 0.0
     our_units: list[Point2] = []
+    our_bases: list[Point2] = []
     gone: list[int] = []       # units it lost like in the replay: we saw them die there
 
 
@@ -128,6 +132,7 @@ class Ghost(BotAI):
         self.attacking = False
         self.waves = 0
         self.replay_workers = 0
+        self.duelist = Duelist(self)
         self.i = 0
         mine, center = self.start_location, self.game_info.map_center
         # The maps are symmetric: if we start on the other side, turn or flip everything.
@@ -216,12 +221,17 @@ class Ghost(BotAI):
         return self.townhalls.closest_to(us).position.towards(us, 6)
 
     def fight(self, iteration: int) -> None:
+        flyers = self.units.of_type(FLYERS)
+        if flyers.amount < 3 or not Shared.our_bases:
+            flyers = Units([], self)
+        if flyers:
+            self.duelist.fly(flyers, flyers.center.closest(Shared.our_bases), self.start_location)
         if iteration % 3:
             return
-        army = self.army()
+        army = self.army().tags_not_in(flyers.tags)
         if not army:
             return
-        value = sum(c.minerals + c.vespene for c in (self.calculate_unit_value(u.type_id) for u in army))
+        value = sum(c.minerals + c.vespene for c in (self.calculate_unit_value(u.type_id) for u in army + flyers))
         near = [p for p in Shared.our_units if self.structures and self.structures.closest_distance_to(p) < 16]
         target = None
         if len(near) >= 3:
@@ -259,6 +269,7 @@ class Player(BulwarkBot):
         army = self.army.units()
         Shared.our_value = sum(c.minerals + c.vespene for c in (self.calculate_unit_value(u.type_id) for u in army))
         Shared.our_units = [u.position for u in army]
+        Shared.our_bases = [h.position for h in self.townhalls]
 
 
 def main() -> int:
