@@ -589,6 +589,10 @@ class Macro:
         # Second forge so weapons and armor research side by side (herO: armor from a 2nd forge at 6:50-8:10).
         if self.bases >= 2 and t > config.SECOND_FORGE_TIME and bot.structures(U.FORGE).ready:
             wants.append((U.FORGE, 2))
+            # And a third for shields, from money that has nowhere else to go once we are full.
+            if (bot.minerals > config.THIRD_FORGE_BANK and t > config.LATE_TECH_TIME
+                    and self.upgrade_state(Up.PROTOSSSHIELDSLEVEL2) == 0):
+                wants.append((U.FORGE, 3))
         for type_id, n in wants:
             if self.count(type_id) >= n:
                 continue
@@ -935,7 +939,7 @@ class Macro:
         if wall is None or wall.pylon is None or bot.townhalls.amount < 2 or bot.time - self._wall_pylon_ordered < 20:
             return False
         spot = Point2(wall.pylon)
-        if bot.structures(U.PYLON).closer_than(1.0, spot):
+        if bot.structures(U.PYLON).closer_than(1.0, spot) or self.hot(spot):
             return False
         if not bot.can_afford(U.PYLON):
             self.saving_for = U.PYLON

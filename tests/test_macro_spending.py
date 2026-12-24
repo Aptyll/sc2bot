@@ -250,14 +250,14 @@ def test_weapons_and_armor_before_shields():
     assert order.index("PROTOSSGROUNDARMORSLEVEL3") < order.index("PROTOSSSHIELDSLEVEL1")
 
 
-def ordered(time, room_for, have):
+def ordered(time, room_for, have, shields=1.0, minerals=2000):
     """What build_structures() sends a probe for, when only `room_for` can be placed. `have`: building -> how many."""
-    m = macro(2000, time=time)
+    m = macro(minerals, time=time)
     m.saving_for = None
     m.count = lambda t: have.get(t, 0)
     m.units_first = m.losing_early = m.blink_wanted = m.want_nexus = m.robo_waits = m._core_due = lambda: False
     m.gateway_target = lambda: 12
-    m.upgrade_state = lambda up: 1.0
+    m.upgrade_state = lambda up: shields if "SHIELDS" in up.name else 1.0
     m.stargate_time = lambda: 9999
     built = []
 
@@ -289,6 +289,13 @@ def test_a_gateway_without_room_does_not_stop_the_rest():
     assert ordered(700, {U.GATEWAY, U.FORGE}, have) == [U.GATEWAY]
     assert ordered(700, {U.FORGE, U.ROBOTICSFACILITY}, have) == [U.ROBOTICSFACILITY]
     assert ordered(300, {U.FORGE}, {**have, U.GATEWAY: 2}) == []      # in the opening the order stays strict
+
+
+def test_a_third_forge_only_from_the_bank():
+    have = {U.GATEWAY: 12, U.CYBERNETICSCORE: 1, U.TWILIGHTCOUNCIL: 1, U.FORGE: 2, U.ROBOTICSFACILITY: 2}
+    assert ordered(700, set(U), have, shields=0.0) == [U.FORGE]
+    assert ordered(700, set(U), have, shields=1.0) == []
+    assert ordered(700, set(U), have, shields=0.0, minerals=600) == []
 
 
 def test_a_dead_core_or_twilight_is_replaced():

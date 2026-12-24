@@ -159,6 +159,7 @@ ENEMY_UNIT_MEMORY_SECONDS = 60.0  # forget an unseen enemy unit after this long
 # --------------------------------------------------------------- defense ----
 
 SECOND_FORGE_TIME = 6 * 60        # 2nd forge: weapons and armor at the same time
+THIRD_FORGE_BANK = 1000           # this many minerals banked after 8:00: one more forge, so shields don't wait for level 3
 
 # Static defense (shield batteries, photon cannons). Off since 2026-12-22 (Noah: vision on the field instead of
 # static defense; the money goes into sentries). BULWARK_STATIC_DEFENSE=1 turns it back on for A/B tests.
