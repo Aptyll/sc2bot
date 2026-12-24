@@ -104,6 +104,14 @@ GATES_SPARE = 500                 # with this much banked and every gateway busy
 # 4:50 with every gateway busy and up to 375 minerals banked, two of three probes left the gas, and then all gateways
 # stood idle from 5:12 to 5:58 on up to 750 minerals: a sentry, Blink, a robotics facility and a stargate waited for gas.
 SPARE_FOR_PROBES = _flag("BULWARK_SPARE_FOR_PROBES", True)   # units first, but what the gateways can't use buys probes, geysers
+# Against a zergling flood (first ladder game of 2026-12-24, played again as a copy) both nexuses stood idle from 4:05 to 4:45
+# on 230 to 530 minerals. Two of three probes had left the gas, and that lowered the number of probes we wanted to 40. They
+# come back to the gas, and the third nexus needs more: with this much lying there, this many probes are made early. A
+# nexus that stood still can't catch up before 8:00.
+PROBES_FROM_BANK = _flag("BULWARK_PROBES_FROM_BANK", True)
+PROBES_FROM_BANK_UNTIL = 390
+PROBES_FROM_BANK_MINERALS = 250
+PROBES_FROM_BANK_EXTRA = 10
 NO_IDLE_GATES = _flag("BULWARK_NO_IDLE_GATES", True)         # a gateway that waits for gas makes a zealot...
 NO_IDLE_GATES_BANK = 250          # ...once this much is banked beside what we save for
 GAS_UNTIL_THEY_COME = _flag("BULWARK_GAS_UNTIL_THEY_COME", True)     # probes leave the gas when they are here, not when we read it
@@ -163,6 +171,11 @@ SUPPLY_TO_THE_POINT = _flag("BULWARK_SUPPLY_POINT", True)
 NEXUS_SUPPLY_SOON = 0.7           # a nexus this far along finishes before a pylon started now
 SPARE_PYLONS_BANK = 1500
 SUPPLY_WITH_SPARES = 232
+# In that zergling flood we also stood at 54 of 54, 60 of 62 and 68 of 70 supply between 3:48 and 4:31, on 300 to 470
+# minerals, because below 60 supply only one pylon at a time is allowed. With this much banked there is one more on its way.
+PYLON_FROM_BANK = _flag("BULWARK_PYLON_FROM_BANK", True)
+PYLON_BANK = 250
+PYLON_BANK_TIME = 180             # before that the money is for the first nexus and the core
 # The warp prism that moves probes to new bases (250 minerals) waits until that money is to spare. It used to be bought
 # at 7:40, when 250 minerals are two of our 25 stalkers.
 PRISM_FROM_BANK = _flag("BULWARK_PRISM_LATE", True)
