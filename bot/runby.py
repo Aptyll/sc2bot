@@ -81,11 +81,18 @@ class Runby:
         self._stood: dict[int, tuple[Point2, float]] = {}       # our unit -> where it stands, and since when
         self._near: dict[int, float] = {}                       # enemies around them -> what they cost
         self._sent = self._killed = 0.0
+        self.lost = 0.0                                         # what our Zealots cost that died on a raid
         self._logged = -99.0
 
     def units(self) -> Units:
         tags = {t for t, r in self.army.detached.items() if r == ROLE}
         return self.army.units().tags_in(tags)
+
+    def count_losses(self, alive: dict[int, str]) -> None:
+        """alive: Army.detached without the dead. Zealots on a raid are meant to die: that is no war and no lost fight."""
+        dead = sum(role == ROLE for tag, role in self.army.detached.items() if tag not in alive)
+        if dead:
+            self.lost += dead * self.bot.calculate_unit_value(U.ZEALOT).minerals
 
     def step(self, calm: bool) -> None:
         """calm: nobody attacks our bases, or nobody who matters."""

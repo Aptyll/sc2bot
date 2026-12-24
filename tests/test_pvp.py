@@ -108,6 +108,7 @@ EACH = 4 * config.PVP_ROOM_PER_ROBO     # supply kept free for each robotics fac
     (9, 3, [robo()] * 2, 4),                                # only one is missing
     (0, 0, [robo(), robo(is_ready=False)], 2 * EACH),       # also for one that is being built
     (0, 0, [robo(), robo(is_powered=False)], EACH),         # but not for one that can't build anything
+    (0, 0, [robo()] * 4, 4 * config.PVP_ROOM_ROBO_UNITS),   # four of them don't keep half an army away
 ])
 def test_supply_stays_free_for_the_next_immortals(immortals, disruptors, robos, held):
     have = {"immortals": immortals, "disruptors": disruptors}
@@ -120,17 +121,19 @@ def test_every_zealot_counts_after_a_lost_fight_and_before_the_late_mix():
     assert leaves_room(194, [robo()], late=False)
 
 
-@pytest.mark.parametrize("time, beaten, gas, gas_income, room", [
-    (config.PVP_LATE_FROM, False, 0, 900, True),
-    (config.PVP_LATE_FROM - 1, False, 0, 900, False),
-    (config.PVP_LATE_FROM, True, 0, 900, False),
-    (config.PVP_LATE_FROM, False, 0, 0, False),             # every geyser is empty: no immortal ever comes
-    (config.PVP_LATE_FROM, False, 100, 0, True),
+@pytest.mark.parametrize("time, beaten, war, gas, gas_income, room", [
+    (config.PVP_LATE_FROM, False, False, 0, 900, True),
+    (config.PVP_LATE_FROM - 1, False, False, 0, 900, False),
+    (config.PVP_LATE_FROM, True, False, 0, 900, False),
+    (config.PVP_LATE_FROM, False, True, 0, 900, False),     # both armies grind each other down: fill every place
+    (config.PVP_LATE_FROM, False, False, 0, 0, False),      # every geyser is empty: no immortal ever comes
+    (config.PVP_LATE_FROM, False, False, 100, 0, True),
 ])
-def test_when_the_last_supply_waits_for_better_units(time, beaten, gas, gas_income, room):
+def test_when_the_last_supply_waits_for_better_units(time, beaten, war, gas, gas_income, room):
     m = Macro.__new__(Macro)
     m.losing, m.rebuilding = (lambda: beaten), (lambda: False)
     m.bot = SimpleNamespace(time=time, pvp=plan(GROUND_ARMY), vespene=gas, calculate_cost=lambda t: SimpleNamespace(vespene=100),
+                            army=SimpleNamespace(at_war=lambda: war),
                             state=SimpleNamespace(score=SimpleNamespace(collection_rate_vespene=gas_income)))
     assert m.room_for_plan() is room
     m.bot.pvp = None
@@ -341,3 +344,39 @@ def test_the_bay_does_not_research_the_range_of_colossi_we_never_build():
     m.bot.pvp = None
     m.robo_research()
     assert bay.done
+
+
+@pytest.mark.parametrize("time, minerals, gas_income, units, more", [
+    (900, 1900, 900, GROUND_ARMY, 0), (900, 2500, 900, GROUND_ARMY, 1), (900, 5000, 900, GROUND_ARMY, 2),
+    (590, 5000, 900, GROUND_ARMY, 0),           # until then the money has better uses
+    (900, 5000, 0, GROUND_ARMY, 0),             # nothing for them to make
+    (900, 5000, 900, AIR_ARMY, 0),              # immortals can't shoot up
+])
+def test_more_robotics_facilities_from_a_full_bank(time, minerals, gas_income, units, more):
+    m = Macro.__new__(Macro)
+    m.bot = SimpleNamespace(time=time, minerals=minerals, vespene=0, pvp=plan(units, time=time),
+                            calculate_cost=lambda t: SimpleNamespace(vespene=100),
+                            state=SimpleNamespace(score=SimpleNamespace(collection_rate_vespene=gas_income)))
+    assert m.bank_robos() == more
+    m.bot.pvp = None
+    assert m.bank_robos() == 0
+
+
+@pytest.mark.parametrize("type_id, free, have, units, kept", [
+    (U.GATEWAY, 5, {}, GROUND_ARMY, True),                  # two robotics facilities, the bay, the archives, the stargate
+    (U.GATEWAY, 6, {}, GROUND_ARMY, False),
+    (U.FORGE, 5, {}, GROUND_ARMY, True),
+    (U.ROBOTICSFACILITY, 5, {}, GROUND_ARMY, False),        # these places are for it
+    (U.TEMPLARARCHIVE, 1, {}, GROUND_ARMY, False),
+    (U.GATEWAY, 1, {U.ROBOTICSFACILITY: 2, U.ROBOTICSBAY: 1, U.STARGATE: 1}, GROUND_ARMY, True),        # only the archives left
+    (U.GATEWAY, 1, {U.ROBOTICSFACILITY: 4, U.ROBOTICSBAY: 1, U.STARGATE: 1, U.TEMPLARARCHIVE: 1}, GROUND_ARMY, False),
+    (U.GATEWAY, 4, {}, AIR_ARMY, False),                    # one robotics facility is enough, and no bay
+    (U.GATEWAY, 3, {}, AIR_ARMY, True),
+])
+def test_the_last_places_in_the_main_are_for_tech(type_id, free, have, units, kept):
+    m = Macro.__new__(Macro)
+    m.bot = SimpleNamespace(pvp=plan(units), pvz=None)
+    m.count, m._free_spots = (lambda t: {U.GATEWAY: 5, **have}.get(t, 0)), (lambda: free)
+    assert m._keep_for_tech(type_id) is kept
+    m.count = lambda t: 2 if t == U.GATEWAY else 0
+    assert not m._keep_for_tech(type_id)                    # the first gateways go first

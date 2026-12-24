@@ -216,6 +216,20 @@ One game each against a copy of NexusPrime (match 5228722), who does not attack 
 - The last row against the one above it on Persephone, both corners: ahead in army value at 10:00 and 11:00 in both.
 - Gas is now what runs out, not supply. Minerals still pile up (2,000 at 10:00).
 
+**In a war** (a tenth of our army died in the last 20 seconds, whoever is winning) the gateways fill every place: the same
+rule kept 32 supply empty for minutes there while both armies ground each other down, on 9,000 minerals. Zealots that die
+on a raid (`bot/runby.py`) don't count, they are meant to. From 10:00 on, 2,000 and 4,000 minerals in the bank buy a third
+and a fourth robotics facility (`BULWARK_PVP_BANK_ROBOS=0` turns that off). Four games on Persephone against the version
+before, two from each corner, stopped at 18:00, show no gain: 91,900 killed for 90,100 lost, 3,200 of army rebuilt per
+minute of war against 3,150, and 30,700 of army left against 34,300 (one of our four sides never got its Templar Archives,
+see below). What holds both versions back is the number of gateways: 9 to 13, on 3,000 to 9,000 minerals.
+
+**A place in the main for every tech building.** The main has 14 to 19 places, and gateways used to take the last ones at
+8:00 to 9:00. In 19 looks the Templar Archives started by 8:30 in eleven, between 8:51 and 10:40 in seven, and never in one:
+that side had 5,600 gas in the bank at 18:00 and not one archon. Now a gateway or forge leaves the last places to the
+robotics facilities, the bay, the archives and the stargate that are still to come. Archives at 8:24 instead of 10:04 on
+Persephone and at 8:19 on Ley Lines, for one gateway less at 9:00.
+
 ## Tried and dropped
 
 - Charging zealots with immortals and hardly any stalkers from the first minutes on: lost to the built-in AI at 12:29,
