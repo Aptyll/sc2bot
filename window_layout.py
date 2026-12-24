@@ -1,10 +1,13 @@
-"""Windows only: put the two StarCraft II windows of a Human vs Bot game side by side.
+"""Windows only: put the two StarCraft II windows of a Human vs Bot game side by side, or keep the human's full screen in front.
 
 Ported from the PowerShell script verified on Noah's laptop. SC2 clamps its client area to at
 least 1024x819 and keeps that aspect ratio, so on a 1920x1080 screen the best fit is the left
 client at x=-32 and the right one at x=960, both centred vertically. SC2 resizes itself while
 it loads, so the layout is re-applied for about 75 seconds. The first SC2 process started is
 the human's ("Challenger"), the second is the bot's. A StarCraft II that was open before is left alone.
+
+When the human plays on the full screen, nothing is moved. The bot's window opens last and comes to the front while it loads:
+whenever it is the active one in that time, the human's game gets its place back.
 """
 
 from __future__ import annotations
@@ -16,18 +19,18 @@ import time
 MIN_CLIENT_W, MIN_CLIENT_H = 1024, 819
 
 
-def start(duration: float = 75.0) -> threading.Thread | None:
-    """Start the layout thread. Does nothing outside Windows."""
+def start(duration: float = 75.0, full_screen: bool = False) -> threading.Thread | None:
+    """Start the layout thread. Does nothing outside Windows. full_screen: the human's game fills the screen."""
     if sys.platform != "win32":
         return None
-    t = threading.Thread(target=_run, args=(duration, time.time()), name="sc2-window-layout", daemon=True)
+    t = threading.Thread(target=_run, args=(duration, time.time(), full_screen), name="sc2-window-layout", daemon=True)
     t.start()
     return t
 
 
-def _run(duration: float, since: float) -> None:
+def _run(duration: float, since: float, full_screen: bool) -> None:
     try:
-        arrange(duration, since)
+        arrange(duration, since, full_screen)
     except Exception as e:  # never break the game because of window cosmetics
         print(f"(window layout skipped: {e})")
 
@@ -37,8 +40,8 @@ def filetime(seconds: float) -> int:
     return int((seconds + 11_644_473_600) * 10_000_000)
 
 
-def arrange(duration: float, since: float = 0.0) -> None:
-    """Keep the windows of the two games started after `since` (time.time()) side by side for some seconds."""
+def arrange(duration: float, since: float = 0.0, full_screen: bool = False) -> None:
+    """Keep the windows of the two games started after `since` (time.time()) side by side for some seconds, or the human's in front."""
     import ctypes
     from ctypes import wintypes
 
@@ -55,6 +58,8 @@ def arrange(duration: float, since: float = 0.0) -> None:
     user32.GetMonitorInfoW.argtypes = [wintypes.HMONITOR, ctypes.c_void_p]
     user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT]
     user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    user32.IsIconic.argtypes = [wintypes.HWND]
     user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
     user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.c_void_p]
     user32.GetClientRect.argtypes = [wintypes.HWND, ctypes.c_void_p]
@@ -141,28 +146,37 @@ def arrange(duration: float, since: float = 0.0) -> None:
         user32.SetWindowPos(hwnd, None, cx - left_border, cy - top_border, cw + extra_w, ch + extra_h,
                             SWP_NOZORDER | SWP_NOACTIVATE)
 
+    def to_front(hwnd: int) -> None:
+        VK_MENU, KEYEVENTF_KEYUP = 0x12, 0x0002
+        # A tap of Alt lets this process move the foreground window.
+        user32.keybd_event(VK_MENU, 0, 0, 0)
+        user32.keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0)
+        if user32.IsIconic(hwnd):      # a full screen game hides when another window becomes active
+            user32.ShowWindow(hwnd, SW_RESTORE)
+        user32.SetForegroundWindow(hwnd)
+
     deadline = time.time() + duration
     wins: list[int] = []
     while time.time() < deadline:
         wins = sc2_windows()
         if len(wins) >= 2:
             human, bot = wins[0], wins[1]
-            wa = work_area(human)
-            work_w, work_h = wa.right - wa.left, wa.bottom - wa.top
-            half = work_w // 2
-            cw = max(MIN_CLIENT_W, half)
-            ch = max(MIN_CLIENT_H, cw * MIN_CLIENT_H // MIN_CLIENT_W)
-            y = wa.top + (work_h - ch) // 2
-            place(human, wa.left + (half - cw) // 2, y, cw, ch)
-            place(bot, wa.left + half, y, cw, ch)
+            if full_screen:
+                if user32.GetForegroundWindow() == bot:
+                    to_front(human)
+            else:
+                wa = work_area(human)
+                work_w, work_h = wa.right - wa.left, wa.bottom - wa.top
+                half = work_w // 2
+                cw = max(MIN_CLIENT_W, half)
+                ch = max(MIN_CLIENT_H, cw * MIN_CLIENT_H // MIN_CLIENT_W)
+                y = wa.top + (work_h - ch) // 2
+                place(human, wa.left + (half - cw) // 2, y, cw, ch)
+                place(bot, wa.left + half, y, cw, ch)
         time.sleep(0.5)
 
-    if len(wins) >= 2:
+    if len(wins) >= 2 and not full_screen:
         human, bot = wins[0], wins[1]
-        VK_MENU, KEYEVENTF_KEYUP = 0x12, 0x0002
-        # A tap of Alt lets this process move the foreground window.
-        user32.keybd_event(VK_MENU, 0, 0, 0)
-        user32.keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0)
-        user32.SetForegroundWindow(bot)
+        to_front(bot)
         time.sleep(0.2)
-        user32.SetForegroundWindow(human)
+        to_front(human)
