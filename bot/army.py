@@ -2009,7 +2009,10 @@ class Army:
         if bot.pvp is not None:     # the robotics facilities have their own share: immortal_supply()
             missing = self.templar_missing() if bot.structures(U.TEMPLARARCHIVE).ready else 0
             # The second half of an archon always fits.
-            return macro.probe_supply() + (2 if missing % 2 else 4 if missing and bot.vespene >= 200 else 0)
+            room = 2 if missing % 2 else 4 if missing and bot.vespene >= 200 else 0
+            if macro.room_for_plan():
+                room = max(room, 2 * min(self.templar_missing(), 2 * config.PVP_ROOM_ARCHONS))
+            return macro.probe_supply() + macro.phoenix_supply() + room
         room = macro.robo_supply() + macro.probe_supply()
         if bot.pvz is not None:
             return room + macro.flyer_room()
@@ -2024,11 +2027,13 @@ class Army:
         plan = self.bot.pvp
         if plan is None:
             return 0
-        robos = self.bot.structures(U.ROBOTICSFACILITY).ready.amount
-        macro = self.bot.macro
-        missing = max(0, plan.immortals - macro.immortals()) + (
-            max(0, plan.disruptors - macro.disruptors()) if self.bot.structures(U.ROBOTICSBAY).ready else 0)
-        return int(4 * min(robos, missing))
+        robos, macro = self.bot.structures(U.ROBOTICSFACILITY), self.bot.macro
+        units, early = robos.ready.amount, macro.room_for_plan()
+        if early:
+            units = config.PVP_ROOM_PER_ROBO * sum(1 for r in robos if r.is_powered or not r.is_ready)     # also one being built
+        disruptors = plan.disruptors if early or self.bot.structures(U.ROBOTICSBAY).ready else 0
+        missing = max(0, plan.immortals - macro.immortals()) + max(0, disruptors - macro.disruptors())
+        return int(4 * min(units, missing))
 
     def _leaves_room(self, t: U) -> bool:
         return t == U.HIGHTEMPLAR or 200 - self.bot.supply_used - 2 >= self.held_supply() + self.immortal_supply()

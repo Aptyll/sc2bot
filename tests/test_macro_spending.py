@@ -391,7 +391,15 @@ def test_against_terran_the_gateways_leave_room_for_the_plan():
     assert against_terran(170, first=True).robo_supply() == 6           # just beaten: stalkers now
     assert against_terran(170).phoenix_supply() == 6
     assert against_terran(170, first=True).phoenix_supply() == 0
-    assert nearly_full(170, 1000).phoenix_supply() == 0                 # only against Terran
+    assert nearly_full(170, 1000).phoenix_supply() == 0                 # nothing planned
+
+
+def test_against_protoss_they_leave_room_for_the_phoenix_guards():
+    m = against_terran(170, phoenixes=1)
+    m.bot.pvt, m.bot.midgame, m.room_for_plan = None, SimpleNamespace(hunters=0), lambda: True
+    assert m.phoenix_supply() == 2
+    m.room_for_plan = lambda: False
+    assert m.phoenix_supply() == 0
 
 
 def test_phoenixes_leave_the_last_supply_to_the_colossi():

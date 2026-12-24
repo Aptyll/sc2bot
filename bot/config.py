@@ -915,8 +915,14 @@ HUNTERS_FROM = 6 * 60
 # instead of 45 stalkers. Measured in staged fights and full games: research/pvp-army.md.
 PVP_ARMY = _flag("BULWARK_PVP_ARMY", True)
 PVP_ROBO_TIME = 230               # at 3:20 we were 3 stalkers short at 5:00 and held a copy of Seraph's attack at 4:35 worse
-PVP_SECOND_ROBO_TIME = 7 * 60 + 30   # and with a third base; at 5:00 it cost 5 stalkers at 6:00, one with chrono boost is enough
+PVP_SECOND_ROBO_TIME = _number("BULWARK_PVP_ROBO2", 6 * 60 + 30)    # and with a third base; at 5:00 it cost 5 stalkers at 6:00
 PVP_IMMORTALS = 10                # keep this many; supply for the next ones stays free
+# The gateways fill 200 supply by 9:00. In four test games both robotics facilities then stood idle for one to two minutes, on
+# 2,000 minerals, with 22 zealots, 3 to 5 of the 10 immortals and no archon: as long as no army fights nothing changes. So near the
+# end the gateways leave room for the next units of each robotics facility, for two archons and for the phoenix guards.
+PVP_ROOM = _flag("BULWARK_PVP_ROOM", True)
+PVP_ROOM_PER_ROBO = int(_number("BULWARK_PVP_ROOM_PER_ROBO", 3))
+PVP_ROOM_ARCHONS = 2
 PVP_CHRONO_IMMORTALS = True       # after Blink, before probes
 PVP_SAVE_AHEAD = 0.75             # save for the next immortal once the current one is this far along
 PVP_GAS_COMING = 100              # gas per minute: with less than this nothing waits for the next immortal
