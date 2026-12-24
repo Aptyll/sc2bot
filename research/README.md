@@ -17,6 +17,7 @@ Working notes for the bot. Everything here is a draft: add, cross out, argue in 
 | [early-army.md](early-army.md) | More units by 3:45, holding an early pool, what it costs the economy |
 | [early-scouting.md](early-scouting.md) | What we saw of 63 ladder openings, the probe scout that lives, how each early rush is recognised and how often that is wrong |
 | [early-attacks.md](early-attacks.md) | Common attacks of the first 5 minutes, where they come from, where our units stand |
+| [probe-safety.md](probe-safety.md) | How many probes raids kill, when it pays to run, staged raids with and without it |
 | [mid-game-units.md](mid-game-units.md) | High Templar, Archons, Immortals, phoenix hunters: what was measured, and why they are on against Terran only |
 | [dodging.md](dodging.md) | Stepping out of storms, ravager and disruptor shots: what it saves |
 | [open-questions.md](open-questions.md) | Things we still need to decide or test |

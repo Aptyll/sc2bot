@@ -6,6 +6,7 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | Module | What it does |
 | --- | --- |
 | `bot/economy.py` | Assigns every probe its own patch (2 per patch, 3 per gas), perfect opening split, rebalances oversaturation, and **speed mining**. |
+| `bot/probe_safety.py` | **Probes run from raids:** when a mineral line is being shot up, its probes mine at a quiet base until it is over. Works out in minerals whether leaving is cheaper than staying (`BULWARK_PROBE_SAFETY=0` switches it off). See [research/probe-safety.md](research/probe-safety.md). |
 | `bot/prism.py` | **Warp prism worker transfers** to each new base. |
 | `bot/scouting.py` | Remembers every enemy unit/structure seen, finds their army (biggest recent group) and siege units near our bases. Says when an army is **coming**: a group that has walked towards us for some seconds, or stands right in front of a base, with its base, place and value (`incoming_army`). |
 | `bot/early_scout.py` | **The probe scout until 4:40:** leaves with the first pylon, tours their main without crossing the mining lanes, backs off before anything can hit it, and goes back in when a rush would show. A second probe searches our half of the map when their main looks too empty. See `research/early-scouting.md`. |
@@ -92,6 +93,11 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   just in front of the patch (or nexus) and the harvest order is queued behind it, so it skips the
   slow stop-and-path. Several hundred extra commands a minute. `economy.speed_mine_commands`
   counts them. Measured gain: **+10.6% minerals per probe** at 16 probes (`tools/mining_test.py`).
+- **Probes leave in time.** Several times a second the bot compares, for every base, what a raid will kill if the
+  probes keep mining with what the walk to another base costs. How fast raiders kill is a guess from 12 ladder games
+  that gets corrected by what these ones really kill, and how long it goes on depends on when our army wins. One weak
+  unit doesn't stop a base: only the probe it hits runs. If raiders come after the probes, the bot remembers that for
+  the rest of the game.
 - **Warp prism transfers.** When a nexus finishes and the ground path from the most saturated base
   is long (and the air path clearly shorter), up to 8 probes ride the prism: it range-loads them,
   flies straight over cliffs and drops them on the new patches. A "leapfrog" mode does the
@@ -135,6 +141,9 @@ Results up to 2026-12-22. Samples are small.
   Warpgate research, because patches have moved it. AI Arena and the Linux build run game version 4.10, while
   Battle.net installs run the live patch, so `bot/compat.py` tolerates abilities the library doesn't know.
 
+- **Probes that run** (2026-12-24): 42 staged raids cost 11.5 probes each instead of 17.3, at the same income
+  (`tools/raid_lab.py --drill`). On 12 raids replayed from the ladder there was no clear gain. See
+  [research/probe-safety.md](research/probe-safety.md).
 - **Army split and rovers** (2026-12-22): `python tools/stage_attacks.py` stages the same raids and pushes; `BULWARK_SPLIT=0`
   and `BULWARK_ROVERS=0` switch them off. Splitting without an army lead lost 3 of 4 full games against CheatInsane, so the
   lead is required. Attacks that left straight from the two halves arrived in pieces and traded badly against Terran

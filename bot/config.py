@@ -47,6 +47,51 @@ EXTRA_WORKERS_AHEAD = 4           # keep building a few probes for the next base
 # An extra nexus beside the natural for more probes was tried too and did not pay: research/early-game.md.
 CHRONO_PROBES_FIRST = _flag("BULWARK_CHRONO_PROBES", True)
 
+# Probes leave a mineral line that is being shot up and come back when it is over (bot/probe_safety.py). Costs are in
+# minerals, times in seconds.
+PROBE_SAFETY = _flag("BULWARK_PROBE_SAFETY", True)
+RAID_CHECK_FRAMES = 4             # look for raiders this often (22.4 frames a second)
+PROBE_WORTH = 100.0               # what a lost probe costs: 50 to replace it, and what it would have mined until then
+PROBE_MINES = 0.93                # minerals per second
+RAID_SECONDS = 20.0               # a raid nobody stops goes on about this long
+HIDDEN_SECONDS = 40.0             # one by cloaked units we cannot detect: this long
+RAID_MIN_RATE = 40.0              # raiders that kill less than this per second never stop a base (one reaper or zergling: 25)
+RAID_WEAK_KILLS = 2               # unless they kill this many probes in RAID_EVIDENCE_SECONDS all the same
+RAID_WIN_RATIO = 1.2              # our units there are this much stronger: the raid ends when they have won
+RAID_HELP_DISTANCE = 45.0         # army units this close to the raiders will come and fight them
+RAID_LEAD_SECONDS = 1.0           # leave this long before the raiders are in range...
+RAID_LEAD_MAX = 5.0               # ...but not when they are further away than this
+RAID_RATE = 2.2                   # raiders really kill RAID_RATE * (what their weapons could) ^ RAID_RATE_POWER, measured...
+RAID_RATE_POWER = 0.6             # ...in recorded ladder games: 27 instead of 61, 68 instead of 203, 113 instead of 793
+RAID_PRIOR_SECONDS = 4.0          # that guess counts as much as this long of watching these raiders
+RAID_EVIDENCE_SECONDS = 6.0       # probes killed this recently say how fast it goes
+RAID_FAR_REACH = 9.0              # raiders that reach this far count once a probe is hit: tanks mostly shoot at the army
+RAID_GOES_ON = 0.5                # a raid that has lasted 20 s goes on for at least this share of it
+FIGHT_DRAGS_ON = 2.0              # our army needs this much longer to win than the plain numbers say
+RAID_MARGIN = 3.0                 # a closed line opens when nobody is within reach plus this...
+QUIET_SECONDS = 3.0               # ...for this long
+NEXUS_FALLS_IN = 8.0              # a nexus that will be gone this soon at the rate it is being shot: get out before that
+HULL_SECONDS = 2.0                # measured over this long
+LEAVE_MIN_CREW = 8                # a base with fewer probes is priced as if it had this many
+RAIDED_RATE = 9.0                 # raiders that kill this much per second: nobody new goes there. 16 probes at a full base lose as much
+THIRD_PROBE_MINES = 0.35          # the third probe on a patch earns this share of what the first two do, the fourth nothing
+EXPOSED_SECONDS = 3.0             # raiders shoot this long before the probes are out of reach...
+EXPOSED_FAST = 6.0                # ...and this long if they are as fast as a probe: hellions, oracles, zerglings
+EXPOSED_ROAD = 4.0                # and this much longer if the way out leads past them
+FOLLOW_HUNTERS = 0.4              # chance that hellions, banshees, oracles... come after probes that leave
+FOLLOW_OTHERS = 0.15              # and the rest. Once we have seen what a unit type does, we go by that
+FOLLOW_SECONDS = 25.0             # raiders at the next base this soon after the probes ran came after them
+CHASE_KILLS = 0.5                 # those kill this share of what they would kill if the probes kept mining...
+CHASE_KILLS_FAST = 1.0            # ...and all of it if they are as fast as a probe: two banshees did in a staged raid
+LEAVE_MARGIN = 100.0              # leave only when it saves this much
+REOPEN_SHARE = 0.7                # probes come back when it costs less than this share of what waiting costs
+REOPEN_SECONDS = 1.5              # and only once it has looked safe for this long
+REFILL_GAS_SECONDS = 60.0         # after they come back, this long to fill up the geysers they left
+CROWD_SECONDS = 4.0               # one more probe per patch makes a base this much less attractive to run to
+RAIDERS_ON_THE_WAY = 20.0         # the same for a road with raiders on it
+GUARD_BONUS = 5.0                 # and this much more if our army stands there, with at least...
+GUARD_UNITS = 3                   # ...this many units
+
 # --------------------------------------------------------------- prism ------
 
 # Warp prism worker transfer. See bot/prism.py for the reasoning.
