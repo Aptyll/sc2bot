@@ -132,6 +132,9 @@ Results up to 2026-12-22. Samples are small.
   Warpgate research, because patches have moved it. AI Arena and the Linux build run game version 4.10, while
   Battle.net installs run the live patch, so `bot/compat.py` tolerates abilities the library doesn't know.
 
+- **What we build against Zerg** (2026-12-24, `BULWARK_PVZ=0` switches it off): 10 pairs of games against practice Zergs that copy
+  ladder opponents (`tools/zerg_lab.py`): 6 won, 2 open, 2 lost, against 4, 2 and 4 before. Details in
+  [research/against-zerg.md](research/against-zerg.md).
 - **Army split and rovers** (2026-12-22): `python tools/stage_attacks.py` stages the same raids and pushes; `BULWARK_SPLIT=0`
   and `BULWARK_ROVERS=0` switch them off. Splitting without an army lead lost 3 of 4 full games against CheatInsane, so the
   lead is required. Attacks that left straight from the two halves arrived in pieces and traded badly against Terran

@@ -46,7 +46,20 @@ surrounds, no burrow), so every attack wave gets 40% free units. With that, the 
 roach flood the way it did on the ladder. A game counts as won or lost when one side has less than 40% of the other's army and
 workers at 14:00, or is dead before.
 
-@@TABLE@@
+Same map and seed for both, won / open / lost:
+
+| Practice Zerg | Games each | Bot of that morning | This plan |
+| --- | --- | --- | --- |
+| Roach flood (Enyo) | 2 | 0 / 1 / 1 | 2 / 0 / 0 |
+| Roach timing attack | 2 | 2 / 0 / 0 | 2 / 0 / 0 |
+| Roaches, then hydralisks | 2 | 2 / 0 / 0 | 2 / 0 / 0 |
+| Zergling opening, then everything | 2 | 0 / 0 / 2 | 0 / 1 / 1 |
+| Zerglings, then hydralisks | 1 | 0 / 1 / 0 | 0 / 1 / 0 |
+| Zerglings and mutalisks | 1 | 0 / 0 / 1 | 0 / 0 / 1 |
+| All | 10 | 4 / 2 / 4 | 6 / 2 / 2 |
+
+We killed 2.47 per 1 lost instead of 1.97 and lost 45 probes a game instead of 57. Nearly all of the gain is against roaches. **Ten games
+are a lean, not proof.** In six of them the plan still differed in small things (phoenix guards, robotics). The ladder decides.
 
 ## Tried and dropped
 
