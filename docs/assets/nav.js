@@ -1,5 +1,5 @@
-// Everything the pages share: the navbar, the "Skip to content" link, the link to the next page and the
-// page list in the footer. All of it comes from one list.
+// Everything the pages share: the navbar, the "Skip to content" link, the links to the parts of a long page, the
+// link to the next page and the page list in the footer. The pages come from one list.
 // To add a page: add an entry here and include this script on the new page
 // (<header id="site-nav"></header>, <main>, <footer> and <script src="assets/nav.js"></script>).
 (function () {
@@ -7,6 +7,7 @@
 
   // In reading order. "about" is the line on the link to the next page.
   const pages = [
+    { href: "words.html", label: "The game", about: "StarCraft II in a minute, for people who never played it" },
     { href: "strategy.html", label: "Strategy", about: "The plan, followed through one real match" },
     { href: "notebook.html", label: "Notebook", about: "Clips from real matches, with what the bot sees drawn on top" },
     { href: "ideas.html", label: "Ideas", about: "Every theory we tried, and what happened" },
@@ -41,8 +42,8 @@
     const list = document.createElement("nav");
     list.setAttribute("aria-label", "Pages");
     for (const p of pages) if (p.label !== "Play") list.appendChild(link(p.href, p.label));
-    list.append(link(repo, "GitHub", "ext"), link("download.html", "Play it", "go"));
-    bar.append(brand, list);
+    list.append(link(repo, "GitHub", "ext"));
+    bar.append(brand, list, link("download.html", "Play it", "go"));
     host.classList.add("site-nav");
     host.appendChild(bar);
   }
@@ -58,6 +59,24 @@
     }
     main.appendChild(a);
   }
+
+  // Long pages: links to the headings, under the introduction. Waits for the scripts that build the notebook.
+  document.addEventListener("DOMContentLoaded", () => {
+    const intro = document.querySelector("main > .intro");
+    if (!intro || document.getElementById("jump")) return;
+    const heads = [...document.querySelectorAll("main h2, main .entry h3")].filter((h) => !h.closest(".steps"));
+    if (heads.length < 4) return;
+    const list = document.createElement("nav");
+    list.className = "parts";
+    list.setAttribute("aria-label", "On this page");
+    for (const h of heads) {
+      const place = h.closest(".entry") || h;
+      place.id = place.id || h.textContent.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+      list.appendChild(link("#" + place.id, h.textContent));
+    }
+    intro.appendChild(list);
+    if (location.hash) { const t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
+  });
 
   const foot = document.querySelector("body > footer .wrap");
   if (foot) {
