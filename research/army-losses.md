@@ -115,3 +115,28 @@ A pylon next to a finished nexus or gateway warps units in within 3.8 seconds, a
 game: 6.96 from a nexus is fast and 7.11 is slow, 6.36 from a gateway is fast and 6.52 is slow. We placed base pylons 7 from
 the nexus, so rounding decided. In 24 ladder games 36% of warp-ins before 7:00 were slow and 17% of all, mostly on Ultralove,
 where 86% of those before 7:00 were.
+
+## An army in parts
+
+The bigger leak: our army is strong enough, but not where the fight is. In 22 ladder games (9 lost, 13 won) their main group
+attacked one of our bases 20 times. In 8 of them our units near it were worth less than three quarters of that group while
+all of ours together were worth more:
+
+| | Attacks | Army in parts | Lost in the next 40 s | Killed |
+| --- | ---: | ---: | ---: | ---: |
+| Lost games | 14 | 4 | 19,350 | 10,750 |
+| Won games | 6 | 4 | 1,575 | 5,650 |
+
+In the won games all of ours together were 1.6 to 2.4 times theirs, so parts were enough. In the lost ones it was 1.1 to
+1.8 times. The clearest case: yenniku at 9:57. 11 units at home (1,850) fought 3,225 alone while the 18 of our strike (3,150) were
+42 cells away. Then the 18 came home and lost as well.
+
+`bot/regroup.py` now compares joining in parts with meeting first. The recall below brings the strike home in time.
+
+## Bringing a group home: the recall of the Nexus
+
+Measured in the 4.10 client: 50 energy, anywhere on the map, 3.57 seconds, and it takes every unit that touches a circle of 2.5.
+From a clump of 30 stalkers that is 17 to 20. Which units it takes is settled at the cast, so until then they can walk and
+shoot. All our nexuses share one cooldown of 130 seconds. Liquipedia lists the same cost, radius and cooldown for the live game.
+In the 26 ladder fights far from home that we should have left, one cast would have taken 15.4 of 31.8 units as they stood, and 18 after one
+second of moving together.

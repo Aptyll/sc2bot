@@ -22,6 +22,9 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
 | `bot/engage.py` | **Group fights:** gather before attacking, blink onto siege units, wide arc with flanks (off by default). |
 | `bot/combat.py` | Judges a fight from damage and hit points, and picks one answer for the whole army: fight, hold, or fall back together. Off by default (`BULWARK_GATHER=1`): no gain in tests. |
 | `bot/strike.py` | The mid-game attack: when to go, which base, when to come home, reinforcements. |
+| `bot/regroup.py` | **An army in parts meets first:** when we would join a fight at home one group after the other, it compares that with meeting at another base for some seconds. New units follow a whole-army attack in groups of 8. |
+| `bot/recall.py` | **The Nexus brings a group home at once:** a strike or a called-off attack, when they are needed at home or being chased. |
+| `bot/warpin.py` | Picks the pylon from which new units reach the army first: 3.8 s next to a nexus or gateway, 11.4 s elsewhere. |
 | `bot/army.py` | Gateway production by target mix, warp-ins at the front, defend/attack modes, stalker kiting/focus/blink, zealots, sentries (Guardian Shield), observers, probe pulls vs early rushes and proxies. |
 | `bot/early_positions.py` | Where the first units stand until 6:30: an arc behind the natural's opening, plus a stalker by the main minerals against reapers, oracles and drops. Predicts where a reaper enters. See research/early-attacks.md. |
 
@@ -69,6 +72,15 @@ hold early attacks at home, then from about 10:00 keep hitting their outer bases
   hold or fall back together), see [research/army-losses.md](research/army-losses.md). Siege units near our bases are attacked while the army can win that fight. Moves out at
   185 supply, or with a 2x army value lead on known enemy units after 6:30. It first gathers at the rally point (85% of the army, at most
   25 s), and turns back if half the army is lost.
+- **One army, not several small ones** (from 5:00, [research/army-losses.md](research/army-losses.md)):
+  - *Meet first* (`bot/regroup.py`): a small fight model compares joining the fight as everyone arrives with meeting at a base
+    out of their reach and going together. It waits only when that promises clearly more, 75 seconds at most, and what they
+    destroy meanwhile counts against it. Units already in the fight stay in it. `BULWARK_REGROUP=0` turns it off.
+  - *Recall* (`bot/recall.py`): for 50 energy a nexus brings up to 18 or so units home in 3.6 seconds. Used for groups of 8 or
+    more that are called home or chased, when that saves 5 seconds or more. From 7:30 one nexus keeps 50 energy for it.
+    `BULWARK_RECALL=0`.
+  - *Fighters first:* from 6:00, while our bases are attacked or a lost army is rebuilt, only one unit in seven is a sentry.
+    `BULWARK_FIGHTERS_FIRST=0`.
 - **Strikes** (`bot/strike.py`; Noah, 2026-12-22): from 10:00, or 8:30 when the enemy is greedy (more bases than us, or
   as many with a much smaller army), 10+ stalkers, immortals, colossi and Charge zealots attack the enemy base that is
   furthest from their main and army. They kill it and go on to the next; new units follow in packs of 6+. A quarter of the
@@ -135,7 +147,7 @@ Results up to 2026-12-22. Samples are small.
 ## Known gaps / next ideas
 
 - No forcefields. The natural wall is partial (at least 3.5 cells left open) on purpose: the army has to get out.
-- The prism is only used for logistics; warp-ins happen at the pylon nearest the front.
+- The prism is only used for logistics; warp-ins happen at the pylon from which the army is reached first.
 - The build read shifts the gateway mix and static defense. Tech is fixed: phoenix guards at ~5:00, immortals and
   colossi (vs Terran and Zerg) from 8:00.
 - Fights are judged by comparing army value. A judge based on damage and hit points exists (`BULWARK_GATHER=1`) but did not win more;
