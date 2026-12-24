@@ -63,6 +63,7 @@ class Rush:
     cannons: bool = False                       # pylons and photon cannons at our natural, then closer and closer to our nexus
     fast_cannons: int = 0                       # so many there as early as they can stand, then a normal game behind them
     block: bool = False                         # one pylon right where our second nexus goes, otherwise a normal game
+    bunkers: int = 0                            # so many beside our natural, built by an SCV that waits there. All marines go in
     banelings: int = 0                          # zerglings turned into banelings for the first wave, and kept up after it
     staged: int = 0                             # this many banelings appear next to one of our mineral lines every 20 s
 
@@ -79,7 +80,7 @@ class Rush:
     @property
     def attacks(self) -> bool:
         """The normal openings never do before the time limit."""
-        return self.first_wave < 99 or self.drones_at > 0 or self.cannons or self.fast_cannons > 0
+        return self.first_wave < 99 or self.drones_at > 0 or self.cannons or self.fast_cannons > 0 or self.bunkers > 0
 
 
 RUSHES = {
@@ -157,6 +158,11 @@ RUSHES = {
                            crafty=True),                                                                    # the same, moved by a person
     "pylon_block": Rush("Protoss", 40, [(18, "PYLON"), (36, "GATEWAY"), (44, "ASSIMILATOR"), (82, "NEXUS"), (90, "CYBERNETICSCORE"),
                                         (100, "ASSIMILATOR"), (150, "GATEWAY")], [("STALKER", 4), ("ZEALOT", 2)], 99, 99, gas=3, block=True),
+    # BenBotBC (test match 5231591): his SCV waited beside our natural, the bunker was begun at 1:21, his own second base at 1:45.
+    "bunker": Rush("Terran", 40, [(14, "SUPPLYDEPOT"), (33, "BARRACKS"), (105, "COMMANDCENTER"), (125, "REFINERY"), (185, "FACTORY")],
+                   [("MARINE", 10)], 99, 99, gas=3, bunkers=1),
+    "bunkers": Rush("Terran", 20, [(14, "SUPPLYDEPOT"), (33, "BARRACKS"), (46, "BARRACKS"), (170, "COMMANDCENTER")],
+                    [("MARINE", None)], 99, 99, bunkers=3),
     "cannons": Rush("Protoss", 17, [(18, "PYLON")], [], 99, 99, cannons=True),
     # The same from a player who spends his money: five cannons from 1:10 on, a second base behind them, then immortals.
     "cannons_expand": Rush("Protoss", 38, [(18, "PYLON"), (36, "FORGE"), (118, "NEXUS"), (130, "GATEWAY"), (140, "ASSIMILATOR"),
@@ -324,6 +330,34 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             elif w.distance_to(nat) > 6:
                 w.move(nat)
 
+        async def bunker_rush(self) -> None:
+            nat, main = shared.get("natural"), self.enemy_start_locations[0]
+            if not spec.bunkers or nat is None or self.time < 40:
+                return
+            bunkers = self.structures(U.BUNKER)
+            w = self.units.find_by_tag(self.hatch_worker) if self.hatch_worker else None
+            if bunkers.amount < spec.bunkers and self.time < 180:
+                front = nat.towards(self.start_location, 9)
+                if w is None:
+                    if self.workers:
+                        self.hatch_worker = self.workers.closest_to(main).tag
+                elif not self.structures(U.BARRACKS).ready or not self.can_afford(U.BUNKER):
+                    if w.distance_to(nat) > 9 and not w.is_constructing_scv:
+                        w.move(nat.towards(main, 6))
+                elif w.is_idle or not w.is_constructing_scv and self.time - self.cannon_ordered_at > 4:
+                    spot = await self.find_placement(U.BUNKER, front, max_distance=9, placement_step=1)
+                    if spot is not None:
+                        w.build(U.BUNKER, spot)
+                        self.cannon_ordered_at = self.time
+                        shared["first_wave_at"] = shared["first_wave_at"] or round(self.time)
+                        print(f"BUNKER {self.time_formatted} at {spot}, our natural {nat}", flush=True)
+            for m in self.units(U.MARINE):
+                room = bunkers.ready.filter(lambda b: b.cargo_left > 0)
+                if room and m.distance_to(room.closest_to(m)) < 9:
+                    m(AbilityId.SMART, room.closest_to(m))
+                elif bunkers and (m.is_idle or m.distance_to(bunkers.closest_to(m)) > 9):
+                    m.attack(bunkers.closest_to(m).position.towards(self.start_location, 3))
+
         async def place_for_proxies(self) -> Point2:
             """About PROXY_DISTANCE steps from their natural, not far off our way there, where a pylon and four buildings fit.
 
@@ -408,6 +442,7 @@ def play(rush_name: str, map_name: str, seed: int, limit: int, bot_dir: str, rep
             await self.cannon_rush()
             await self.fast_cannon_rush()
             await self.block_natural()
+            await self.bunker_rush()
             await self.make_supply()
             self.morph()
             self.make_units()

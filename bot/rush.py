@@ -30,9 +30,11 @@ from sc2.unit import Unit
 from sc2.units import Units
 
 from bot import config, locusts
-from bot.build_read import WORKERS
+from bot.build_read import WORKERS, Signal
+from bot.bunker_watch import BunkerWatch, bunker_crew
 from bot.cannon_watch import CannonWatch
 from bot.combat import Side, strength_ratio
+from bot.per_step import per_step
 from bot.power import can_start
 from bot.shots import loaded
 
@@ -49,7 +51,7 @@ ARMED = {U.SPINECRAWLER, U.BUNKER, U.PHOTONCANNON}
 CLEAR_FIRST = [ARMED, {U.PYLON}, {U.GATEWAY, U.WARPGATE, U.BARRACKS, U.FACTORY, U.STARPORT, U.SPAWNINGPOOL}, HALLS]
 IGNORED = {U.CREEPTUMOR, U.CREEPTUMORBURROWED, U.CREEPTUMORQUEEN, U.BARRACKSFLYING, U.FACTORYFLYING, U.STARPORTFLYING,
            U.COMMANDCENTERFLYING, U.ORBITALCOMMANDFLYING}
-BUNKER_DPS = 40.0                     # four marines
+MARINE_DPS = 10.0                     # of each in a Bunker, four at most
 ZEALOT = Side(18.6, 150.0)
 STAY_HOME = {U.QUEEN, U.SPINECRAWLER, U.SPINECRAWLERUPROOTED}   # seen by a scout, but not on their way to us
 
@@ -181,6 +183,7 @@ class RushDefense:
         self._biters: dict[int, float] = {}   # enemy workers that hit one of ours, and when they last did
         self._bitten: dict[int, float] = {}   # hit points of our probes that have an enemy worker next to them
         self.cannons = CannonWatch(self)
+        self.bunkers = BunkerWatch(self)
 
     @property
     def early(self) -> bool:
@@ -236,8 +239,6 @@ class RushDefense:
 
     def _attack_read(self) -> bool:
         """The scouting says that they build up for an early attack: then their army counts wherever it stands."""
-        from bot.build_read import Signal
-
         read = self.bot.scouting.read
         return self.flood_read() or any(read.has(s) for s in (Signal.EARLY_POOL, Signal.PROXY, Signal.WORKER_RUSH,
                                                               Signal.ONE_BASE, Signal.TIMING_ATTACK))
@@ -279,8 +280,8 @@ class RushDefense:
         for s in self.bot.structures.not_ready:
             dying = (worth_cancelling(s.build_progress, s.health + s.shield, s.health_max + s.shield_max)
                      and self.army.enemy_fighters().closer_than(10, s))
-            # A nexus next to finished cannons can't be mined at, and dies.
-            hopeless = (s.type_id == U.NEXUS and self.covered(s.position, config.GUN_REACH_NEXUS)
+            # A nexus next to finished cannons can't be mined at, and dies. One Marine in a Bunker needs four minutes for it.
+            hopeless = (s.type_id == U.NEXUS and not self.lone_bunker and self.covered(s.position, config.GUN_REACH_NEXUS)
                         and self.army.army_supply() < config.CLEAR_SUPPLY / 2)
             if dying or hopeless:
                 log.info("[%s] %s is about to die, cancelled", self.bot.time_formatted, s.type_id.name)
@@ -313,8 +314,6 @@ class RushDefense:
 
     def flood_read(self) -> bool:
         """The scouting's read of many zerglings on the way (bot/build_read.py)."""
-        from bot.build_read import Signal
-
         flood = getattr(Signal, "LING_FLOOD", None)
         return flood is not None and self.bot.scouting.read.has(flood)
 
@@ -359,8 +358,6 @@ class RushDefense:
         WITHOUTNUMBER beat us that way on the ladder: a pool at 0:18, a second base at 1:54, six zerglings until 3:00.
         Our second base came at 3:37 (in the practice copy at 4:07, behind nine zealots), and at 9:00 they had 73
         drones against 52 probes. How many we saw in the last 40 s is not enough here: the rest may be hiding."""
-        from bot.build_read import Signal
-
         bot = self.bot
         if (not config.POOL_OVER or bot.time > config.EARLY_POOL_UNTIL or self.proxied
                 or self.flood_read() or not (self.pool_over or bot.scouting.read.has(Signal.EARLY_POOL))):
@@ -386,16 +383,12 @@ class RushDefense:
         """Hidden gateways or barracks near us, read before they can have sent much: a second gateway right away,
         without waiting for the core. (Found by the "Spot early rushes sooner" thread: 445 to 555 minerals lay unused
         at 2:00 with one gateway.)"""
-        from bot.build_read import Signal
-
         return (config.RUSH_DEFENSE and self.bot.time < config.IMMINENT_UNTIL
                 and self.bot.scouting.read.has(Signal.PROXY))
 
     @property
     def imminent(self) -> bool:
         """An attack that arrives before or with our first stalker: an early pool or proxied gateways or barracks."""
-        from bot.build_read import Signal
-
         read = self.bot.scouting.read
         return (config.RUSH_DEFENSE and self.bot.time < config.IMMINENT_UNTIL and not self.ahead
                 and (read.response.rushed or read.has(Signal.PROXY) or read.has(Signal.WORKER_RUSH)))
@@ -406,8 +399,6 @@ class RushDefense:
 
         In a practice game against a hidden Stargate, read at 2:40, our probes left the gas like in any rush. At 4:15 we had
         five stalkers and six zealots."""
-        from bot.build_read import Signal
-
         return config.RUSH_AIR_GAS and self.early and self.bot.scouting.read.has(Signal.AIR)
 
     def units_first(self) -> U | None:
@@ -452,6 +443,11 @@ class RushDefense:
         """No lookouts and no guards while a rush goes on. Against proxied gateways four of our eight units stood
         somewhere on the map as lookouts, and the other four went for the gateways alone, five times in a row."""
         return self.early and (self.weaker or self.fighting or self._proxy is not None)
+
+    @property
+    def lone_bunker(self) -> bool:
+        """A Bunker stands beside us, and their barracks at home (bot/build_read.py)."""
+        return self.bot.scouting.read.has(Signal.BUNKER)
 
     @property
     def unfinished(self) -> bool:
@@ -500,7 +496,7 @@ class RushDefense:
         if bot.natural is not None and bot.townhalls.ready.closer_than(3, bot.natural):
             spots.insert(0, bot.natural)
         spot = out_of_reach(spots, self._guns)
-        jobs = [t for t, _ in self._building_jobs()]
+        jobs = [t for t, _ in self.building_jobs()]
         for u in army:
             near = [t for t in jobs if t.distance_to(u) < 20]
             if near:
@@ -696,7 +692,15 @@ class RushDefense:
                 if bot.time - self._biters.get(e.tag, -999.0) < config.BITER_MEMORY
                 and bot.townhalls.closest_distance_to(e) < config.BITER_REACH]
 
-    def _building_jobs(self) -> list[tuple[Unit, int]]:
+    def _beside_us(self, s: Unit) -> bool:
+        """Next to one of our bases, or to the place of our natural while there is no nexus."""
+        bot = self.bot
+        if bot.townhalls and bot.townhalls.closest_distance_to(s) < 25:
+            return True
+        return config.BUNKER_WATCH and bot.natural is not None and s.position.distance_to(bot.natural) < config.BUNKER_NEAR
+
+    @per_step
+    def building_jobs(self) -> list[tuple[Unit, int]]:
         """What probes go for when they build next to our bases, and how many probes each. Most urgent first.
 
         The builder, cannons and bunkers before they are finished, and pylons. Nothing a finished cannon covers, and no
@@ -705,17 +709,23 @@ class RushDefense:
         third for five minutes, and the first unit came at 6:15.
         """
         bot = self.bot
-        near = bot.enemy_structures.filter(lambda s: bot.townhalls.closest_distance_to(s) < 25)
+        near = bot.enemy_structures.filter(self._beside_us)
         fighters = self.army.enemy_fighters().exclude_type(WORKERS)
 
         def safe(t: Unit) -> bool:
             return not self.covered(t.position) and fighters.closer_than(8, t).amount < 2
 
-        jobs = []
+        jobs, without = [], set()
         if near:
             builders = bot.enemy_units.of_type(WORKERS).filter(lambda w: near.closest_distance_to(w) < 9)
-            jobs += [(w, config.PROBES_ON_BUILDER) for w in builders.take(2)]
-        jobs += [(s, config.PROBES_ON_BUILDING) for s in near if s.type_id in ARMED and not s.is_ready]
+            # A Bunker without its SCV is never finished. While one builds, it grows faster than four probes can hurt it.
+            for b in near.of_type(U.BUNKER).not_ready if config.BUNKER_WATCH else ():
+                there = builders.closer_than(config.BUNKER_BUILDER_REACH, b)
+                if there:
+                    jobs.append((there.closest_to(b), config.PROBES_ON_BUNKER_BUILDER))
+                    without.add(b.tag)
+            jobs += [(w, config.PROBES_ON_BUILDER) for w in builders.take(2) if all(w is not t for t, _ in jobs)]
+        jobs += [(s, config.PROBES_ON_BUILDING) for s in near if s.type_id in ARMED and not s.is_ready and s.tag not in without]
         jobs += [(s, config.PROBES_ON_BUILDING) for s in near if s.type_id == U.PYLON]
         return [(t, n) for t, n in jobs if safe(t)]
 
@@ -730,7 +740,7 @@ class RushDefense:
         most, keep = ((config.CANNON_PROBES, config.CANNON_KEEP_MINING) if cannons
                       else (config.PROBES_ON_BUILDINGS, config.PROBES_KEEP_MINING))
         room = max(min(most, bot.workers.amount - keep), min(config.PROBES_ON_BITER * len(biters), bot.workers.amount - 2))
-        jobs = biters + (self.cannons.jobs(room - config.PROBES_ON_BITER * len(biters)) if cannons else self._building_jobs())
+        jobs = biters + (self.cannons.jobs(room - config.PROBES_ON_BITER * len(biters)) if cannons else self.building_jobs())
         if not jobs or room <= 0:
             return False
         pool = [w for w in self.free_probes() if w.health + w.shield >= 12]
@@ -787,6 +797,7 @@ class RushDefense:
         # Cannons are bot/cannon_watch.py's. And a pylon in front of an army that is on its way with more than we have is no rush: 13 units
         # went out for it, met all of them on open ground and came home 800 poorer than they left, 10 s before the attack.
         spot = None if self.cannons.rushed or bot.macro.holding() else self._proxy
+        lone = self.lone_bunker
         raid = threats.filter(lambda e: e.distance_to(spot) > config.CLEAR_LEASH) if spot is not None else nobody
         if self.clearing is not None:
             stay = army.tags_not_in(self._gone)
@@ -796,18 +807,22 @@ class RushDefense:
         else:
             army = army.ready          # one that is still warping in would follow all alone
             go = (spot is not None and not raid and not self.grouped
-                  and sum(bot.calculate_supply_cost(u.type_id) for u in army) >= config.CLEAR_SUPPLY)
+                  and sum(bot.calculate_supply_cost(u.type_id) for u in army) >= (config.BUNKER_SUPPLY if lone else config.CLEAR_SUPPLY))
         if not go:
             self.clearing = None
             return nobody
         armed = [s for s in bot.enemy_structures if s.type_id in ARMED and s.is_ready and s.distance_to(spot) < 14]
-        foes = [e for e in self.known_enemies() if e.tag not in raid.tags] + armed
+        known = self._on_their_way(self.known_enemies()) if lone else self.known_enemies()
+        foes = [e for e in known if e.tag not in raid.tags] + armed
         makers = sum(s.type_id in CLEAR_FIRST[2] and s.position.distance_to(spot) < 16
                      for s in bot.scouting.structures.values())
         if foes:
-            theirs = a._side(foes, list(army)).plus(BUNKER_DPS * sum(s.type_id == U.BUNKER for s in armed))
+            crew = 4.0
+            if lone:
+                crew = bunker_crew(bot.time, sum(s.type_id == U.BARRACKS for s in bot.scouting.structures.values()))
+            theirs = a._side(foes, list(army)).plus(crew * MARINE_DPS * sum(s.type_id == U.BUNKER for s in armed))
             ratio = ratio_at_proxy(a._side(list(army), foes), theirs, makers)
-            if ratio < (config.CLEAR_STOP if self.clearing else config.CLEAR_START):
+            if ratio < (config.CLEAR_STOP if self.clearing else config.BUNKER_START if lone else config.CLEAR_START):
                 if self.clearing:
                     log.info("[%s] rush: too many of them at %s (%.2f), back home", bot.time_formatted, spot.rounded, ratio)
                 self.clearing = None

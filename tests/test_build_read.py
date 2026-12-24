@@ -255,6 +255,35 @@ def test_hidden_production_is_a_proxy_and_does_not_make_their_main_look_normal()
     assert read_build(s).has(Signal.PROXY)
 
 
+def bunker(near=(U.BUNKER,), home=(U.BARRACKS,), alive=True):
+    """1:36 of the test match against BenBotBC: one barracks, no gas, no second base, and a Bunker beside our natural."""
+    beside = Counter(near) if alive else Counter()
+    return read_build(snap(time=96, bases=1, main_share_since=looked(0.9), natural_seen_at=90, first_seen={k: 82 for k in near},
+                           structures=Counter({U.COMMANDCENTER: 1}) + Counter(home) + beside, structures_near_us=beside))
+
+
+@pytest.mark.skipif(not (config.BUNKER_WATCH and config.HOLD_NATURAL), reason="switched off")
+def test_a_lone_bunker_is_no_hidden_army():
+    r = bunker()
+    assert r.has(Signal.BUNKER) and not r.has(Signal.PROXY)
+    assert not r.response.hold_natural and not r.response.drop_natural
+    killed = bunker(alive=False)
+    assert not killed.has(Signal.BUNKER) and not killed.has(Signal.PROXY)      # their main looks as empty as before, but we know why
+
+
+@pytest.mark.skipif(not (config.BUNKER_WATCH and config.HOLD_NATURAL), reason="switched off")
+def test_a_bunker_with_hidden_barracks_is_a_rush():
+    for r in (bunker(home=()), bunker(near=(U.BUNKER, U.BARRACKS))):
+        assert r.has(Signal.PROXY) and not r.has(Signal.BUNKER)
+        assert r.response.drop_natural
+
+
+def test_the_bunker_read_can_be_switched_off(monkeypatch):
+    monkeypatch.setattr(config, "BUNKER_WATCH", False)
+    r = bunker()
+    assert r.has(Signal.PROXY) and not r.has(Signal.BUNKER)
+
+
 def test_early_roaches_give_away_a_warren_we_never_saw():
     kw = dict(race="Zerg", bases=2)
     assert read_build(snap(time=205, first_seen={U.ROACH: 200}, **kw)).has(Signal.TIMING_ATTACK)
