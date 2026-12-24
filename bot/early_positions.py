@@ -245,6 +245,7 @@ class EarlyPositions:
     def __init__(self, bot: BulwarkBot) -> None:
         self.bot = bot
         self.enemy_dist: np.ndarray | None = None   # ground steps to the enemy start
+        self._enemy_walks: dict[int, float] = {}    # the same from each of our bases
         self.depth: np.ndarray | None = None        # steps behind the natural's opening
         self.middle: Point2 | None = None           # centre of the opening
         self.ramp: tuple[np.ndarray, Point2] | None = None    # the same two for the top of our ramp
@@ -307,7 +308,10 @@ class EarlyPositions:
         maps where our main lies behind a cliff facing the enemy (Torches, Persephone)."""
         if self.enemy_dist is None:
             return bases.closest_to(self.bot.scouting.enemy_main_guess)
-        distance = {b.tag: ground_distance(self.enemy_dist, b.position) for b in bases}
+        for b in bases:
+            if b.tag not in self._enemy_walks:
+                self._enemy_walks[b.tag] = ground_distance(self.enemy_dist, b.position)
+        distance = {b.tag: self._enemy_walks[b.tag] for b in bases}
         front = min(bases, key=lambda b: distance[b.tag])
         # Two bases can be equally far (Incorporeal): stay with one, or the army walks back and forth between them.
         if distance.get(self._front, math.inf) > distance[front.tag] + 3:

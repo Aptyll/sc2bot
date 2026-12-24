@@ -65,6 +65,8 @@ class Spies:
         self._prey: dict[int, int] = {}         # our unit -> the spy it shoots
         self._spot: dict[int, Point2] = {}      # our unit -> where it stands to do that
         self._planned: dict[int, float] = {}    # spy -> when we last looked who goes and where to
+        self._building: int | None = None       # the enemy building to kill next...
+        self._searched = -99.0                  # ...and when we chose it
         self.buildings = 0                      # squads sent to an enemy building, for the match tags
 
     def step(self, calm: bool) -> None:
@@ -96,20 +98,24 @@ class Spies:
         near = [e for e in bot.enemy_units.of_type(SPIES) if e.is_visible and e.can_be_attacked
                 and ours.closest_distance_to(e) < config.SPY_NEAR and not self._guarded(e.position)]
         near = sorted(near, key=halls.closest_distance_to)[:config.SPY_AT_ONCE]
-        return self._intruder() + near
+        building = next((s for s in bot.enemy_structures if s.tag == self._building), None)
+        if bot.time - self._searched >= config.INTRUDER_SEARCH_EVERY or building is None and self._building is not None:
+            self._searched, building = bot.time, self._intruder()
+            self._building = building.tag if building is not None else None
+        return near if building is None else [building, *near]
 
     def _guarded(self, at: Point2, may_be: float = 0.0) -> bool:
         """Armed enemies there, worth more than this. Workers don't count."""
         near = [e for e in self.army._enemies_around(at, config.SPY_CLEAR) if e.type_id not in WORKERS]
         return bool(near) and self.army.value(near) > may_be
 
-    def _intruder(self) -> list[Unit]:
+    def _intruder(self) -> Unit | None:
         """The enemy building on our side to kill next: anything beside our buildings, and a base closer to ours than to theirs.
 
         One we only remember counts too: somebody has to go and look."""
         bot, ours, halls = self.bot, self.bot.structures, self.bot.townhalls
         if not config.INTRUDERS or bot.time < config.CLEAR_UNTIL:
-            return []
+            return None
         shots = bot.enemy_structures.of_type(SHOOTS)
         bases = [s for s in bot.enemy_structures if s.type_id in HALLS]
         homes = [*(b.position for b in bases), *bot.enemy_start_locations]
@@ -124,7 +130,7 @@ class Spies:
                  and (ours.closest_distance_to(s) < config.SPY_NEAR and not self._guarded(s.position)
                       or hidden_base(s) and not self._guarded(s.position, config.INTRUDER_BASE_GUARD))]
         on_it = set(self._prey.values())
-        return sorted(found, key=lambda s: (s.tag not in on_it, halls.closest_distance_to(s)))[:1]
+        return min(found, key=lambda s: (s.tag not in on_it, halls.closest_distance_to(s)), default=None)
 
     def _plan(self, spy: Unit, stalkers: list[Unit]) -> None:
         """Who goes, and where each of them stands to shoot: the way counts on foot, not across a cliff."""
