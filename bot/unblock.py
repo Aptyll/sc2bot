@@ -7,7 +7,8 @@ at 6:00. An SCV that just stood there held it back for more than two minutes.
 
 Every second without that nexus costs us about ten minerals. Eight probes kill a pylon in 12 seconds, three kill a worker in four.
 They leave it alone when an enemy that can fight is near, or a finished cannon, bunker or spine crawler: bot/rush.py takes over.
-In a cannon rush bot/cannon_watch.py goes for all buildings beside us, unless probes are already at the one on the spot.
+In a cannon rush bot/cannon_watch.py goes for all buildings beside us, unless probes are already at the one on the spot. The worker that
+places them runs around there all the time, so it only matters once we have the money for the nexus.
 """
 
 from __future__ import annotations
@@ -95,7 +96,8 @@ class Unblock:
         self._cannon_rush = bot.army.rush.cannons.rushed and not self.team
         if not self._cannon_rush:
             self._buildings = [s for s in bot.enemy_structures if not s.is_flying and overlaps(spot, s.position, s.footprint_radius or 1.0)]
-        self._worker = self._standing(spot)
+        if not self._cannon_rush or bot.macro.saving_for is U.NEXUS and bot.minerals >= config.UNBLOCK_RUSH_BANK:
+            self._worker = self._standing(spot)
         self.clearing = bool(self._buildings or self._worker)
 
     def _too_dangerous(self, spot: Point2) -> bool:

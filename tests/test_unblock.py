@@ -70,7 +70,7 @@ def game(structures=(), units=(), time=70.0, probes=19, covered=False, grouped=F
                       cannons=NS(rushed=cannon_rush)),
               enemy_fighters=lambda: fighters, units=lambda: [], detached={})
     bot = NS(time=time, time_formatted="", natural=SPOT, workers=workers, reserved_workers=set(), army=army,
-             enemy_structures=Things(structures), enemy_units=Things(units),
+             enemy_structures=Things(structures), enemy_units=Things(units), minerals=350, macro=NS(saving_for=None),
              townhalls=Things(thing(700 + i, U.NEXUS, *at) for i, at in enumerate(halls)),
              game_data=NS(units={t.value: NS(cost=NS(time=s * 22.4)) for t, s in ((U.PYLON, 18), (U.HATCHERY, 71))}))
     return bot, Unblock(bot)
@@ -140,7 +140,11 @@ def test_in_a_cannon_rush_the_pylon_is_left_to_cannon_watch_unless_they_are_at_i
     look_and_step(bot, unblock)
     assert not unblock.team and not unblock.handles(Point2((50.0, 50.0)))
     look_and_step(bot, unblock, 1.1)
-    assert len(unblock.team) == config.UNBLOCK_ON_WORKER        # the worker on the spot is still theirs
+    assert not unblock.team                                     # the worker that places cannons runs around there all the time
+    bot.macro.saving_for = U.NEXUS
+    look_and_step(bot, unblock, 0.5)
+    look_and_step(bot, unblock, 1.1)
+    assert len(unblock.team) == config.UNBLOCK_ON_WORKER
     bot, unblock = game([pylon()])
     look_and_step(bot, unblock)
     bot.army.rush.cannons.rushed = True                         # our scout has seen a forge
