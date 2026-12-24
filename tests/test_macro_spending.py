@@ -165,6 +165,31 @@ def test_units_first_while_we_are_being_beaten():
     assert not spender(config.UNITS_FIRST_BANK + 1, beaten=True).units_first()  # every gateway is busy anyway
 
 
+def test_no_nexus_from_the_money_for_the_next_units():
+    def wanted(minerals, beaten):
+        m = spender(minerals, beaten=beaten)
+        m.count = lambda t: 3
+        m.rebuilding = m.losing_early = lambda: False
+        m.bot.army.giving_ground, m.bot.army.army_supply = False, lambda: 50
+        m.bot.already_pending = m.bot.worker_en_route_to_build = lambda t: 0
+        m.bot.townhalls = SimpleNamespace(amount=3)
+        m.bot.economy = SimpleNamespace(workers_total=lambda: 60)
+        return m.want_nexus()
+    assert wanted(450, beaten=False)
+    assert not wanted(config.UNITS_FIRST_BANK + 50, beaten=True)   # it was ordered and taken back twice a second
+    assert wanted(config.NEXUS_WHILE_LOSING, beaten=True)
+
+
+def test_a_probe_we_call_back_is_no_failed_try():
+    m = macro()
+    m._base_tries, m._base_paused = {}, {}
+    spot = Point2((80.5, 20.5))
+    for _ in range(3 * config.BASE_SPOT_TRIES):
+        m._note_base_try(spot)
+        m._forget_base_try(Point2((80.5, 20.5)))
+    assert not m._base_paused
+
+
 def test_the_next_probe_never_waits_when_few_are_left():
     assert not spender(100, probes=30).last_probes()
     assert spender(100, probes=config.LAST_PROBES - 1).last_probes()

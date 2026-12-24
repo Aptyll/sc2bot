@@ -157,11 +157,15 @@ class Macro:
         bot = self.bot
         return bot.time < 6 * 60 and (bot.scouting.read.response.rushed or bot.time - bot.army.outmatched_at < 20)
 
-    def units_first(self) -> bool:
-        """Our army is being beaten right now: the money goes into units before bases, tech, upgrades and more probes."""
+    def losing(self) -> bool:
+        """Our army is being beaten right now, or the attack on our bases is bigger than it."""
         bot = self.bot
-        losing = bot.army.beaten or bot.time - bot.army.outmatched_at < config.BEATEN_SECONDS
-        return config.UNITS_FIRST and losing and bot.minerals < config.UNITS_FIRST_BANK
+        return config.UNITS_FIRST and (bot.army.beaten or bot.time - bot.army.outmatched_at < config.BEATEN_SECONDS)
+
+    def units_first(self) -> bool:
+        """The money goes into units before bases, tech, upgrades and more probes. With a little more than that banked
+        every gateway is busy, and small things may be bought again."""
+        return self.losing() and self.bot.minerals < config.UNITS_FIRST_BANK
 
     def last_probes(self) -> bool:
         """So few probes left that the next one must not wait. In one ladder game the last one died with 30 minerals
@@ -498,6 +502,10 @@ class Macro:
         # Being beaten at home: units first. In restaged ladder losses we kept re-buying a nexus while it burned.
         if self.bases >= 2 and (bot.army.giving_ground or self.losing_early()):
             return False
+        # Not from the money for the next round of units. At 500 banked we ordered a nexus, had 100 left, took it back for
+        # the units, had 500 again and ordered the next one, twice a second.
+        if self.losing() and bot.minerals < config.NEXUS_WHILE_LOSING:
+            return False
         if bot.already_pending(U.NEXUS) or bot.worker_en_route_to_build(U.NEXUS):
             return False
         if n == 1:
@@ -551,6 +559,7 @@ class Macro:
         if self.units_first():
             for w in bot.workers.filter(lambda w: w.orders and w.orders[0].ability.id == AbilityId.PROTOSSBUILD_NEXUS):
                 w.stop()  # the nexus was paid for when the probe set out: this gives the 400 back
+                self._forget_base_try(w.order_target)
             # Only what makes units sooner: another gateway, when all of them are busy and there is money for both.
             building = self.count(U.GATEWAY) - bot.structures({U.GATEWAY, U.WARPGATE}).ready.amount
             if (not bot.army.waiting_production and bot.minerals >= 250 + 150 * building
@@ -985,6 +994,13 @@ class Macro:
                      self.bot.time_formatted, spot, len(tries))
             tries = []
         self._base_tries[spot] = tries
+
+    def _forget_base_try(self, target: Point2 | int | None) -> None:
+        """We called that probe back ourselves: nothing is wrong with the spot."""
+        if isinstance(target, Point2):
+            for spot, tries in self._base_tries.items():
+                if tries and spot.distance_to(target) < 2:
+                    tries.pop()
 
     # ----------------------------------------------------------------- wall --
     WALL_TYPES = (U.GATEWAY, U.FORGE)

@@ -68,6 +68,7 @@ PROBES_BEFORE_NEXUS = 50
 # In three ladder losses only 15 to 37% of our minerals went into units while the army died.
 UNITS_FIRST = _flag("BULWARK_UNITS_FIRST", True)
 UNITS_FIRST_BANK = 500            # with more than this banked every gateway is busy anyway
+NEXUS_WHILE_LOSING = 1500         # a nexus is a whole round of warp-ins: only with this much
 BEATEN_WINDOW = 20.0              # seconds: over this time...
 BEATEN_SHARE = 0.2                # ...we lost this share of the army...
 BEATEN_MIN_LOSS = 300             # ...at least this much, and more than we killed
