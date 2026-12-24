@@ -9,7 +9,7 @@ Static site for GitHub Pages. No build step.
 | `index.html` | What this is, the story with the rating chart, how it plays, how it was made |
 | `results.html` | Ladder record, the ten best bots, what a loss looks like, what is unproven |
 | `ideas.html` | Theories about the game and what happened, from `data/ideas.js` |
-| `strategy.html` | The plan in pictures. Update it when the design changes |
+| `strategy.html` | The plan, as one real match from `data/match.js`. Update it when the design changes |
 | `notebook.html` | Annotated clips and pictures from `data/annotations.js` |
 | `words.html` | StarCraft II in a minute, and every game word, from `data/glossary.js` |
 | `download.html` | Download and play |
