@@ -60,6 +60,10 @@ class Macro:
         self._wall_pylon_ordered = -99.0
         self._wall_failures = 0
         self._wall_slot_ordered: dict[tuple[float, float], float] = {}
+        # Nexus spots that do not work. All keyed by the spot.
+        self._base_blocked: dict[Point2, tuple[float, float]] = {}   # refused by the game since, last refused
+        self._base_tries: dict[Point2, list[float]] = {}             # when we sent a probe there
+        self._base_paused: dict[Point2, float] = {}                  # left alone until
 
     # ------------------------------------------------------------- helpers --
     @property
@@ -458,10 +462,13 @@ class Macro:
             self.saving_for = Up.BLINKTECH
             return False
         if self.want_nexus():
-            if bot.can_afford(U.NEXUS):
-                return await self.expand()
-            self.saving_for = U.NEXUS
-            return True
+            spot, free = await self.next_base_spot()
+            if spot is not None and not (free and bot.can_afford(U.NEXUS)):
+                self.saving_for = U.NEXUS
+                return True
+            if spot is not None and self.expand(spot):
+                return True
+            # Nowhere to put one right now: nothing else may wait for it, and no money is held back.
         if await self.wall_pylon():
             return True
         if await self.assimilators():
@@ -664,17 +671,62 @@ class Macro:
                 return True
         return False
 
-    async def expand(self) -> bool:
+    def expand(self, spot: Point2) -> bool:
+        """Send a probe to build the next nexus."""
         bot = self.bot
-        loc = bot.third_base.next_base() or await bot.get_next_expansion()
-        if loc is None:
-            return False
-        worker = bot.economy.pick_worker(loc)
+        worker = bot.economy.pick_worker(spot)
         if worker is None:
             return False
-        worker.build(U.NEXUS, loc)
+        worker.build(U.NEXUS, spot)
+        self._note_base_try(spot)
         log.info("[%s] expanding (base %d)", bot.time_formatted, self.bases + 1)
         return True
+
+    async def next_base_spot(self) -> tuple[Point2 | None, bool]:
+        """Where the next nexus goes, and whether the game lets us build there right now.
+
+        The planned third base, else the closest free one on foot. In 9 of 63 ladder games that spot was wrong or
+        blocked (creep, a hatchery, a burrowed zergling). The same nexus was ordered up to 1,254 times, for minutes,
+        and nothing else got built. So a spot that stays blocked is skipped.
+        """
+        bot = self.bot
+        spots = [p for p in bot.expansion_locations_list if not bot.townhalls.closer_than(bot.EXPANSION_GAP_THRESHOLD, p)]
+        on_foot = await bot.client.query_pathings([[bot.start_location, p] for p in spots]) if spots else []
+        order = [p for d, p in sorted(zip(on_foot, spots), key=lambda pair: pair[0]) if d > 0]
+        if self.bases < 2 and bot.time < config.NATURAL_ONLY_UNTIL:
+            order = order[:1]  # early on a blocked natural is worth the wait, a far away base is not worth the walk
+        planned = bot.third_base.next_base()
+        if planned is not None:
+            order.insert(0, planned)
+        for spot in order:
+            if self._base_paused.get(spot, 0.0) > bot.time:
+                continue
+            if await bot.can_place_single(U.NEXUS, spot):  # our own units standing there are no problem
+                return spot, True
+            # An enemy walking across is gone in a moment. A building is not.
+            if not bot.enemy_structures.closer_than(8, spot) and self._blocked_for(spot) < config.BASE_BLOCKED_PATIENCE:
+                return spot, False
+        return None, False
+
+    def _blocked_for(self, spot: Point2) -> float:
+        """How many seconds the game has refused this spot without a break."""
+        now = self.bot.time
+        since, last = self._base_blocked.get(spot, (now, now))
+        if now - last > 5:
+            since = now
+        self._base_blocked[spot] = (since, now)
+        return now - since
+
+    def _note_base_try(self, spot: Point2) -> None:
+        """What we cannot see blocks a spot too: the probe walks there, the order vanishes, and we send it again."""
+        now = self.bot.time
+        tries = [t for t in self._base_tries.get(spot, []) if now - t < config.BASE_SPOT_WINDOW] + [now]
+        if len(tries) >= config.BASE_SPOT_TRIES:
+            self._base_paused[spot] = now + config.BASE_SPOT_PAUSE
+            log.info("[%s] base spot %s: %d probes sent, taking another base if this one fails too",
+                     self.bot.time_formatted, spot, len(tries))
+            tries = []
+        self._base_tries[spot] = tries
 
     # ----------------------------------------------------------------- wall --
     WALL_TYPES = (U.GATEWAY, U.FORGE)
