@@ -234,6 +234,11 @@ What helped, one after the other:
    at 9:00 we had 9% less army. Scouts now fly through fire to such a place (a hallucination lives 43 seconds anyway), and the first one
    looks at 4:05, just before the size of their army can start the alarm. Three quiet games with that: no alarm at all in one, 28 and 33
    seconds in the others, our third nexus 40 to 65 seconds after theirs.
+7. **The weaker we were, the longer we kept the nexus.** Cancelling it was a part of the building plan for such an attack, and that plan
+   stops while units come first (`Macro.units_first`, on when the army we know of is much bigger than ours). On Acropolis the third nexus
+   was begun at 3:56, the alarm came at 4:08 with 825 of ours against about 2,342, and the nexus stayed. At 5:08 our army stood between
+   the two bases, was cut off from the second one, and the game was lost at 7:02 (2,200 killed, 7,475 lost). Now it is cancelled either
+   way. The same attack again: cancelled at 4:12, met in front of the second base, won at 7:14 (8,450 killed, 2,050 lost). One game each.
 
 One game each, our army against theirs at 7:00, and what we had killed and lost by then:
 

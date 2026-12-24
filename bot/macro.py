@@ -1238,6 +1238,8 @@ class Macro:
                         or t > config.ANYWHERE_FROM and await self.build_anywhere(U.CYBERNETICSCORE))
             self.saving_for = U.CYBERNETICSCORE
             return True
+        if self.holding():
+            self._drop_third()
         if self.units_first() or bot.army.rush.imminent:
             for w in bot.workers.filter(lambda w: w.orders and w.orders[0].ability.id == AbilityId.PROTOSSBUILD_NEXUS):
                 w.stop()  # the nexus was paid for when the probe set out: this gives the 400 back
@@ -1412,7 +1414,6 @@ class Macro:
     async def _build_to_hold(self) -> bool:
         """An attack from two bases is coming (holding): gateways, a robotics facility, gas for both, and nothing else."""
         bot = self.bot
-        self._drop_third()
         gates = self.count(U.GATEWAY)
         building = gates - bot.structures({U.GATEWAY, U.WARPGATE}).ready.amount
         enough = config.TWO_GATES_BESIDE_BASE if self.two_gates.above and bot.townhalls.ready.amount < 2 else config.PVP_HOLD_GATES
@@ -1437,7 +1438,10 @@ class Macro:
 
         In a practice game it was paid for 12 s before, and 1,900 of ours met 3,150 in the open between the two bases. Not when only the
         size of their army speaks for an attack, and not in the first seconds: in two quiet games our scouts then saw their third base, the
-        alarm was over after 4 and 25 s, and our nexus was gone."""
+        alarm was over after 4 and 25 s, and our nexus was gone.
+
+        Asked before units_first(): the weaker we are, the more it matters. It used to be a part of the plan below, which stops while
+        units come first. So with 825 of ours against 2,342 the nexus stayed, and the game was lost at 7:02."""
         from bot.build_read import Signal
 
         bot = self.bot
