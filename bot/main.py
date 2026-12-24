@@ -267,6 +267,7 @@ class BulwarkBot(BotAI):
         self.army.on_unit_destroyed(unit_tag)
         self.economy.on_unit_destroyed(unit_tag)
         self.scouting.on_unit_destroyed(unit_tag)
+        self.safety.on_unit_destroyed(unit_tag)
         self.recon.on_unit_destroyed(unit_tag)
         self.prism.on_unit_destroyed(unit_tag)
 

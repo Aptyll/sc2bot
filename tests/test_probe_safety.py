@@ -9,7 +9,16 @@ from sc2.position import Point2
 
 from bot import config
 from bot.economy import Economy
-from bot.probe_safety import GAME_SPEED, PROBE_HP, bases_to_close, leave_cost, raid_cost, shelter_seconds, weapon_dps
+from bot.probe_safety import (
+    GAME_SPEED,
+    PROBE_HP,
+    bases_to_close,
+    leave_cost,
+    seconds_to_win,
+    shelter_seconds,
+    stay_cost,
+    weapon_dps,
+)
 
 MAIN, NATURAL, THIRD = 1, 2, 3
 WALK = 10.0
@@ -38,34 +47,58 @@ def test_weapon_dps_counts_the_bonus_against_light_units():
     assert weapon_dps([]) == 0
 
 
-def leaves(hidden=0.0, seen=0.0, crew=20, ratio=0.0, clear=math.inf, chased=False):
-    return raid_cost(seen, hidden, ratio, clear) > leave_cost(crew, WALK, hidden + seen, chased)
+def leaves(rate, crew=20, seconds=config.RAID_SECONDS, fast=0.0, chased=False):
+    return stay_cost(crew, rate, seconds) > leave_cost(crew, rate, fast, seconds, WALK, chased)
+
+
+STALKER = (13 / 1.34, 160.0)      # dps against light units, hp
+
+
+def stalkers(n, arrives):
+    return [(arrives, *STALKER)] * n
 
 
 def test_a_banshee_nobody_can_see_is_worth_leaving_for():
     # The game this was built for: 28 probes in 52 s, with eight stalkers standing next to it.
-    assert leaves(hidden=BANSHEE, crew=22)
+    assert leaves(BANSHEE, crew=22)
 
 
 def test_a_banshee_our_stalkers_can_shoot_is_not():
-    assert not leaves(seen=BANSHEE, crew=16, ratio=5.0, clear=140 / (8 * 9.7))
+    assert not leaves(BANSHEE, crew=16, seconds=seconds_to_win(stalkers(8, 1.0), 27, 140))
 
 
 def test_when_one_banshee_follows_a_big_crowd_they_stay_put():
-    assert not leaves(hidden=BANSHEE, crew=40, chased=True)
+    assert not leaves(BANSHEE, crew=40, chased=True)
 
 
 def test_from_a_drop_they_run_twice():
-    assert leaves(seen=8 * MARINE, crew=20)
-    assert leaves(seen=8 * MARINE, crew=40, chased=True)
+    assert leaves(8 * MARINE)
+    assert leaves(8 * MARINE, crew=40, chased=True)
+
+
+def test_from_hellions_next_to_our_army_they_do_not_run():
+    # Four hellions killed 16 probes that ran away from our stalkers in a staged raid, and 3 that stayed.
+    rate = 4 * 20 * config.PROBE_WORTH / PROBE_HP
+    seconds = seconds_to_win(stalkers(8, 2.0), 4 * 5.0, 4 * 90)
+    assert seconds < 5
+    assert not leaves(rate, crew=18, seconds=seconds, fast=1.0)
 
 
 def test_one_reaper_is_below_the_bar_for_stopping_a_base():
     assert REAPER < config.RAID_MIN_RATE < 2 * REAPER
 
 
-def test_a_losing_fight_counts_as_no_defence():
-    assert raid_cost(100, 0, ratio=0.9, clear_seconds=2) == raid_cost(100, 0, ratio=0.0, clear_seconds=math.inf)
+def test_the_raid_lasts_until_enough_of_our_units_have_arrived():
+    enemy = (8 * 9.8, 8 * 45)
+    assert seconds_to_win(stalkers(2, 1.0), *enemy) == math.inf              # two stalkers lose to eight marines
+    late = seconds_to_win(stalkers(2, 1.0) + stalkers(6, 8.0), *enemy)
+    assert 8 < late < 12
+    assert seconds_to_win(stalkers(8, 1.0), *enemy) < late
+    assert seconds_to_win([], *enemy) == math.inf
+
+
+def test_a_raid_cannot_cost_more_than_the_probes_that_are_there():
+    assert stay_cost(10, 5000, 20) == 10 * config.PROBE_WORTH
 
 
 def test_a_dangerous_base_closes_and_the_quiet_one_stays_open():
@@ -100,6 +133,7 @@ def test_shelter_is_the_near_base_unless_it_is_packed_or_raiders_are_on_the_road
     assert near < far
     assert shelter_seconds(40, 6.0, False) > far
     assert shelter_seconds(40, 2.0, True) > far
+    assert shelter_seconds(60, 2.0, False, guarded=True) < shelter_seconds(50, 2.0, False)
 
 
 # ------------------------------------------------------------------ the economy carries it out --
