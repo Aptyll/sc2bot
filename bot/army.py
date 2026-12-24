@@ -1797,6 +1797,8 @@ class Army:
         for t, count in config.SENTRY_SCHEDULE:
             if bot.time >= t:
                 n = count
+        if config.SECOND_SENTRY and n == 1 and bot.time >= config.SECOND_SENTRY_FROM and bot.vespene >= config.SECOND_SENTRY_GAS:
+            n = 2
         if bot.time < config.EARLY_ZEALOT_UNTIL and bot.macro.under_threat():
             # A rush is coming: units that shoot first, then one sentry for every three of them.
             return min(n, self.units().exclude_type(U.SENTRY).amount // 3)
