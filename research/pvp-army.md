@@ -97,6 +97,19 @@ when more than 400 minerals are left over. The same game with the fix (one game 
 | before | 22,025 | 21,350 | 2,667 |
 | after | 38,350 | 14,275 | 8,393 |
 
+## Joined with the other changes of the same night
+
+Quick full games of the joined version against the built-in AI, one each:
+
+- When scouting reads an early timing attack, gateways come first and the robotics facility waits. It came at 5:09
+  (Persephone) and 6:22 (Ultralove) instead of 3:50. We had 0 to 2 immortals at 8:00 instead of 3 to 5, and 5 to 8 at
+  10:00. The army as a whole was bigger from 5:00 to 7:00, so this stays.
+- While units come first the warpgates took all the money, and the robotics facility stood idle for 38 s at 6:16. The
+  next immortal now gets its money before that. It does not when no gas is coming in or the facility has no power: then
+  nothing would ever have been built again.
+- Against a Stargate opponent (Pylon) it switched to stalkers, archons and 2 immortals at 4:26 and won at 14:54 with 39,715
+  killed for 6,800 lost.
+
 ## Tried and dropped
 
 - Charging zealots with immortals and hardly any stalkers from the first minutes on: lost to the built-in AI at 12:29,

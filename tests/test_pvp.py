@@ -174,9 +174,10 @@ def test_zealots_when_the_gas_is_held_back():
     assert next_unit(6000, 80) == U.ZEALOT
 
 
-def robotics(progress=None, gas=300, gas_income=700, losing_early=False, supply_left=20):
+def robotics(progress=None, gas=300, gas_income=700, losing_early=False, supply_left=20, powered=True):
     """A Macro against Protoss with one robotics facility: idle, or this far with its unit."""
-    robo = SimpleNamespace(is_idle=progress is None, orders=[] if progress is None else [SimpleNamespace(progress=progress)])
+    robo = SimpleNamespace(is_idle=progress is None, orders=[] if progress is None else [SimpleNamespace(progress=progress)],
+                           is_powered=powered)
     m = Macro.__new__(Macro)
     m.losing_early, m.robo_unit_wanted = lambda: losing_early, lambda: U.IMMORTAL
     m.bot = SimpleNamespace(
@@ -193,6 +194,8 @@ def test_the_money_for_the_next_immortal_comes_first():
     assert not robotics(losing_early=True).immortal_due()
     assert robotics(gas=20).immortal_due()                      # a few seconds
     assert not robotics(gas=20, gas_income=0).immortal_due()    # would stop all building for good
+    assert not robotics(powered=False).immortal_due()           # its pylon is gone, the same
+    assert not robotics(progress=0.8, powered=False).immortal_due()
 
 
 def test_the_next_immortal_comes_before_two_more_stalkers():
@@ -206,7 +209,7 @@ def test_the_next_immortal_comes_before_two_more_stalkers():
     m.count = lambda t: 8
     m.bot.time, m.bot.minerals, m.bot.supply_used = 380, 120, 110
     m.bot.workers = SimpleNamespace(filter=lambda f: [])
-    m.bot.structures = lambda t: SimpleNamespace(ready=[SimpleNamespace(is_idle=True, orders=[])])
+    m.bot.structures = lambda t: SimpleNamespace(ready=[SimpleNamespace(is_idle=True, is_powered=True, orders=[])])
     m.bot.units, m.bot.already_pending = lambda t: [1], lambda t: 0
     m.bot.army = SimpleNamespace(rush=SimpleNamespace(imminent=False, proxied=False, units_first=lambda: None))
     m.bot.scouting = SimpleNamespace(read=SimpleNamespace(response=SimpleNamespace(rushed=False)))
