@@ -38,8 +38,6 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 ROLE = "strike"
-# Pressing a lead takes everyone, also the slow and the short-ranged ones: they soak up shots and cast shields.
-PRESS_TYPES = {U.STALKER, U.IMMORTAL, U.COLOSSUS, U.ARCHON, U.ZEALOT, U.SENTRY, U.HIGHTEMPLAR}
 SUPPORT = {U.SENTRY, U.HIGHTEMPLAR}
 # Shoots at ground units: counted as part of the defence of a base.
 STATIC_GROUND = {U.PHOTONCANNON, U.BUNKER, U.SPINECRAWLER, U.PLANETARYFORTRESS}
@@ -153,7 +151,8 @@ class Strike:
 
     def _striker_types(self) -> set[U]:
         if self.pressing:
-            return set(PRESS_TYPES)
+            # Everyone, also the slow and the short-ranged ones: they soak up shots and cast shields.
+            return {u.type_id for u in self.army.units()}
         types = {U.STALKER, U.IMMORTAL, U.COLOSSUS}
         if Up.CHARGE in self.bot.state.upgrades:
             types.add(U.ZEALOT)     # without Charge they never reach anything
