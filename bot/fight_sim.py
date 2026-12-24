@@ -182,7 +182,7 @@ def _move(x: _Side, y: _Side, walkable: np.ndarray | None) -> None:
             sx, sy = (way[n, 0] * c - way[n, 1] * s) * stride[n], (way[n, 0] * s + way[n, 1] * c) * stride[n]
             px, py = x.pos[i, 0] + sx, x.pos[i, 1] + sy
             if not x.flying[i]:
-                if walkable is not None and not (_open(walkable, px, py) and _open(walkable, px - sx / 2, py - sy / 2)):
+                if walkable is not None and not (is_open(walkable, px, py) and is_open(walkable, px - sx / 2, py - sy / 2)):
                     continue
                 blocked = (np.abs(x.pos[:, 0] - px) < 1.6) & solid
                 blocked[i] = False
@@ -194,6 +194,6 @@ def _move(x: _Side, y: _Side, walkable: np.ndarray | None) -> None:
             break
 
 
-def _open(grid: np.ndarray, x: float, y: float) -> bool:
+def is_open(grid: np.ndarray, x: float, y: float) -> bool:
     h, w = grid.shape
     return 0 <= x < w and 0 <= y < h and bool(grid[int(y), int(x)])

@@ -183,7 +183,7 @@ class Army:
         for u in fighters:
             if u.type_id not in WORKERS:
                 self._seen[u.tag] = (u, now)
-        for tag in [t for t, (_, at) in self._seen.items() if now - at > 40]:
+        for tag in [t for t, (_, at) in self._seen.items() if now - at > max(40.0, config.JUDGE_REMEMBER)]:
             del self._seen[tag]
 
     def _enemies_around(self, where: Point2, radius: float = 20.0, memory: float | None = None) -> list[Unit]:

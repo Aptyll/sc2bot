@@ -154,6 +154,22 @@ def test_the_head_of_a_long_column_waits_for_the_rest():
     assert judge.look("army", head).way is Way.LEAVE        # nobody to wait for
 
 
+def test_their_units_out_of_sight_count_if_they_could_be_here():
+    ours, head, rest = crowd(16, 40, 40, True), crowd(5, 54, 40, False, 100), crowd(20, 110, 40, False, 200)
+    judge, bot = judge_with(ours, head)
+    assert judge.look("army", ours).way is Way.CLOSE_IN
+    # Twenty more were 60 away 20 seconds ago: they had the time to come.
+    judge, bot = judge_with(ours, head)
+    judge.army._seen |= {u.tag: (u, bot.time - 20) for u in rest}
+    assert judge.look("army", ours).way is Way.LEAVE
+    assert not judge.worth("army", ours, Point2((54, 40)))
+    # We look at them right now, still 60 away: not in this fight. Or it was too long ago.
+    for age in (0, 130):
+        judge, bot = judge_with(ours, head)
+        judge.army._seen |= {u.tag: (u, bot.time - age) for u in rest}
+        assert judge.look("army", ours).way is Way.CLOSE_IN
+
+
 def test_a_zergling_or_two_are_not_worth_a_decision():
     ours, one = crowd(20, 40, 40, True), crowd(1, 52, 40, False, 100)
     judge, _ = judge_with(ours, one)

@@ -27,7 +27,7 @@ from sc2.unit import Unit
 from sc2.units import Units
 
 from bot import config
-from bot.fight_sim import Fighter, Forecast, simulate
+from bot.fight_sim import Fighter, Forecast, is_open, simulate
 
 if TYPE_CHECKING:
     from bot.army import Army
@@ -144,13 +144,14 @@ class Judge:
         return cost.minerals + cost.vespene
 
     def forecast(self, ours: list[Unit], theirs: list[Unit], seconds: float | None = None,
-                 late: list[Unit] | None = None) -> Forecast:
+                 late: list[Unit] | None = None, unseen: list[Unit] | None = None) -> Forecast:
         """What a fight to the end would cost each side if both walk at each other from where they stand now.
-        late: more of ours that are still far away, counted as if they stood right behind the others."""
-        late = late or []
-        front = Point2.center([u.position for u in ours])
-        back = front.towards(Point2.center([u.position for u in theirs]), -1) - front     # one step away from them
-        ours = ours + late
+        late: more of ours that are still far away. unseen: more of theirs that must be somewhere near. Both count as if
+        they stood right behind the others."""
+        late, unseen = late or [], unseen or []
+        front, their_front = (Point2.center([u.position for u in side]) for side in (ours, theirs))
+        back = front.towards(their_front, -1) - front     # one step away from them
+        ours, theirs = ours + late, theirs + unseen
         sample = {u.type_id: u for u in ours + theirs}
         charge = Up.CHARGE in self.bot.state.upgrades
         spells: dict[str, tuple] = {}
@@ -168,9 +169,8 @@ class Judge:
                 if spell is not None:
                     spells[row.kind] = spell
             rows.append(out)
-        for i, row in enumerate(rows[0][len(ours) - len(late):]):
-            deep, side = 5.0 + 1.3 * (i // 8), 1.3 * (i % 8 - 3.5)
-            row.x, row.y = front.x + back.x * deep - back.y * side, front.y + back.y * deep + back.x * side
+        self._line_up_behind(rows[0], len(late), front, (back.x, back.y))
+        self._line_up_behind(rows[1], len(unseen), their_front, (-back.x, -back.y))
         mine = {id(r) for r in rows[0]}
 
         def damage(a: Fighter, b: Fighter) -> float:
@@ -184,6 +184,15 @@ class Judge:
 
         return simulate(rows[0], rows[1], damage, self.walkable, seconds or config.JUDGE_SECONDS)
 
+    def _line_up_behind(self, rows: list[Fighter], n: int, front: Point2, back: tuple[float, float]) -> None:
+        """Put the last n of these behind the others, 8 in a line."""
+        others = rows[:len(rows) - n]
+        for i, row in enumerate(rows[len(others):]):
+            deep, side = 5.0 + 1.3 * (i // 8), 1.3 * (i % 8 - 3.5)
+            row.x, row.y = front.x + back[0] * deep - back[1] * side, front.y + back[1] * deep + back[0] * side
+            if not is_open(self.walkable, row.x, row.y):
+                row.x, row.y = others[i % len(others)].x, others[i % len(others)].y
+
     # ----------------------------------------------------------- the decision --
     def worth(self, name: str, group: Units, where: Point2) -> bool:
         """Should `group` walk over to `where` and fight what is there? Counts the walk: who is far away arrives late."""
@@ -194,9 +203,11 @@ class Judge:
         theirs = self.enemies(where)
         if not theirs or not group:
             return True
-        f = self.forecast(list(group), theirs, config.JUDGE_SECONDS + 10)
+        unseen = self.unseen(where, theirs)
+        f = self.forecast(list(group), theirs, config.JUDGE_SECONDS + 10, unseen=unseen)
         fresh = now - at < config.JUDGE_FORGET and spot.distance_to(where) < 20
-        said = f.score + config.JUDGE_DISTANCE * self._short_ranged(theirs) >= (config.JUDGE_STAY if said and fresh else config.JUDGE_GO)
+        short = self._short_ranged(theirs + unseen)
+        said = f.score + config.JUDGE_DISTANCE * short >= (config.JUDGE_STAY if said and fresh else config.JUDGE_GO)
         self._worth[name] = (said, now, where)
         return said
 
@@ -228,14 +239,15 @@ class Judge:
         if (sum(self._value(e) for e in theirs) < config.JUDGE_TRIVIAL * sum(g.values[u.tag] for u in ours)
                 and max(e.ground_range for e in theirs) < 7 and not any(e.type_id in SPELLS or e.type_id in UNPACKS for e in theirs)):
             return None     # a zergling or two: no reason to run out after them, there may be more behind
-        f = self.forecast(ours, theirs)
+        unseen = self.unseen(where, theirs)
+        f = self.forecast(ours, theirs, unseen=unseen)
         before = g.verdict.way if g.verdict is not None else None
         stay = config.JUDGE_GO if before in (None, Way.LEAVE) else config.JUDGE_STAY
         if self.bot.supply_used >= 180 and self.bot.minerals >= config.STRIKE_RICH_BANK:
             stay -= config.JUDGE_RICH      # we rebuild what we lose
         # Zerglings, roaches and ultralisks pay for every step back we take while reloading, and they run down whoever
         # leaves: keeping the distance is worth more against them than the simulation knows.
-        short = self._short_ranged(theirs)
+        short = self._short_ranged(theirs + unseen)
         at_distance = f.score + config.JUDGE_DISTANCE * short
         close_in = (config.JUDGE_CLOSE_IN + config.JUDGE_CLOSE_IN_SHORT * short
                     - (config.JUDGE_CLOSE_IN_KEEP if before is Way.CLOSE_IN else 0.0))
@@ -246,13 +258,14 @@ class Judge:
             g.wrong_at = now
         if now - g.wrong_at < config.JUDGE_LEAVE_SECONDS:
             way = Way.LEAVE
-        elif way is Way.LEAVE and config.JUDGE_JOIN and self._can_join(g, group, ours, theirs):
+        elif way is Way.LEAVE and config.JUDGE_JOIN and self._can_join(g, group, ours, theirs, unseen):
             way = Way.JOIN
         self._say(g, name, Verdict(way, f, now), where,
-                  f"{len(ours)} of ours ({f.ours:.0f}) against {len(theirs)} ({f.theirs:.0f}), score {f.score:.1f}")
+                  f"{len(ours)} of ours ({f.ours:.0f}) against {len(theirs)} and {len(unseen)} out of sight "
+                  f"({f.theirs:.0f}), score {f.score:.1f}")
         return g.verdict
 
-    def _can_join(self, g: _Group, group: list[Unit], ours: list[Unit], theirs: list[Unit]) -> bool:
+    def _can_join(self, g: _Group, group: list[Unit], ours: list[Unit], theirs: list[Unit], unseen: list[Unit]) -> bool:
         """Is it only the head of our column that is too weak? Then it waits for the rest, but not for long."""
         now = self.bot.time
         if now - g.join_at >= config.JUDGE_JOIN_SECONDS + config.JUDGE_JOIN_PAUSE:
@@ -260,8 +273,8 @@ class Judge:
             late = [u for u in group if u.tag not in here]
             if sum(g.values[u.tag] for u in late) < config.JUDGE_JOIN_SHARE * sum(g.values.values()):
                 return False
-            f = self.forecast(ours, theirs, late=late)
-            if f.score + config.JUDGE_DISTANCE * self._short_ranged(theirs) < config.JUDGE_GO:
+            f = self.forecast(ours, theirs, late=late, unseen=unseen)
+            if f.score + config.JUDGE_DISTANCE * self._short_ranged(theirs + unseen) < config.JUDGE_GO:
                 return False
             g.join_at = now
         return now - g.join_at < config.JUDGE_JOIN_SECONDS
@@ -344,6 +357,16 @@ class Judge:
                 if now - at <= self._memory(u) and u.distance_to(where) < config.JUDGE_RADIUS]
         static = [s for s in self.bot.enemy_structures if s.type_id in ARMED and s.is_ready and s.distance_to(where) < 14]
         return seen + static
+
+    def unseen(self, where: Point2, here: list[Unit]) -> list[Unit]:
+        """The rest of their army: seen in the last two minutes, not in sight now, and it had the time to walk here.
+
+        When the armies meet we see about a quarter of the units that are in the fight 12 seconds later. These make up
+        the rest almost exactly: 193 fights in 63 ladder games, research/fight-choices.md."""
+        now, known = self.bot.time, {u.tag for u in here}
+        return [u for tag, (u, at) in self.army._seen.items()
+                if tag not in known and u.type_id not in ROOTED and now - at <= config.JUDGE_REMEMBER
+                and u.distance_to(where) < config.JUDGE_RADIUS + config.JUDGE_WALK * (now - at)]
 
     def closing_in(self, name: str, group: Units, near_home: bool = False) -> bool:
         """near_home: the group is defending, so it doesn't chase further than config.JUDGE_CHASE from our bases."""
