@@ -59,6 +59,7 @@ BUILDINGS = {
     "SporeCrawler", "Spire", "InfestationPit", "Extractor", "LurkerDenMP", "UltraliskCavern",
 }
 ATTACK_RATIO = 1.15
+OPENING = 150.0      # seconds
 STEP = 8
 
 
@@ -75,7 +76,10 @@ def schedule(path: Path, name: str = "Bulwark") -> tuple[str, str, Point2, list[
         kind, t = e["_event"].rsplit(".", 1)[-1], e["_gameloop"] / 22.4
         key = (e.get("m_unitTagIndex"), e.get("m_unitTagRecycle"))
         if kind == "SUnitDoneEvent" and key in building:
-            rows.append((t, *building.pop(key)))
+            begun, row = building.pop(key)
+            # Early on from the moment it was begun: without a gateway in sight our scout read a proxy at 1:17, and we opened
+            # with three gateways on one base.
+            rows.append((begun if begun < OPENING else t, *row))
         elif kind == "SUnitDiedEvent" and key in alive:
             rows.append((t, "-" + alive.pop(key), float(e["m_x"]), float(e["m_y"])))
         elif kind == "SUnitTypeChangeEvent" and key in alive and e["m_unitTypeName"].decode() in FIGHTERS:
@@ -87,7 +91,7 @@ def schedule(path: Path, name: str = "Bulwark") -> tuple[str, str, Point2, list[
             if row[0] in FIGHTERS:
                 alive[key] = row[0]
             if kind == "SUnitInitEvent":
-                building[key] = row
+                building[key] = t, row
                 continue
             if row[0] == "Archon":      # the two templar it was made of are gone
                 for i in [i for i, r in enumerate(rows) if r[1] in ("HighTemplar", "DarkTemplar")][-2:][::-1]:

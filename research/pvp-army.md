@@ -110,6 +110,19 @@ Quick full games of the joined version against the built-in AI, one each:
 - Against a Stargate opponent (Pylon) it switched to stalkers, archons and 2 immortals at 4:26 and won at 14:54 with 39,715
   killed for 6,800 lost.
 
+One game each against copies of three Protoss bots that beat us on the ladder (tools/ghost.py, seed 1). A copy has their
+units, buildings and timing but no micro, no spells and no upgrades, so this only says that nothing is broken:
+
+| Copy of | Result | Killed | Lost | Immortals at 8:00 / 10:00 |
+| --- | --- | --- | --- | --- |
+| Seraph | won, 13:11 | 20,475 | 4,200 | 2 / 5 |
+| Slenderina | won, 13:23 | 20,300 | 4,675 | 5 / 10 |
+| LiquidP | ahead at 14:00 | 23,600 | 8,000 | 2 / 7 |
+
+Those games also showed templar that stood around for up to two minutes before they became an archon: the army's formation
+gave them a new order every second. Now nobody else commands a pair that is joining (against every race). Seconds until two
+templar joined at home, one try each: 6 apart 55 before and 3 now, 20 apart 13 and 4, 45 apart 19 and 9.
+
 ## Tried and dropped
 
 - Charging zealots with immortals and hardly any stalkers from the first minutes on: lost to the built-in AI at 12:29,

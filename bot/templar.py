@@ -204,13 +204,15 @@ class TemplarControl:
         ready = bot.units(U.HIGHTEMPLAR).ready.filter(
             lambda u: not u.is_hallucination and u.tag not in self._merging and now >= self._cast_until.get(u.tag, 0))
         if bot.pvp is not None:
-            # Against Protoss templar are only bought to become archons.
-            pool = list(ready)
-            while len(pool) >= 2:
-                a = pool.pop(0)
-                b = min(pool, key=lambda o: o.distance_to(a))
-                pool.remove(b)
-                await self._order_merge(a, b)
+            # Against Protoss templar are only bought to become archons. One at home and one with a strike don't walk
+            # across the map to each other.
+            away = [u for u in ready if bot.army.detached.get(u.tag) == "strike"]
+            for pool in (away, [u for u in ready if u not in away]):
+                while len(pool) >= 2:
+                    a = pool.pop(0)
+                    b = min(pool, key=lambda o: o.distance_to(a))
+                    pool.remove(b)
+                    await self._order_merge(a, b)
             return
         fighting = bot.army.in_combat
         limit = config.MAX_TEMPLAR
