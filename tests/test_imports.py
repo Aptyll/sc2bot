@@ -41,7 +41,8 @@ def test_a_bug_in_any_part_does_not_end_the_game(monkeypatch):
     bot._initialize_variables()
     bot.state = SimpleNamespace(game_loop=22 * 90)
     parts = {"templar": "merge", "army": "step", "prism": "step", "scouting": "step", "recon": "step", "hunters": "step",
-             "third_base": "step", "safety": "step", "economy": "step", "macro": "step", "defense": "step", "dodge": "step"}
+             "third_base": "step", "safety": "step", "economy": "step", "macro": "step", "defense": "step", "dodge": "step",
+             "buried": "update"}
     for name, step in parts.items():
         setattr(getattr(bot, name), step, broken)
         setattr(getattr(bot, name), "on_unit_destroyed", broken)
@@ -54,7 +55,8 @@ def test_a_bug_in_any_part_does_not_end_the_game(monkeypatch):
     bot.scouting.units = None
     asyncio.run(bot.on_unit_destroyed(7))
     asyncio.run(bot.on_building_construction_complete(SimpleNamespace(type_id=U.NEXUS)))
-    assert set(bot.errors) == {"count_loss", "army_loss", "economy_loss", "scouting_loss", "safety_loss", "recon_loss", "prism_loss", "prism"}
+    assert set(bot.errors) == {"count_loss", "army_loss", "economy_loss", "scouting_loss", "safety_loss", "recon_loss", "prism_loss", "buried_loss",
+                               "prism"}
 
 
 def test_launcher_imports():

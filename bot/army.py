@@ -1634,34 +1634,42 @@ class Army:
             return
         rally = self.rally_point()
         enat = self.bot.scouting.enemy_natural() or self.bot.scouting.enemy_main_guess
-        # 1st over the army, 2nd halfway to the enemy natural (early warning), 3rd at home (cloak).
+        # 1st over the army, 2nd at home where the army isn't, 3rd halfway to the enemy natural (early warning).
         over = self.posts.posts[0] if self.posts.posts else (army.center if army else target)
-        spots = [over, rally.towards(enat, rally.distance_to(enat) * 0.55), rally]
+        bases = self.bot.townhalls.ready
+        other = bases.furthest_to(over).position.towards(enat, 4) if bases.amount > 1 else rally
+        if len(self.posts.posts) > 1:
+            other = self.posts.posts[1]
+        spots = [over, other, rally.towards(enat, rally.distance_to(enat) * 0.55)]
         if self.strike.attacking:
             # Hidden enemies beat the last strike: this one gets the only observer if it has to.
             spots.insert(0 if self.strike.needs_eyes else 1, self.strike.lookout())
         # Something we can't see hits us: the closest observer goes there first.
-        for spot in self._blind_spots():
+        for spot in self.blind_spots():
             o = obs.closest_to(spot)
             obs.remove(o)
             if o.distance_to(spot) > 5:
                 o.move(spot)
             if not obs:
                 return
-        for o, spot in zip(obs, spots):
+        for spot in spots[:obs.amount]:
+            o = obs.closest_to(spot)
+            obs.remove(o)
             if o.distance_to(spot) > 3:
                 o.move(spot)
 
-    def _blind_spots(self) -> list[Point2]:
-        """Where hidden enemies are close to our buildings or our strike, one point for each group of them."""
+    def blind_spots(self) -> list[Point2]:
+        """Where cloaked and burrowed enemies are close to our buildings or units, one point for each group of them. Also those an
+        observer shows right now: it used to turn round as soon as it had found them, and they were gone again."""
         bot = self.bot
-        strikers = [u for u in self.units() if self.detached.get(u.tag) == "strike"]
+        ours = self.units().filter(lambda u: self.detached.get(u.tag) in (None, "strike", "homeguard"))
         out: list[Point2] = []
-        for e in self.hidden_enemies():
-            near_us = (bot.structures and bot.structures.closest_distance_to(e) < config.THREAT_RADIUS
-                       or any(u.distance_to(e) < 14 for u in strikers))
-            if near_us and all(p.distance_to(e) > 8 for p in out):
-                out.append(e.position)
+        cloaked = [e.position for e in self.enemy_fighters() if e.is_cloaked]
+        for p in cloaked + [s.position for s in bot.buried.spots.values()]:
+            near_us = (bot.structures and bot.structures.closest_distance_to(p) < config.THREAT_RADIUS
+                       or bool(ours) and ours.closest_distance_to(p) < 14)
+            if near_us and all(o.distance_to(p) > 8 for o in out):
+                out.append(p)
         return out
 
     # -------------------------------------------------------- worker defense --
