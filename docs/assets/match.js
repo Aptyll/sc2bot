@@ -43,7 +43,7 @@
         return svg.appendChild(node);
       };
       svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
-      svg.setAttribute("role", "img");
+      svg.setAttribute("role", "group");
       svg.setAttribute("aria-label", box.dataset.alt || "Both armies over time");
       for (let v = 0; v <= high; v += 4000) {
         add("line", { class: "rule", x1: left, x2: w - right, y1: y(v), y2: y(v) });
