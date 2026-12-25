@@ -254,7 +254,7 @@ details > *:not(summary) { margin-top: 12px; }
 .chart .read b { color: var(--text); font-variant-numeric: tabular-nums; }
 .chart .read i { display: inline-block; width: 14px; height: 4px; border-radius: 2px; margin-right: 7px; vertical-align: 4px; background: var(--us); }
 .chart .read i.them { background: var(--them); }
-.reel .no { display: inline-grid; place-items: center; width: 24px; height: 24px; margin-right: 8px; border-radius: 50%; background: var(--us); color: var(--bg); font-size: .85rem; }
+.reel .no { display: inline-grid; place-items: center; width: 24px; height: 24px; margin-right: 8px; border-radius: 50%; background: var(--text); color: var(--bg); font-size: .85rem; }
 .story, .loop { list-style: none; margin: 32px 0 0; padding: 0; display: grid; gap: 28px; grid-template-columns: repeat(3, minmax(0, 1fr)); counter-reset: n; }
 .story li, .loop li { counter-increment: n; position: relative; }
 .story li { padding-left: 42px; }
